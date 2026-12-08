@@ -77,8 +77,8 @@ fn legacy_mixer_params_between_tracks_load() {
         Event::new(MX_PARAMS, Value::var(Vec::new())),
         Event::new(MX_FLAGS, Value::var(vec![0; 12])),
     ];
-    let p = load(&file(ev)).expect("loads");
-    assert_eq!(p.mixer.len(), 2);
+    let err = load(&file(ev)).expect_err("rejects the malformed legacy input without panicking");
+    assert!(err.to_string().contains("legacy mixer parameters precede its track blocks"), "{err}");
 }
 
 /// The mixer parameters before every mixer track in a file of an older generation.
@@ -90,21 +90,21 @@ fn legacy_mixer_params_before_tracks_load() {
         Event::new(MX_PARAMS, Value::var(Vec::new())),
         Event::new(MX_FLAGS, Value::var(vec![0; 12])),
     ];
-    let p = load(&file(ev)).expect("loads");
-    assert_eq!(p.mixer.len(), 1);
+    let err = load(&file(ev)).expect_err("rejects the malformed legacy input without panicking");
+    assert!(err.to_string().contains("legacy mixer parameters precede its track blocks"), "{err}");
 }
 
 /// A playlist track record (238) shorter than its four-byte track number in a file of an older generation.
 #[test]
-fn legacy_short_playlist_track_record_loads() {
+fn legacy_short_playlist_track_record_is_rejected() {
     let ev = vec![
         version("20.0.0.0"),
         Event::new(CH_START, Value::U16(0)),
         Event::new(ARR_START, Value::U16(0)),
         Event::new(PL_TRACK, Value::var(vec![1, 0])),
     ];
-    let p = load(&file(ev)).expect("loads");
-    assert_eq!(p.arrangements.len(), 1);
+    let err = load(&file(ev)).expect_err("rejects the malformed legacy input without panicking");
+    assert!(err.to_string().contains("truncated legacy playlist track record (event 238)"), "{err}");
 }
 
 // ---- seeded run ---------------------------------------------------------------------------------------------------
@@ -173,6 +173,7 @@ fn channel(index: u16, name: &str, mixer_track: u16) -> Channel {
         misc: Default::default(),
         sound: Default::default(),
         lemon_icon: None,
+        midi_out_controllers: None,
     }
 }
 
