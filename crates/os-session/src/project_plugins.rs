@@ -1327,7 +1327,7 @@ mod tests {
         let (added, _) = run_in(&mut ses, vec![
             Command::SetControls { pattern, controls: vec![point] },
             Command::AddChannel { name: Some("Root note".into()), plugin: None, sample: None, track: None,
-                kind: Some("automation".into()), color: None, target: Some(target), points, children: Vec::new() },
+                kind: Some("automation".into()), color: None, target: Some(target), points, children: Vec::new(), state: None },
         ]).unwrap();
         let automation = added[1]["channel"].as_u64().unwrap() as u32;
         run_in(&mut ses, vec![

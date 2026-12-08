@@ -865,7 +865,7 @@ mod tests {
         let hold = |beat, value| PointIn::of(&AutoPoint { mode: AutoMode::Hold, ..AutoPoint::new(beat, value) });
         let auto = Command::AddChannel {
             name: Some("Master fader".into()), plugin: None, sample: None, track: None, kind: Some("automation".into()), color: None,
-            target: Some(master), points: vec![hold(0.0, 0.8), hold(2.0, 0.2), hold(4.0, 0.2)], children: Vec::new(),
+            target: Some(master), points: vec![hold(0.0, 0.8), hold(2.0, 0.2), hold(4.0, 0.2)], children: Vec::new(), state: None,
         }.apply(&mut ses).unwrap().result["channel"].as_u64().unwrap() as u32;
         let auto_index = ses.project.channels.iter().find(|ch| ch.id.0 == auto).unwrap().index;
         Command::AddClip { track: 2, position: 0, length: Some(384), pattern: None, channel: Some(auto) }.apply(&mut ses).unwrap();
