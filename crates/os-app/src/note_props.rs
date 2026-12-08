@@ -40,8 +40,6 @@ pub struct NotePropsUi {
     pub pos: (f32, f32),
     pub placed: bool,
     session: Option<Session>,
-    /// The last press on a note (pattern, note index, when), for the double-click that opens the window.
-    last: Option<(u16, usize, std::time::Instant)>,
 }
 
 /// An open window: the notes it edits (their ids, the double-clicked one first: the roll stays usable meanwhile, so
@@ -82,27 +80,6 @@ pub fn targets(s: &State, i: usize) -> Vec<usize> {
         out.extend(sel.into_iter().filter(|&j| j != i));
     }
     out
-}
-
-/// A press on note `i`: whether it is the second of a double-click (two presses on the note within 450 ms, as the
-/// playlist's clips; §1). A press that does not `count` (a tool or modifier that does not open the window), and a
-/// drag that moved the notes (`moved`), start over.
-pub fn double_click(s: &mut State, i: usize, count: bool) -> bool {
-    if !count {
-        s.note_props.last = None;
-        return false;
-    }
-    let now = std::time::Instant::now();
-    let p = s.pattern();
-    let double =
-        s.note_props.last.is_some_and(|(lp, li, t)| lp == p && li == i && now.duration_since(t).as_millis() < 450);
-    s.note_props.last = (!double).then_some((p, i, now));
-    double
-}
-
-/// The notes moved under the mouse: the next press is a first click again.
-pub fn moved(s: &mut State) {
-    s.note_props.last = None;
 }
 
 /// Open the window on note `i` (§1).

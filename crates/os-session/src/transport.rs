@@ -5242,8 +5242,10 @@ mod tests {
         assert!(session.rec.armed && session.transport.playing());
         assert!(!Arc::ptr_eq(&session.track_rec.as_ref().unwrap().takes, &first));
 
-        wait_for(|| session.transport.tick() > switched_at + 28.0);
-        assert!(session.transport.tick() > switched_at + 28.0);
+        // Time spent reopening or retiring the first recorder is not PCM in the replacement recorder.
+        let attached_at = session.transport.tick();
+        wait_for(|| session.transport.tick() > attached_at + 28.0);
+        assert!(session.transport.tick() > attached_at + 28.0);
         session.transport.stop();
         crate::track_rec::finish_in(&mut session);
         wait_for(|| {

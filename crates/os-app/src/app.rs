@@ -4027,7 +4027,7 @@ impl App {
 
     // ---------------------------------------------------------------- Note properties (spec: ui/piano-note-properties.md)
 
-    /// A double-click on note `i`: the Note properties window opens in front on it, or on the selection when `i` is in
+    /// Open the level knobs on note `i`, or on the selection when `i` is in
     /// it (§2); centred over the main window the first time, then where it was left. Open on other notes already: their
     /// changes are kept as they would be by Accept.
     pub fn open_note_props(&mut self, i: usize) {
@@ -8008,8 +8008,8 @@ impl App {
         let Some(g) = self.piano_geom() else { return };
         let (x, y) = self.mouse;
         // A drag is not the first click of a double-click (spec: ui/piano-note-properties.md §1).
-        if (x - x0).abs() > 3.0 || (y - y0).abs() > 3.0 {
-            crate::note_props::moved(&mut self.state);
+        if (x - x0).hypot(y - y0) > crate::hold::SLOP {
+            self.state.piano.clear_note_click();
         }
         let grid = crate::piano_snap::Grid::new(&self.state, &g.bars);
         let min_len = |tick| grid.map_or(1, |grid| {
@@ -9707,7 +9707,7 @@ impl App {
         };
         let tool = self.state.piano.tool;
         if let Action::PianoNote(i) = *a
-            && tool == Tool::Draw && !self.ctrl && !self.alt && !self.shift
+            && matches!(tool, Tool::Draw | Tool::Paint | Tool::Select) && !self.ctrl && !self.alt && !self.shift
             && let Some(&note) = piano::notes(&self.state.session).get(i)
             && let Some(rect) = g.note_rect(&note)
             && note_edge(&self.state, rect, x).is_none()
@@ -9730,15 +9730,6 @@ impl App {
         // A click on the grid clears the group highlight (spec: ui/piano-note-groups.md §3).
         if *a == Action::PianoGrid {
             self.state.piano.group_hl = None;
-        }
-        // A double-click on a note opens its Note properties (spec: ui/piano-note-properties.md §1).
-        if let Action::PianoNote(i) = *a {
-            let count =
-                matches!(tool, Tool::Draw | Tool::Paint | Tool::Select) && !self.shift && !self.ctrl && !self.alt;
-            if crate::note_props::double_click(&mut self.state, i, count) {
-                self.open_note_props(i);
-                return;
-            }
         }
         if matches!(a, Action::PianoGrid | Action::PianoNote(_)) && tool != Tool::Draw {
             let s = &mut self.state;
@@ -9815,8 +9806,10 @@ impl App {
                         if !self.ctrl {
                             sel.clear();
                         }
-                        // A grouped note's group is highlighted, not selected (spec: ui/piano-note-groups.md §3).
-                        sel.push(i);
+                        // A grouped note is highlighted by the drag, not added to the selection.
+                        if self.ctrl || !crate::enable_groups::on() || piano::notes(&s.session)[i].unk14 == 0 {
+                            sel.push(i);
+                        }
                         s.piano.select(s.pattern(), ch, sel);
                     }
                 }
@@ -9902,13 +9895,7 @@ impl App {
                     sel
                 } else {
                     s.piano.clear_selection();
-                    // A grouped note brings its group along with Draw and Select, not with Paint (spec:
-                    // ui/piano-note-groups.md §3).
-                    if tool.moves_groups() {
-                        crate::note_groups::with_groups(piano::notes(&s.session), vec![i])
-                    } else {
-                        vec![i]
-                    }
+                    vec![i]
                 };
                 // Its group is highlighted, not selected: FL sets no selection bit (§3).
                 if tool.moves_groups() {
@@ -9917,12 +9904,8 @@ impl App {
                     s.piano.group_hl = None;
                 }
                 let notes = piano::notes(&s.session);
-                let grouped = tool.moves_groups() && crate::enable_groups::on() && piano::expand_groups(notes, ch, &mut idx);
-                if grouped {
-                    let pattern = s.pattern();
-                    let mut selection = s.piano.selection_snapshot(pattern, ch);
-                    selection.notes.clone_from(&idx);
-                    s.piano.restore_selection(pattern, ch, selection);
+                if tool.moves_groups() && crate::enable_groups::on() {
+                    piano::expand_groups(notes, ch, &mut idx);
                 }
                 // The clicked note first: it is the one auditioned while dragging.
                 let orig: Vec<(usize, Note)> =
@@ -9943,7 +9926,7 @@ impl App {
                 if matches!(self.drag, Some(Drag::NoteMove { .. })) && !self.shift_clone {
                     self.hold_start(crate::hold::Kind::Notes);
                 }
-                if grouped {
+                if tool.moves_groups() {
                     self.damage_piano();
                 }
             }
@@ -16603,8 +16586,11 @@ mod tests {
             frame(&mut app, &mut c, None);
             // A double click opens the folder; Alt+Up goes back up with it selected.
             let row = hit_rect(&app, &Action::Dlg(DHit::Row(0)));
-            click(&mut app, &mut c, row);
-            click(&mut app, &mut c, row);
+            app.mouse_move(row.cx(), row.cy());
+            for _ in 0..2 {
+                app.mouse_down();
+                app.mouse_up();
+            }
             assert_eq!(top_file(&app).dir, dir.join("Beats"));
             press(&mut app, crate::keys::Key::Named(NamedKey::ArrowUp), false, true);
             assert_eq!(top_file(&app).dir, dir);
@@ -20747,11 +20733,15 @@ mod tests {
         app.mouse_move(r.cx(), r.cy());
         app.mouse_down();
         app.mouse_up();
-        assert!(!app.state.shown(Win::NoteProps), "one click only selects");
+        assert!(!app.state.shown(Win::PianoDlg), "one click does not open properties");
         app.mouse_down();
         app.mouse_up();
-        assert!(app.state.shown(Win::NoteProps) && app.state.in_front(Win::NoteProps));
+        assert!(app.state.shown(Win::PianoDlg) && app.state.in_front(Win::PianoDlg));
         assert_eq!(piano::notes(&app.state.session)[0], n, "the double-click moved nothing");
+        assert!(!app.state.shown(Win::NoteProps), "one double-click opens one editor");
+        app.act(Action::CloseWin(Win::PianoDlg));
+        crate::piano_tools::run(&mut app, crate::piano_tools::NCmd::NoteLevelKnobs);
+        assert!(app.state.shown(Win::NoteProps));
         frame(&mut app, &mut c, None);
         app.state.set_knob(crate::knobs::KnobId::NoteProp(1), 0.5);
         assert_eq!(piano::notes(&app.state.session)[0].velocity, 37, "no preview: the note waits for Accept");
@@ -20855,8 +20845,8 @@ mod tests {
         app.mouse_up();
         app.mouse_down();
         app.mouse_up();
-        assert!(app.state.shown(Win::NoteProps));
-        assert!(!app.state.note_props.many(), "Note properties, not Step properties");
+        assert!(app.state.shown(Win::PianoDlg));
+        assert_eq!(app.state.piano_dlg.properties.as_ref().unwrap().count(), 1, "a highlighted group is not a selection");
     }
 
     /// Shift+G groups the selected notes, Alt+G ungroups them (spec: ui/piano-note-groups.md §1).
@@ -21046,7 +21036,7 @@ mod tests {
         frame(&mut app, &mut canvas, None);
         let g = app.piano_geom().unwrap();
         let press = |app: &mut App, n: &Note| {
-            let r = g.note_rect(n).unwrap();
+            let r = app.piano_geom().unwrap().note_rect(n).unwrap();
             app.mouse_move(r.cx(), r.cy());
             app.mouse_down();
         };
@@ -21097,6 +21087,7 @@ mod tests {
             assert_eq!(popup.items[i].mark, Mark::Check(marked));
             let r = hit_rect(app, &Action::PlPopup(i));
             click(app, canvas, r);
+            assert_eq!(app.state.session.settings.check(&crate::prefs::PIANO_PREVIEW_DURING_PLAYBACK), !marked);
         };
         toggle(&mut app, &mut canvas, false);
         press(&mut app, &voice);
@@ -23933,7 +23924,7 @@ mod tests {
         crate::control_ui::settle_ids(&mut app.state);
         let pasted = rows(&app);
         assert_eq!(pasted[2..], original, "earlier pasted notes cannot take the originals' IDs");
-        assert_eq!((pasted[0].0, pasted[1].0), (Note { position: 24, ..first }, Note { position: 96, ..second }));
+        assert_eq!((pasted[0].0, pasted[1].0), (Note { position: 24, unk14: 1, ..first }, Note { position: 96, unk14: 1, ..second }));
         assert_eq!(app.state.session.history.done, history + 1);
         let pasted_audio = schedule(&app);
 
@@ -23942,7 +23933,7 @@ mod tests {
         let ids = duplicated.iter().map(|n| n.1).collect::<std::collections::BTreeSet<_>>();
         assert_eq!(ids.len(), duplicated.len(), "copy IDs are unique before the next App frame");
         assert!(!ids.contains(&0));
-        assert_eq!((duplicated[2].0, duplicated[5].0), (Note { position: 120, ..first }, Note { position: 192, ..second }));
+        assert_eq!((duplicated[2].0, duplicated[5].0), (Note { position: 120, unk14: 2, ..first }, Note { position: 192, unk14: 2, ..second }));
         assert_eq!([duplicated[0], duplicated[1], duplicated[3], duplicated[4], duplicated[6]], pasted.as_slice());
         assert_eq!(app.state.session.history.done, history + 2);
         let audio = schedule(&app);
@@ -23975,7 +23966,7 @@ mod tests {
         crate::control_ui::settle_ids(&mut app.state);
         let dragged = rows(&app);
         assert_eq!(dragged[2..], original);
-        assert_eq!((dragged[0].0, dragged[1].0), (Note { position: 48, ..first }, Note { position: 120, ..second }));
+        assert_eq!((dragged[0].0, dragged[1].0), (Note { position: 48, unk14: 1, ..first }, Note { position: 120, unk14: 1, ..second }));
         assert!(dragged[..2].iter().all(|copy| !original.iter().any(|n| n.1 == copy.1)));
         assert_eq!(app.state.session.history.done, history + 1);
         assert!(schedule(&app).contains(&(548, 72, usize::from(ch), 60, 87)));
@@ -26273,6 +26264,11 @@ mod tests {
             form.o.tail = crate::export::Tail::Cut;
             form.o.reveal = false;
             app.dialog_click(crate::dialog::DHit::Form(crate::project_forms::FHit::Main));
+            let Some(crate::dialog::Modal { body: crate::dialog::Body::Msg(message), .. }) = app.state.dialogs.last()
+            else { panic!("asks before replacing the existing stem"); };
+            assert!(matches!(message.then, crate::dialog::Then::ExportReplace));
+            assert_eq!(message.buttons[0], crate::dialog::Answer::Yes);
+            app.dialog_click(crate::dialog::DHit::Button(0));
             assert!(app.state.session.export.is_some());
         };
 
@@ -26315,7 +26311,7 @@ mod tests {
         app.state.session.path = Some(root.join("Batch.lemon"));
         pl::arr_mut(&mut app.state.session).clips.push(os_model::Clip::new(4 * ppq, 4 * ppq, 1, os_model::ClipSource::Pattern(1)));
         let start = |app: &mut App| {
-            assert_eq!(pl::run(app, pl::Cmd::ExportTracks).as_deref(), Some("Exporting track 1..."));
+            assert_eq!(pl::run(app, pl::Cmd::ExportTracks).as_deref(), Some("Exporting 01 Track 1..."));
         };
         let new_folder = dir.join("Batch tracks #2");
 

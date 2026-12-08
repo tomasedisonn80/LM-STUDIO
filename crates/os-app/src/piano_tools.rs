@@ -85,6 +85,7 @@ pub enum NCmd {
     IdentifyScale,
     Stamp(usize),
     Properties,
+    NoteLevelKnobs,
     SelectAll,
     ClearSelection,
     SelectGroup,
@@ -205,6 +206,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Apply note commands (JSON)...", ImportNoteBatch),
         PItem::head("Edit"),
         item("Note properties...", Properties),
+        item("Note level knobs...", NoteLevelKnobs),
         item("Duplicate", Duplicate).key("Ctrl+B"),
         range(item("Insert space", InsertSpace { slice: false }).key("Ctrl+Ins")),
         range(item("Slice and insert space", InsertSpace { slice: true }).key("Ctrl+Alt+Ins")),
@@ -822,6 +824,15 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::Properties => {
             app.open_note_properties(None);
+            return None;
+        }
+        NCmd::NoteLevelKnobs => {
+            crate::control_ui::settle_ids(s);
+            let index = crate::note_properties::Draft::open(s, None).and_then(|draft| {
+                piano::notes(&s.session).iter().position(|note| note.id == draft.note.id)
+            });
+            let Some(index) = index else { return Some("Select a note to edit its levels".into()) };
+            app.open_note_props(index);
             return None;
         }
         NCmd::SelectAll => {
