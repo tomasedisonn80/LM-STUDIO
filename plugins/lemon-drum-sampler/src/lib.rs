@@ -355,7 +355,7 @@ pub(crate) mod tests {
         let params = DrumParams::default();
         let sh = Shared::default();
         for (pad, f) in &files {
-            sh.load(&params, *pad, &f.to_string_lossy()).unwrap();
+            sh.load(&params, *pad, 0, &f.to_string_lossy()).unwrap();
         }
         // Saved, then opened as the host opens a project: every layer's stored path given back resolved.
         let fl = params.raw_copy();
@@ -389,7 +389,7 @@ pub(crate) mod tests {
             .map(|((pad, _), amp)| {
                 let mut e = dsp::Engine::new(44100.0);
                 e.set_kit(Some(kit.clone()));
-                e.note_on(st.pad(*pad).unwrap().key as u8, 1.0, None);
+                e.note_on(0, st.pad(*pad).unwrap().key as u8, 1.0, None);
                 let (mut l, mut r) = (vec![0.0; 2048], vec![0.0; 2048]);
                 e.render(&mut l, &mut r);
                 l.iter().fold(0.0f32, |m, v| m.max(v.abs())) / amp

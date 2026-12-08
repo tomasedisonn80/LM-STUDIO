@@ -69,7 +69,7 @@ fn mixer_params_between_tracks_load() {
 /// The same in a file of an older generation, which is converted on loading: the last track's events ran to the
 /// parameters event before its own record.
 #[test]
-fn legacy_mixer_params_between_tracks_load() {
+fn legacy_mixer_params_between_tracks_is_rejected() {
     let ev = vec![
         version("20.0.0.0"),
         Event::new(CH_START, Value::U16(0)),
@@ -83,7 +83,7 @@ fn legacy_mixer_params_between_tracks_load() {
 
 /// The mixer parameters before every mixer track in a file of an older generation.
 #[test]
-fn legacy_mixer_params_before_tracks_load() {
+fn legacy_mixer_params_before_tracks_is_rejected() {
     let ev = vec![
         version("20.0.0.0"),
         Event::new(CH_START, Value::U16(0)),
