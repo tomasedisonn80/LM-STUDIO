@@ -669,7 +669,10 @@ pub fn slice_pieces<'a>(s: &'a crate::session::Session, c: Clip, boundaries: &'a
     };
     let (w0, w1) = play_window(s, &c);
     let (rate, reverse) = clip_rate(s, &c);
-    let offset = move |tick| rate * f64::from(tick - c.position);
+    let offset = move |tick| {
+        let ticks = f64::from(tick - c.position);
+        if audio { rate * ticks } else { to_src(s, c.source, ticks) }
+    };
     boundaries.windows(2).map(move |pair| {
         let (start, end) = (pair[0], pair[1]);
         let mut piece = if measured {
@@ -679,8 +682,9 @@ pub fn slice_pieces<'a>(s: &'a crate::session::Session, c: Clip, boundaries: &'a
                 let a = if end == c.end() { w0 } else { (w1 - offset(end)).max(w0) };
                 (a, (w1 - offset(start)).max(a))
             } else {
-                let a = w0 + offset(start);
-                (a, if end == c.end() { w1.max(a) } else { w0 + offset(end) })
+                let a = if audio { (w0 + offset(start)).min(w1) } else { w0 + offset(start) };
+                let b = w0 + offset(end);
+                (a, if end == c.end() { w1.max(a) } else if audio { b.min(w1) } else { b })
             };
             let mut part = Clip { position: start, length: end - start, window: Some((a, b)), timeline_length: None, ..c };
             if audio {
@@ -739,11 +743,10 @@ pub fn clip_rate(s: &crate::session::Session, c: &Clip) -> (f64, bool) {
     (clip_to_src(s, c, 1.0) * clip_pitch_speed(s, c), c.reversed())
 }
 
-/// `window`, but a reversed audio clip without trims ends at its sample's end (when loaded): that is where it starts
-/// playing, whatever its length.
+/// The full source interval used in playback. An untrimmed audio clip spans the sample, regardless of its playlist length.
 pub fn play_window(s: &crate::session::Session, c: &Clip) -> (f64, f64) {
     match (c.window, sample_ms(s, c)) {
-        (None, Some(end)) if c.reversed() && source_kind(s, c.source) == PickKind::Audio => (0.0, end),
+        (None, Some(end)) if source_kind(s, c.source) == PickKind::Audio => (0.0, end),
         _ => window(s, c),
     }
 }
@@ -832,7 +835,13 @@ pub fn resize_right(s: &mut crate::session::Session, i: usize, orig: &Clip, len:
     let (rate, rev) = clip_rate(s, orig);
     let span = rate * f64::from(len);
     // A reversed clip's right edge is its window's start.
-    let w = if rev { ((w1 - span).max(0.0), w1) } else { (w0, w0 + span) };
+    let audio = source_kind(s, orig.source) == PickKind::Audio;
+    let trimming = audio && len < orig.length;
+    let w = if rev {
+        ((w1 - span).max(if trimming { w0 } else { 0.0 }), w1)
+    } else {
+        (w0, if trimming { (w0 + span).min(w1) } else { w0 + span })
+    };
     // An audio clip without trims plays its whole sample (`fit_audio`), and an uncut pattern clip its whole pattern
     // whatever its length (spec: audio/song-structure.md): resized, either gets a window and plays only that. An
     // unset automation window already means "from the start for the clip's length".
@@ -868,7 +877,10 @@ pub fn resize_left(s: &mut crate::session::Session, i: usize, orig: &Clip, dt: i
         return;
     }
     let d = rate * dt as f64;
-    let w = if rev { (w0, (w1 - d).max(w0)) } else { ((w0 + d).max(0.0), w1) };
+    let start = (w0 + d).max(0.0);
+    let w = if rev { (w0, (w1 - d).max(w0)) } else if source_kind(s, orig.source) == PickKind::Audio {
+        (start.min(w1), w1)
+    } else { (start, w1) };
     let lfo_ticks = if continues_automation_lfo(s, orig) {
         (i64::from(orig.automation_lfo_ticks) + dt).clamp(0, i64::from(u32::MAX)) as u32
     } else {

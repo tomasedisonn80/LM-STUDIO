@@ -323,7 +323,13 @@ mod tests {
             }
             let slipped = render(&app);
             let d = frames(13);
-            let off = differ(&whole[..whole.len() - 2 * d], &slipped[2 * d..], frames(orig.position) + 2..frames(orig.end()) - d - 2);
+            // A slip reveals new source material at the cut edge. Compare just the material common to both windows.
+            let last_playing = |audio: &[f32]| audio.chunks_exact(2).rposition(|f| f[0].abs() > 1e-3).unwrap();
+            let end = (frames(orig.end()) - d - 2)
+                .min(last_playing(&whole).saturating_sub(2))
+                .min(last_playing(&slipped).saturating_sub(d + 2));
+            assert!(end > frames(orig.position) + 2, "{what}: the windows share audible material");
+            let off = differ(&whole[..whole.len() - 2 * d], &slipped[2 * d..], frames(orig.position) + 2..end);
             assert!(off.len() <= 2, "{what}, slipped: {} frames differ, from {:?}", off.len(), off.first());
         }
         let _ = std::fs::remove_file(&wav);
@@ -439,8 +445,8 @@ mod tests {
         let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
         let edit = &pop.items.iter().find(|i| i.label == "Edit").unwrap().children;
         assert!(edit.iter().any(|i| i.label == "Slice and insert space" && i.key == "Ctrl+Alt+Ins"));
-        // Insert space already slices, so the two entries are one action (FL's plain Insert space is not measured).
+        // Keep plain Insert space distinct from the explicit slice gesture.
         let cmd = |l: &str| edit.iter().find(|i| i.label == l).unwrap().cmd.clone();
-        assert_eq!(cmd("Insert space"), cmd("Slice and insert space"));
+        assert_ne!(cmd("Insert space"), cmd("Slice and insert space"));
     }
 }

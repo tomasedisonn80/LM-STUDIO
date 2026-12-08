@@ -829,7 +829,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         NCmd::NoteLevelKnobs => {
             crate::control_ui::settle_ids(s);
             let index = crate::note_properties::Draft::open(s, None).and_then(|draft| {
-                piano::notes(&s.session).iter().position(|note| note.id == draft.note.id)
+                piano::notes(&s.session).iter().position(|note| note.id.0 == draft.note.id.0)
             });
             let Some(index) = index else { return Some("Select a note to edit its levels".into()) };
             app.open_note_props(index);

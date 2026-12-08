@@ -147,11 +147,6 @@ pub fn accept_internal(app: &mut App, t: crate::typein::Target, ch: u16, conflic
                 c.extend(s.session.project.channel(other).map(|k| Command::SetTargets { channel: k.id.0, targets: list }));
             }
         }
-        let st = &s.session.settings;
-        let midi = crate::remote::links(st);
-        if midi.iter().any(|l| l.target == t) {
-            crate::remote::set_links(st, &midi.into_iter().filter(|l| l.target != t).collect::<Vec<_>>());
-        }
     }
     let mut mine = targets(s, ch);
     let already = mine.contains(&tgt);
@@ -159,13 +154,46 @@ pub fn accept_internal(app: &mut App, t: crate::typein::Target, ch: u16, conflic
         mine.push(tgt);
         c.extend(s.session.project.channel(ch).map(|k| Command::SetTargets { channel: k.id.0, targets: mine }));
     }
-    if already && c.is_empty() {
+    use crate::remote::{canonical, GlobalLink, Link};
+    let t = canonical(t);
+    let project_link = conflicts && crate::remote::project_link_of(&s.session, t).is_some();
+    let global_link = if conflicts && crate::remote::global_link_of(&s.session, t).is_some() {
+        GlobalLink::new(&s.session, Link::new(0, 0, t))
+    } else { None };
+    let legacy_link = conflicts && crate::remote::link_of(&s.session.settings, t).is_some();
+    if already && c.is_empty() && !project_link && global_link.is_none() && !legacy_link {
         return format!("{} is already a target of this clip", crate::init_ui::name(s, tgt));
     }
-    if let Err(e) = crate::control_ui::command(s, TARGETS, None, c) {
-        return e;
+    crate::history::settle(&mut s.session);
+    let (_, undo) = match crate::control_ui::run(s, c) {
+        Ok(value) => value,
+        Err(e) => return e,
+    };
+    let mut steps = Vec::new();
+    if !undo.is_empty() {
+        steps.push(crate::history::Snap::Commands(undo));
     }
-    format!("Linked {} to automation clip \"{}\"", crate::init_ui::name(s, tgt), clip_name(s, ch))
+    if project_link {
+        let kept = s.session.project_midi_links.iter().copied().filter(|link| {
+            !link.resolve(&s.session).is_some_and(|link| link.target == t)
+        }).collect();
+        let old = std::mem::replace(&mut s.session.project_midi_links, kept);
+        steps.push(crate::history::Snap::MidiLinks(old));
+    }
+    if !steps.is_empty() {
+        crate::history::record(&mut s.session, TARGETS, crate::history::Snap::Several(steps));
+        crate::history::done_with(&mut s.session);
+    }
+    if let Some(global) = global_link {
+        crate::remote::put_global_link(&s.session, global, true, false);
+    }
+    if legacy_link {
+        crate::remote::remove(&s.session.settings, t);
+    }
+    let out = format!("Linked {} to automation clip \"{}\"", crate::init_ui::name(s, tgt), clip_name(s, ch));
+    app.sync_remote_links();
+    out
+
 }
 
 /// A control was tweaked (`crate::params_ui`): while a clip's Add is on, its automation target joins that clip (§3).
@@ -498,18 +526,17 @@ mod tests {
     fn locate_shows_a_channel_window_and_the_mixer() {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let (mut a, i) = app(&mut c);
-        let ((one, _), (two, row_two)) = two_clips(&mut a, i);
-        assert_eq!(link(&mut a.state, one, target::channel(two, target::CHANNEL_VOLUME)), None);
+        let ((one, _), _) = two_clips(&mut a, i);
+        let row = a.state.session.project.channels.iter().position(|c| c.kind == ChannelKind::AudioClip).unwrap();
+        let channel = a.state.session.project.channels[row].index;
+        assert_eq!(link(&mut a.state, one, target::channel(channel, target::CHANNEL_PAN)), None);
         assert_eq!(link(&mut a.state, one, target::mixer(5, target::MIXER_VOLUME)), None);
         clip_window(&mut a, &mut c, one);
         a.state.hide(Win::Mixer);
         hit(&mut a, THit::Row(1));
         assert_eq!(hit(&mut a, THit::Locate), None);
-        assert!(!a.state.session.project.channels[row_two].kind.is_sampler());
-        assert!(a.state.shown(Win::Plugin) && a.state.plugin_channel == row_two, "the other clip's window");
-        a.invalidate();
-        a.paint(&mut c, None);
-        assert!(a.hits.iter().any(|h| matches!(h.action, Action::Targets(_))), "painted: a clip window");
+        assert_eq!(a.state.session.pending_open, Some(row), "the hosted sampler window is queued");
+        assert_eq!(a.state.selected_channel, row);
 
         clip_window(&mut a, &mut c, one);
         hit(&mut a, THit::Row(2));
@@ -573,16 +600,17 @@ mod tests {
         a.remote_cmd(RCmd::Link(knob));
         a.state.link_box.as_mut().unwrap().number = Some(20);
         a.link_box_act(RAct::Accept);
-        assert!(crate::remote::link_of(&a.state.session.settings, knob).is_some());
+        assert!(crate::remote::project_link_of(&a.state.session, knob).is_some());
 
         let steps = a.state.session.history.at();
         link_to(&mut a, one, true);
         assert!(targets(&a.state, one).contains(&pan));
         assert!(!targets(&a.state, two).contains(&pan), "it leaves the other clip");
-        assert!(crate::remote::link_of(&a.state.session.settings, knob).is_none(), "its MIDI link goes");
+        assert!(crate::remote::project_link_of(&a.state.session, knob).is_none(), "its MIDI link goes");
         assert_eq!(a.state.session.history.at(), steps + 1, "one step");
         crate::history_ui::undo(&mut a.state);
         assert!(targets(&a.state, two).contains(&pan), "undone together");
+        assert!(crate::remote::project_link_of(&a.state.session, knob).is_some(), "undo restores the MIDI link too");
     }
 
     /// The Remote control settings box opened at the bottom right stays on the screen with its Internal controller

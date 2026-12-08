@@ -114,7 +114,7 @@ impl App {
         active
     }
 
-    fn sync_remote_links(&mut self) {
+    pub(crate) fn sync_remote_links(&mut self) {
         self.remote.sync(self.active_remote_links());
     }
 

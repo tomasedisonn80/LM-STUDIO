@@ -174,7 +174,7 @@ mod tests {
             .iter()
             .filter_map(|r| match r {
                 FxReq::Create { owner, state, .. } => a.state.session.project.mixer.iter()
-                    .find_map(|track| track.slots.iter().position(|slot| slot.as_ref().is_some_and(|plugin| plugin.id == *owner))
+                    .find_map(|track| track.slots.iter().position(|slot| slot.as_ref().is_some_and(|plugin| plugin.id.0 == owner.0))
                         .map(|slot| (track.index, slot as u8, state.clone()))),
                 _ => None,
             })

@@ -10395,6 +10395,7 @@ impl App {
             // a drag moves them all (spec: ui/mixer.md §2, §4); Ctrl+press does not add a track. On selected faders Ctrl
             // drags at a quarter of the rate (measured there only) and Shift gives them the pressed one's value.
             Action::Fader(t) => {
+                crate::mixer::track_ids(s);
                 let in_group = crate::mixer::in_group(s, t);
                 crate::mixer::select(s, t, in_group);
                 let (rate, same) = (if self.ctrl && in_group { 0.25 } else { 1.0 }, self.shift && in_group);
