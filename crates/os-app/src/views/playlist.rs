@@ -1086,7 +1086,12 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
         // Level with the icon (its middle is iy + 5).
         let nf = Font::new(12);
         let ty = iy + 5.0 - ui.c.cap_mid(nf);
-        ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &pl::source_name(&s.session, c.source));
+        let mut name = pl::source_name(&s.session, c.source);
+        // An audio clip's own pitch after its name (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
+        if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
+            name = format!("{name} {p}");
+        }
+        ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &name);
     }
     // Content.
     let content = if c.muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
@@ -1207,13 +1212,13 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
     let Some(w) = s.session.samples.wave(&s.session.settings, path) else { return };
     let reversed = channel.sound.fx.flags & os_model::SampleFx::REVERSE != 0;
     let Some(area) = ui.c.paint_bounds() else { return };
-    let (w0, _) = pl::window(&s.session, c);
-    let ms_per_tick = pl::clip_to_src(&s.session, c, 1.0);
+    let (w0, w1) = pl::play_window(&s.session, c);
+    let (ms_per_tick, reverse_clip) = pl::clip_rate(&s.session, c);
+    let ppt = f64::from(g.ppt);
     let frames_per_ms = f64::from(w.rate) / 1000.0;
     let br = body.r;
     let mid = f64::from(br.y) + f64::from(br.h) / 2.0;
     let amp = f64::from(br.h / 2.0 - 2.0);
-    let ppt = f64::from(g.ppt);
     // Columns one device pixel wide, counted from the body's left edge (so a repaint of a strip draws the columns a
     // whole repaint draws), over the painted part and a few columns beyond it (the shape's ends change the pixels
     // next to them).
@@ -1246,16 +1251,18 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
     let offset = channel.sound.start_offset() as f32;
     let start = if offset.is_finite() { (f64::from(offset.clamp(0.0, 1.0)) * w.frames as f64).floor() } else { 0.0 };
     let frame_range = |da: f64, db: f64| {
-        let frame = |d: f64| start + (w0 + d / ppt * ms_per_tick) * frames_per_ms;
+        let frame = |d: f64| {
+            let ms = (d / ppt * ms_per_tick).clamp(0.0, (w1 - w0).max(0.0));
+            let position = if reverse_clip { w1 - ms } else { w0 + ms };
+            let frame = start + position * frames_per_ms;
+            if reversed { w.frames as f64 - frame } else { frame }
+        };
         let (a, b) = (frame(da), frame(db));
-        if reversed {
-            (w.frames as f64 - b, w.frames as f64 - a)
-        } else {
-            (a, b)
-        }
+        (a.min(b), a.max(b))
     };
     // Peaks from `da` to `db` px into the body.
     let range = |da: f64, db: f64| -> Option<(f32, f32)> {
+        if da / ppt * ms_per_tick >= w1 - w0 { return None; }
         let (a, b) = frame_range(da, db);
         if b <= 0.0 {
             return None;
@@ -1672,6 +1679,7 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
             pl::EditTarget::TrackHeight(_) => "Height in pixels. Enter applies, Esc cancels",
             pl::EditTarget::MixerInsert(_) => "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels",
             pl::EditTarget::MixerGroup(_) => "Group name: type, Enter creates the group, Esc cancels",
+            pl::EditTarget::MixerSubmix(_) => "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names",
             pl::EditTarget::Chords => "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels",
             pl::EditTarget::NoteProperty(_) => "Enter a whole number. Enter accepts the value, Esc cancels.",
             pl::EditTarget::ScriptNumber(_) => "Enter a number. Enter accepts the value, Esc cancels.",

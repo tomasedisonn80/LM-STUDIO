@@ -32,6 +32,8 @@ pub enum Flag {
     OneVoice,
     Porta,
     PortaVariable,
+    /// Tone > Velocity > Link velocity to volume: kept as the state's byte (`State::vel_vol`), not as a bool.
+    VelVol,
 }
 
 /// A setting.
@@ -69,6 +71,7 @@ fn flag_ref(st: &mut State, f: Flag) -> &mut bool {
         Flag::OneVoice => &mut st.one_voice,
         Flag::Porta => &mut st.porta,
         Flag::PortaVariable => &mut st.porta_variable,
+        Flag::VelVol => unreachable!("a byte, set by `set`"),
     }
 }
 
@@ -88,6 +91,7 @@ fn flag_of(st: &State, f: Flag) -> bool {
         Flag::OneVoice => st.one_voice,
         Flag::Porta => st.porta,
         Flag::PortaVariable => st.porta_variable,
+        Flag::VelVol => st.vel_vol != 0,
     }
 }
 
@@ -131,6 +135,7 @@ pub fn set(st: &mut State, f: Field, v: i32) {
         Field::Int(k) => st.ints[k] = v,
         Field::KeyPitch => st.key_pitch = v as u8,
         Field::VelocityVolume => st.vel_vol = v as u8,
+        Field::Flag(Flag::VelVol) => st.vel_vol = u8::from(v != 0),
         Field::Flag(g) => *flag_ref(st, g) = v != 0,
         Field::Part(a, p, k) => {
             let c = part_mut(st, a, p);
@@ -326,6 +331,7 @@ pub fn name(f: Field) -> String {
             Flag::OneVoice => "Limit to 1 voice per key",
             Flag::Porta => "Portamento",
             Flag::PortaVariable => "Variable portamento time",
+            Flag::VelVol => "Link velocity to volume",
         }
         .into(),
         Field::Part(_, p, k) => match (p, k) {

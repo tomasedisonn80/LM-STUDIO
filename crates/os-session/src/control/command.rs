@@ -365,6 +365,15 @@ pub enum Command {
         monitor: Option<String>,
         #[serde(default)]
         armed: Option<bool>,
+        /// The mute lock: solo and unsolo leave the track as it is.
+        #[serde(default)]
+        mute_lock: Option<bool>,
+        /// Delay audio output: a direct device output is delay-compensated (off: heard without the delay).
+        #[serde(default)]
+        delay_output: Option<bool>,
+        /// Adjust position of recorded audio: takes also move earlier by the recording path's plugin delay.
+        #[serde(default)]
+        adjust_recorded: Option<bool>,
     },
     /// The track back to a new track's settings, routed to the master; its name, colour, levels... go, its effects stay.
     ResetTrack { track: u32 },
@@ -614,6 +623,9 @@ pub enum Command {
     },
     /// Change a surface's layout without renumbering its outputs. Removing a control also disconnects its routes.
     EditSurfaceLayout { owner: u32, edit: crate::edit::automation::SurfaceLayout },
+    /// The automation clip on channel `channel` (an id) drives `targets` (automation target ids, in order; empty: none),
+    /// its Target links (spec: ui/automation-targets.md §3).
+    SetTargets { channel: u32, targets: Vec<u32> },
     /// A new arrangement after the others, a copy of arrangement `copy` when given, else empty; named `name`, else
     /// "Arrangement N" (a copy: "<name> #2"). The result names its id.
     AddArrangement {
@@ -982,6 +994,10 @@ pub struct ClipIn {
     pub window: Option<Vec<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<Vec<u8>>,
+    /// An audio clip's own semitones, cents, pan (−100..100) and reverse (0 / 1) (spec:
+    /// ui/playlist-clip-properties.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<[i8; 4]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u32>,
     /// Used internally for split pieces that belong to the same recorded pass.
@@ -1010,6 +1026,7 @@ impl ClipIn {
             muted: Some(c.muted),
             window: Some(c.window.map_or_else(Vec::new, |(a, b)| vec![a, b])),
             record: Some(c.raw.to_vec()),
+            props: Some([c.props.semitones, c.props.cents, c.props.pan, i8::from(c.props.reverse)]),
             id: (c.id.0 != 0).then_some(c.id.0),
             recording: c.recording,
             timeline_length: c.timeline_length.filter(|&len| c.id.is_none() && (c.window.is_none() || len == c.length)),
@@ -1088,6 +1105,12 @@ impl ClipIn {
                 return Err(format!("a clip's record is {} bytes", c.raw.len()));
             }
             c.raw.copy_from_slice(r);
+        }
+        if let Some([semis, cents, pan, rev]) = self.props {
+            c.set_pitch_semitones(i32::from(semis));
+            c.set_fine_cents(i32::from(cents));
+            c.props.pan = pan.clamp(-100, 100);
+            c.set_reversed(rev != 0);
         }
         Ok(c)
     }
@@ -1722,6 +1745,7 @@ impl Command {
                     SurfaceLayout::ApplyPreset { .. } => "Apply Control Surface preset",
                 }
             }
+            Command::SetTargets { .. } => "Automation clip targets",
             Command::DeleteArrangement { .. } => "Delete arrangement",
             Command::SetArrangement { .. } => "Arrangement name",
             Command::MoveContent { .. } => crate::edit::playlist::ARRANGER_EDIT,
@@ -1789,6 +1813,9 @@ impl Command {
             rec_source: None,
             monitor: None,
             armed: None,
+            mute_lock: None,
+            delay_output: None,
+            adjust_recorded: None,
         }
     }
 
@@ -1856,7 +1883,7 @@ impl Command {
             | Command::SetMisc { channel, .. }
             | Command::SetLayer { channel, .. } => Taken::Channel(Box::new(p.channels[channel_row(p, *channel)?].clone())),
             Command::SetStartValue { target, .. } => Taken::Start(*target, crate::init::placed(s, *target)),
-            Command::SetTrack { track, name: None, color: None, volume: None, pan: None, stereo: None, enabled: Some(_), polarity: None, swap: None, effects_enabled: None, separator: None, dock: None, threaded: None, latency_in: None, latency_out: None, audio_in: None, audio_out: None, rec_source: None, monitor: None, armed: None }
+            Command::SetTrack { track, name: None, color: None, volume: None, pan: None, stereo: None, enabled: Some(_), polarity: None, swap: None, effects_enabled: None, separator: None, dock: None, threaded: None, latency_in: None, latency_out: None, audio_in: None, audio_out: None, rec_source: None, monitor: None, armed: None, mute_lock: None, delay_output: None, adjust_recorded: None }
             | Command::SetEq { track, .. } | Command::SetSlot { track, .. } => {
                 Taken::Track(Box::new(p.mixer[track_place_including_current(p, *track)?].clone()))
             }
@@ -1907,7 +1934,7 @@ impl Command {
             Command::AddArrangement { .. } | Command::DeleteArrangement { .. } => Taken::Project(Box::new(Side::of(s))),
             Command::SetArrangement { arrangement, .. } => Taken::Arrangement(Box::new(arrangement_of(p, *arrangement)?.clone())),
             Command::SetPoints { channel, .. } => Taken::Points(*channel, auto_of(p, *channel)?.points.clone()),
-            Command::SetAutomationTargets { channel, .. } => Taken::AutomationTargets(*channel, auto_of(p, *channel)?.targets.clone()),
+            Command::SetAutomationTargets { channel, .. } | Command::SetTargets { channel, .. } => Taken::AutomationTargets(*channel, auto_of(p, *channel)?.targets.clone()),
             Command::SetAutomationTempoRange { channel, .. } => Taken::AutomationTempoRange(*channel, auto_of(p, *channel)?.tempo_range),
             Command::SetControllerLink { .. } | Command::SetControllerMapping { .. } => Taken::ControllerLinks(p.controller_links.clone()),
             Command::SetSurfaceControl { owner, .. } => {
@@ -2636,7 +2663,7 @@ impl Command {
                 crate::edit::mixer::delete_track_in(s, n);
                 none
             }
-            Command::SetTrack { track, name, color, volume, pan, stereo, enabled, polarity, swap, effects_enabled, separator, dock, threaded, latency_in, latency_out, audio_in, audio_out, rec_source, monitor, armed } => {
+            Command::SetTrack { track, name, color, volume, pan, stereo, enabled, polarity, swap, effects_enabled, separator, dock, threaded, latency_in, latency_out, audio_in, audio_out, rec_source, monitor, armed, mute_lock, delay_output, adjust_recorded } => {
                 let monitor = match monitor.as_deref() {
                     None => None,
                     Some("off") => Some(os_model::MONITOR_OFF),
@@ -2664,7 +2691,7 @@ impl Command {
                 let max = crate::typein::LATENCY_MAX_MS;
                 let latency_in = latency_in.map(|v| unit("latency_in", v, -max, max)).transpose()?;
                 let latency_out = latency_out.map(|v| unit("latency_out", v, -max, max)).transpose()?;
-                let mute_only = name.is_none() && color.is_none() && volume.is_none() && pan.is_none() && stereo.is_none() && polarity.is_none() && swap.is_none() && effects_enabled.is_none() && separator.is_none() && dock.is_none() && threaded.is_none() && latency_in.is_none() && latency_out.is_none() && audio_in.is_none() && audio_out.is_none() && rec_source.is_none() && monitor.is_none() && armed.is_none();
+                let mute_only = name.is_none() && color.is_none() && volume.is_none() && pan.is_none() && stereo.is_none() && polarity.is_none() && swap.is_none() && effects_enabled.is_none() && separator.is_none() && dock.is_none() && threaded.is_none() && latency_in.is_none() && latency_out.is_none() && audio_in.is_none() && audio_out.is_none() && rec_source.is_none() && monitor.is_none() && armed.is_none() && delay_output.is_none() && adjust_recorded.is_none();
                 let place = if mute_only { track_place_including_current(&s.project, track)? } else { track_place(&s.project, track)? };
                 let m = &mut s.project.get_mut().mixer[place];
                 if let Some(n) = name {
@@ -2696,6 +2723,15 @@ impl Command {
                 }
                 if let Some(v) = separator {
                     m.separator = v;
+                }
+                if let Some(v) = mute_lock {
+                    m.mute_lock = v;
+                }
+                if let Some(v) = delay_output {
+                    m.delay_output = v;
+                }
+                if let Some(v) = adjust_recorded {
+                    m.adjust_recorded = v;
                 }
                 if let Some(v) = dock {
                     m.dock = v;
@@ -3449,7 +3485,7 @@ impl Command {
                 s.touched.repaint = true;
                 none
             }
-            Command::SetAutomationTargets { channel, targets } => {
+            Command::SetAutomationTargets { channel, targets } | Command::SetTargets { channel, targets } => {
                 let row = channel_row(&s.project, channel)?;
                 let index = s.project.channels[row].index;
                 let before = &auto_of(&s.project, channel)?.targets;
@@ -4007,10 +4043,13 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         }
         Taken::Track(m) => {
             if let Ok(place) = track_place_including_current(&s.project, m.id.0) {
-                // Undo leaves its light and its arming as they are (arming is no part of the track, track-io.md §2.3).
-                let (on, armed) = (s.project.mixer[place].enabled, s.project.mixer[place].armed);
-                s.project.get_mut().mixer[place] = *m;
-                (s.project.get_mut().mixer[place].enabled, s.project.get_mut().mixer[place].armed) = (on, armed);
+                // Undo leaves its light, its mute lock and its arming as they are (arming is no part of the track,
+                // track-io.md §2.3; the lock is no step, ui/mixer-selection.md §4).
+                let cur = &s.project.mixer[place];
+                let (on, locked, armed) = (cur.enabled, cur.mute_lock, cur.armed);
+                let t = &mut s.project.get_mut().mixer[place];
+                *t = *m;
+                (t.enabled, t.mute_lock, t.armed) = (on, locked, armed);
             }
         }
         Taken::Pattern(p) => {
@@ -4297,7 +4336,8 @@ fn restore(s: &mut crate::session::Session, side: Side) {
 /// with the project: a step that made one (a MIDI file imported) takes it away.
 struct Mutes {
     channels: std::collections::HashMap<u32, (bool, bool, bool)>,
-    tracks: std::collections::HashMap<u32, bool>,
+    /// Each track's light and mute lock.
+    tracks: std::collections::HashMap<u32, (bool, bool)>,
     /// The song mode and performance mode: no step either.
     song_mode: Option<bool>,
     performance: Option<bool>,
@@ -4307,7 +4347,7 @@ impl Mutes {
     fn of(p: &Project) -> Mutes {
         Mutes {
             channels: p.channels.iter().map(|c| (c.id.0, (c.enabled, c.rack.locked, c.rack.zipped))).collect(),
-            tracks: p.mixer.iter().map(|m| (m.id.0, m.enabled)).collect(),
+            tracks: p.mixer.iter().map(|m| (m.id.0, (m.enabled, m.mute_lock))).collect(),
             song_mode: p.song_mode,
             performance: p.performance,
         }
@@ -4321,8 +4361,8 @@ impl Mutes {
             }
         }
         for m in &mut p.mixer {
-            if let Some(&on) = self.tracks.get(&m.id.0) {
-                m.enabled = on;
+            if let Some(&(on, locked)) = self.tracks.get(&m.id.0) {
+                (m.enabled, m.mute_lock) = (on, locked);
             }
         }
     }

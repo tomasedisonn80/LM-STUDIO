@@ -4475,6 +4475,41 @@ mod tests {
         assert!(samples.fold(0.0f32, f32::max) > 0.01, "the notes are heard");
     }
 
+    /// Abort stops a running export without publishing incomplete output.
+    #[test]
+    fn aborting_an_export_does_not_publish_partial_output() {
+        struct Slow(Arc<AtomicBool>);
+        impl os_engine::HostedEffect for Slow {
+            fn process_fx(&mut self, _rate: u32, _left: &mut [f32], _right: &mut [f32]) {
+                self.0.store(true, Ordering::Release);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        let (_, project) = looping_engine();
+        let entered = Arc::new(AtomicBool::new(false));
+        let t = Transport::new(None);
+        t.set_effects(vec![(0, 0, Arc::new(Mutex::new(Slow(entered.clone()))) as SharedEffect)]);
+        let path = std::env::temp_dir().join(format!("openstudio-abort-test-{}.wav", std::process::id()));
+        t.export(&project, PlayMode::Pattern(1), 48000, crate::export::Job::wav(&path));
+        let t0 = Instant::now();
+        while !entered.load(Ordering::Acquire) {
+            assert!(t0.elapsed() < Duration::from_secs(10), "the export runs");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(t.cancel_export());
+        let r = loop {
+            match t.export_status() {
+                Export::Done(r) => break r,
+                _ if t0.elapsed() > Duration::from_secs(30) => panic!("export did not end"),
+                _ => std::thread::sleep(Duration::from_millis(2)),
+            }
+        };
+        let e = r.expect_err("aborted");
+        assert_eq!(e, crate::export::CANCELLED);
+        assert!(!path.exists(), "cancelled render must not publish output");
+        assert_eq!(t.state(), State::Stopped);
+    }
+
     /// Playback started in the middle of the song comes in from silence over the fade, then at full level.
     #[test]
     fn a_stream_that_starts_from_silence_fades_in() {

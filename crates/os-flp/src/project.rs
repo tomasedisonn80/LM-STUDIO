@@ -51,6 +51,10 @@ mod id {
     pub const CURRENT_ARRANGEMENT: u8 = 100;
     /// Playlist view: scroll, time zoom, track height (spec: flp/events/playlist.md "Playlist view").
     pub const PLAYLIST_VIEW: u8 = 242;
+    /// The piano roll's scale highlighting: i32 mode, i32 root (spec: ui/piano-scale-highlighting.md §5).
+    pub const SCALE_HIGHLIGHT: u8 = 243;
+    /// The event that ends an FL file, after 243 (spec: flp/events/mixer.md "Where the mixer sits"; meaning unknown).
+    pub const FILE_END: u8 = 47;
 
     pub const CH_START: u8 = 64;
     pub const CH_END: u8 = 51;
@@ -411,6 +415,8 @@ struct Layout {
     current_pattern: Option<usize>,
     current_arrangement: Option<usize>,
     playlist_view: Option<usize>,
+    /// Event 243, near the end of the file.
+    scale_highlight: Option<usize>,
     channels: Vec<ChannelLoc>,
     patterns: BTreeMap<u16, PatternLoc>,
     /// Index just past the last pattern metadata block.
@@ -718,6 +724,7 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                 }
             }
             (Region::Mixer, id::MX_PARAMS) => l.mixer_params = Some(i),
+            (_, id::SCALE_HIGHLIGHT) => l.scale_highlight = Some(i),
             _ => {}
         }
         i += 1;
@@ -849,6 +856,7 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
         main_pitch: l.main_pitch.map(|i| int(&events[i]) as u16 as i16),
         main_volume: main_volume(l.mixer_params.and_then(|i| events[i].data()).unwrap_or(&[])),
         playlist_view: l.playlist_view.and_then(|i| events[i].data()).and_then(PlaylistView::from_bytes),
+        scale_highlight: l.scale_highlight.and_then(|i| events[i].data()).and_then(os_model::ScaleHighlight::from_bytes),
         work_time: l.work_time.and_then(|i| events[i].data()).and_then(work_time_from),
         show_info: l.show_info.map(|i| int(&events[i]) != 0),
         // Events 167 and 202 (spec: ui/data-folder.md §2); 202 is read as it is, empty or not.
@@ -1567,6 +1575,7 @@ fn decode_clip(r: &[u8]) -> Clip {
         automation_lfo_ticks: 0,
         recording: None,
         raw,
+        props: Default::default(),
     }
 }
 
@@ -1611,25 +1620,33 @@ fn encode_clip(c: &Clip) -> [u8; CLIP_LEN] {
     r
 }
 
-/// Clip records of `len` bytes sorted by position. A clip without an id, or with one already used (a copy), gets
-/// the next free id (spec: playlist.md, byte 32). 80-byte records hold 0 at bytes 76..79 (spec: flp/layouts.md).
-fn encode_clips(clips: &[Clip], len: usize) -> Vec<u8> {
-    let mut sorted = clips.to_vec();
-    sorted.sort_by_key(|c| c.position);
-    let reserved: std::collections::HashSet<_> = sorted.iter().map(Clip::id).collect();
+/// Stable positional order and file IDs shared by FLP encoding and native clip properties.
+pub fn clip_file_order(clips: &[Clip]) -> Vec<(usize, u32)> {
+    let mut order: Vec<usize> = (0..clips.len()).collect();
+    order.sort_by_key(|&i| clips[i].position);
+    let mut reserved: std::collections::HashSet<_> = clips.iter().map(Clip::id).collect();
     let advance = |id: u32| id.wrapping_add(1).max(1);
     let mut next = advance(reserved.iter().copied().max().unwrap_or(0));
     let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::with_capacity(sorted.len() * len);
-    for c in &mut sorted {
-        if c.id() == 0 || !seen.insert(c.id()) {
-            while reserved.contains(&next) {
+    order.into_iter().map(|i| {
+        let mut id = clips[i].id();
+        if id == 0 || !seen.insert(id) {
+            while !reserved.insert(next) {
                 next = advance(next);
             }
-            c.set_id(next);
+            id = next;
             next = advance(next);
         }
-        let mut r = encode_clip(c);
+        (i, id)
+    }).collect()
+}
+
+fn encode_clips(clips: &[Clip], len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(clips.len() * len);
+    for (i, id) in clip_file_order(clips) {
+        let mut c = clips[i];
+        c.set_id(id);
+        let mut r = encode_clip(&c);
         if len < CLIP_LEN {
             r[76..80].fill(0);
         }
@@ -2048,6 +2065,12 @@ const MX_FLAG_UNTHREADED: u8 = 0x10;
 const MX_FLAG_DOCK: u8 = 0xC0;
 const MX_FLAG_DOCK_SHIFT: u8 = 6;
 const MX_FLAG5_SEPARATOR: u8 = 0x04;
+/// Flag 0x0800: the mute lock (spec: flp/layouts.md, ui/mixer-selection.md §4).
+const MX_FLAG5_LOCK: u8 = 0x08;
+/// Flags 0x4000 and 0x8000, set when the latency menus' Delay audio output / Adjust position of recorded audio are off
+/// (spec: flp/layouts.md "A mixer track's record (event 236)").
+const MX_FLAG5_NO_DELAY_OUT: u8 = 0x40;
+const MX_FLAG5_NO_ADJUST_REC: u8 = 0x80;
 
 fn track_flags(d: Option<&[u8]>) -> Option<u8> {
     d.filter(|d| d.len() >= 8).map(|d| d[4])
@@ -2126,9 +2149,12 @@ fn with_flags(b: u8, m: &MixerTrack, last: bool) -> u8 {
     b
 }
 
-/// The second flag byte with the track's separator.
+/// The second flag byte with the track's separator, mute lock and the latency menus' two checks.
 fn with_flags5(b: u8, m: &MixerTrack) -> u8 {
-    if m.separator { b | MX_FLAG5_SEPARATOR } else { b & !MX_FLAG5_SEPARATOR }
+    let b = if m.separator { b | MX_FLAG5_SEPARATOR } else { b & !MX_FLAG5_SEPARATOR };
+    let b = if m.delay_output { b & !MX_FLAG5_NO_DELAY_OUT } else { b | MX_FLAG5_NO_DELAY_OUT };
+    let b = if m.adjust_recorded { b & !MX_FLAG5_NO_ADJUST_REC } else { b | MX_FLAG5_NO_ADJUST_REC };
+    if m.mute_lock { b | MX_FLAG5_LOCK } else { b & !MX_FLAG5_LOCK }
 }
 
 /// A mixer track's slot area (spec: flp/events/mixer.md "Slot sub-block"): the events between its flags (236) and its
@@ -2412,7 +2438,11 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         // The last ("current") track keeps a new track's docking (`with_flags`).
         let last = index > 0 && n + 1 == l.mixer.len();
         let dock = flags.filter(|_| !last).map_or(fresh.dock, |b| ((b & MX_FLAG_DOCK) >> MX_FLAG_DOCK_SHIFT).min(os_model::DOCK_RIGHT));
-        let separator = track_flags5(m.flags.and_then(|i| events[i].data())).is_some_and(|b| b & MX_FLAG5_SEPARATOR != 0);
+        let flags5 = track_flags5(m.flags.and_then(|i| events[i].data()));
+        let separator = flags5.is_some_and(|b| b & MX_FLAG5_SEPARATOR != 0);
+        let mute_lock = flags5.is_some_and(|b| b & MX_FLAG5_LOCK != 0);
+        let delay_output = !flags5.is_some_and(|b| b & MX_FLAG5_NO_DELAY_OUT != 0);
+        let adjust_recorded = !flags5.is_some_and(|b| b & MX_FLAG5_NO_ADJUST_REC != 0);
         let (latency_out, latency_in) = m.flags.and_then(|i| events[i].data()).map_or((0.0, 0.0), |d| track_latency(d, old));
         out.push(MixerTrack {
             index,
@@ -2425,6 +2455,9 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
             threaded: !flag(MX_FLAG_UNTHREADED, false),
             dock,
             separator,
+            mute_lock,
+            delay_output,
+            adjust_recorded,
             slots,
             routes,
             send_levels: mixer_param_records(params)
@@ -3338,6 +3371,16 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             (None, None) => {}
         }
     }
+    // Scale highlighting (event 243): in place, else before the 47 that ends FL's files, else at the end.
+    if let Some(h) = project.scale_highlight.filter(|&h| Some(h) != current.scale_highlight) {
+        match l.scale_highlight {
+            Some(i) => set_data(&mut events[i], h.to_bytes()),
+            None => {
+                let at = if events.last().is_some_and(|e| e.id == id::FILE_END) { events.len() - 1 } else { events.len() };
+                inserts.push((at, Event::new(id::SCALE_HIGHLIGHT, Value::var(h.to_bytes()))));
+            }
+        }
+    }
     if let Some(at) = arr_end.filter(|_| !skip_arrangements) {
         let added: Vec<Event> = project
             .arrangements
@@ -3505,7 +3548,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
         let latency = (m.latency_out, m.latency_in);
         let relatency = latency != (old.latency_out, old.latency_in);
-        let switches = |m: &MixerTrack| (m.enabled, m.polarity, m.swap, m.slots_enabled, m.threaded, m.dock, m.separator);
+        let switches = |m: &MixerTrack| (m.enabled, m.polarity, m.swap, m.slots_enabled, m.threaded, m.dock, m.separator, m.mute_lock, m.delay_output, m.adjust_recorded);
         if relatency || switches(m) != switches(old) {
             if let Some(i) = ml.flags {
                 match (track_flags(events[i].data()), track_flags5(events[i].data())) {
@@ -4190,6 +4233,9 @@ pub fn create(project: &Project) -> Result<FlpFile, ProjectError> {
         if !project.mixer.is_empty() {
             ev.extend(mixer_events(&project.mixer, project.main_volume, enc));
         }
+    }
+    if let Some(h) = project.scale_highlight {
+        ev.push(Event::new(id::SCALE_HIGHLIGHT, Value::var(h.to_bytes())));
     }
     let mut header = Vec::with_capacity(6);
     header.extend(0u16.to_le_bytes()); // format
@@ -5229,6 +5275,59 @@ mod tests {
             (0x4C, 0x04),
             (0x5C, 0)
         ]);
+    }
+
+    /// The mute lock is flag 0x0800 of event 236, byte 5 bit 0x08, beside the separator (spec: flp/layouts.md "A mixer
+    /// track's record", ui/mixer-selection.md §4: FL's locked.flp against unlocked.flp).
+    #[test]
+    fn mixer_mute_lock_round_trips() {
+        use os_model::MixerTrack;
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..6).map(MixerTrack::new).collect();
+        p.mixer[5].routes.clear();
+        p.mixer[2].mute_lock = true;
+        p.mixer[3].mute_lock = true;
+        p.mixer[3].separator = true;
+        p.mixer[3].enabled = false;
+        let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        let rec = |f: &FlpFile, t: usize| events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[5];
+        assert_eq!([rec(&file, 1), rec(&file, 2), rec(&file, 3)], [0, 0x08, 0x0C]);
+        let back = load(&file).unwrap();
+        assert_eq!(back.mixer, p.mixer);
+        let mut edited = back.clone();
+        edited.mixer[2].mute_lock = false;
+        edited.mixer[1].mute_lock = true;
+        apply(&edited, &mut file).unwrap();
+        let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!(again.mixer, edited.mixer);
+        assert_eq!([rec(&file, 1), rec(&file, 2), rec(&file, 3)], [0x08, 0, 0x0C]);
+    }
+
+    /// The latency menus' Delay audio output and Adjust position of recorded audio are on while flags 0x4000 / 0x8000
+    /// of event 236 (byte 5 bits 0x40 / 0x80) are clear (spec: flp/layouts.md "A mixer track's record").
+    #[test]
+    fn mixer_latency_checks_round_trip() {
+        use os_model::MixerTrack;
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..4).map(MixerTrack::new).collect();
+        p.mixer[1].delay_output = false;
+        p.mixer[2].adjust_recorded = false;
+        let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        let rec = |f: &FlpFile, t: usize| events_of(f).unwrap().iter().filter(|e| e.id == id::MX_FLAGS).nth(t).unwrap().data().unwrap()[5];
+        assert_eq!([rec(&file, 1), rec(&file, 2), rec(&file, 3)], [0x40, 0x80, 0]);
+        let back = load(&file).unwrap();
+        assert_eq!(back.mixer, p.mixer);
+        assert!(back.mixer[3].delay_output && back.mixer[3].adjust_recorded, "on by default");
+        let mut edited = back.clone();
+        edited.mixer[1].delay_output = true;
+        edited.mixer[3].delay_output = false;
+        edited.mixer[3].adjust_recorded = false;
+        apply(&edited, &mut file).unwrap();
+        let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!(again.mixer, edited.mixer);
+        assert_eq!([rec(&file, 1), rec(&file, 2), rec(&file, 3)], [0, 0x80, 0xC0]);
     }
 
     /// Song or pattern mode (event 9, one byte right after 67; spec: flp/engine-events.md "Project"): `create` writes it
@@ -6680,6 +6779,41 @@ mod tests {
         let at = ids.iter().position(|&i| i == id::PLAYLIST_VIEW).expect("event 242 added");
         assert_eq!(ids[at + 1], id::CURRENT_ARRANGEMENT);
         assert_eq!(load(&file).unwrap().playlist_view, Some(v));
+    }
+
+    /// Scale highlighting (event 243: i32 mode, i32 root) is written at the end, reads back, takes edits in place and
+    /// is added before a closing 47 (spec: ui/piano-scale-highlighting.md §5).
+    #[test]
+    fn scale_highlight_round_trips() {
+        use os_model::ScaleHighlight;
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        let d_major = ScaleHighlight { mode: 0, root: 2 };
+        p.scale_highlight = Some(d_major);
+        let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        let e = file.events().last().unwrap();
+        assert_eq!((e.id, e.data().unwrap()), (id::SCALE_HIGHLIGHT, &[0, 0, 0, 0, 2, 0, 0, 0][..]));
+        assert_eq!(load(&file).unwrap().scale_highlight, Some(d_major));
+
+        let mut edited = load(&file).unwrap();
+        edited.scale_highlight = Some(ScaleHighlight { mode: ScaleHighlight::AUTOMATIC, root: 0 });
+        apply(&edited, &mut file).unwrap();
+        let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
+        assert_eq!(file.events().filter(|e| e.id == id::SCALE_HIGHLIGHT).count(), 1);
+        let e = file.events().last().unwrap();
+        assert_eq!(e.data().unwrap(), &[0xfd, 0xff, 0xff, 0xff, 0, 0, 0, 0][..]);
+
+        // A file without 243 that ends in 47, as FL's do, gets it right before the 47.
+        let mut bare = p.clone();
+        bare.scale_highlight = None;
+        let mut file = create(&bare).unwrap();
+        events_of_mut(&mut file).unwrap().push(Event::new(id::FILE_END, Value::U8(0)));
+        let mut file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
+        assert_eq!(load(&file).unwrap().scale_highlight, None);
+        apply(&p, &mut file).unwrap();
+        let ids: Vec<u8> = file.events().map(|e| e.id).collect();
+        assert_eq!(ids[ids.len() - 2..], [id::SCALE_HIGHLIGHT, id::FILE_END]);
+        assert_eq!(load(&file).unwrap().scale_highlight, Some(d_major));
     }
 
     /// Event 223 records: `position, channel << 16 | param, value` (spec: flp/events/patterns.md).

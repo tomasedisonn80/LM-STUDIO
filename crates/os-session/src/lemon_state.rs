@@ -79,6 +79,7 @@ pub const FEATURES: &[&str] = &[
     CONTROL_SURFACE_AUTOMATION, CONTAINER_AUDIO_ROUTING, CONTAINER_AUXILIARY_AUDIO, CONTAINER_AUXILIARY_OUTPUTS,
     CONTAINER_NOTE_INPUTS, CONTAINER_MACROS, CONTAINER_NOTE_ROUTES, CONTAINER_OUTPUT_TRACKS, CONTAINER_INPUT_PORTS, CONTAINER_EVENT_SOURCE_PORTS,
     PROJECT_MIDI, PROJECT_EXPRESSIVE_MIDI, PROJECT_NRPN, AUTOMATION_TEMPO_RANGE, CHANNEL_PITCH_RANGE, MIDI_OUT_CONTROLLERS, AUTOMATION_LFO_CONTINUATION,
+    crate::clip_reverse::FEATURE,
 ];
 
 /// The features of [`FEATURES`] that `s` uses.
@@ -172,6 +173,9 @@ fn used(s: &crate::session::Session) -> Vec<&'static str> {
     if crate::remote::project_links(s).any(|link| matches!(link.controller, crate::remote::Controller::Nrpn(_))) {
         features.push(PROJECT_NRPN);
     }
+    if crate::clip_reverse::used(&s.project) {
+        features.push(crate::clip_reverse::FEATURE);
+    }
     features
 }
 
@@ -245,6 +249,7 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     v.push(lemon::pattern_groups_event(&s.project));
     v.push(soundfont_quality(s));
     v.push(vocoder_contour(s));
+    v.push(crate::clip_reverse::event(&s.project));
     v
 }
 
@@ -323,14 +328,21 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         return;
     }
     let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
-    // Restore stable object ids first so downstream UI state and control-plane clients keep their references.
+    // Clip properties refer to the FLP clip record IDs, before restoring native IDs.
+    let legacy = read(lemon::RECORDING_TAKES);
+    if let Some(d) = read(lemon::CLIP_PROPS).or_else(|| {
+        legacy.clone().filter(|d| lemon::legacy_clip_or_take_payload(d, 10))
+    }) {
+        crate::clip_reverse::read(s.project.get_mut(), &d[1..]);
+    }
+    // Restore stable object IDs before applying state keyed by native IDs.
     if let Some(d) = read(lemon::OBJECT_IDS) {
         read_object_ids(s, &d[1..]);
     }
     if let Some(d) = read(lemon::EFFECT_OUTPUTS) {
         read_effect_outputs(s.project.get_mut(), &d[1..]);
     }
-    if let Some(d) = read(lemon::RECORDING_TAKES) {
+    if let Some(d) = legacy.filter(|d| lemon::legacy_clip_or_take_payload(d, 12)) {
         read_recording_takes(s, &d[1..]);
     }
     s.project_midi_links.clear();

@@ -385,23 +385,31 @@ pub fn segment_level(c: &Curve, i: usize, x: f64) -> f32 {
 
 /// The harmonics' levels (the largest 1) and phases (in cycles) of the operator's table: the shape as sines.
 pub fn harmonics_of(op: &OpBlock, smooth: bool) -> (Vec<f32>, Vec<f32>) {
-    let t = crate::wave::build(op, smooth).t;
-    analyze_cycle(&t[..crate::wave::N], op.levels.len())
+    harmonics_of_cycle(&cycle(op, smooth), op.levels.len())
 }
 
-fn analyze_cycle(samples: &[f32], h: usize) -> (Vec<f32>, Vec<f32>) {
-    let n = samples.len();
+/// One cycle of the operator's wave as it plays (the table, `wave::N` values).
+pub fn cycle(op: &OpBlock, smooth: bool) -> Vec<f32> {
+    let mut t = crate::wave::build(op, smooth).t;
+    t.truncate(crate::wave::N);
+    t
+}
+
+/// The first `h` harmonics' levels (the largest 1) and phases (in cycles) of one cycle of a wave, `t`. Harmonics the
+/// cycle has too few values to hold (at or above half its length) are 0.
+pub fn harmonics_of_cycle(t: &[f32], h: usize) -> (Vec<f32>, Vec<f32>) {
+    let n = t.len();
     let mut mag = vec![0f64; h];
     let mut ph = vec![0f32; h];
-    let w = std::f64::consts::TAU / n as f64;
-    let mean = samples.iter().map(|&x| f64::from(x)).sum::<f64>() / n as f64;
-    for k in 0..h.min(n / 2) {
+    let w = std::f64::consts::TAU / n.max(1) as f64;
+    let mean = t.iter().map(|&x| f64::from(x)).sum::<f64>() / n.max(1) as f64;
+    for k in 0..h.min(n.saturating_sub(1) / 2) {
         let f = (k + 1) as f64 * w;
         // A harmonic L sin(f j + 2 pi phase) gives these sums N/2 L sin(2 pi phase), N/2 L cos(2 pi phase).
         let (mut re, mut im) = (0.0, 0.0);
         let (step_c, step_s) = (f.cos(), f.sin());
         let (mut c, mut s) = (1.0f64, 0.0f64);
-        for &x in samples {
+        for &x in t {
             let centered = f64::from(x) - mean;
             re += centered * c;
             im += centered * s;
@@ -450,7 +458,7 @@ fn resampled_harmonics(frames: usize, harmonics: usize, at: impl Fn(usize) -> f3
         let mix = (position - lo as f64) as f32;
         sample(lo) * (1.0 - mix) + sample((lo + 1) % frames) * mix
     }).collect();
-    Some(analyze_cycle(&cycle, harmonics))
+    Some(harmonics_of_cycle(&cycle, harmonics))
 }
 
 /// Imports one period as additive harmonics. Sample playback parameters and the source file are outside the patch.
@@ -471,6 +479,49 @@ fn replace_harmonics(op: &mut OpBlock, levels: Vec<f32>, phases: Vec<f32>) {
     for f in [HALF_WAVE, GATE, ABSOLUTE] {
         op.flags[f] = 0;
     }
+}
+
+/// Analyze single-cycle waveform: the harmonics take those of `t`, one cycle of a wave (a whole file's frames), and
+/// the shape settings that bend it go to 0, as when a shape is converted. False (nothing changes) for a cycle of
+/// fewer than 3 values or a silent one.
+pub fn analyze_cycle(op: &mut OpBlock, t: &[f32]) -> bool {
+    let (levels, phases) = harmonics_of_cycle(t, op.levels.len());
+    if levels.iter().all(|&l| l == 0.0) {
+        return false;
+    }
+    (op.levels, op.phases) = (levels, phases);
+    for k in [0, 1, 2, 3] {
+        op.shape[k] = 0;
+    }
+    for f in [HALF_WAVE, GATE, ABSOLUTE] {
+        op.flags[f] = 0;
+    }
+    true
+}
+
+/// Export single-cycle waveform: one cycle as a mono WAV file of 32-bit floats (`wave::N` frames at 44100 Hz:
+/// Lemon Studio's choice of form).
+pub fn cycle_wav(t: &[f32]) -> Vec<u8> {
+    const RATE: u32 = 44100;
+    let data = (t.len() * 4) as u32;
+    let mut w = Vec::with_capacity(44 + data as usize);
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + data).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes());
+    // IEEE float, one channel, the rate, bytes per second, block align, bits.
+    w.extend_from_slice(&3u16.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes());
+    w.extend_from_slice(&RATE.to_le_bytes());
+    w.extend_from_slice(&(RATE * 4).to_le_bytes());
+    w.extend_from_slice(&4u16.to_le_bytes());
+    w.extend_from_slice(&32u16.to_le_bytes());
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&data.to_le_bytes());
+    for &x in t {
+        w.extend_from_slice(&x.to_le_bytes());
+    }
+    w
 }
 
 /// Transpose one octave up: harmonic `h` moves to `2 h`.
@@ -590,6 +641,32 @@ mod tests {
         c.sustain = 2;
         c.prepare();
         c
+    }
+
+    /// A cycle of any length gives its harmonics in the operator's terms (`L sin(f j + 2 pi phase)`, the largest 1);
+    /// harmonics a short cycle cannot hold are 0; a silent cycle changes nothing; the WAV holds the cycle as floats.
+    #[test]
+    fn single_cycle_harmonics() {
+        let n = 100;
+        let t: Vec<f32> = (0..n)
+            .map(|j| {
+                let x = std::f64::consts::TAU * j as f64 / n as f64;
+                (0.5 * (3.0 * x + std::f64::consts::TAU * 0.25).sin() + 0.25 * (5.0 * x).sin()) as f32
+            })
+            .collect();
+        let (l, p) = harmonics_of_cycle(&t, 256);
+        assert!((l[2] - 1.0).abs() < 1e-5 && (l[4] - 0.5).abs() < 1e-5, "{:?}", &l[..6]);
+        assert!((p[2] - 0.25).abs() < 1e-5 && p[4].abs() < 1e-5);
+        assert!(l[49..].iter().all(|&v| v == 0.0));
+        let mut op = OpBlock::default();
+        op.shape[0] = 300;
+        assert!(!analyze_cycle(&mut op, &[0.0; 64]));
+        assert_eq!(op.shape[0], 300);
+        assert!(analyze_cycle(&mut op, &t));
+        assert_eq!((op.shape[0], op.levels[2]), (0, l[2]));
+        let w = cycle_wav(&t);
+        assert_eq!((&w[..4], &w[8..12], w.len()), (&b"RIFF"[..], &b"WAVE"[..], 44 + 4 * n));
+        assert_eq!(f32::from_le_bytes(w[48..52].try_into().unwrap()), t[1]);
     }
 
     /// A point moves between its neighbours; adding and deleting keep the other points' times and the markers.

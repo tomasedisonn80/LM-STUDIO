@@ -17,7 +17,34 @@ use crate::meters;
 use crate::mixer::{self as mx, MHit};
 use crate::icons::{self, Icon};
 
+/// The Wide layout's strip pitch (and the master strip's in every layout).
 pub const STRIP_W: f32 = 44.0;
+
+/// An insert strip's pitch in mixer layout `layout` (an index into `mixer::LAYOUTS`; spec: ui/mixer.md §6.4), or
+/// `None` for a layout not drawn yet. Only Wide's 44 px was measured; the other widths are Lemon Studio's own choice
+/// (Wide 2 and Wide 3 progressively wider). A wider strip keeps Wide's controls, centred in the extra room.
+pub fn layout_strip_w(layout: u8) -> Option<f32> {
+    (layout < 8).then(|| mx::strip_layout(layout).width)
+}
+
+/// Height (unscaled) of the name row under the meter in an "alt" layout (Lemon Studio's choice, not measured).
+pub const NAME_ROW: f32 = 18.0;
+
+/// Whether mixer layout `layout` puts the track names under the peak meters (the "alt" layouts, spec §6.4).
+pub fn names_under(layout: u8) -> bool {
+    layout == mx::WIDE_ALT
+}
+
+/// The name row under an "alt" layout's meter: from the shortened meter's bottom `y0` to Wide's meter bottom `y1`,
+/// across the strip less 2 px each side.
+pub fn name_row(left: f32, w: f32, y0: f32, y1: f32) -> Rect {
+    Rect::new(left + 2.0, y0 + 2.0, w - 4.0, y1 - y0 - 2.0)
+}
+
+/// The insert strips' pitch in the current mixer layout.
+pub fn strip_w(s: &State) -> f32 {
+    layout_strip_w(s.mixer.layout).unwrap_or(STRIP_W)
+}
 /// The gap a track's Separator puts before its strip (measured: 6 px).
 pub const SEP_W: f32 = 6.0;
 /// The level scale comes before the fixed master strip.
@@ -31,11 +58,13 @@ pub struct Docks {
     pub parts: [Vec<(u16, f32, bool)>; 3],
     pub widths: [f32; 3],
     master_end: f32,
+    /// The insert strips' pitch (`strip_w`).
+    pub w: f32,
 }
 
 pub fn docks(s: &State) -> Docks {
     let master_end = SCALE_W + mx::strip_layout(s.mixer.master_layout()).width;
-    let mut d = Docks { parts: Default::default(), widths: [0.0; 3], master_end };
+    let mut d = Docks { parts: Default::default(), widths: [0.0; 3], master_end, w: s.mixer.strip_width() };
     let width = s.mixer.strip_width();
     for n in 1..=mx::inserts(&s.session) {
         let (dock, sep) = mx::track(&s.session, n).map_or((os_model::DOCK_MIDDLE, false), |m| (m.dock.min(os_model::DOCK_RIGHT), m.separator));
@@ -48,6 +77,11 @@ pub fn docks(s: &State) -> Docks {
         d.widths[p] += width;
     }
     d
+}
+
+/// How far a strip of width `w` moves Wide's controls right (centring them; 0 at Wide).
+pub fn inset(w: f32) -> f32 {
+    (w - STRIP_W) / 2.0
 }
 
 impl Docks {
@@ -326,7 +360,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         super::scrollbar(ui, sb, false, scroll, area.w, content, crate::app::Scroll::MixerX);
     }
     chevron(ui, area.x + 5.0, bottom - 9.5, false, ui.t.s(0x5d6366));
-    cables(ui, s, strips, &docks, scroll, bottom);
+    // View ▸ Routing cables off draws none (spec: ui/mixer.md §6.2.1).
+    if mx::view_opts::cables() {
+        cables(ui, s, strips, &docks, scroll, bottom);
+    } else {
+        s.cables.borrow_mut().clear();
+    }
 
     slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
     resize_zones(ui, s, Win::Mixer, outer);
@@ -544,6 +583,10 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         (false, true) => ui.t.s(0x26292b),
         (false, false) => ui.t.s(0x232527),
     };
+    // View ▸ Colorful mixer (spec: ui/mixer.md §6.2.1): a coloured track's body takes some of its colour; at Off only
+    // its header band does.
+    let tint = track.and_then(|m| m.color).map(super::rgb);
+    let body = tint.map_or(body, |c| body.mix(c, mx::view_opts::body_tint()));
     let lemon = super::lemon(ui);
     if lemon {
         // Lemon (spec: ui/lemon-design.md §8): each strip is a rounded card on the dark gap colour.
@@ -554,6 +597,10 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, width, bottom - ly.y(HEAD_Y1) - 1.0), body);
         ui.c.fill_rect(Rect::new(left + width - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x1c1f21));
     }
+    // View ▸ Lines between tracks: a light dividing line.
+    if mx::view_opts::lines() {
+        ui.c.fill_rect(Rect::new(left + width - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x41474a));
+    }
     // The whole strip selects (Ctrl adds, Shift renames); controls register on top of it (spec: ui/mixer.md §2).
     ui.hit(clip, Action::Mix(MHit::Strip(n)), mx::name(&s.session, n));
     let hov = ui.hovering(Rect::new(left, ly.y(HEAD_Y0), width, ly.y(PANEL_Y1) - ly.y(HEAD_Y0)).intersect(&clip));
@@ -561,7 +608,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     // Header number (insert strips only; the master's "M" sits in the fixed header band).
     if n != 0 {
         let hr = Rect::new(left, ly.y(HEAD_Y0), width, ly.y(HEAD_Y1) - ly.y(HEAD_Y0) + 1.0);
-        ui.c.fill_rect(hr, ui.t.s(0x2b2e30));
+        ui.c.fill_rect(hr, tint.map_or(ui.t.s(0x2b2e30), |c| ui.t.s(0x2b2e30).mix(c, mx::view_opts::HEADER_TINT)));
         if selected && lemon {
             lk::lit_in(ui.c, ui.t, Rect::new(hr.x + 3.0, hr.y + 2.0, hr.w - 6.0, hr.h - 4.0), lk::r_btn(t), false);
         } else if selected {
@@ -589,8 +636,11 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     ui.c.fill_rrect(Rect::new(left + 1.0, ly.y(PANEL_Y0), width - 2.0, ly.y(PANEL_Y1) - ly.y(PANEL_Y0)), 9.0, ui.t.s(0x1d1f21));
     ui.c.fill_rect(Rect::new(left + 1.0, ly.y(PANEL_Y0), width - 2.0, 12.0), ui.t.s(0x1d1f21));
 
-    // Meter slot with its tick marks; the selected strip gets a green frame.
-    let meter = Rect::new(mx - layout.meter / 2.0 + 0.5, ly.y(METER_Y0), layout.meter, ly.y(METER_Y1) - ly.y(METER_Y0));
+    // Meter slot with its tick marks; the selected strip gets a green frame. An "alt" layout shortens it by the
+    // name's row under it.
+    let names_under = names_under(s.mixer.layout);
+    let meter_y1 = if names_under { METER_Y1 - NAME_ROW } else { METER_Y1 };
+    let meter = Rect::new(mx - layout.meter / 2.0 + 0.5, ly.y(METER_Y0), layout.meter, ly.y(meter_y1) - ly.y(METER_Y0));
     let stereo = Rect::new(meter.x + 2.0, meter.y + 2.0, meter.w - 4.0, meter.h - 4.0);
     if lemon {
         ui.c.fill_rrect(meter, lk::r_small(t), ui.t.s(0x191d1e));
@@ -647,6 +697,18 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.c.pop_clip();
         let top = title.bottom() + 3.0;
         strip_effects(ui, s, n, Rect::new(x, top, title.w, ly.y(TRACK_Y0) - top - 8.0), clip);
+    } else if names_under {
+        // "alt" layouts (spec: ui/mixer.md §6.4): the name in a row under the peak meter, across the strip, clipped;
+        // the icon (if any) leads it. Lemon Studio's drawing: FL's alt views were not measured.
+        let row = name_row(left, width, ly.y(meter_y1), ly.y(METER_Y1));
+        ui.c.push_clip(row);
+        let mut x = row.x + 1.0;
+        if let Some(ic) = icon {
+            icons::draw(ui.c, ic, Rect::new(x, row.y + (row.h - 12.0) / 2.0, 12.0, 12.0), name_c);
+            x += 14.0;
+        }
+        ui.c.text_mid(Font::new(13), x, row.y + row.h / 2.0, name_c, &name);
+        ui.c.pop_clip();
     } else {
         if let Some(ic) = icon {
             icons::draw(ui.c, ic, Rect::new(sx - 9.0, meter.bottom() - 12.0, 12.0, 12.0), name_c);
@@ -654,14 +716,24 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         let lead = if icon.is_some() { 15.0 } else { 0.0 };
         let name_left = (sx - 10.0).max(left + 1.0);
         ui.c.push_clip(Rect::new(name_left, ly.y(PANEL_Y0), 20.0, ly.y(METER_Y1) - ly.y(PANEL_Y0)));
-        ui.c.text_vertical(Font::new(15), sx - 7.0, meter.bottom() - 1.0 - lead, name_c, &name);
+        let mut y0 = meter.bottom() - 1.0 - lead;
+        if mx::view_opts::names_top() {
+            y0 = y0.min(ly.y(PANEL_Y0) + 4.0 + ui.c.text_width(Font::new(15), &name));
+        }
+        ui.c.text_vertical(Font::new(15), sx - 7.0, y0, name_c, &name);
         ui.c.pop_clip();
     }
 
     let enabled = track.is_none_or(|m| m.enabled);
     let control_x = if show_effects { mx } else { kx };
     ui.hit_in(clip, Rect::new(control_x - 7.0, ly.y(LED_Y) - 7.0, 14.0, 14.0), Action::Mix(MHit::Led(n)), "Mute / solo");
-    led(ui, control_x, ly.y(LED_Y), enabled);
+    if track.is_some_and(|m| m.mute_lock) {
+        // The mute lock (spec: ui/mixer-selection.md §4): a padlock in the LED's place, green on, grey muted.
+        let col = if enabled { ui.t.led(0xa0dd48) } else { ui.t.s(0x7f868a) };
+        icons::draw(ui.c, Icon::Lock, Rect::new(control_x - 6.0, ly.y(LED_Y) - 6.0, 12.0, 12.0), col);
+    } else {
+        led(ui, control_x, ly.y(LED_Y), enabled);
+    }
     let pan = KnobId::MixPan(n);
     ui.hit_in(clip, Rect::new(control_x - 14.0, ly.y(PAN_Y) - 14.0, 28.0, 28.0), Action::Knob(pan), s.knob_text(pan));
     mixer_knob(ui, control_x, ly.y(PAN_Y), 10.5, 15.0, s.knob_at(pan, control_x, ly.y(PAN_Y), 16.0), Some(true));

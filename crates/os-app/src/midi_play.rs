@@ -107,7 +107,7 @@ impl App {
 
     /// Messages received, oldest first (spec §3, §4, §8): the session plays them (`crate::midi_notes`), and what else
     /// they do happens here. With Enable MIDI remote control off, all are ignored.
-    pub fn midi_events(&mut self, evs: Vec<Ev>) {
+    pub fn midi_events(&mut self, mut evs: Vec<Ev>) {
         if evs.is_empty() || !Switch::Remote.on(&self.state.session.settings) {
             return;
         }
@@ -116,10 +116,12 @@ impl App {
     }
 
     /// Device messages already observed by controller scripting, including released deferred input.
-    pub(crate) fn midi_ordinary(&mut self, evs: Vec<Ev>) {
+    pub(crate) fn midi_ordinary(&mut self, mut evs: Vec<Ev>) {
         if evs.is_empty() || !Switch::Remote.on(&self.state.session.settings) {
             return;
         }
+        // Snap incoming MIDI ▸ Snap all devices (spec: ui/piano-scale-snap.md §4).
+        crate::scale_snap::devices(&self.state, &mut evs);
         let pedal = prefs::check(&prefs::FOOT_PEDAL);
         let notes = evs.iter().any(|e| matches!(e.msg, Msg::On { .. } | Msg::Off { .. }) || pedal && matches!(e.msg, Msg::Cc { n: 64, .. }));
         if evs.iter().any(|e| matches!(e.msg, Msg::On { .. })) {

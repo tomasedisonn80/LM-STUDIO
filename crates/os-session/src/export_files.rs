@@ -19,6 +19,7 @@ pub(crate) struct Batch {
     created_dir: Option<PathBuf>,
 }
 
+#[derive(Debug)]
 struct Previous {
     identity: Handle,
     bytes: TempPath,
@@ -190,13 +191,39 @@ pub struct PlaylistStems {
     name: String,
     staging: tempfile::TempDir,
     files: Vec<PathBuf>,
+    direct: Option<std::collections::HashMap<std::ffi::OsString, Previous>>,
 }
 
 impl PlaylistStems {
     pub fn new(root: &Path, name: &str) -> io::Result<Self> {
         fs::create_dir_all(root)?;
         let staging = tempfile::Builder::new().prefix(".lemon-tracks.").tempdir_in(root)?;
-        Ok(Self { root: root.to_owned(), name: name.to_owned(), staging, files: Vec::new() })
+        Ok(Self { root: root.to_owned(), name: name.to_owned(), staging, files: Vec::new(), direct: None })
+    }
+
+    /// Stage a group export in its selected destination. Snapshot only files the user agreed to replace.
+    pub fn in_folder(root: &Path, names: &[String], replace: bool) -> io::Result<Self> {
+        let mut stems = Self::new(root, "")?;
+        let mut previous = std::collections::HashMap::new();
+        if replace {
+            for name in names {
+                let leaf = std::ffi::OsString::from(format!("{name}.wav"));
+                let target = root.join(&leaf);
+                let Some(meta) = missing_is_none(&target)? else { continue };
+                if !meta.is_file() || meta.permissions().readonly() {
+                    return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The destination is not a writable file"));
+                }
+                let mut original = File::open(&target)?;
+                let identity = Handle::from_file(original.try_clone()?)?;
+                let mut backup = temporary(stems.staging_dir())?;
+                io::copy(&mut original, backup.as_file_mut())?;
+                backup.as_file().set_permissions(meta.permissions())?;
+                backup.as_file().sync_all()?;
+                previous.insert(leaf, Previous { identity, bytes: backup.into_temp_path() });
+            }
+        }
+        stems.direct = Some(previous);
+        Ok(stems)
     }
 
     pub fn staging_dir(&self) -> &Path {
@@ -212,16 +239,23 @@ impl PlaylistStems {
         Ok(())
     }
 
-    pub fn publish(self) -> Result<(usize, PathBuf), String> {
+    pub fn publish(mut self) -> Result<(usize, PathBuf), String> {
         if self.files.is_empty() {
             return Err("No playlist tracks were rendered".into());
         }
-        let dir = reserve_stem_dir(&self.root, &self.name).map_err(|e| e.to_string())?;
+        let dir = if self.direct.is_some() {
+            self.root.clone()
+        } else {
+            reserve_stem_dir(&self.root, &self.name).map_err(|e| e.to_string())?
+        };
         let mut batch = Batch::default();
-        batch.created_dir = Some(dir.clone());
+        if self.direct.is_none() { batch.created_dir = Some(dir.clone()); }
         for source in &self.files {
             let name = source.file_name().ok_or("The rendered track has no filename")?;
             batch.adopt(source, dir.join(name)).map_err(|e| format!("{}: {e}", source.display()))?;
+            if let Some(previous) = &mut self.direct {
+                batch.outputs.last_mut().unwrap().previous = previous.remove(name);
+            }
         }
         let count = batch.publish()?.len();
         Ok((count, dir))

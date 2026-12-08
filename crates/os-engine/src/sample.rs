@@ -986,7 +986,7 @@ impl SampleLibrary {
     }
 
     /// `raw` with its samples in reverse order, shared across the native voices playing it.
-    pub(crate) fn reversed(&mut self, raw: &Arc<Sample>) -> Arc<Sample> {
+    pub fn reversed(&mut self, raw: &Arc<Sample>) -> Arc<Sample> {
         if let Some((_, copy)) = self.reversed.iter().find(|(source, _)| Arc::ptr_eq(source, raw)) {
             return copy.clone();
         }
@@ -1011,6 +1011,7 @@ impl SampleLibrary {
         self.stretched.push((raw.clone(), frames, bits, s.clone()));
         s
     }
+
 }
 
 #[cfg(test)]

@@ -355,6 +355,9 @@ pub(crate) fn load_arp_templates(file: &FlpFile, channels: &mut [os_model::Chann
         }
     }
 }
+/// `LMex` event: the playlist audio clips' own pitch, pan and reverse (Clip Properties), where an FLP's clip record
+/// has no measured place for them.
+pub const CLIP_PROPS: u8 = 221;
 
 /// Whether `file` is a `.lemon` file (its first chunk is `LMhd`).
 pub fn is_lemon(file: &FlpFile) -> bool {
@@ -388,6 +391,14 @@ pub fn events(file: &FlpFile) -> Result<Vec<Event>, ReadError> {
 pub fn data(file: &FlpFile, id: u8) -> Option<Vec<u8>> {
     let e = events(file).ok()?.into_iter().rev().find(|e| e.id == id)?;
     Some(e.data()?.to_vec())
+}
+
+/// Event 205 was used by main for 10-byte clip-property records and by codex-dex
+/// for 12-byte recording-take records. Both use layout 1 and a u32 count.
+pub fn legacy_clip_or_take_payload(data: &[u8], record_len: usize) -> bool {
+    let [1, a, b, c, d, rows @ ..] = data else { return false };
+    let count = u32::from_le_bytes([*a, *b, *c, *d]) as usize;
+    count.checked_mul(record_len) == Some(rows.len())
 }
 
 /// Makes `file` a `.lemon` file: an `LMhd` chunk first and one `LMex` chunk last holding the updated events.
@@ -451,6 +462,21 @@ mod tests {
         b.extend_from_slice(&3u32.to_le_bytes());
         b.extend_from_slice(&[64, 0x8c, 0x00]);
         FlpFile::parse(&b).unwrap()
+    }
+
+    #[test]
+    fn legacy_event_205_layouts_are_distinct() {
+        for width in [10, 12] {
+            let mut payload = vec![1, 2, 0, 0, 0];
+            payload.resize(5 + 2 * width, 0);
+            let mut file = flp();
+            to_lemon(&mut file, &[Event::new(RECORDING_TAKES, Value::var(payload))]).unwrap();
+            let reopened = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
+            let bytes = data(&reopened, RECORDING_TAKES).unwrap();
+            assert!(legacy_clip_or_take_payload(&bytes, width));
+            assert!(!legacy_clip_or_take_payload(&bytes, 22 - width));
+            assert!(!legacy_clip_or_take_payload(&bytes[..bytes.len() - 1], width));
+        }
     }
 
     /// A file becomes .lemon and back to the same FLP; the version and the saved-by text read back; unknown Lemon

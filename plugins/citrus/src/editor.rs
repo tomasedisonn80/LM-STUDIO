@@ -1224,7 +1224,8 @@ impl Logic {
         m
     }
 
-    /// The harmonics editor's Options menu (plugins/sytrus-editor.md §4.2); the items not done are disabled.
+    /// The harmonics editor's Options menu (plugins/sytrus-editor.md §4.2); the items not done (lock, the smooth ups,
+    /// remove Gibbs: their workings were not measured) are disabled.
     fn harm_menu(&self, op: usize) -> MenuDef<Cmd> {
         let cmd = |k| Cmd::Harm(op, k);
         let mut m = MenuDef::new(MenuStyle::Context);
@@ -3001,5 +3002,54 @@ mod tests {
         let (pb, pa) = (peak(&before), peak(&after));
         let rms = (before[..n].iter().zip(&after[..n]).map(|(a, b)| f64::from(a / pb - b / pa).powi(2)).sum::<f64>() / n as f64).sqrt();
         assert!(rms < 0.02, "rms difference {rms}");
+    }
+
+    /// The harmonics editor's Export writes operator 1's cycle to a .wav file and Analyze reads one back as another
+    /// operator's harmonics (the same levels and phases, the shape settings cleared); a file that is not audio leaves
+    /// the operator as it was and says so.
+    #[test]
+    fn harmonics_export_and_analyze_single_cycle() {
+        let mut l = logic();
+        let m = l.menu(&MenuReq::Harm(0));
+        assert_eq!(m.find("Analyze single-cycle waveform..."), Some(Cmd::Harm(0, HarmCmd::Cycle(CycleFile::Import))));
+        assert!(m.items.iter().any(|it| matches!(it, MenuItem::Item { label, enabled: true, .. } if label == "Export single-cycle waveform...")));
+        assert_eq!(l.pick(&MenuReq::Harm(0), Cmd::Harm(0, HarmCmd::Cycle(CycleFile::Export)), 0.0, 0.0), vec![Act::CycleFile(0, CycleFile::Export)]);
+        assert_eq!(l.pick(&MenuReq::Harm(1), Cmd::Harm(1, HarmCmd::Cycle(CycleFile::Import)), 0.0, 0.0), vec![Act::CycleFile(1, CycleFile::Import)]);
+
+        // Operator 1: a few harmonics with phases, as a shape bends nothing.
+        {
+            let op = &mut l.st.modules[0].op;
+            op.levels.iter_mut().for_each(|v| *v = 0.0);
+            (op.levels[0], op.levels[2], op.levels[6]) = (1.0, 0.5, 0.25);
+            (op.phases[0], op.phases[2], op.phases[6]) = (0.0, 0.25, 0.6);
+        }
+        l.st.modules[1].op.shape[0] = 200;
+        let dir = std::env::temp_dir().join(format!("citrus-cycle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cycle.wav");
+        l.cycle_file(0, CycleFile::Export, &path);
+        let s = os_engine::sample::load(&path).unwrap();
+        assert_eq!(s.frames(), crate::wave::N);
+        l.cycle_file(1, CycleFile::Import, &path);
+        let b = saved(&l).modules[1].op.clone();
+        assert_eq!(b.shape[0], 0);
+        // What operator 1's cycle holds (its harmonics as its table plays them).
+        let (levels, phases) = edit::harmonics_of(&l.st.modules[0].op, l.st.switch(2) != 0);
+        for h in 0..levels.len() {
+            assert!((levels[h] - b.levels[h]).abs() < 1e-3, "harmonic {h}: {} {}", levels[h], b.levels[h]);
+        }
+        assert!(b.levels[2] > 0.3 && b.levels[1] < 0.05, "{:?}", &b.levels[..8]);
+        for h in [0, 2, 6] {
+            let d = (phases[h] - b.phases[h]).rem_euclid(1.0);
+            assert!(d.min(1.0 - d) < 1e-3, "phase {h}: {} {}", phases[h], b.phases[h]);
+        }
+
+        let junk = dir.join("junk.wav");
+        std::fs::write(&junk, b"not audio").unwrap();
+        let before = l.st.modules[2].op.clone();
+        l.cycle_file(2, CycleFile::Import, &junk);
+        assert_eq!(l.st.modules[2].op, before);
+        assert!(!l.hint.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

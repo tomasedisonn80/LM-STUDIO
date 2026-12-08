@@ -325,6 +325,7 @@ fn op_name(c: &Command) -> &'static str {
         Command::SetControllerMapping { .. } => "set_controller_mapping",
         Command::SetSurfaceControl { .. } => "set_surface_control",
         Command::EditSurfaceLayout { .. } => "edit_surface_layout",
+        Command::SetTargets { .. } => "set_targets",
         Command::AddArrangement { .. } => "add_arrangement",
         Command::DeleteArrangement { .. } => "delete_arrangement",
         Command::SetArrangement { .. } => "set_arrangement",

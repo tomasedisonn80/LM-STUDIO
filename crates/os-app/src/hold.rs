@@ -157,6 +157,8 @@ impl App {
             }
         }
         p.notes.extend(copies.iter().map(|&(_, n)| n));
+        crate::note_groups::regroup_copies(&mut p.notes, first);
+        let copies: Vec<(usize, Note)> = (first..).zip(p.notes[first..].iter().copied()).collect();
         if selected {
             s.piano.select(s.pattern(), ch, (first..first + copies.len()).collect());
         }
