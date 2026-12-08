@@ -46,6 +46,12 @@ impl Point {
 pub trait RecordTap: Send + Sync {
     /// `frames`: interleaved stereo, the next part of track `track`'s take, mixed on song tick `tick` (from its start).
     fn push(&self, track: usize, tick: u64, frames: &[f32]);
+    /// How late the plugins on track `track`'s recording path make its take, in frames: the delays of its slots that
+    /// run when the take is tapped after them, else 0. Told each tick before `push`, for "Adjust position of recorded
+    /// audio" (spec: audio/track-io.md §2.6).
+    fn late(&self, track: usize, frames: u32) {
+        let _ = (track, frames);
+    }
 
     /// The part of a playing tick handed out in the compensated stream. A callback or the compensation head can cut
     /// a tick in two. `continued` distinguishes that case from a fresh tick at the same position in a loop.
@@ -69,6 +75,13 @@ pub struct RecordPart<'a> {
 impl RecordPart<'_> {
     pub fn push(self) {
         self.tap.push_part(self.track, self.tick, self.continued, self.audio);
+    }
+}
+
+impl Point {
+    /// The take is tapped after the track's slots, so their delays are on its recording path.
+    pub fn after_slots(self) -> bool {
+        matches!(self, Point::PostFx | Point::PostEq | Point::PostLevel)
     }
 }
 

@@ -236,6 +236,7 @@ impl App {
         }
         if let Some((key, index)) = moved {
             note(&mut self.state.tweaks, Tweak::Plugin { key, index });
+            crate::auto_targets::tweaked(self);
             self.tweak_hint();
         }
         for (key, index, range, v) in recorded {
@@ -270,6 +271,7 @@ impl App {
         };
         if self.tweak_automation(&tweak).is_some() {
             note(&mut self.state.tweaks, tweak);
+            crate::auto_targets::tweaked(self);
         }
     }
 

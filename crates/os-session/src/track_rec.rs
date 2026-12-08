@@ -51,6 +51,7 @@ struct TrackRing {
     /// A producer in flight when Stop closes the tap. During a source or device change an older queued output may
     /// briefly overlap a mixer producer; only one can write the ring.
     producers: AtomicU64,
+    plugin_delay: AtomicU32,
     contested: AtomicU64,
 }
 
@@ -91,6 +92,7 @@ impl TrackRing {
             loss: CaptureLoss::new(),
             last_tick: AtomicU64::new(u64::MAX),
             producers: AtomicU64::new(0),
+            plugin_delay: AtomicU32::new(0),
             contested: AtomicU64::new(0),
         }
     }
@@ -107,7 +109,9 @@ impl TrackRing {
         let accepted = (self.ring.written() / 2) as u64;
         let frame = accepted + self.loss.count();
         let new_tick = !continued || last != Some(tick);
-        if new_tick && punches.starts_take(last, tick, region, looping) {
+        // A manual backward seek also starts a file, but is not a loop take.
+        if new_tick && (punches.starts_take(last, tick, region, looping)
+            || region.is_some() && last.is_some_and(|last| tick < last)) {
             let start = TakeStart {
                 frame,
                 tick: Some(tick),
@@ -172,6 +176,12 @@ impl Takes {
 }
 
 impl os_engine::RecordTap for Takes {
+    fn late(&self, track: usize, frames: u32) {
+        if let Some(ring) = self.tracks.iter().find(|ring| ring.track == track) {
+            ring.plugin_delay.store(frames, Ordering::Relaxed);
+        }
+    }
+
     fn push(&self, track: usize, tick: u64, frames: &[f32]) {
         self.push_part(track, tick, false, frames);
     }
@@ -318,7 +328,8 @@ fn begin(s: &mut Session, pos: u32) {
     let mut recs = Vec::new();
     for (i, (&t, name)) in armed.iter().zip(&names).enumerate() {
         let takes = takes.clone();
-        match Recorder::start_from(dir.join(file_name(&project, now, name)), rate, ppq, move |out, starts, points, gaps, last| {
+        let file = s.rec_files.remove(&t).unwrap_or_else(|| dir.join(file_name(&project, now, name)));
+        match Recorder::start_from(file, rate, ppq, move |out, starts, points, gaps, last| {
             let ring = &takes.tracks[i];
             if !takes.on.load(Ordering::SeqCst) {
                 while ring.producers.load(Ordering::SeqCst) != 0 {
@@ -327,7 +338,15 @@ fn begin(s: &mut Session, pos: u32) {
             }
             ring.drain(out, starts, points, gaps, last)
         }) {
-            Ok(w) => recs.push((t, Some(w))),
+            Ok(w) => {
+                let bits = match s.settings.index(&crate::prefs::REC_DEPTH) {
+                    0 => 16,
+                    1 => 24,
+                    _ => 32,
+                };
+                w.set_bits(bits);
+                recs.push((t, Some(w)));
+            }
             Err(e) => {
                 s.touched.views.push(View::Message(format!("Disk recording: {e}")));
                 recs.push((t, None));
@@ -353,6 +372,7 @@ fn refresh_input_delay(transport: &crate::transport::Transport, tempo: f64, reco
 
 /// Close the mixer tap now while its writers finish their WAVs in the background. A track that records an
 /// input leaves out the input's delay (spec: audio/track-io.md §2.5 "Where the take goes").
+#[allow(deprecated)] // Auto-unarm is a live mixer state change, not a project edit.
 pub fn finish_in(s: &mut Session) {
     let Some(active) = s.track_rec.as_ref().filter(|r| !r.ending) else { return };
     active.takes.on.store(false, Ordering::SeqCst);
@@ -362,17 +382,30 @@ pub fn finish_in(s: &mut Session) {
     let Some(r) = s.track_rec.as_mut() else { return };
     refresh_input_delay(&s.transport, tempo, r);
     r.rate = r.takes.rate().unwrap_or(r.rate);
-    let delay = r.input_delay as i64;
-    for (t, w) in &r.recs {
+    let delay = if s.settings.check(&crate::prefs::REC_LATENCY_COMP) { r.input_delay as i64 } else { 0 };
+    for (i, (t, w)) in r.recs.iter().enumerate() {
         let Some(w) = w else { continue };
         w.set_rate(r.rate);
         let m = p.mixer.iter().find(|m| m.index == *t);
         // The track's input latency setting moves the take on top of that ("Adjust position of recorded audio").
-        let head = m.filter(|m| m.audio_in >= 0).map_or(0, |m| delay + (f64::from(m.latency_in) * f64::from(r.rate) / 1000.0).round() as i64);
+        let head = m.map_or(0, |m| {
+            let input = if m.audio_in >= 0 {
+                delay + (f64::from(m.latency_in) * f64::from(r.rate) / 1000.0).round() as i64
+            } else { 0 };
+            let plugins = if m.adjust_recorded {
+                i64::from(r.takes.tracks[i].plugin_delay.load(Ordering::Relaxed))
+            } else { 0 };
+            input + plugins
+        });
         w.set_head(head);
         w.finish();
     }
     r.ending = true;
+    if s.settings.check(&crate::prefs::AUTO_UNARM) && !s.transport.playing() {
+        for track in &mut s.project.get_mut().mixer {
+            track.armed = false;
+        }
+    }
     s.touched.repaint = true;
 }
 
@@ -428,7 +461,7 @@ fn place(s: &mut Session, r: TrackRec, brush: Option<Brush>) {
         (0, _) => errors.first().map_or_else(|| "Nothing was recorded".to_string(), |e| format!("Disk recording: {e}")),
         (_, false) => format!("Recorded {files} file(s) into the Recorded folder"),
         (_, true) => {
-            let placed = place_recording(s, made.iter().map(|(&m, takes)| (Some(m), takes.as_slice())), r.rate, brush);
+            let placed = place_recording_with_groups(s, made.iter().map(|(&m, takes)| (Some(m), takes.as_slice())), r.rate, brush, r.takes.looping);
             if placed < files {
                 format!("Placed {placed} of {files} takes. All recorded files are in the Recorded folder")
             } else if files == 1 {
@@ -456,13 +489,26 @@ pub(crate) fn place_recording<'a>(
     rate: u32,
     brush: Option<Brush>,
 ) -> usize {
+    place_recording_with_groups(s, recordings, rate, brush, true)
+}
+
+fn place_recording_with_groups<'a>(
+    s: &mut Session,
+    recordings: impl IntoIterator<Item = (Option<u16>, &'a [Placement])>,
+    rate: u32,
+    brush: Option<Brush>,
+    looped: bool,
+) -> usize {
     use crate::control::command::{Region, Taken};
     let before = Taken::of(s, Region::Project).unwrap();
+    let group_loop_takes = looped && s.settings.check(&crate::prefs::GROUP_LOOP_TAKES);
+    let name_tracks = looped && s.settings.check(&crate::prefs::AUTO_NAME_TRACKS);
     let mut used_groups: HashSet<_> = s.project.arrangements.iter().flat_map(|a| &a.clips).filter_map(|c| c.recording.map(|t| t.group)).collect();
     let ticks_per_frame = s.project.tick_tempo(s.tempo().max(1.0)) / 60.0 * f64::from(s.project.ppq.max(1)) / f64::from(rate.max(1));
     let mut placed = 0;
     let mut files = Vec::new();
     for (mixer, takes) in recordings {
+        let track_name = mixer.filter(|_| name_tracks).map(|m| crate::edit::mixer::name(s, m));
         let mixer = mixer.or_else(|| {
             let next = s.project.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0).saturating_add(1);
             Some(next.min(crate::edit::mixer::max_insert(&s.project)))
@@ -500,7 +546,7 @@ pub(crate) fn place_recording<'a>(
         }
         for clips in regions.values_mut() {
             placed += clips.len();
-            if clips.len() < 2 {
+            if clips.len() < 2 || (!group_loop_takes && track_name.is_none()) {
                 continue;
             }
             let arrangement = playlist::arr_mut(s);
@@ -521,6 +567,19 @@ pub(crate) fn place_recording<'a>(
                 let (passes, later) = rest.split_at_mut(count);
                 rest = later;
                 if passes.len() < 2 {
+                    continue;
+                }
+                if let Some(name) = &track_name {
+                    for &(i, _) in passes.iter() {
+                        let row = usize::from(arrangement.clips[i].track);
+                        if let Some(track) = arrangement.tracks.get_mut(row)
+                            && track.name.as_deref().is_none_or(str::is_empty)
+                        {
+                            track.name = Some(name.clone());
+                        }
+                    }
+                }
+                if !group_loop_takes {
                     continue;
                 }
                 // Prefer more captured audio. Loss padding preserves timing and carries no weight in that count.

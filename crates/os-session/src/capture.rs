@@ -293,12 +293,22 @@ impl Input {
     /// "In 1 - In 2", "In 3" (spec §2 The button and the menu).
     pub fn label(&self) -> String {
         let n = self.first + 1;
-        if self.stereo { format!("In {n} - In {}", n + 1) } else { format!("In {n}") }
+        if self.stereo {
+            format!("In {n} - In {}", n + 1)
+        } else {
+            format!("In {n}")
+        }
     }
 
     /// As kept in `settings.txt` (`rec_input`).
     pub fn key(&self) -> String {
-        format!("{}|{}|{}|{}", if self.asio { "asio" } else { "system" }, self.first, if self.stereo { "stereo" } else { "mono" }, self.device)
+        format!(
+            "{}|{}|{}|{}",
+            if self.asio { "asio" } else { "system" },
+            self.first,
+            if self.stereo { "stereo" } else { "mono" },
+            self.device
+        )
     }
 
     pub fn parse(key: &str) -> Option<Input> {
@@ -331,7 +341,8 @@ pub fn set_last_input(st: &crate::settings_file::SettingsStore, i: &Input) {
 pub fn devices() -> Vec<(String, bool, u16)> {
     let cfg = crate::audio_cfg::AudioCfg::current();
     if let Some(name) = cfg.asio_driver() {
-        let opened = crate::device::last().filter(|d| d.host == crate::device::ASIO && d.name == name).map(|d| d.inputs);
+        let opened =
+            crate::device::last().filter(|d| d.host == crate::device::ASIO && d.name == name).map(|d| d.inputs);
         return vec![(name.to_string(), true, opened.unwrap_or(2))];
     }
     #[cfg(feature = "device")]
@@ -348,9 +359,12 @@ fn system_inputs() -> Vec<(String, bool, u16)> {
     use cpal::traits::HostTrait;
     use crate::device::system_input::input_config;
     let cfg = crate::audio_cfg::AudioCfg::current();
-    let channels = |d: &cpal::Device| input_config(d).inspect_err(|e| eprintln!("audio input {e}")).map_or(0, |c| c.channels());
-    let mut v: Vec<(String, bool, u16)> =
-        crate::audio_cfg::input_device(&cfg).map(|d| (crate::audio_cfg::device_name(&d), false, channels(&d))).into_iter().collect();
+    let channels =
+        |d: &cpal::Device| input_config(d).inspect_err(|e| eprintln!("audio input {e}")).map_or(0, |c| c.channels());
+    let mut v: Vec<(String, bool, u16)> = crate::audio_cfg::input_device(&cfg)
+        .map(|d| (crate::audio_cfg::device_name(&d), false, channels(&d)))
+        .into_iter()
+        .collect();
     let host = crate::audio_cfg::host(&cfg);
     for d in host.input_devices().into_iter().flatten().filter(crate::audio_cfg::recordable) {
         let name = crate::audio_cfg::device_name(&d);
@@ -423,7 +437,8 @@ where
             config.clone(),
             move |data: &[T], _| {
                 // An input past the device's channels is its last one.
-                capture().push(data.len() / channels, |c, f| data[f * channels + c.min(channels - 1)].to_sample::<f32>());
+                capture()
+                    .push(data.len() / channels, |c, f| data[f * channels + c.min(channels - 1)].to_sample::<f32>());
             },
             |e| eprintln!("audio input stream: {e}"),
             None,
@@ -544,6 +559,7 @@ pub struct Recorder {
     /// Passes timed from the output clock when the input has its own callback.
     input_end: Arc<Mutex<InputEnd>>,
     thread: Option<std::thread::JoinHandle<Result<Vec<RecordedTake>, String>>>,
+    bits: Arc<AtomicU32>,
 }
 
 impl Recorder {
@@ -586,6 +602,8 @@ impl Recorder {
         let (s, h, r) = (stop.clone(), head.clone(), rate.clone());
         let input = input_end.clone();
         let raw_path = part.clone();
+        let bits = Arc::new(AtomicU32::new(32));
+        let write_bits = bits.clone();
         let thread = std::thread::Builder::new()
             .name("audio recorder".into())
             .spawn(move || {
@@ -638,7 +656,7 @@ impl Recorder {
                 raw.sync_all().map_err(|e| format!("{}: {e}", raw_path.display()))?;
                 drop(raw);
                 crate::replace_file::sync_parent(&raw_path);
-                let timing = CaptureTiming { ppq, points: &points, losses: &losses };
+                let timing = CaptureTiming { ppq, points: &points, losses: &losses, bits: write_bits.load(Ordering::Acquire) };
                 let takes = finish_takes(&raw_path, &file, r.load(Ordering::Acquire), h.load(Ordering::Acquire), frames, &starts, timeline_end, timing)
                     .map_err(|e| format!("{}: {e}. Captured audio remains in {}", file.display(), raw_path.display()))?;
                 let _ = std::fs::remove_file(raw_path);
@@ -648,7 +666,11 @@ impl Recorder {
                 let _ = std::fs::remove_file(part);
                 e.to_string()
             })?;
-        Ok(Recorder { stop, head, rate, input_end, thread: Some(thread) })
+        Ok(Recorder { stop, head, rate, input_end, bits, thread: Some(thread) })
+    }
+
+    pub fn set_bits(&self, bits: u32) {
+        self.bits.store(bits, Ordering::Release);
     }
 
     /// The take starts at frame `head` of what came in (negative: that much silence first).
@@ -749,6 +771,7 @@ fn write_capture(w: &mut BufWriter<File>, pcm: &[f32], first: u64, gaps: &[Captu
 
 #[derive(Default)]
 struct CaptureTiming<'a> {
+    bits: u32,
     ppq: u16,
     points: &'a [TakeTick],
     losses: &'a [std::ops::Range<u64>],
@@ -796,7 +819,7 @@ fn finish_takes(
         let clock = start.tick.zip(timeline_ticks).and_then(|(tick, len)| TakeTiming::of(rate, timing.ppq, start.frame, tick, len, n, timing.points));
         let (path, ()) = create_unique(
             |collision| suffixed(name, &format!("{take}{collision}")),
-            |path| crate::replace_file::write_new(path, |out| write_take(&mut raw, BufWriter::new(out), rate, from, to.max(from), clock.as_ref())),
+            |path| crate::replace_file::write_new(path, |out| write_take(&mut raw, BufWriter::new(out), rate, timing.bits, from, to.max(from), clock.as_ref())),
         )?;
         let lost_frames = timing.lost_frames(from, to);
         takes.push(RecordedTake { path, frames: n, lost_frames, tick: start.tick, region, timeline_ticks });
@@ -805,22 +828,80 @@ fn finish_takes(
 }
 
 /// WAV of one frame interval. An input with negative latency compensation is padded before frame zero.
-fn write_take(raw: &mut File, mut out: impl Write, rate: u32, from: i64, to: i64, clock: Option<&TakeTiming>) -> io::Result<()> {
+fn write_take(raw: &mut File, mut out: impl Write, rate: u32, bits: u32, from: i64, to: i64, clock: Option<&TakeTiming>) -> io::Result<()> {
     let frames = (to - from) as u64;
-    let clock = clock.filter(|clock| frames <= u64::from(u32::MAX - 36 - clock.chunk_bytes()) / 8);
-    os_engine::wav::write_f32_stereo_header_with_trailing_bytes(&mut out, rate, frames, clock.map_or(0, TakeTiming::chunk_bytes))?;
+    let bytes_per_sample = match bits { 16 => 2, 24 => 3, _ => 4 };
+    let frame_bytes = 2 * bytes_per_sample;
+    let clock = clock.filter(|clock| frames <= u64::from(u32::MAX - 36 - clock.chunk_bytes()) / frame_bytes);
+    let trailing = clock.map_or(0, TakeTiming::chunk_bytes);
+    if bytes_per_sample == 4 {
+        os_engine::wav::write_f32_stereo_header_with_trailing_bytes(&mut out, rate, frames, trailing)?;
+    } else {
+        int_header(&mut out, rate, bits as u16, frames, trailing)?;
+    }
     let pad = to.min(0) - from.min(0);
-    io::copy(&mut io::repeat(0).take(pad as u64 * 8), &mut out)?;
+    io::copy(&mut io::repeat(0).take(pad as u64 * frame_bytes), &mut out)?;
     raw.seek(SeekFrom::Start(from.max(0) as u64 * 8))?;
     let bytes = (to.max(0) - from.max(0)) as u64 * 8;
-    if io::copy(&mut raw.take(bytes), &mut out)? != bytes {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "recorded PCM ended before the last frame"));
+    if bytes_per_sample == 4 {
+        if io::copy(&mut raw.take(bytes), &mut out)? != bytes {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "recorded PCM ended before the last frame"));
+        }
+    } else {
+        let mut pcm = [0u8; 32768];
+        let mut packed = Vec::with_capacity(pcm.len());
+        let scale = if bytes_per_sample == 2 { 32767.0 } else { 8_388_607.0 };
+        let mut left = bytes;
+        while left > 0 {
+            let n = left.min(pcm.len() as u64) as usize;
+            raw.read_exact(&mut pcm[..n])?;
+            packed.clear();
+            for sample in pcm[..n].chunks_exact(4) {
+                let value = f32::from_le_bytes(sample.try_into().unwrap()).clamp(-1.0, 1.0);
+                let integer = ((value * scale).round() as i32).to_le_bytes();
+                packed.extend_from_slice(&integer[..bytes_per_sample as usize]);
+            }
+            out.write_all(&packed)?;
+            left -= n as u64;
+        }
     }
     if let Some(clock) = clock {
         clock.write(&mut out)?;
     }
     out.flush()?;
     Ok(())
+}
+
+/// The header of an integer PCM stereo WAV of `frames` frames.
+fn int_header(w: &mut impl Write, rate: u32, bits: u16, frames: u64, trailing: u32) -> std::io::Result<()> {
+    let align = 2 * bits / 8;
+    let data = u32::try_from(frames * u64::from(align))
+        .ok()
+        .filter(|&n| n <= u32::MAX - 36 - trailing)
+        .ok_or_else(|| std::io::Error::other("too long for WAV"))?;
+    w.write_all(b"RIFF")?;
+    w.write_all(&(36 + data + trailing).to_le_bytes())?;
+    w.write_all(b"WAVEfmt ")?;
+    w.write_all(&16u32.to_le_bytes())?;
+    w.write_all(&1u16.to_le_bytes())?;
+    w.write_all(&2u16.to_le_bytes())?;
+    w.write_all(&rate.to_le_bytes())?;
+    w.write_all(&(rate * u32::from(align)).to_le_bytes())?;
+    w.write_all(&align.to_le_bytes())?;
+    w.write_all(&bits.to_le_bytes())?;
+    w.write_all(b"data")?;
+    w.write_all(&data.to_le_bytes())
+}
+
+#[cfg(test)]
+fn segment_wav(part: &Path, wav: &Path, rate: u32, bits: u32, start: i64, end: u64) -> io::Result<u64> {
+    let end = i64::try_from(end).map_err(io::Error::other)?;
+    let start = start.min(end);
+    let mut raw = File::open(part)?;
+    crate::replace_file::write_new(wav, |out| {
+        write_take(&mut raw, BufWriter::new(out), rate, bits, start, end, None)
+    })?;
+    Ok((end - start) as u64)
 }
 
 #[cfg(test)]
@@ -853,7 +934,7 @@ mod tests {
             TakeTick { frame: 0, tick: 96 }, TakeTick { frame: 6, tick: 97 },
             TakeTick { frame: 12, tick: 98 }, TakeTick { frame: 14, tick: 99 },
         ];
-        let timing = CaptureTiming { ppq: 96, points: &points, ..Default::default() };
+        let timing = CaptureTiming { bits: 32, ppq: 96, points: &points, ..Default::default() };
         let take = finish_takes(&part, &dir.join("timed.wav"), 48000, 0, 16, &starts, Some(100), timing).unwrap().remove(0);
         let wave = os_engine::sample::load(&take.path).unwrap();
         assert_eq!(wave.left, source.iter().step_by(2).copied().collect::<Vec<_>>());
@@ -871,7 +952,7 @@ mod tests {
         damaged.pop();
         std::fs::write(&take.path, damaged).unwrap();
         assert!(TakeTiming::read(&take.path, 48000, 16).is_none());
-        let timing = CaptureTiming { ppq: 96, points: &points[..3], ..Default::default() };
+        let timing = CaptureTiming { bits: 32, ppq: 96, points: &points[..3], ..Default::default() };
         let take = finish_takes(&part, &dir.join("interrupted.wav"), 48000, 0, 16, &starts, Some(100), timing).unwrap().remove(0);
         assert!(TakeTiming::read(&take.path, 48000, 16).is_none(), "an incomplete clock does not invalidate the take");
         assert_eq!(os_engine::sample::load(&take.path).unwrap().frames(), 16);
@@ -929,8 +1010,7 @@ mod tests {
     /// The WAV leaves out the frames before the head, or starts with silence for a negative one.
     #[test]
     fn a_wav_from_the_head_on() {
-        let dir = std::env::temp_dir().join(format!("lemon_capture_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile_for_recording("wav_from_head");
         let part = dir.join("t.wav.part");
         let raw: Vec<u8> = (0..8).flat_map(|i| (i as f32).to_le_bytes()).collect();
         std::fs::write(&part, raw).unwrap();
@@ -947,6 +1027,19 @@ mod tests {
         let b = std::fs::read(&negative.path).unwrap();
         assert_eq!(b.len(), 44 + 5 * 8);
         assert_eq!(&b[44..52], &[0u8; 8]);
+        // 16 and 24-bit integer: rounded and clipped.
+        let raw: Vec<u8> = [0.5f32, -1.0, 2.0, 0.25].iter().flat_map(|x| x.to_le_bytes()).collect();
+        std::fs::write(&part, raw).unwrap();
+        let int16 = dir.join("int16.wav");
+        assert_eq!(segment_wav(&part, &int16, 44100, 16, 0, 2).unwrap(), 2);
+        let b = std::fs::read(&int16).unwrap();
+        assert_eq!((u16::from_le_bytes([b[20], b[21]]), u16::from_le_bytes([b[34], b[35]]), b.len()), (1, 16, 44 + 8));
+        let v: Vec<i16> = b[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+        assert_eq!(v, [16384, -32767, 32767, 8192]);
+        let int24 = dir.join("int24.wav");
+        assert_eq!(segment_wav(&part, &int24, 44100, 24, 1, 2).unwrap(), 1);
+        let b = std::fs::read(&int24).unwrap();
+        assert_eq!((u16::from_le_bytes([b[34], b[35]]), &b[44..]), (24, &[0xff, 0xff, 0x7f, 0x00, 0x00, 0x20][..]));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

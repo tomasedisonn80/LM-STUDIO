@@ -146,6 +146,9 @@ pub fn write_in(ses: &mut Session, target: &Path, before: os_model::Project, mut
         return (Err(e.to_string()), format!("Save failed: {e}"));
     }
     let mut lost = os_flp::project::unsaved_parts(&proj, &file);
+    if crate::project_files::is_flp(target) && crate::clip_reverse::used(&proj) {
+        lost.push("audio clip pitch, pan and reverse");
+    }
     if crate::project_files::is_flp(target) && proj.channels.iter().any(|channel| channel.misc.arp.template.is_some()) {
         lost.push("arpeggiator sequence templates");
     }

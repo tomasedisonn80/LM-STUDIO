@@ -117,6 +117,9 @@ pub struct Session {
     /// Disk recording into the armed mixer tracks under way (spec: audio/track-io.md §2.5).
     pub track_rec: Option<crate::track_rec::TrackRec>,
     pub(crate) track_rec_finishing: std::collections::VecDeque<crate::track_rec::TrackRec>,
+    /// The files chosen for mixer tracks' next recordings (the disk-record button's right click; spec:
+    /// audio/disk-recording.md §3): kept until the track records, not saved.
+    pub rec_files: std::collections::HashMap<u16, std::path::PathBuf>,
     /// Playback: the audio thread and what it plays (`crate::transport`). Last, so it goes after the plugins it plays.
     pub transport: crate::transport::Transport,
 }
@@ -244,6 +247,7 @@ impl Session {
             audio_rec_finishing: Default::default(),
             track_rec: None,
             track_rec_finishing: Default::default(),
+            rec_files: Default::default(),
             transport,
         }
     }
