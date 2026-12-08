@@ -12,6 +12,7 @@
   <a href="https://github.com/ItsAlphaNeon/Lemon-Studio/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ItsAlphaNeon/Lemon-Studio/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square"></a>
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-80c8ff?style=flat-square">
+  <a href="https://getlemonstudio.app/download/"><img alt="Newest nightly" src="https://img.shields.io/github/v/release/ItsAlphaNeon/Lemon-Studio?include_prereleases&filter=nightly-*&style=flat-square&label=nightly&color=262f78"></a>
   <a href="https://discord.gg/yC2uCuGs3M"><img alt="Discord" src="https://img.shields.io/badge/discord-join_the_server-5865f2?style=flat-square&logo=discord&logoColor=white"></a>
 </p>
 
@@ -146,6 +147,9 @@ bundle passed architecture, signature, and version checks after a cross-build on
 | Linux x64 | [LemonStudio.AppImage](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/LemonStudio.AppImage) |
 
 [SHA-256 checksums](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/SHA256SUMS)
+
+For upstream nightly builds, see the [Lemon Studio download page](https://getlemonstudio.app/download/)
+and [upstream releases](https://github.com/ItsAlphaNeon/Lemon-Studio/releases). Those builds are separate from this beta.
 
 ### Build from source
 

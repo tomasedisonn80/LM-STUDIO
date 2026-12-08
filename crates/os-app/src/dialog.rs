@@ -151,6 +151,8 @@ pub enum Then {
     MidiScript(crate::midi_script::Ports),
     /// Where to export a MIDI file; true: the piano roll's channel.
     MidiExport(std::sync::Arc<[u8]>),
+    /// The SoundFont a MIDI file's import plays with Lemon SoundFont Player (`App::midi_font_chosen`).
+    MidiFont,
     /// File ▸ FL Studio factory content folder: the folder picked (`App::set_factory_folder`).
     FactoryFolder,
     /// FILE ▸ Save as template...: the template's name, from the save dialog (`crate::project_files`).
