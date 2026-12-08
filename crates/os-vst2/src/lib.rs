@@ -1053,6 +1053,17 @@ impl Plugin {
 
     /// Restores an imported FPCh program or a saved project state ([`state`]).
     pub fn load_state(&mut self, data: &[u8]) -> bool {
+        let ok = self.restore(data);
+        // A state reaches an active plugin (it is activated first: issue #458). Its latency and channels were read at
+        // activation; a plugin whose state changed them without saying so (`IO_CHANGED`) is set up again on the next
+        // idle, as one that says so is.
+        if ok && self.rate != 0 && (self.inst.delay() != self.latency || self.inst.channels() != (self.ins, self.outs)) {
+            self.inst.shared.io_changed.store(true, Ordering::Release);
+        }
+        ok
+    }
+
+    fn restore(&mut self, data: &[u8]) -> bool {
         match Saved::parse(data, self.inst.flags() & flags::CHUNKS != 0) {
             Some(Saved::Chunk(bank)) => self.restore_chunk(0, bank),
             Some(Saved::ProgramChunk(preset)) => {

@@ -2120,6 +2120,7 @@ pub fn make_unique_sample(s: &mut State, i: usize) -> String {
         target: None,
         points: Vec::new(),
         children: Vec::new(),
+        state: None,
     };
     let clip = clips(&s.session)[i].id.0;
     let then = move |s: &State, r: &[serde_json::Value]| -> Vec<Command> {
@@ -2190,7 +2191,7 @@ pub fn create_automation(s: &mut State, tgt: u32, name: &str, value: f64) -> u16
     let points = os_flp::project::new_automation(index, tgt, value, beats).points.iter().map(crate::control::command::PointIn::of).collect();
     // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
     let color = crate::control::command::color_text(Some(s.session.clip_colors.new_channel(index)));
-    let first = vec![Command::AddChannel { name: Some(name), plugin: None, sample: None, track: None, kind: Some("automation".into()), color, target: Some(tgt), points, children: Vec::new() }];
+    let first = vec![Command::AddChannel { name: Some(name), plugin: None, sample: None, track: None, kind: Some("automation".into()), color, target: Some(tgt), points, children: Vec::new(), state: None }];
     let track = free_track(s, track_after_used(s), a, b);
     let made = crate::control_ui::command_then(s, crate::history::CREATE_AUTOMATION, first, |s, r| {
         let id = r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
@@ -2241,7 +2242,7 @@ pub(crate) fn converted_automation_channel(
     let index = s.session.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
     let color = crate::control::command::color_text(Some(s.session.clip_colors.new_channel(index)));
     let points = points.iter().map(crate::control::command::PointIn::of).collect();
-    let first = vec![Command::AddChannel { name: Some(name), plugin: None, sample: None, track: None, kind: Some("automation".into()), color, target: Some(target), points, children: Vec::new() }];
+    let first = vec![Command::AddChannel { name: Some(name), plugin: None, sample: None, track: None, kind: Some("automation".into()), color, target: Some(target), points, children: Vec::new(), state: None }];
     let n = s.pattern();
     crate::control_ui::command_then(s, crate::events::TURN_INTO_CLIP, first, |s, r| {
         let Some(id) = r.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32) else { return Vec::new() };
@@ -2310,6 +2311,7 @@ fn add_kind_channel(s: &mut State, step: &'static str, kind: &str, name: String,
         target: None,
         points: Vec::new(),
         children,
+        state: None,
     };
     let join = |s: &State, r: &[serde_json::Value]| -> Vec<Command> {
         let id = r.first().and_then(|v| v["channel"].as_u64()).unwrap_or(0) as u32;
@@ -5773,11 +5775,28 @@ pub fn consolidate(app: &mut App) -> String {
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return format!("Consolidate: {e}");
     }
-    let stem = crate::pattern_render::file_stem(&dir, "Consolidated");
+    let stem = match consolidated_stem(&dir) {
+        Ok(stem) => stem,
+        Err(e) => return format!("Consolidate: {e}"),
+    };
     let job = render_job(s, &dir, &stem, a, b, false);
     app.playlist_render = Some(Render::Consolidate { a, b, used, before, path });
     app.start_export_of(job, p, true);
     "Consolidating...".into()
+}
+
+/// The first unused numbered Consolidate filename. The export itself publishes the WAV with
+/// no-clobber semantics, so a concurrent export cannot overwrite an earlier render.
+fn consolidated_stem(dir: &Path) -> std::io::Result<String> {
+    for n in 1..=u32::MAX {
+        let stem = format!("Consolidated {n}");
+        match std::fs::symlink_metadata(dir.join(format!("{stem}.wav"))) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(stem),
+            Err(e) => return Err(e),
+            Ok(_) => {}
+        }
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "No free Consolidate filename"))
 }
 
 /// Place the decoded WAV and mute its sources in the same undo step.
@@ -8042,7 +8061,7 @@ mod tests {
         let mut app = app();
         let root = std::env::temp_dir().join(format!("lemon-render-non-unicode-{}", std::process::id()));
         let dir = std::ffi::OsString::from_vec(b"Render\xff".to_vec());
-        let output = root.join(dir).join("Consolidated.wav");
+        let output = root.join(dir).join("Consolidated 1.wav");
         let alias = PathBuf::from(output.to_string_lossy().into_owned());
         assert_ne!(output, alias);
         for (path, value) in [(&output, 0.25), (&alias, 0.75)] {
@@ -8820,6 +8839,22 @@ mod tests {
         assert_eq!(p.automation(unique).unwrap().points[1].value, 0.25);
         assert_eq!(p.automation(ch), Some(&original));
         assert_eq!(clips(&app.state.session)[2], before[2]);
+    }
+
+    /// Consolidate finds the first free number, including gaps left by deleted renders.
+    #[test]
+    fn consolidate_finds_the_first_unused_number() {
+        let dir = std::env::temp_dir().join(format!("os-consolidate-claim-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Consolidated 1.wav"), b"one").unwrap();
+        std::fs::write(dir.join("Consolidated 3.wav"), b"three").unwrap();
+        assert_eq!(consolidated_stem(&dir).unwrap(), "Consolidated 2");
+        std::fs::write(dir.join("Consolidated 2.wav"), b"two").unwrap();
+        assert_eq!(consolidated_stem(&dir).unwrap(), "Consolidated 4");
+        assert_eq!(std::fs::read(dir.join("Consolidated 1.wav")).unwrap(), b"one");
+        assert_eq!(std::fs::read(dir.join("Consolidated 3.wav")).unwrap(), b"three");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A solo belongs to the arrangement it was made in: shown another one, soloing there starts afresh rather than

@@ -4150,7 +4150,7 @@ mod tests {
         crate::mixer::track_ids(s);
         let old = s.session.project.channels[0].id.0;
         let first = s.session.project.channels.len();
-        let add = Command::AddChannel { name: None, plugin: None, sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new() };
+        let add = Command::AddChannel { name: None, plugin: None, sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
         crate::control_ui::command(s, "Add", None, vec![add]).unwrap();
         assert_eq!(shown(&s.session), [1, first]);
         crate::control_ui::command(s, "Clone", None, vec![Command::CloneChannel { channel: old, at_end: false }]).unwrap();
