@@ -1010,8 +1010,7 @@ mod tests {
     /// The WAV leaves out the frames before the head, or starts with silence for a negative one.
     #[test]
     fn a_wav_from_the_head_on() {
-        let dir = std::env::temp_dir().join(format!("lemon_capture_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile_for_recording("wav_from_head");
         let part = dir.join("t.wav.part");
         let raw: Vec<u8> = (0..8).flat_map(|i| (i as f32).to_le_bytes()).collect();
         std::fs::write(&part, raw).unwrap();
@@ -1031,14 +1030,15 @@ mod tests {
         // 16 and 24-bit integer: rounded and clipped.
         let raw: Vec<u8> = [0.5f32, -1.0, 2.0, 0.25].iter().flat_map(|x| x.to_le_bytes()).collect();
         std::fs::write(&part, raw).unwrap();
-        assert_eq!(segment_wav(&part, &wav, 44100, 16, 0, 2).unwrap(), 2);
-        let b = std::fs::read(&wav).unwrap();
+        let int16 = dir.join("int16.wav");
+        assert_eq!(segment_wav(&part, &int16, 44100, 16, 0, 2).unwrap(), 2);
+        let b = std::fs::read(&int16).unwrap();
         assert_eq!((u16::from_le_bytes([b[20], b[21]]), u16::from_le_bytes([b[34], b[35]]), b.len()), (1, 16, 44 + 8));
         let v: Vec<i16> = b[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
         assert_eq!(v, [16384, -32767, 32767, 8192]);
-        std::fs::remove_file(&wav).unwrap();
-        assert_eq!(segment_wav(&part, &wav, 44100, 24, 1, 2).unwrap(), 1);
-        let b = std::fs::read(&wav).unwrap();
+        let int24 = dir.join("int24.wav");
+        assert_eq!(segment_wav(&part, &int24, 44100, 24, 1, 2).unwrap(), 1);
+        let b = std::fs::read(&int24).unwrap();
         assert_eq!((u16::from_le_bytes([b[34], b[35]]), &b[44..]), (24, &[0xff, 0xff, 0x7f, 0x00, 0x00, 0x20][..]));
         let _ = std::fs::remove_dir_all(&dir);
     }
