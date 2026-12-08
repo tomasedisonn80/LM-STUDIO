@@ -109,7 +109,9 @@ impl TrackRing {
         let accepted = (self.ring.written() / 2) as u64;
         let frame = accepted + self.loss.count();
         let new_tick = !continued || last != Some(tick);
-        if new_tick && punches.starts_take(last, tick, region, looping) {
+        // A manual backward seek also starts a file, but is not a loop take.
+        if new_tick && (punches.starts_take(last, tick, region, looping)
+            || region.is_some() && last.is_some_and(|last| tick < last)) {
             let start = TakeStart {
                 frame,
                 tick: Some(tick),
@@ -459,7 +461,7 @@ fn place(s: &mut Session, r: TrackRec, brush: Option<Brush>) {
         (0, _) => errors.first().map_or_else(|| "Nothing was recorded".to_string(), |e| format!("Disk recording: {e}")),
         (_, false) => format!("Recorded {files} file(s) into the Recorded folder"),
         (_, true) => {
-            let placed = place_recording(s, made.iter().map(|(&m, takes)| (Some(m), takes.as_slice())), r.rate, brush);
+            let placed = place_recording_with_groups(s, made.iter().map(|(&m, takes)| (Some(m), takes.as_slice())), r.rate, brush, r.takes.looping);
             if placed < files {
                 format!("Placed {placed} of {files} takes. All recorded files are in the Recorded folder")
             } else if files == 1 {
@@ -487,14 +489,26 @@ pub(crate) fn place_recording<'a>(
     rate: u32,
     brush: Option<Brush>,
 ) -> usize {
+    place_recording_with_groups(s, recordings, rate, brush, true)
+}
+
+fn place_recording_with_groups<'a>(
+    s: &mut Session,
+    recordings: impl IntoIterator<Item = (Option<u16>, &'a [Placement])>,
+    rate: u32,
+    brush: Option<Brush>,
+    looped: bool,
+) -> usize {
     use crate::control::command::{Region, Taken};
     let before = Taken::of(s, Region::Project).unwrap();
-    let group_loop_takes = s.settings.check(&crate::prefs::GROUP_LOOP_TAKES);
+    let group_loop_takes = looped && s.settings.check(&crate::prefs::GROUP_LOOP_TAKES);
+    let name_tracks = looped && s.settings.check(&crate::prefs::AUTO_NAME_TRACKS);
     let mut used_groups: HashSet<_> = s.project.arrangements.iter().flat_map(|a| &a.clips).filter_map(|c| c.recording.map(|t| t.group)).collect();
     let ticks_per_frame = s.project.tick_tempo(s.tempo().max(1.0)) / 60.0 * f64::from(s.project.ppq.max(1)) / f64::from(rate.max(1));
     let mut placed = 0;
     let mut files = Vec::new();
     for (mixer, takes) in recordings {
+        let track_name = mixer.filter(|_| name_tracks).map(|m| crate::edit::mixer::name(s, m));
         let mixer = mixer.or_else(|| {
             let next = s.project.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0).saturating_add(1);
             Some(next.min(crate::edit::mixer::max_insert(&s.project)))
@@ -532,7 +546,7 @@ pub(crate) fn place_recording<'a>(
         }
         for clips in regions.values_mut() {
             placed += clips.len();
-            if !group_loop_takes || clips.len() < 2 {
+            if clips.len() < 2 || (!group_loop_takes && track_name.is_none()) {
                 continue;
             }
             let arrangement = playlist::arr_mut(s);
@@ -553,6 +567,19 @@ pub(crate) fn place_recording<'a>(
                 let (passes, later) = rest.split_at_mut(count);
                 rest = later;
                 if passes.len() < 2 {
+                    continue;
+                }
+                if let Some(name) = &track_name {
+                    for &(i, _) in passes.iter() {
+                        let row = usize::from(arrangement.clips[i].track);
+                        if let Some(track) = arrangement.tracks.get_mut(row)
+                            && track.name.as_deref().is_none_or(str::is_empty)
+                        {
+                            track.name = Some(name.clone());
+                        }
+                    }
+                }
+                if !group_loop_takes {
                     continue;
                 }
                 // Prefer more captured audio. Loss padding preserves timing and carries no weight in that count.

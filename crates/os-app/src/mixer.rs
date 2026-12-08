@@ -2686,8 +2686,7 @@ mod tests {
         assert!(!track(&a.state.session, 12).unwrap().separator);
     }
 
-    /// Layout combo (spec: ui/mixer.md §6.4): Wide, Wide 2 and Wide 3 are selectable and give 44, 52 and 60 px strips
-    /// (Lemon Studio's widths), the strip's controls centred; the other five stay greyed and cannot be taken.
+    /// Every layout is selectable and uses its configured strip width and control positions.
     #[test]
     fn layout_menu_width_variants() {
         use crate::views::mixer::{docks, STRIP_W};
@@ -2698,15 +2697,9 @@ mod tests {
             let i = i as u8;
             let items = layout_menu(&a.state, 0.0, 0.0).items;
             let it = items.iter().find(|it| it.label == l).unwrap();
-            let drawn = true;
             assert_eq!(crate::views::mixer::names_under(i), i == WIDE_ALT, "{l}: names under the meters");
-            assert_eq!(it.enabled, drawn, "{l}");
-            let before = a.state.mixer.layout;
+            assert!(it.enabled, "{l}");
             run(&mut a, MCmd::Layout(i));
-            if !drawn {
-                assert_eq!(a.state.mixer.layout, before, "{l} is not taken");
-                continue;
-            }
             assert_eq!(a.state.mixer.layout, i);
             assert_eq!(MixerUi::default().layout, i, "{l} is kept for the next start");
             let on = layout_menu(&a.state, 0.0, 0.0).items.into_iter().find(|it| it.label == l).unwrap().mark;
@@ -2738,8 +2731,9 @@ mod tests {
             let led = a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(MHit::Led(1))).map(|x| x.rect).unwrap();
             Some(led)
         };
-        // The controls under the name row stay put (the meter shrinks instead).
-        assert_eq!(led_at(&mut a, WIDE), led_at(&mut a, WIDE_ALT));
+        // Adding the name row shortens the meter without pushing the controls down.
+        let vertical_bounds = |led: Option<os_ui::Rect>| led.map(|r| (r.y, r.h));
+        assert_eq!(vertical_bounds(led_at(&mut a, WIDE)), vertical_bounds(led_at(&mut a, WIDE_ALT)));
         assert_eq!(layout_menu(&a.state, 0.0, 0.0).items.iter().find(|it| it.label == "Wide alt").unwrap().mark, Mark::Radio(true));
         run(&mut a, MCmd::Layout(WIDE));
         assert_eq!(docks(&a.state).w, STRIP_W);

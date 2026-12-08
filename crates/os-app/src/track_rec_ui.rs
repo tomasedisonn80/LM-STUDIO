@@ -558,78 +558,47 @@ mod tests {
         panic!("timed out: {:?}", app.state.message);
     }
 
-    /// Loop record: a pass becomes a file and a clip while the next one records; with Group loop recorded takes on, the
-    /// later passes go on tracks grouped under the first one's (the tracks below move down) and named after the mixer
-    /// track, the files "<stem>.wav", "<stem>_2.wav"...; with Blend off all the passes are muted (spec:
-    /// audio/disk-recording.md §1).
+    /// Record loop passes without feeding new clips back into playback. On Stop, place the passes as one editable
+    /// take group without moving other playlist rows or replacing an existing WAV.
     #[test]
     fn loop_passes_become_grouped_takes() {
-        let st = crate::settings_file::store();
-        let keep =
-            (st.check(&crate::prefs::GROUP_LOOP_TAKES), Opt::Blend.on(&st), st.check(&crate::prefs::AUTO_AUDIO_CLIPS));
-        let keep2 = (st.index(&crate::prefs::REC_DEPTH), st.check(&crate::prefs::AUTO_NAME_TRACKS));
+        let mut app = recording_test_app();
+        let st = app.state.session.settings.clone();
         st.set_choice(&crate::prefs::REC_DEPTH, 2);
-        st.set_check(&crate::prefs::AUTO_NAME_TRACKS, true);
-        st.set_check(&crate::prefs::GROUP_LOOP_TAKES, true);
-        st.set_check(&crate::prefs::AUTO_AUDIO_CLIPS, true);
-        if Opt::Blend.on(&st) {
-            Opt::Blend.toggle(&st);
+        crate::edit::playlist::place_in(&mut app.state.session, os_model::ClipSource::Pattern(1), 1, 960, None);
+        let ch0 = app.state.session.project.channels.len();
+        let steps = app.state.session.history.at();
+        let (clips, files) = record_passes(&mut app, "group", &[2], true, 3);
+        assert_eq!(clips, [(0, 2, true), (1, 2, true), (2, 2, false)]);
+        let arr = app.state.session.project.arrangement().unwrap();
+        assert!(arr.clips.iter().any(|c| c.source == os_model::ClipSource::Pattern(1) && c.track == 1));
+        let bus = crate::edit::mixer::name(&app.state.session, 2);
+        assert_eq!(arr.tracks[1].name.as_deref(), Some(bus.as_str()));
+        let takes: Vec<_> = arr.clips.iter().filter_map(|c| c.recording).collect();
+        assert_eq!(takes.len(), 3);
+        assert!(takes.iter().all(|t| t.group == takes[0].group));
+        assert_eq!(takes.iter().map(|t| t.lane).collect::<Vec<_>>(), [1, 2, 3]);
+        let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy()).collect();
+        assert_eq!(names, ["Bus 2.wav", "Bus 2 - Take 2.wav", "Bus 2 - Take 3.wav"]);
+        for f in &files {
+            let wav = std::fs::read(f).unwrap();
+            assert_eq!(&wav[20..22], &3u16.to_le_bytes(), "float WAV");
+            assert_eq!(&wav[34..36], &32u16.to_le_bytes());
+            assert_eq!(&wav[40..44], &(4800u32 * 8).to_le_bytes(), "each WAV contains one pass");
         }
+        assert_eq!(app.state.session.history.at(), steps + 1);
+        assert!(crate::history_ui::undo(&mut app.state).is_some());
+        assert_eq!(app.state.session.project.channels.len(), ch0);
+        assert!(files.iter().all(|f| !f.exists()));
+        std::fs::remove_dir_all(files[0].parent().unwrap()).unwrap();
+    }
+
+    fn recording_test_app() -> App {
         let mut app = App::new(None);
+        app.state.session.settings = crate::settings_file::SettingsStore::memory();
         app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         app.state.set_song_mode(true);
-        app.arm_tracks(&[2], true);
-        app.state.session.transport.pretend_at(0.0, true);
-        app.state.session.rec.armed = true;
-        if !Opt::Loop.on(&app.state.session.settings) { Opt::Loop.toggle(&app.state.session.settings); }
-        app.track_rec_tick();
-        let takes = app.state.session.track_rec.as_ref().expect("a take").takes.clone();
-        let ch0 = app.state.session.project.channels.len();
-        // A clip on track 2 that the grouped tracks push down.
-        crate::edit::playlist::place_in(&mut app.state.session, os_model::ClipSource::Pattern(1), 1, 960, None);
-        takes.push(2, 0, &vec![0.25; 9600]);
-        takes.push(2, 48, &vec![0.25; 9600]);
-        app.track_rec_tick();
-        assert_eq!(app.state.session.project.channels.len(), ch0, "one pass: nothing yet");
-        takes.push(2, 0, &vec![0.5; 4800]);
-        takes.push(2, 48, &vec![0.5; 4800]);
-        tick_until(&mut app, |a| a.state.session.project.channels.len() == ch0 + 1);
-        takes.push(2, 0, &vec![0.75; 4800]);
-        tick_until(&mut app, |a| a.state.session.project.channels.len() == ch0 + 2);
-        app.state.session.transport.stop();
-        tick_until(&mut app, |a| a.state.session.track_rec.is_none());
-        let p = &app.state.session.project;
-        assert_eq!(p.channels.len(), ch0 + 3, "{:?}", app.state.message);
-        let arr = p.arrangement().unwrap();
-        let takes: Vec<_> = arr.clips.iter().filter(|c| matches!(c.source, os_model::ClipSource::Channel(_))).collect();
-        assert_eq!(
-            takes.iter().map(|c| (c.track, c.position, c.muted)).collect::<Vec<_>>(),
-            [(0, 0, true), (1, 0, true), (2, 0, true)]
-        );
-        assert!(!arr.tracks[0].grouped && arr.tracks[1].grouped && arr.tracks[2].grouped);
-        assert!(arr.clips.iter().any(|c| c.source == os_model::ClipSource::Pattern(1) && c.track == 3), "moved down");
-        let bus = crate::edit::mixer::name(&app.state.session, 2);
-        assert_eq!(arr.tracks[1].name.as_deref(), Some(bus.as_str()), "named after the mixer track");
-        let files: Vec<_> =
-            p.channels[ch0..].iter().map(|c| std::path::PathBuf::from(c.sample_path.clone().unwrap())).collect();
-        let stem = files[0].file_stem().unwrap().to_string_lossy().into_owned();
-        assert!(stem.ends_with(&bus), "{stem}");
-        let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
-        assert_eq!(names, [format!("{stem}.wav"), format!("{stem}_2.wav"), format!("{stem}_3.wav")]);
-        let lens: Vec<u64> = files.iter().map(|f| (std::fs::metadata(f).unwrap().len() - 44) / 8).collect();
-        assert_eq!(lens, [9600, 4800, 2400], "each pass is its own part of the take");
-        let entries = app.state.session.history.entries(&st);
-        assert_eq!(entries.iter().filter(|e| e.1 == crate::one_click::RECORDED).count(), 3, "a step per pass");
-        for f in files {
-            let _ = std::fs::remove_file(f);
-        }
-        st.set_check(&crate::prefs::GROUP_LOOP_TAKES, keep.0);
-        st.set_check(&crate::prefs::AUTO_AUDIO_CLIPS, keep.2);
-        st.set_choice(&crate::prefs::REC_DEPTH, keep2.0);
-        st.set_check(&crate::prefs::AUTO_NAME_TRACKS, keep2.1);
-        if Opt::Blend.on(&st) != keep.1 {
-            Opt::Blend.toggle(&st);
-        }
+        app
     }
 
     /// Blend off for a test, as it was after.
@@ -680,16 +649,13 @@ mod tests {
         app.track_rec_tick();
         let r = app.state.session.track_rec.as_mut().expect("a take");
         let takes = r.takes.clone();
-        for k in 0..passes {
+        for _ in 0..passes {
             for &t in tracks {
                 takes.push(usize::from(t), 0, &vec![0.25; 4800]);
-                takes.push(usize::from(t), 48, &vec![0.25; 4800]);
+                takes.push(usize::from(t), 1, &vec![0.25; 4800]);
             }
-            // The passes that ended are placed while the next one records.
-            if k > 0 {
-                let want = ch0 + tracks.len() * k;
-                tick_until(app, |a| a.state.session.project.channels.len() == want);
-            }
+            app.track_rec_tick();
+            assert_eq!(app.state.session.project.channels.len(), ch0, "do not feed takes back into playback");
         }
         app.state.session.transport.stop();
         tick_until(app, |a| a.state.session.track_rec.is_none());
@@ -720,10 +686,7 @@ mod tests {
     /// or grouped or renamed, not muted.
     #[test]
     fn a_single_take_is_placed_as_before() {
-        let _blend = BlendOff::new();
-        let mut app = App::new(None);
-        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.set_song_mode(true);
+        let mut app = recording_test_app();
         let s = &mut app.state.session;
         crate::track_links::set_link(s, 0, os_model::TrackLink::audio(2));
         for (track, at) in [(0u16, 0u32), (1, 0), (2, 960)] {
@@ -742,24 +705,24 @@ mod tests {
         }
     }
 
-    /// Two armed tracks, no audio tracks, three loop passes: each track's later passes are grouped under its own first
-    /// pass, though the other track's group grows above it.
+    /// Separate mixer inputs get separate take groups, with exactly one audible pass per input.
     #[test]
     fn two_tracks_keep_their_own_groups() {
-        let _blend = BlendOff::new();
-        let mut app = App::new(None);
-        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.set_song_mode(true);
+        let mut app = recording_test_app();
         let (clips, files) = record_passes(&mut app, "two", &[2, 3], true, 3);
-        // Which track's first pass is placed first depends on its writer; each one's three are together either way.
-        let top = clips[0].1;
-        let other = if top == 2 { 3 } else { 2 };
-        assert_eq!(
-            clips.iter().map(|c| (c.0, c.1)).collect::<Vec<_>>(),
-            [(0, top), (1, top), (2, top), (3, other), (4, other), (5, other)]
-        );
-        assert_eq!(grouped(&app, 6), [false, true, true, false, true, true]);
-        assert!(clips.iter().all(|c| c.2), "Blend off: a loop take's passes are all muted");
+        let p = &app.state.session.project;
+        let arr = p.arrangement().unwrap();
+        let group_for = |mixer| {
+            let takes: Vec<_> = arr.clips.iter().filter_map(|c| match c.source {
+                os_model::ClipSource::Channel(ch) if p.channels[usize::from(ch)].mixer_track == mixer => c.recording,
+                _ => None,
+            }).collect();
+            assert_eq!(takes.len(), 3);
+            assert!(takes.iter().all(|t| t.group == takes[0].group));
+            assert_eq!(clips.iter().filter(|c| c.1 == mixer && !c.2).count(), 1);
+            takes[0].group
+        };
+        assert_ne!(group_for(2), group_for(3));
         let names: std::collections::HashSet<_> = files.iter().collect();
         assert_eq!(names.len(), 6, "a file each");
         for f in files {
@@ -771,13 +734,11 @@ mod tests {
     /// grouped and not muted.
     #[test]
     fn a_jump_back_without_loop_record_mutes_nothing() {
-        let _blend = BlendOff::new();
-        let mut app = App::new(None);
-        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
-        app.state.set_song_mode(true);
+        let mut app = recording_test_app();
         let (clips, files) = record_passes(&mut app, "jump", &[2], false, 2);
         assert_eq!(clips, [(0, 2, false), (1, 2, false)]);
         assert_eq!(grouped(&app, 2), [false, false]);
+        assert!(app.state.session.project.arrangement().unwrap().clips.iter().all(|c| c.recording.is_none()));
         for f in files {
             let _ = std::fs::remove_file(f);
         }
