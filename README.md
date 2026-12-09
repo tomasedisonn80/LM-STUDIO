@@ -18,7 +18,7 @@
 
 <p>
   <a href="https://getlemonstudio.app/"><b>Website</b></a> ·
-  <a href="https://github.com/tomasedisonn80/LM-STUDIO/releases/tag/codex-dex-beta-2d4c9b30"><b>Download</b></a> ·
+  <a href="https://github.com/tomasedisonn80/LM-STUDIO/releases/tag/codex-dex-beta-938ef040"><b>Download</b></a> ·
   <a href="https://getlemonstudio.app/wiki/"><b>Wiki</b></a> ·
   <a href="https://discord.gg/yC2uCuGs3M"><b>Discord</b></a>
 </p>
@@ -134,19 +134,16 @@ The CI workflow covers Windows, Linux and macOS.
 
 ### Download
 
-Install Lemon Studio 0.0.1 beta manually from the `codex-dex` release. This build fixes the **Invalid client ID** error
-for hosted Suno MCP by requesting an ID from the provider. The Linux package passed local sign-in and audio import checks.
-Windows passed native startup and browser handoff checks. Intel macOS passed a native startup check. The Apple silicon
-bundle passed architecture, signature, and version checks after a cross-build on Intel macOS.
+Install Lemon Studio 0.0.1 beta manually. These packages were built from `codex-dex` commit `938ef040`.
 
 | Platform | Download |
 |---|---|
-| Windows x64 | [LemonStudio.exe](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/LemonStudio.exe) |
-| macOS Apple silicon | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/LemonStudio-0.0.1-macos-aarch64.zip) |
-| macOS Intel | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/LemonStudio-0.0.1-macos-x86_64.zip) |
-| Linux x64 | [LemonStudio.AppImage](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/LemonStudio.AppImage) |
+| Windows x64 | [LemonStudio.exe](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio.exe) |
+| macOS Apple silicon | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio-0.0.1-macos-aarch64.zip) |
+| macOS Intel | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio-0.0.1-macos-x86_64.zip) |
+| Linux x64 | [LemonStudio.AppImage](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio.AppImage) |
 
-[SHA-256 checksums](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-2d4c9b30/SHA256SUMS)
+[SHA-256 checksums](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/SHA256SUMS)
 
 For upstream nightly builds, see the [Lemon Studio download page](https://getlemonstudio.app/download/)
 and [upstream releases](https://github.com/ItsAlphaNeon/Lemon-Studio/releases). Those builds are separate from this beta.
