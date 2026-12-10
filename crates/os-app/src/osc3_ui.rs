@@ -56,14 +56,21 @@ impl crate::app::App {
     /// Every half second: a sample a hosted Lemon Trio loaded for its custom shape (its own file dialog) becomes its
     /// channel's (`follow_sample`). The instances the audio thread is rendering are looked at next time.
     pub fn follow_osc3_samples(&mut self) {
+        if self.state.session.hosted_rows.is_empty() {
+            return;
+        }
         let now = Instant::now();
         if self.osc3_look.is_some_and(|t| now.duration_since(t) < LOOK_EVERY) {
             return;
         }
         self.osc3_look = Some(now);
         let mut changed = false;
-        for row in self.state.session.hosted_rows.clone() {
-            changed |= crate::osc3::follow_sample_in(&mut self.state.session, row, false);
+        let len = self.state.session.hosted_rows.len();
+        for i in 0..len {
+            let Some(&row) = self.state.session.hosted_rows.get(i) else { break };
+            if self.state.session.project.channels.get(row).is_some_and(|c| crate::osc3::is_osc3(c)) {
+                changed |= crate::osc3::follow_sample_in(&mut self.state.session, row, false);
+            }
         }
         if changed {
             self.invalidate();

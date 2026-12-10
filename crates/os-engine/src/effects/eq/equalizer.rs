@@ -487,59 +487,64 @@ impl Equalizer {
                 }
             }
             Mode::Plain | Mode::HqPlus => {
-                self.run_bands(0, l);
-                self.run_bands(1, r);
+                self.run_bands_stereo(l, r);
                 self.band_ends(n);
             }
+            Mode::HqEnhanced if !(0..BANDS).any(|k| self.runs(k)) => {
+                Decimator::down_stereo_zero_second(&self.taps, &mut self.dec, l, r);
+                self.band_ends(2 * n);
+            }
             Mode::HqLegacy | Mode::HqEnhanced => {
-                for (ch, x) in [l, r].into_iter().enumerate() {
-                    let mut hi = std::mem::take(&mut self.hi[ch]);
-                    hi.resize(2 * n, 0.0);
-                    if mode == Mode::HqLegacy {
-                        for (i, &v) in x.iter().enumerate() {
-                            [hi[2 * i], hi[2 * i + 1]] = self.up[ch].up(v);
-                        }
-                    } else {
-                        for (i, &v) in x.iter().enumerate() {
-                            hi[2 * i] = v + v;
-                            hi[2 * i + 1] = 0.0;
-                        }
+                let [mut hi_l, mut hi_r] = std::mem::take(&mut self.hi);
+                hi_l.resize(2 * n, 0.0);
+                hi_r.resize(2 * n, 0.0);
+                if mode == Mode::HqLegacy {
+                    HalfBand::up_stereo_block(&mut self.up, l, r, &mut hi_l, &mut hi_r);
+                } else {
+                    for (i, (&vl, &vr)) in l.iter().zip(r.iter()).enumerate() {
+                        hi_l[2 * i] = vl + vl;
+                        hi_l[2 * i + 1] = 0.0;
+                        hi_r[2 * i] = vr + vr;
+                        hi_r[2 * i + 1] = 0.0;
                     }
-                    self.run_bands(ch, &mut hi);
-                    if mode == Mode::HqLegacy {
-                        for (i, y) in x.iter_mut().enumerate() {
-                            *y = self.down[ch].down(hi[2 * i], hi[2 * i + 1]);
-                        }
-                        self.up[ch].tidy();
-                        self.down[ch].tidy();
-                    } else {
-                        for (i, y) in x.iter_mut().enumerate() {
-                            *y = self.dec[ch].down(&self.taps, hi[2 * i], hi[2 * i + 1]);
-                        }
-                    }
-                    self.hi[ch] = hi;
                 }
+                self.run_bands_stereo(&mut hi_l, &mut hi_r);
+                if mode == Mode::HqLegacy {
+                    HalfBand::down_stereo_block(&mut self.down, &hi_l, &hi_r, l, r);
+                    self.up[0].tidy();
+                    self.up[1].tidy();
+                    self.down[0].tidy();
+                    self.down[1].tidy();
+                } else {
+                    Decimator::down_stereo(&self.taps, &mut self.dec, &hi_l, &hi_r, l, r);
+                }
+                self.hi = [hi_l, hi_r];
                 self.band_ends(2 * n);
             }
         }
     }
 
-    /// The enabled bands in order on channel `ch`.
-    fn run_bands(&mut self, ch: usize, x: &mut [f32]) {
+    /// The enabled bands in order on both channels simultaneously (bit-exact IEEE-754 f64 SSE2 on x86-64).
+    fn run_bands_stereo(&mut self, l: &mut [f32], r: &mut [f32]) {
         for k in 0..BANDS {
             if !self.runs(k) {
                 continue;
             }
             let b = &mut self.bands[k];
-            for (k, (c, s)) in b.coefs.as_slice().iter().zip(b.state[ch].iter_mut()).enumerate() {
+            let n_sec = b.coefs.n;
+            let [state_l, state_r] = &mut b.state;
+            for sec in 0..n_sec {
+                let c = &b.coefs.s[sec];
+                let sl = &mut state_l[sec];
+                let sr = &mut state_r[sec];
                 if let Some(slew) = b.slew {
-                    for (i, v) in x.iter_mut().enumerate() {
-                        *v = s.run(&slew.section(k, c, i + 1), *v);
+                    for (i, (vl, vr)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+                        let cs = slew.section(sec, c, i + 1);
+                        *vl = sl.run(&cs, *vl);
+                        *vr = sr.run(&cs, *vr);
                     }
                 } else {
-                    for v in x.iter_mut() {
-                        *v = s.run(c, *v);
-                    }
+                    run_section_stereo(c, sl, sr, l, r);
                 }
             }
         }
@@ -563,6 +568,57 @@ impl Equalizer {
                     b.clear();
                 }
             }
+        }
+    }
+}
+
+/// Runs one static biquad section on stereo `(l, r)` in lockstep with exact IEEE-754 f64 evaluation order.
+#[inline]
+fn run_section_stereo(c: &Coefs, sl: &mut Section, sr: &mut Section, l: &mut [f32], r: &mut [f32]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::x86_64::*;
+        // SAFETY: SSE2 is baseline on all x86-64 CPUs; evaluates exact IEEE-754 f64 biquad for L and R together.
+        unsafe {
+            let b0 = _mm_set1_pd(c.b0);
+            let b1 = _mm_set1_pd(c.b1);
+            let b2 = _mm_set1_pd(c.b2);
+            let a1 = _mm_set1_pd(c.a1);
+            let a2 = _mm_set1_pd(c.a2);
+            let mut x1 = _mm_set_pd(sr.x1, sl.x1);
+            let mut x2 = _mm_set_pd(sr.x2, sl.x2);
+            let mut y1 = _mm_set_pd(sr.y1, sl.y1);
+            let mut y2 = _mm_set_pd(sr.y2, sl.y2);
+            for (vl, vr) in l.iter_mut().zip(r.iter_mut()) {
+                let x = _mm_set_pd(f64::from(*vr), f64::from(*vl));
+                let t0 = _mm_sub_pd(_mm_mul_pd(x1, b1), _mm_mul_pd(y2, a2));
+                let t1 = _mm_sub_pd(_mm_add_pd(t0, _mm_mul_pd(x2, b2)), _mm_mul_pd(y1, a1));
+                let y = _mm_add_pd(_mm_mul_pd(x, b0), t1);
+                x2 = x1;
+                x1 = x;
+                y2 = y1;
+                y1 = y;
+                let yf = _mm_cvtpd_ps(y);
+                *vl = _mm_cvtss_f32(yf);
+                *vr = _mm_cvtss_f32(_mm_shuffle_ps::<1>(yf, yf));
+            }
+            let mut tmp = [0.0f64; 2];
+            _mm_storeu_pd(tmp.as_mut_ptr(), x1);
+            (sl.x1, sr.x1) = (tmp[0], tmp[1]);
+            _mm_storeu_pd(tmp.as_mut_ptr(), x2);
+            (sl.x2, sr.x2) = (tmp[0], tmp[1]);
+            _mm_storeu_pd(tmp.as_mut_ptr(), y1);
+            (sl.y1, sr.y1) = (tmp[0], tmp[1]);
+            _mm_storeu_pd(tmp.as_mut_ptr(), y2);
+            (sl.y2, sr.y2) = (tmp[0], tmp[1]);
+        }
+        return;
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        for (vl, vr) in l.iter_mut().zip(r.iter_mut()) {
+            *vl = sl.run(c, *vl);
+            *vr = sr.run(c, *vr);
         }
     }
 }

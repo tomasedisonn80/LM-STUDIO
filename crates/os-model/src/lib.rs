@@ -1550,6 +1550,86 @@ impl Note {
     }
 }
 
+/// Sparse 10-slot array (`[Option<T>; 10]`) allocated out-of-line only when populated, keeping empty mixer tracks compact.
+pub struct SlotArray<T>(Option<Box<[Option<T>; 10]>>);
+
+impl<T> SlotArray<T> {
+    const EMPTY: [Option<T>; 10] = [const { None }; 10];
+}
+
+impl<T> Default for SlotArray<T> {
+    fn default() -> Self {
+        SlotArray(None)
+    }
+}
+
+impl<T: Clone> Clone for SlotArray<T> {
+    fn clone(&self) -> Self {
+        match &self.0 {
+            Some(b) if b.iter().any(Option::is_some) => SlotArray(Some(b.clone())),
+            _ => SlotArray(None),
+        }
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for SlotArray<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl<T: PartialEq> PartialEq for SlotArray<T> {
+    fn eq(&self, other: &Self) -> bool {
+        &**self == &**other
+    }
+}
+
+impl<T: Eq> Eq for SlotArray<T> {}
+
+impl<T> std::ops::Deref for SlotArray<T> {
+    type Target = [Option<T>; 10];
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        match &self.0 {
+            Some(b) => b,
+            None => &Self::EMPTY,
+        }
+    }
+}
+
+impl<T> std::ops::DerefMut for SlotArray<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.0.get_or_insert_with(|| Box::new([const { None }; 10]))
+    }
+}
+
+impl<T> From<[Option<T>; 10]> for SlotArray<T> {
+    fn from(arr: [Option<T>; 10]) -> Self {
+        if arr.iter().any(Option::is_some) {
+            SlotArray(Some(Box::new(arr)))
+        } else {
+            SlotArray(None)
+        }
+    }
+}
+
+impl<'a, T> IntoIterator for &'a SlotArray<T> {
+    type Item = &'a Option<T>;
+    type IntoIter = std::slice::Iter<'a, Option<T>>;
+    fn into_iter(self) -> Self::IntoIter {
+        (**self).iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a mut SlotArray<T> {
+    type Item = &'a mut Option<T>;
+    type IntoIter = std::slice::IterMut<'a, Option<T>>;
+    fn into_iter(self) -> Self::IntoIter {
+        (**self).iter_mut()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MixerTrack {
     /// The track's stable identity ([`Id`]).
@@ -1560,7 +1640,7 @@ pub struct MixerTrack {
     pub color: Option<Rgb>,
     pub enabled: bool,
     /// Effects by slot (0..10); `None` = empty slot.
-    pub slots: [Option<SlotPlugin>; 10],
+    pub slots: SlotArray<SlotPlugin>,
     /// Destination tracks this track sends to.
     pub routes: Vec<u16>,
     /// Explicit send levels `(destination, level 0..=1)`; routes without an entry send at unity
@@ -1620,9 +1700,9 @@ pub struct MixerTrack {
     pub slot_cpu: [PluginCpu; 10],
     /// Lemon Studio's own per slot: a name typed for it, its colour and its icon (by name), kept in `.lemon` (FL's file
     /// has none); they follow the slot's track when it moves.
-    pub slot_names: [Option<String>; 10],
-    pub slot_colors: [Option<Rgb>; 10],
-    pub slot_icons: [Option<String>; 10],
+    pub slot_names: SlotArray<String>,
+    pub slot_colors: SlotArray<Rgb>,
+    pub slot_icons: SlotArray<String>,
     /// Lemon Studio's icon for the track (by name), kept in `.lemon`; FL's own is [`MixerTrack::icon`].
     pub lemon_icon: Option<String>,
     /// Armed for disk recording (the strip's record button). Not saved, and not part of the track: tracks that differ

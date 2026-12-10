@@ -201,6 +201,17 @@ pub trait Instrument: Send {
         extra.fill(0.0);
         self.process(rate, left, right);
     }
+    /// Renders a block like `process` (when `extra` is empty) or `process_extra`, returning `false` when the
+    /// instrument is known silent/asleep and left the output buffers untouched so the engine can skip zeroing and
+    /// silence scans.
+    fn process_checked(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) -> bool {
+        if extra.is_empty() {
+            self.process(rate, left, right);
+        } else {
+            self.process_extra(rate, left, right, extra);
+        }
+        true
+    }
     /// A processor with note output and no audio ports. Valid after activation.
     fn note_only(&self) -> bool {
         false

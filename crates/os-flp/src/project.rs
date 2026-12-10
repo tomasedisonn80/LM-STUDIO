@@ -2348,7 +2348,96 @@ fn io_of(events: &[Event], m: &MixerLoc, mut t: MixerTrack) -> MixerTrack {
 fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
     let params = l.mixer_params.and_then(|i| events[i].data()).unwrap_or(&[]);
     let old = before_12_8(events, l.version);
-    let mut out = Vec::new();
+    let num_tracks = l.mixer.len();
+    // Pre-index mixer parameter records in a single O(N) pass instead of scanning all records 14x per track.
+    #[derive(Clone)]
+    struct ParsedParams {
+        slot_on: [bool; 10],
+        slot_mix: [f64; 10],
+        eq: [[i32; 3]; 3],
+        eq_set: [[bool; 3]; 3],
+        volume: Option<i32>,
+        pan: Option<i32>,
+        stereo: Option<i32>,
+        send_levels: Vec<(u16, f64)>,
+    }
+    let mut by_rt: Vec<ParsedParams> = (0..num_tracks)
+        .map(|_| ParsedParams {
+            slot_on: [true; 10],
+            slot_mix: [1.0; 10],
+            eq: os_model::EQ_DEFAULT,
+            eq_set: [[false; 3]; 3],
+            volume: None,
+            pan: None,
+            stereo: None,
+            send_levels: Vec::new(),
+        })
+        .collect();
+    // Map record_track `rt` -> mixer track index `n`.
+    let mut rt_to_n: Vec<usize> = vec![usize::MAX; num_tracks + 2];
+    for n in 0..num_tracks {
+        let rt = usize::from(record_track(n as u16, num_tracks));
+        if rt >= rt_to_n.len() {
+            rt_to_n.resize(rt + 1, usize::MAX);
+        }
+        rt_to_n[rt] = n;
+    }
+    for (_, pid, kind, loc, v) in mixer_param_records(params) {
+        let Some(rel) = loc.checked_sub(0x7000) else { continue };
+        let rt = usize::from(rel >> 6);
+        let slot = usize::from(rel & 0x3f);
+        let Some(&n) = rt_to_n.get(rt) else { continue };
+        if n >= by_rt.len() {
+            continue;
+        }
+        let dst = &mut by_rt[n];
+        if kind == MX_KIND_PARAM {
+            if slot < 10 {
+                match pid {
+                    MX_SLOT_ON => dst.slot_on[slot] = v != 0,
+                    MX_SLOT_MIX => dst.slot_mix[slot] = f64::from(v) / SLOT_MIX_FULL,
+                    _ => {}
+                }
+            }
+            if slot == 0 {
+                // `find` semantics: keep the first matching record for each parameter.
+                match pid {
+                    MX_VOLUME if dst.volume.is_none() => dst.volume = Some(v),
+                    MX_PAN if dst.pan.is_none() => dst.pan = Some(v),
+                    MX_STEREO if dst.stereo.is_none() => dst.stereo = Some(v),
+                    p if (MX_EQ_GAIN..MX_EQ_GAIN + 3).contains(&p) => {
+                        let b = usize::from(p - MX_EQ_GAIN);
+                        if !dst.eq_set[b][0] {
+                            dst.eq[b][0] = v;
+                            dst.eq_set[b][0] = true;
+                        }
+                    }
+                    p if (MX_EQ_FREQ..MX_EQ_FREQ + 3).contains(&p) => {
+                        let b = usize::from(p - MX_EQ_FREQ);
+                        if !dst.eq_set[b][1] {
+                            dst.eq[b][1] = v;
+                            dst.eq_set[b][1] = true;
+                        }
+                    }
+                    p if (MX_EQ_WIDTH..MX_EQ_WIDTH + 3).contains(&p) => {
+                        let b = usize::from(p - MX_EQ_WIDTH);
+                        if !dst.eq_set[b][2] {
+                            dst.eq[b][2] = v;
+                            dst.eq_set[b][2] = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if slot == 0 {
+            if let Some(d) = send_dest(kind, pid) {
+                dst.send_levels.push((d, f64::from(v) / 16000.0));
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(num_tracks);
     // Track boundaries: header start of track n .. header start of track n+1.
     let starts: Vec<usize> = l
         .mixer
@@ -2401,37 +2490,14 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
             }
         }
         let custom = m.color_flag.is_some_and(|i| int(&events[i]) != 0);
-        // Slot LED and mix (spec: flp/events/plugins.md §5).
-        let mut slot_on = [true; 10];
-        let mut slot_mix = [1.0; 10];
-        let rt = record_track(index, l.mixer.len());
-        let base = mixer_location(rt, 0);
-        // The stored switch and mix level; the initial values' records for them are set by the app on opening in song
-        // mode (spec: flp/engine-events.md "Event 216").
-        for (_, pid, kind, loc, v) in mixer_param_records(params) {
-            if kind == MX_KIND_PARAM && (base..base + 10).contains(&loc) {
-                let s = usize::from(loc - base);
-                match pid {
-                    MX_SLOT_ON => slot_on[s] = v != 0,
-                    MX_SLOT_MIX => slot_mix[s] = f64::from(v) / SLOT_MIX_FULL,
-                    _ => {}
-                }
-            }
-        }
-        let param = |pid: u8| {
-            mixer_param_records(params)
-                .find(|&(_, p, k, loc, _)| k == MX_KIND_PARAM && p == pid && loc == base)
-                .map(|r| r.4)
-        };
-        // The equaliser: gain 0xD0 + band, frequency 0xD8 + band, width 0xE0 + band (spec: flp/events/mixer.md).
-        let mut eq = os_model::EQ_DEFAULT;
-        for (b, band) in eq.iter_mut().enumerate() {
-            for (k, first) in [MX_EQ_GAIN, MX_EQ_FREQ, MX_EQ_WIDTH].into_iter().enumerate() {
-                if let Some(v) = param(first + b as u8) {
-                    band[k] = v;
-                }
-            }
-        }
+        let parsed = &mut by_rt[n];
+        let slot_on = parsed.slot_on;
+        let slot_mix = parsed.slot_mix;
+        let eq = parsed.eq;
+        let send_levels = std::mem::take(&mut parsed.send_levels);
+        let volume = parsed.volume.map(|v| f64::from(v) / 16000.0);
+        let pan = parsed.pan.map(|v| f64::from(v) / 6400.0);
+        let stereo_separation = parsed.stereo.map(|v| f64::from(v) / 64.0);
         let flags = track_flags(m.flags.and_then(|i| events[i].data()));
         let flag = |f: u8, default: bool| flags.map_or(default, |b| b & f != 0);
         let fresh = MixerTrack::new(index);
@@ -2458,15 +2524,12 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
             mute_lock,
             delay_output,
             adjust_recorded,
-            slots,
+            slots: slots.into(),
             routes,
-            send_levels: mixer_param_records(params)
-                .filter(|&(_, _, _, loc, _)| loc == base)
-                .filter_map(|(_, pid, k, _, v)| Some((send_dest(k, pid)?, f64::from(v) / 16000.0)))
-                .collect(),
-            volume: param(MX_VOLUME).map(|v| f64::from(v) / 16000.0),
-            pan: param(MX_PAN).map(|v| f64::from(v) / 6400.0),
-            stereo_separation: param(MX_STEREO).map(|v| f64::from(v) / 64.0),
+            send_levels,
+            volume,
+            pan,
+            stereo_separation,
             slot_on,
             slot_mix,
             eq,

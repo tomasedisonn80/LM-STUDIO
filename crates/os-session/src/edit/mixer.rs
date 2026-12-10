@@ -31,7 +31,12 @@ pub fn track(s: &crate::session::Session, n: u16) -> Option<&MixerTrack> {
 }
 
 pub fn track_mut(s: &mut crate::session::Session, n: u16) -> Option<&mut MixerTrack> {
-    s.project.get_mut().mixer.iter_mut().find(|m| m.index == n)
+    let tracks = &mut s.project.get_mut().mixer;
+    let idx = usize::from(n);
+    if tracks.get(idx).is_some_and(|m| m.index == n) {
+        return tracks.get_mut(idx);
+    }
+    tracks.iter_mut().find(|m| m.index == n)
 }
 
 /// The track's own name or its mixer label.

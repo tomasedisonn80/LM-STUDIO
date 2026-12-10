@@ -75,7 +75,7 @@ impl Look {
 }
 
 /// An instance whose count did not move is still looked at this often (anything a plugin did not report).
-const LOOK_EVERY: Duration = Duration::from_millis(250);
+const LOOK_EVERY: Duration = Duration::from_millis(2000);
 
 
 /// How long a whole-state read waits for its moment (`lock_between_blocks`): two blocks of 256 frames and more.
@@ -373,15 +373,69 @@ impl Plugins {
 /// How many gone instances `Plugins::stash` keeps.
 const STASH_MAX: usize = 64;
 
-/// A stock plugin's CLAP entry table when its feature is on (`None`: not in this build).
+/// A stock plugin's static metadata when its feature is on (`None`: not in this build).
 macro_rules! stock {
     ($feature:literal, $krate:ident) => {{
         #[cfg(feature = $feature)]
-        let e = Some(&$krate::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void);
+        let e = Some(&$krate::LINKED_PLUGIN);
         #[cfg(not(feature = $feature))]
         let e = None;
         e
     }};
+}
+
+pub(crate) fn current_exe_path() -> &'static Path {
+    static EXE: OnceLock<PathBuf> = OnceLock::new();
+    EXE.get_or_init(|| std::env::current_exe().unwrap_or_default()).as_path()
+}
+
+fn linked_kind(features: &[&str]) -> os_host::Kind {
+    if features.contains(&"instrument") {
+        os_host::Kind::Instrument
+    } else if features.contains(&"audio-effect") {
+        os_host::Kind::Effect
+    } else if features.contains(&"note-effect") {
+        os_host::Kind::Instrument
+    } else {
+        os_host::Kind::Other
+    }
+}
+
+/// A built-in plugin listed from static metadata: its CLAP entry and `PluginDescriptor` are only initialized on first
+/// instantiation, avoiding startup heap allocations and page faults across unused built-in plugins.
+struct LazyBuiltinLib {
+    meta: &'static os_plugkit::linked::LinkedPlugin,
+    name: &'static str,
+    cell: &'static OnceLock<Option<Arc<os_clap::Library>>>,
+    path: PathBuf,
+    plugins: [Descriptor; 1],
+}
+
+impl Library for LazyBuiltinLib {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn plugins(&self) -> &[Descriptor] {
+        &self.plugins
+    }
+
+    fn create(self: Arc<Self>, id: &str) -> Result<SharedPlugin, String> {
+        let lib = self.cell.get_or_init(|| {
+            // SAFETY: `meta.entry` is a linked plugin's static CLAP entry table.
+            match unsafe { os_clap::Library::from_entry(self.meta.entry, &self.path) } {
+                Ok(l) => Some(l),
+                Err(e) => {
+                    eprintln!("built-in {}: {e}", self.name);
+                    None
+                }
+            }
+        });
+        let Some(lib) = lib else {
+            return Err(format!("built-in {} could not initialize", self.name));
+        };
+        (lib.clone() as Arc<dyn Library>).create(id)
+    }
 }
 
 /// Lemon Sampler compiled into Lemon Studio and hosted through its own CLAP entry, so sampler channels never depend on
@@ -396,7 +450,7 @@ pub fn builtin() -> Vec<Available> {
     static SLICER: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static DRUMS: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static SOUNDFONT: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
-    let mut v = linked(&LIB, &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, LEMON_SAMPLER);
+    let mut v = linked(&LIB, &lemon_sampler::LINKED_PLUGIN, LEMON_SAMPLER);
     v.extend(stock!("stock-trio", lemon_3x_osc).map(|e| linked(&OSC3, e, crate::osc3::LEMON_TRIO)).unwrap_or_default());
     v.extend(stock!("stock-citrus", citrus).map(|e| linked(&CITRUS, e, crate::citrus::CITRUS)).unwrap_or_default());
     v.extend(stock!("stock-smith", smith).map(|e| linked(&SMITH, e, crate::smith::SMITH)).unwrap_or_default());
@@ -413,7 +467,7 @@ pub fn builtin() -> Vec<Available> {
 pub fn builtin_effects() -> Vec<Available> {
     const N: usize = FILE_MAPPED.len() + LINKED_EFFECTS.len();
     static LIBS: [OnceLock<Option<Arc<os_clap::Library>>>; N] = [const { OnceLock::new() }; N];
-    let entries: [Option<*const std::ffi::c_void>; N] = [
+    let entries: [Option<&'static os_plugkit::linked::LinkedPlugin>; N] = [
         stock!("stock-parametric-eq-2", lemon_parametric_eq_2),
         stock!("stock-pulp-filter", pulp_filter),
         stock!("stock-press", press),
@@ -428,7 +482,7 @@ pub fn builtin_effects() -> Vec<Available> {
         stock!("stock-chorus", lemon_chorus),
         stock!("stock-stereo-shaper", lemon_stereo_shaper),
         stock!("stock-filter", lemon_filter),
-        Some(&tesla::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
+        Some(&tesla::LINKED_PLUGIN),
         stock!("stock-flanger", lemon_flanger),
         stock!("stock-phaser", lemon_phaser),
         stock!("stock-peak-controller", lemon_peak_controller),
@@ -436,27 +490,28 @@ pub fn builtin_effects() -> Vec<Available> {
         stock!("stock-vocoder", lemon_vocoder),
         stock!("stock-drop", lemon_drop),
         stock!("stock-step-gate", lemon_step_gate),
-        Some(&lemon_small_fx::vocal_harmony::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
-        Some(&lemon_small_fx::step_repeat::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void),
+        Some(&lemon_small_fx::vocal_harmony::LINKED_PLUGIN),
+        Some(&lemon_small_fx::step_repeat::LINKED_PLUGIN),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter().zip(entries).zip(names).filter_map(|((lib, entry), name)| Some(linked(lib, entry?, name))).flatten().collect()
 }
 
-/// The plugins of a CLAP entry table linked into this program.
-fn linked(cell: &OnceLock<Option<Arc<os_clap::Library>>>, entry: *const std::ffi::c_void, name: &str) -> Vec<Available> {
-    let lib = cell.get_or_init(|| {
-        let path = std::env::current_exe().unwrap_or_default();
-        // SAFETY: `entry` is a linked plugin's static CLAP entry table.
-        match unsafe { os_clap::Library::from_entry(entry, &path) } {
-            Ok(l) => Some(l),
-            Err(e) => {
-                eprintln!("built-in {name}: {e}");
-                None
-            }
-        }
-    });
-    lib.iter().flat_map(|l| l.plugins.iter().map(|d| Available { lib: l.clone(), desc: d.clone() })).collect()
+/// The plugins of a CLAP entry table linked into this program (lazily initialized on first instantiation).
+fn linked(cell: &'static OnceLock<Option<Arc<os_clap::Library>>>, meta: &'static os_plugkit::linked::LinkedPlugin, name: &'static str) -> Vec<Available> {
+    let path = current_exe_path().to_path_buf();
+    let desc = Descriptor {
+        format: os_host::Format::Clap,
+        id: meta.id.to_owned(),
+        name: meta.name.to_owned(),
+        vendor: meta.vendor.to_owned(),
+        version: meta.version.to_owned(),
+        kind: linked_kind(meta.features),
+        features: meta.features.iter().map(|&f| f.to_owned()).collect(),
+        path: path.clone(),
+    };
+    let lib: Arc<dyn Library> = Arc::new(LazyBuiltinLib { meta, name, cell, path, plugins: [desc.clone()] });
+    vec![Available { lib, desc }]
 }
 
 /// Loads plugin file `path` of `format` under the crash guard (spec: plugins/plugin-formats.md, "Crash containment").
@@ -2596,5 +2651,19 @@ mod state_order_tests {
             pl.create_with(1, 0, None).unwrap();
             assert_eq!(take(&log), ["activate 48000"]);
         }
+    }
+
+    #[test]
+    fn lazy_builtin_descriptors_match_clap_entry() {
+        let exe = current_exe_path();
+        let lazy = builtin().into_iter().find(|a| a.desc.id == lemon_sampler::LINKED_PLUGIN.id).expect("sampler");
+        // SAFETY: static CLAP entry table.
+        let eager = unsafe { os_clap::Library::from_entry(lemon_sampler::LINKED_PLUGIN.entry, exe) }.expect("from_entry");
+        assert_eq!(lazy.desc, eager.plugins[0]);
+        assert_eq!(lazy.lib.plugins(), &eager.plugins[..]);
+        let eff = builtin_effects().into_iter().find(|a| a.desc.id == tesla::LINKED_PLUGIN.id).expect("tesla");
+        // SAFETY: static CLAP entry table.
+        let eager_eff = unsafe { os_clap::Library::from_entry(tesla::LINKED_PLUGIN.entry, exe) }.expect("from_entry");
+        assert_eq!(eff.desc, eager_eff.plugins[0]);
     }
 }

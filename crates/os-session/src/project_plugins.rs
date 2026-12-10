@@ -26,7 +26,7 @@ use crate::vst2_programs::{Owner as ProgramOwner, Programs};
 
 /// A plugin compiled into Lemon Studio (its library is this program).
 pub fn is_builtin(d: &Descriptor) -> bool {
-    std::env::current_exe().is_ok_and(|exe| exe == d.path)
+    crate::plugins::current_exe_path() == d.path.as_path()
 }
 
 #[cfg(any(test, feature = "test-util"))]
@@ -712,15 +712,12 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
     let todo: Vec<(u16, u8, String)> = ses.project
         .mixer
         .iter()
-        .flat_map(|m| m.slots.iter().enumerate().map(move |(k, s)| (m.index, k as u8, s)))
+        .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| Some((m.index, k as u8, s.as_ref()?))))
         .filter(|&(t, k, _)| !ses.plugins.hosted.contains_key(&fx_key(t, k)) && !ses.plugins.fx_failed.contains(&fx_key(t, k)))
         .filter_map(|(t, k, s)| {
-            s.as_ref()
-                .filter(|s| {
-                    [EQ_FILE_NAME, EDISON_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME].contains(&s.name.as_str())
-                        || crate::plugins::recreation_of(&s.name).is_some()
-                })
-                .map(|s| (t, k, s.name.clone()))
+            ([EQ_FILE_NAME, EDISON_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME].contains(&s.name.as_str())
+                || crate::plugins::recreation_of(&s.name).is_some())
+            .then(|| (t, k, s.name.clone()))
         })
         .collect();
     let mut made = false;

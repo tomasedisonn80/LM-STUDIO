@@ -894,7 +894,7 @@ impl Ui<'_> {
 
     /// Register a hit region; returns whether it is hovered (topmost last frame).
     pub fn hit(&mut self, rect: Rect, action: Action, hint: impl Into<Cow<'static, str>>) -> bool {
-        let hovered = self.hover.as_ref() == Some(&action) && rect.contains(self.mouse.0, self.mouse.1);
+        let hovered = self.hover.is_some() && rect.contains(self.mouse.0, self.mouse.1) && self.hover.as_ref() == Some(&action);
         self.hits.push(Hit { rect, action, hint: hint.into(), win: self.win, menu: 0, reveal: None });
         hovered
     }
@@ -907,7 +907,7 @@ impl Ui<'_> {
 
     /// Whether `ui.hit(rect, action, ..)` would say the mouse is over it (without registering it).
     pub fn hovers(&self, rect: Rect, action: &Action) -> bool {
-        self.hover.as_ref() == Some(action) && rect.contains(self.mouse.0, self.mouse.1)
+        self.hover.is_some() && rect.contains(self.mouse.0, self.mouse.1) && self.hover.as_ref() == Some(action)
     }
 
     /// Runs `f` painting nothing and registering nothing: what it finds out is all that stays.
@@ -936,7 +936,11 @@ impl Ui<'_> {
     /// A control that is drawn but does nothing yet: its hit only explains that (hint and click message), so it never
     /// lights up, toggles or acts. Draw the control greyed out: `kit::State::disabled`, `menu_pop_dim` text, or `veil`.
     pub fn off(&mut self, rect: Rect, name: &'static str) {
-        self.hits.push(Hit { rect, action: Action::Placeholder(name), hint: Cow::Owned(off_text(name)), win: self.win, menu: 0, reveal: None });
+        let hint = match name {
+            "Track audio input" => Cow::Borrowed("Track audio input (not yet available)"),
+            _ => Cow::Owned(off_text(name)),
+        };
+        self.hits.push(Hit { rect, action: Action::Placeholder(name), hint, win: self.win, menu: 0, reveal: None });
     }
 
     /// Greys out what was just drawn in `rect` (a disabled control without a disabled look of its own): a veil of the
@@ -1591,6 +1595,12 @@ pub struct App {
     scrub_notes: Vec<PianoAudition>,
     /// When the mixer's cables were last stepped (`None` while they are still).
     cables_at: Option<std::time::Instant>,
+    /// Last settled `(project_rev, available, effects, hosted, fx_failed, wrap_failed, containers, native_first, native_on)` for `plugin_tick`.
+    plugin_sync_key: Option<(u64, usize, usize, usize, usize, usize, usize, bool, bool)>,
+    /// Last settled `project.rev()` for `sync_containers` when no containers exist.
+    pub(crate) containers_sync_rev: Option<u64>,
+    /// Cached `(project_rev, want_inputs, any_monitored)` so `plugin_tick` skips scanning all 501 mixer tracks while idle.
+    io_sync_cache: Option<(u64, bool, bool)>,
     pub remote: crate::remote::Remote,
     /// Step edit's chord being collected from the typing keyboard and MIDI notes (`crate::step_edit`).
     pub step_chord: crate::step_edit::Chord,
@@ -1891,6 +1901,9 @@ impl App {
             mouse_note: None,
             scrub_notes: Vec::new(),
             cables_at: None,
+            plugin_sync_key: None,
+            containers_sync_rev: None,
+            io_sync_cache: None,
             remote: Default::default(),
             step_chord: crate::step_edit::Chord::default(),
             title_click: None,
@@ -2999,15 +3012,46 @@ impl App {
         self.params_tick();
         // While a project loads, `loading_tick` starts these a few per tick.
         if self.state.session.loading.is_none() {
-            self.sync_effects();
-            self.sync_wrapped();
-            self.sync_osc3();
-            self.sync_citrus();
-            self.sync_smith();
-            self.sync_slicer();
-            self.sync_drums();
-            self.sync_soundfont();
-            self.sync_native();
+            let sync_key = (
+                self.state.session.project.rev(),
+                self.state.session.plugins.available.len(),
+                self.state.session.plugins.effects.len(),
+                self.state.session.plugins.hosted.len(),
+                self.state.session.plugins.fx_failed.len(),
+                self.state.session.plugins.wrap_failed.len(),
+                self.state.session.plugins.containers.len(),
+                crate::project_plugins::native_first(),
+                os_session::native::enabled(),
+            );
+            if self.sweep.is_some() || self.plugin_sync_key != Some(sync_key) {
+                self.sync_effects();
+                self.sync_wrapped();
+                self.sync_osc3();
+                self.sync_citrus();
+                self.sync_smith();
+                self.sync_slicer();
+                self.sync_drums();
+                self.sync_soundfont();
+                self.sync_native();
+                let after = (
+                    self.state.session.project.rev(),
+                    self.state.session.plugins.available.len(),
+                    self.state.session.plugins.effects.len(),
+                    self.state.session.plugins.hosted.len(),
+                    self.state.session.plugins.fx_failed.len(),
+                    self.state.session.plugins.wrap_failed.len(),
+                    self.state.session.plugins.containers.len(),
+                    crate::project_plugins::native_first(),
+                    os_session::native::enabled(),
+                );
+                if self.sweep.is_none() && !self.state.session.plugins.past_deadline() && after == sync_key {
+                    self.plugin_sync_key = Some(after);
+                } else {
+                    self.plugin_sync_key = None;
+                }
+            }
+        } else {
+            self.plugin_sync_key = None;
         }
         self.host(crate::control::host::sample_loads);
         if self.state.session.loading.is_none() {
@@ -3015,6 +3059,7 @@ impl App {
         }
         // A native generator waits for its first check in a child process (`Plugins::instrument_ready`).
         if let Some(index) = self.host(crate::control::host::pending_plugin) {
+            self.plugin_sync_key = None;
             let name = self.state.session.plugins.available.get(index).map(|a| a.desc.name.clone()).unwrap_or_default();
             let msg = format!("Trying {name} before its first load...");
             if self.state.message.as_deref() != Some(msg.as_str()) {
@@ -3068,8 +3113,18 @@ impl App {
         // audio/track-io.md §1 "Signal": monitoring works while stopped).
         // The system's input device opens with the output only while a track with an input chosen hears it or is
         // armed, so the microphone is not held (and shown in use) the rest of the time.
-        crate::device::want_inputs(self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed)));
-        let monitoring = self.state.session.project.mixer.iter().any(|m| m.monitored()) && crate::device::input_source().is_some();
+        let io_rev = self.state.session.project.rev();
+        let (want_in, any_mon) = match self.io_sync_cache {
+            Some((r, w, m)) if r == io_rev => (w, m),
+            _ => {
+                let w = self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed));
+                let m = self.state.session.project.mixer.iter().any(|m| m.monitored());
+                self.io_sync_cache = Some((io_rev, w, m));
+                (w, m)
+            }
+        };
+        crate::device::want_inputs(want_in);
+        let monitoring = any_mon && crate::device::input_source().is_some();
         let listen = self.state.editor_host.editor_open() || monitoring;
         if listen {
             self.sync_live();
@@ -3403,14 +3458,7 @@ impl App {
         match (lifted, bounds) {
             (Some((frame, true)), Some(b)) => {
                 let (x, y, w, h) = canvas.device_rect(b);
-                let stride = canvas.pixmap.width() as usize;
-                let px = canvas.pixmap.pixels();
-                let mut buf = Vec::with_capacity(w * h);
-                for row in y..y + h {
-                    for p in &px[row * stride + x..row * stride + x + w] {
-                        buf.push(u32::from(p.red()) << 16 | u32::from(p.green()) << 8 | u32::from(p.blue()));
-                    }
-                }
+                let buf = canvas.read_region_xrgb((x, y, w, h));
                 let origin = (x as i32 + self.canvas_off.0, y as i32 + self.canvas_off.1);
                 self.state.editor_host.frames.lift_show(self.state.session.plugins.owner, frame, origin, (w as i32, h as i32), buf);
             }
@@ -5173,10 +5221,18 @@ impl App {
         self.keep.prev_live.clear();
         self.overlays = self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect).collect();
         // Remember where the piano roll's regions are, for mouse mapping and damage.
-        let find = |a: Action| self.hits.iter().find(|h| h.action == a).map(|h| h.rect);
-        self.piano_grid = find(Action::PianoGrid);
-        self.piano_panel = find(Action::PianoVelocity);
-        self.pl_grid = find(Action::PlaylistArea);
+        let (mut piano_grid, mut piano_panel, mut pl_grid) = (None, None, None);
+        for h in &self.hits {
+            match h.action {
+                Action::PianoGrid if piano_grid.is_none() => piano_grid = Some(h.rect),
+                Action::PianoVelocity if piano_panel.is_none() => piano_panel = Some(h.rect),
+                Action::PlaylistArea if pl_grid.is_none() => pl_grid = Some(h.rect),
+                _ => {}
+            }
+        }
+        self.piano_grid = piano_grid;
+        self.piano_panel = piano_panel;
+        self.pl_grid = pl_grid;
         self.pl_covers = self.playlist_covers();
         self.piano_win = match (self.piano_grid, self.piano_panel) {
             // The window below its title bar: overview, ruler, keyboard, grid, velocity panel.

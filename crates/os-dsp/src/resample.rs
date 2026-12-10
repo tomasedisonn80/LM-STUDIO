@@ -93,16 +93,10 @@ const MAX_SINC_HALF: usize = 256;
 /// The largest input to lookup, with room to interpolate at the last tap.
 const SINC_SPAN: usize = MAX_SINC_HALF + 1;
 
-struct Tables {
-    poly: Vec<[f32; 2 * N_MIN]>,
-    sinc: Vec<f32>,
-    win: Vec<f32>,
-}
-
-fn tables() -> &'static Tables {
-    static T: OnceLock<Tables> = OnceLock::new();
+fn poly_table() -> &'static [[f32; 2 * N_MIN]] {
+    static T: OnceLock<Vec<[f32; 2 * N_MIN]>> = OnceLock::new();
     T.get_or_init(|| {
-        let poly = (0..=PHASES)
+        (0..=PHASES)
             .map(|j| {
                 let f = j as f64 / PHASES as f64;
                 let mut row = [0.0f32; 2 * N_MIN];
@@ -111,21 +105,31 @@ fn tables() -> &'static Tables {
                 }
                 row
             })
-            .collect();
-        let sinc = (0..=SINC_SPAN * SINC_RES + 1)
+            .collect()
+    })
+}
+
+fn sinc_table() -> &'static [f32] {
+    static T: OnceLock<Vec<f32>> = OnceLock::new();
+    T.get_or_init(|| {
+        (0..=SINC_SPAN * SINC_RES + 1)
             .map(|i| {
                 let x = i as f64 / SINC_RES as f64;
                 if x == 0.0 { 1.0 } else { ((PI * x).sin() / (PI * x)) as f32 }
             })
-            .collect();
-        let win = (0..=WIN_RES + 1).map(|i| window((i as f64 / WIN_RES as f64).min(1.0)) as f32).collect();
-        Tables { poly, sinc, win }
+            .collect()
     })
 }
 
-/// Builds the sinc tables before playback so the audio thread only reads them.
+fn win_table() -> &'static [f32] {
+    static T: OnceLock<Vec<f32>> = OnceLock::new();
+    T.get_or_init(|| (0..=WIN_RES + 1).map(|i| window((i as f64 / WIN_RES as f64).min(1.0)) as f32).collect())
+}
+
+/// Builds the common 32-point polyphase sinc table before playback so the audio thread only reads it.
+/// The larger variable-ratio sinc table (1 MB) initializes lazily on first ratio > 1 or >32-point sinc use.
 pub fn prepare_tables() {
-    tables();
+    poly_table();
 }
 
 /// Linear interpolation in `table` at `x` table points.
@@ -145,49 +149,63 @@ pub fn weights(f: f64, ratio: f64, n: usize, quality: Quality, w: &mut [f32]) {
     let ratio = ratio.abs();
     match quality {
         Quality::Table | Quality::Sinc(_) if n == N_MIN && ratio <= 1.0 => {
-            let t = tables();
+            let poly = poly_table();
             let x = f * PHASES as f64;
             let j = (x as usize).min(PHASES - 1);
             let fr = (x - j as f64) as f32;
-            let (a, b) = (&t.poly[j], &t.poly[j + 1]);
+            let (a, b) = (&poly[j], &poly[j + 1]);
             for i in 0..2 * N_MIN {
                 w[i] = a[i] + (b[i] - a[i]) * fr;
             }
         }
         Quality::Table | Quality::Sinc(_) => {
             // sinc(u / ratio) / ratio * window(u / N), from the two tables.
-            let t = tables();
+            let sinc = sinc_table();
+            let win = win_table();
             let r = ratio.max(1.0);
             let (su, wu) = ((SINC_RES as f64 / r) as f32, (WIN_RES as f64 / n as f64) as f32);
             let scale = (1.0 / r) as f32;
             let u0 = (f + (n - 1) as f64) as f32;
             for (i, w) in w.iter_mut().enumerate() {
                 let u = (u0 - i as f32).abs();
-                *w = lerp(&t.sinc, u * su) * scale * lerp(&t.win, u * wu);
+                *w = lerp(sinc, u * su) * scale * lerp(win, u * wu);
             }
         }
         Quality::Exact => {
-            // sin(a u) and cos(pi u / N) stepped by one frame per tap: two rotations instead of three functions.
-            let a = if ratio > 1.0 { PI / ratio } else { PI };
             let b = PI / n as f64;
             let u0 = f + (n - 1) as f64;
-            let (mut s, mut c) = (a * u0).sin_cos();
             let (mut hs, mut h) = (b * u0).sin_cos();
-            let (sa, ca) = a.sin_cos();
             let (sb, cb) = b.sin_cos();
-            for (i, w) in w.iter_mut().enumerate() {
-                let u = u0 - i as f64;
-                // The two taps next to the position are worked out directly: stepped sines lose their last digits
-                // there, where the quotient is largest.
-                let sinc = match u.abs() {
-                    0.0 => a / PI,
-                    d if d < 1.0 => (a * u).sin() / (PI * u),
-                    _ => s / (PI * u),
-                };
-                *w = (sinc * (0.18 + 0.5 * h + 0.32 * h * h)) as f32;
-                // u -> u - 1
-                (s, c) = (s * ca - c * sa, c * ca + s * sa);
-                (hs, h) = (hs * cb - h * sb, h * cb + hs * sb);
+            if ratio <= 1.0 {
+                // a = PI: sin(PI * (f + k)) = (-1)^k * sin(PI * f), exact without per-tap sin() or rotation drift.
+                let sf = (PI * f).sin();
+                let mut sign = if (n - 1) & 1 == 0 { sf } else { -sf };
+                for (i, w) in w.iter_mut().enumerate() {
+                    let u = u0 - i as f64;
+                    let sinc = if u == 0.0 { 1.0 } else { sign / (PI * u) };
+                    *w = (sinc * (0.18 + 0.5 * h + 0.32 * h * h)) as f32;
+                    sign = -sign;
+                    (hs, h) = (hs * cb - h * sb, h * cb + hs * sb);
+                }
+            } else {
+                // sin(a u) and cos(pi u / N) stepped by one frame per tap: two rotations instead of three functions.
+                let a = PI / ratio;
+                let (mut s, mut c) = (a * u0).sin_cos();
+                let (sa, ca) = a.sin_cos();
+                for (i, w) in w.iter_mut().enumerate() {
+                    let u = u0 - i as f64;
+                    // The two taps next to the position are worked out directly: stepped sines lose their last digits
+                    // there, where the quotient is largest.
+                    let sinc = match u.abs() {
+                        0.0 => a / PI,
+                        d if d < 1.0 => (a * u).sin() / (PI * u),
+                        _ => s / (PI * u),
+                    };
+                    *w = (sinc * (0.18 + 0.5 * h + 0.32 * h * h)) as f32;
+                    // u -> u - 1
+                    (s, c) = (s * ca - c * sa, c * ca + s * sa);
+                    (hs, h) = (hs * cb - h * sb, h * cb + hs * sb);
+                }
             }
         }
         Quality::Linear | Quality::Hermite => {
@@ -222,6 +240,154 @@ fn interpolate(f: f32, quality: Quality, at: impl Fn(usize) -> f32) -> f32 {
     a + f * (m0 + f * (3.0 * d - 2.0 * m0 - m1 + f * (m0 + m1 - 2.0 * d)))
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn dot_stereo_avx2(w: &[f32], l: &[f32], r: &[f32]) -> (f32, f32) {
+    use std::arch::x86_64::*;
+    let n = w.len();
+    unsafe {
+        let mut al = _mm256_setzero_ps();
+        let mut ar = _mm256_setzero_ps();
+        let wp = w.as_ptr();
+        let lp = l.as_ptr();
+        let rp = r.as_ptr();
+        let mut i = 0;
+        while i + 8 <= n {
+            let wv = _mm256_loadu_ps(wp.add(i));
+            let lv = _mm256_loadu_ps(lp.add(i));
+            let rv = _mm256_loadu_ps(rp.add(i));
+            al = _mm256_fmadd_ps(lv, wv, al);
+            ar = _mm256_fmadd_ps(rv, wv, ar);
+            i += 8;
+        }
+        let hsum = |v: __m256| -> f32 {
+            let lo = _mm256_castps256_ps128(v);
+            let hi = _mm256_extractf128_ps::<1>(v);
+            let s = _mm_add_ps(lo, hi);
+            let s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+            let s = _mm_add_ss(s, _mm_shuffle_ps::<1>(s, s));
+            _mm_cvtss_f32(s)
+        };
+        let mut sl = hsum(al);
+        let mut sr = hsum(ar);
+        while i < n {
+            let wi = *wp.add(i);
+            sl += *lp.add(i) * wi;
+            sr += *rp.add(i) * wi;
+            i += 1;
+        }
+        (sl, sr)
+    }
+}
+
+#[inline]
+fn dot_stereo(w: &[f32], ls: &[f32], rs: &[f32]) -> (f32, f32) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+        // SAFETY: AVX2+FMA detected above and w, ls, rs all have matching lengths.
+        return unsafe { dot_stereo_avx2(w, ls, rs) };
+    }
+    let (mut l, mut r) = (0.0f32, 0.0f32);
+    for ((&wi, &a), &b) in w.iter().zip(ls).zip(rs) {
+        l += a * wi;
+        r += b * wi;
+    }
+    (l, r)
+}
+
+#[cfg(target_arch = "x86_64")]
+fn exact_16_tables() -> &'static ([f64; 2 * N_MIN], [f64; 2 * N_MIN], [f64; 2 * N_MIN]) {
+    static T: OnceLock<([f64; 2 * N_MIN], [f64; 2 * N_MIN], [f64; 2 * N_MIN])> = OnceLock::new();
+    T.get_or_init(|| {
+        let b = PI / N_MIN as f64;
+        let mut c = [0.0f64; 2 * N_MIN];
+        let mut s = [0.0f64; 2 * N_MIN];
+        let mut o = [0.0f64; 2 * N_MIN];
+        for i in 0..2 * N_MIN {
+            let k = (N_MIN - 1) as f64 - i as f64;
+            let (si, ci) = (b * k).sin_cos();
+            c[i] = ci;
+            s[i] = si;
+            o[i] = k;
+        }
+        (c, s, o)
+    })
+}
+
+/// Fused AVX2+FMA exact 32-tap sinc weight generation + stereo dot product for `0 < f < 1` and `ratio <= 1.0`.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn read_exact_16_avx2(f: f64, l: &[f32], r: &[f32]) -> (f32, f32) {
+    use std::arch::x86_64::*;
+    let (c_tab, s_tab, o_tab) = exact_16_tables();
+    const B: f64 = PI / N_MIN as f64;
+    // Reflect around 0.5 so `sin(PI * f) = sin(PI * (1 - f))` never suffers cancellation as `f -> 1`.
+    let ff = if f <= 0.5 { f } else { 1.0 - f };
+    let (sf1, cf1) = (ff * B).sin_cos();
+    let (s2, c2) = (2.0 * sf1 * cf1, cf1 * cf1 - sf1 * sf1);
+    let (s4, c4) = (2.0 * s2 * c2, c2 * c2 - s2 * s2);
+    let (s8, c8) = (2.0 * s4 * c4, c4 * c4 - s4 * s4);
+    let sf = 2.0 * s8 * c8;
+    let (s1, c1) = if f <= 0.5 {
+        (sf1, cf1)
+    } else {
+        // cos(B * f) = cos(B - B * ff), sin(B * f) = sin(B - B * ff); c_tab[14] = cos(B), s_tab[14] = sin(B).
+        let cb = c_tab[N_MIN - 2];
+        let sb = s_tab[N_MIN - 2];
+        (sb * cf1 - cb * sf1, cb * cf1 + sb * sf1)
+    };
+    let s_pos = sf * std::f64::consts::FRAC_1_PI;
+    let s_neg = -s_pos;
+    unsafe {
+        let f_v = _mm256_set1_pd(f);
+        let cfb_v = _mm256_set1_pd(c1);
+        let sfb_v = _mm256_set1_pd(s1);
+        let sign_v = _mm256_set_pd(s_pos, s_neg, s_pos, s_neg);
+        let c018 = _mm256_set1_pd(0.18);
+        let c050 = _mm256_set1_pd(0.5);
+        let c032 = _mm256_set1_pd(0.32);
+
+        let cp = c_tab.as_ptr();
+        let sp = s_tab.as_ptr();
+        let op = o_tab.as_ptr();
+        let lp = l.as_ptr();
+        let rp = r.as_ptr();
+
+        let mut al = _mm256_setzero_ps();
+        let mut ar = _mm256_setzero_ps();
+        let mut i = 0;
+        while i < 2 * N_MIN {
+            let u0 = _mm256_add_pd(f_v, _mm256_loadu_pd(op.add(i)));
+            let h0 = _mm256_fnmadd_pd(sfb_v, _mm256_loadu_pd(sp.add(i)), _mm256_mul_pd(cfb_v, _mm256_loadu_pd(cp.add(i))));
+            let w0 = _mm256_cvtpd_ps(_mm256_mul_pd(
+                _mm256_div_pd(sign_v, u0),
+                _mm256_fmadd_pd(_mm256_fmadd_pd(c032, h0, c050), h0, c018),
+            ));
+
+            let u1 = _mm256_add_pd(f_v, _mm256_loadu_pd(op.add(i + 4)));
+            let h1 = _mm256_fnmadd_pd(sfb_v, _mm256_loadu_pd(sp.add(i + 4)), _mm256_mul_pd(cfb_v, _mm256_loadu_pd(cp.add(i + 4))));
+            let w1 = _mm256_cvtpd_ps(_mm256_mul_pd(
+                _mm256_div_pd(sign_v, u1),
+                _mm256_fmadd_pd(_mm256_fmadd_pd(c032, h1, c050), h1, c018),
+            ));
+
+            let wv = _mm256_insertf128_ps::<1>(_mm256_castps128_ps256(w0), w1);
+            al = _mm256_fmadd_ps(_mm256_loadu_ps(lp.add(i)), wv, al);
+            ar = _mm256_fmadd_ps(_mm256_loadu_ps(rp.add(i)), wv, ar);
+            i += 8;
+        }
+        let hsum = |v: __m256| -> f32 {
+            let lo = _mm256_castps256_ps128(v);
+            let hi = _mm256_extractf128_ps::<1>(v);
+            let s = _mm_add_ps(lo, hi);
+            let s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+            let s = _mm_add_ss(s, _mm_shuffle_ps::<1>(s, s));
+            _mm_cvtss_f32(s)
+        };
+        (hsum(al), hsum(ar))
+    }
+}
+
 /// One stereo frame read at source position `pos` (>= 0) and ratio `ratio`. Frames before the first read the first
 /// frame and frames past the last read the last one. At a ratio of 1 on a whole position the frame comes out as it is.
 pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality) -> (f32, f32) {
@@ -232,13 +398,34 @@ pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality)
     let k0 = pos.max(0.0).floor();
     let f = pos.max(0.0) - k0;
     let k0 = k0 as i64;
-    if f == 0.0 && ratio.abs() == 1.0 {
+    if f == 0.0 && ratio.abs() <= 1.0 {
         let i = (k0 as usize).min(len - 1);
         return (left[i], right[i]);
     }
     let n = quality.half_width(ratio);
     if matches!(quality, Quality::Linear | Quality::Hermite) {
         return read_by(len, pos, ratio, quality, |i| (left[i], right[i]));
+    }
+    let first = k0 - n as i64 + 1;
+    #[cfg(target_arch = "x86_64")]
+    if matches!(quality, Quality::Exact) && n == N_MIN && ratio.abs() <= 1.0
+        && std::arch::is_x86_feature_detected!("avx2")
+        && std::arch::is_x86_feature_detected!("fma")
+    {
+        if first >= 0 && (first as usize) + 2 * N_MIN <= len {
+            let s = first as usize;
+            // SAFETY: AVX2+FMA checked above and slices have length 2 * N_MIN.
+            return unsafe { read_exact_16_avx2(f, &left[s..s + 2 * N_MIN], &right[s..s + 2 * N_MIN]) };
+        }
+        let mut ls = [0.0f32; 2 * N_MIN];
+        let mut rs = [0.0f32; 2 * N_MIN];
+        for t in 0..2 * N_MIN {
+            let i = (first + t as i64).clamp(0, len as i64 - 1) as usize;
+            ls[t] = left[i];
+            rs[t] = right[i];
+        }
+        // SAFETY: AVX2+FMA checked above and stack arrays have length 2 * N_MIN.
+        return unsafe { read_exact_16_avx2(f, &ls, &rs) };
     }
     let mut small = [0.0f32; 2 * N_MIN];
     let mut big;
@@ -249,22 +436,28 @@ pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality)
         &mut big[..2 * n]
     };
     weights(f, ratio, n, quality, w);
-    let first = k0 - n as i64 + 1;
-    let (mut l, mut r) = (0.0f32, 0.0f32);
     if first >= 0 && (first as usize) + 2 * n <= len {
         let s = first as usize;
-        for ((&w, &a), &b) in w.iter().zip(&left[s..s + 2 * n]).zip(&right[s..s + 2 * n]) {
-            l += a * w;
-            r += b * w;
-        }
-    } else {
-        for (t, &w) in w.iter().enumerate() {
+        dot_stereo(w, &left[s..s + 2 * n], &right[s..s + 2 * n])
+    } else if n == N_MIN {
+        let mut ls = [0.0f32; 2 * N_MIN];
+        let mut rs = [0.0f32; 2 * N_MIN];
+        for t in 0..2 * N_MIN {
             let i = (first + t as i64).clamp(0, len as i64 - 1) as usize;
-            l += left[i] * w;
-            r += right[i] * w;
+            ls[t] = left[i];
+            rs[t] = right[i];
         }
+        dot_stereo(w, &ls, &rs)
+    } else {
+        let mut ls = [0.0f32; 2 * N_MAX];
+        let mut rs = [0.0f32; 2 * N_MAX];
+        for t in 0..2 * n {
+            let i = (first + t as i64).clamp(0, len as i64 - 1) as usize;
+            ls[t] = left[i];
+            rs[t] = right[i];
+        }
+        dot_stereo(w, &ls[..2 * n], &rs[..2 * n])
     }
-    (l, r)
 }
 
 /// The frames a [`read`] at `pos` and `ratio` of a sample of `len` frames uses: the first and the last (inclusive).
@@ -281,7 +474,7 @@ pub fn reach_with_quality(len: usize, pos: f64, ratio: f64, quality: Quality) ->
     let f = pos.max(0.0) - k0;
     let last = len as i64 - 1;
     let k0 = k0 as i64;
-    if f == 0.0 && ratio.abs() == 1.0 {
+    if f == 0.0 && ratio.abs() <= 1.0 {
         let i = k0.min(last) as usize;
         return (i, i);
     }
@@ -298,7 +491,7 @@ pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, at: impl Fn(u
     let k0 = pos.max(0.0).floor();
     let f = pos.max(0.0) - k0;
     let k0 = k0 as i64;
-    if f == 0.0 && ratio.abs() == 1.0 {
+    if f == 0.0 && ratio.abs() <= 1.0 {
         return at((k0 as usize).min(len - 1));
     }
     let n = quality.half_width(ratio);
@@ -311,6 +504,21 @@ pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, at: impl Fn(u
         let f = f as f32;
         return (interpolate(f, quality, |i| frames[i].0), interpolate(f, quality, |i| frames[i].1));
     }
+    #[cfg(target_arch = "x86_64")]
+    if matches!(quality, Quality::Exact) && n == N_MIN && ratio.abs() <= 1.0
+        && std::arch::is_x86_feature_detected!("avx2")
+        && std::arch::is_x86_feature_detected!("fma")
+    {
+        let mut ls = [0.0f32; 2 * N_MIN];
+        let mut rs = [0.0f32; 2 * N_MIN];
+        for t in 0..2 * N_MIN {
+            let (a, b) = at((first + t as i64).clamp(0, len as i64 - 1) as usize);
+            ls[t] = a;
+            rs[t] = b;
+        }
+        // SAFETY: AVX2+FMA checked above and stack arrays have length 2 * N_MIN.
+        return unsafe { read_exact_16_avx2(f, &ls, &rs) };
+    }
     let mut small = [0.0f32; 2 * N_MIN];
     let mut big;
     let w: &mut [f32] = if n == N_MIN {
@@ -320,13 +528,25 @@ pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, at: impl Fn(u
         &mut big[..2 * n]
     };
     weights(f, ratio, n, quality, w);
-    let (mut l, mut r) = (0.0f32, 0.0f32);
-    for (t, &w) in w.iter().enumerate() {
-        let (a, b) = at((first + t as i64).clamp(0, len as i64 - 1) as usize);
-        l += a * w;
-        r += b * w;
+    if n == N_MIN {
+        let mut ls = [0.0f32; 2 * N_MIN];
+        let mut rs = [0.0f32; 2 * N_MIN];
+        for t in 0..2 * N_MIN {
+            let (a, b) = at((first + t as i64).clamp(0, len as i64 - 1) as usize);
+            ls[t] = a;
+            rs[t] = b;
+        }
+        dot_stereo(w, &ls, &rs)
+    } else {
+        let mut ls = [0.0f32; 2 * N_MAX];
+        let mut rs = [0.0f32; 2 * N_MAX];
+        for t in 0..2 * n {
+            let (a, b) = at((first + t as i64).clamp(0, len as i64 - 1) as usize);
+            ls[t] = a;
+            rs[t] = b;
+        }
+        dot_stereo(w, &ls[..2 * n], &rs[..2 * n])
     }
-    (l, r)
 }
 
 #[cfg(test)]

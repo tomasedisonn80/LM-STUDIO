@@ -27,39 +27,77 @@ pub struct FollowPlan {
 
 pub fn follow_plan(ses: &crate::session::Session, rows_too: bool, fx_too: bool) -> FollowPlan {
     let p = &ses.project;
-    let rows: HashMap<u32, usize> = p.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
-    let slots: HashMap<u32, (u16, u8)> = p
-        .mixer
-        .iter()
-        .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| s.as_ref().map(|s| (s.id.0, (m.index, k as u8)))))
-        .collect();
+    let mut rows = HashMap::new();
+    let mut slots = HashMap::new();
+    let mut row_map = HashMap::new();
+    let mut fx_map = HashMap::new();
 
-    // Where each owned instance belongs now.
-    let mut row_map: HashMap<usize, Option<usize>> = HashMap::new();
-    let mut fx_map: HashMap<(u16, u8), Option<(u16, u8)>> = HashMap::new();
-    for (&key, h) in &ses.plugins.hosted {
-        if h.owner.is_none() {
-            continue;
-        }
-        if key < FX_KEY {
-            if !rows_too {
-                continue;
-            }
-            match rows.get(&h.owner.0) {
-                Some(&r) if r == key => {}
-                to => {
-                    row_map.insert(key, to.copied());
-                }
-            }
-        } else if let Some(at) = fx_of(key).filter(|_| fx_too) {
-            match slots.get(&h.owner.0) {
-                Some(&to) if to == at => {}
-                to => {
-                    fx_map.insert(at, to.copied());
+    if rows_too {
+        let stash_rows = ses.plugins.stash.iter().any(|e| !e.1);
+        let row_mismatch = ses.plugins.hosted.range(..FX_KEY).any(|(&key, h)| {
+            !h.owner.is_none() && p.channels.get(key).is_none_or(|c| c.id.0 != h.owner.0)
+        });
+        if stash_rows || row_mismatch {
+            rows = p.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();
+            if row_mismatch {
+                for (&key, h) in ses.plugins.hosted.range(..FX_KEY) {
+                    if h.owner.is_none() {
+                        continue;
+                    }
+                    match rows.get(&h.owner.0) {
+                        Some(&r) if r == key => {}
+                        to => {
+                            row_map.insert(key, to.copied());
+                        }
+                    }
                 }
             }
         }
     }
+
+    if fx_too {
+        let slot_id_at = |t: u16, k: u8| -> Option<u32> {
+            let track = p
+                .mixer
+                .get(usize::from(t))
+                .filter(|m| m.index == t)
+                .or_else(|| p.mixer.iter().find(|m| m.index == t))?;
+            track.slots.get(usize::from(k))?.as_ref().map(|s| s.id.0)
+        };
+        let stash_fx = ses.plugins.stash.iter().any(|e| e.1);
+        let fx_mismatch = ses.plugins.hosted.range(FX_KEY..crate::plugins::MEMBER_KEY).any(|(&key, h)| {
+            if h.owner.is_none() {
+                return false;
+            }
+            match fx_of(key) {
+                Some((t, k)) => slot_id_at(t, k) != Some(h.owner.0),
+                None => false,
+            }
+        });
+        if stash_fx || fx_mismatch {
+            slots = p
+                .mixer
+                .iter()
+                .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| s.as_ref().map(|s| (s.id.0, (m.index, k as u8)))))
+                .collect();
+            if fx_mismatch {
+                for (&key, h) in ses.plugins.hosted.range(FX_KEY..crate::plugins::MEMBER_KEY) {
+                    if h.owner.is_none() {
+                        continue;
+                    }
+                    if let Some(at) = fx_of(key) {
+                        match slots.get(&h.owner.0) {
+                            Some(&to) if to == at => {}
+                            to => {
+                                fx_map.insert(at, to.copied());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     FollowPlan { rows, slots, row_map, fx_map, rows_too, fx_too }
 }
 
@@ -74,7 +112,10 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
     if rows_too {
         // The rows hosted are the instances' rows: an edit may have moved or dropped rows of the list without
         // moving the instances (a command's delete, taken back before a tick).
-        ses.hosted_rows = ses.plugins.hosted.range(..FX_KEY).map(|(&r, _)| r).collect();
+        let same = ses.hosted_rows.iter().copied().eq(ses.plugins.hosted.range(..FX_KEY).map(|(&r, _)| r));
+        if !same {
+            ses.hosted_rows = ses.plugins.hosted.range(..FX_KEY).map(|(&r, _)| r).collect();
+        }
     }
     if !fx_map.is_empty() {
         ses.plugins.remap_fx(&|t, k| fx_map.get(&(t, k)).copied().unwrap_or(Some((t, k))));
@@ -84,28 +125,37 @@ pub fn follow_apply(ses: &mut crate::session::Session, plan: FollowPlan) {
 
     // Instances without an owner (just hosted) take the id of what is under their key; a container's effect, the id
     // made of its container's slot's and its own (`member_owner`), once the slot has one.
-    let p = &ses.project;
-    let row_id = |r: usize| p.channels.get(r).map(|c| c.id);
-    let slot_id = |t: u16, k: u8| p.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.get(usize::from(k))?.as_ref()).map(|s| s.id);
-    let session = &*ses;
-    let member_id = |key: usize| session.plugin_members.get(&key).and_then(|&(t, k, id)| crate::control::command::member_owner(crate::edit::container::place_id(session, t, k)?.0, id)).map(Id);
-    let owners: Vec<(usize, Id)> = session
-        .plugins
-        .hosted
-        .iter()
-        .filter(|(_, h)| h.owner.is_none())
-        .map(|(&key, _)| {
-            let id = match fx_of(key) {
-                None if key >= crate::plugins::MEMBER_KEY => member_id(key),
-                None => row_id(key),
-                Some((t, k)) => slot_id(t, k),
-            };
-            (key, id.unwrap_or(Id::NONE))
-        })
-        .collect();
-    for (key, id) in owners {
-        if let Some(h) = ses.plugins.hosted.get_mut(&key) {
-            h.owner = id;
+    if ses.plugins.hosted.values().any(|h| h.owner.is_none()) {
+        let p = &ses.project;
+        let row_id = |r: usize| p.channels.get(r).map(|c| c.id);
+        let slot_id = |t: u16, k: u8| {
+            p.mixer
+                .get(usize::from(t))
+                .filter(|m| m.index == t)
+                .or_else(|| p.mixer.iter().find(|m| m.index == t))
+                .and_then(|m| m.slots.get(usize::from(k))?.as_ref())
+                .map(|s| s.id)
+        };
+        let session = &*ses;
+        let member_id = |key: usize| session.plugin_members.get(&key).and_then(|&(t, k, id)| crate::control::command::member_owner(crate::edit::container::place_id(session, t, k)?.0, id)).map(Id);
+        let owners: Vec<(usize, Id)> = session
+            .plugins
+            .hosted
+            .iter()
+            .filter(|(_, h)| h.owner.is_none())
+            .map(|(&key, _)| {
+                let id = match fx_of(key) {
+                    None if key >= crate::plugins::MEMBER_KEY => member_id(key),
+                    None => row_id(key),
+                    Some((t, k)) => slot_id(t, k),
+                };
+                (key, id.unwrap_or(Id::NONE))
+            })
+            .collect();
+        for (key, id) in owners {
+            if let Some(h) = ses.plugins.hosted.get_mut(&key) {
+                h.owner = id;
+            }
         }
     }
 

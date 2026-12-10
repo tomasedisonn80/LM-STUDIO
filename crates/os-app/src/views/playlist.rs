@@ -9,7 +9,7 @@
 use os_model::{Clip, ClipSource, TimeMarker};
 use os_ui::kit::lemon as lk;
 use os_theme::waves::Waves;
-use os_ui::{Color, Font, Rect};
+use os_ui::{Color, Font, GridBand, GridOverlay, Rect};
 
 use super::{resize_zones, rgb, window_body, FrameInfo};
 use crate::app::{Action, Seg, State, Ui, Win};
@@ -204,32 +204,36 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     let gap_of = |row: u16| if g.rows.strip(row) { 1.0 } else { 3.0 };
     ui.c.push_clip(grid);
-    // Rows and the gaps under them (painted after the grid lines) tile the grid; past the last track it is a gap (the
-    // frame skips the grid: `set_cover`).
+    // Rows, vertical grid tints/lines and row gaps in a single scanline-template pass (bit-exact with fill_rect).
+    let mut bands = Vec::with_capacity(visible.len() * 2 + 1);
+    let mut post_bands = Vec::with_capacity(visible.len());
     let end = visible.last().map_or(grid.y, |&r| g.y_of(r) + g.rows.height(r));
     if end < grid.bottom() {
-        ui.c.fill_rect(Rect::new(grid_x, end, grid_w, grid.bottom() - end), t.grid_gap);
+        bands.push(GridBand { y: end, h: grid.bottom() - end, bg: t.grid_gap });
     }
+    let gap_line = t.pl_line(t.grid_gap);
     for &row in &visible {
         let (y, h) = (g.y_of(row), g.rows.height(row));
+        let gap = gap_of(row);
         let c = if pl::track_on(&s.session, row) { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
         let c = if g.rows.strip(row) { c.mix(t.grid_gap, 0.5) } else { c };
-        ui.c.fill_rect(Rect::new(grid_x, y, grid_w, h - gap_of(row)), c);
+        bands.push(GridBand { y, h: h - gap, bg: c });
         // Under the gap line, which a theme's line strength may make see-through.
-        ui.c.fill_rect(Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row)), t.grid);
+        bands.push(GridBand { y: y + h - gap, h: gap, bg: t.grid });
+        // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
+        post_bands.push(GridBand { y: y + h - gap, h: gap, bg: gap_line });
     }
+    let mut overlays = Vec::with_capacity(64);
     let start = pl::start_marker(&s.session);
     if let Some(p) = start {
         let x = g.x_of(p as f32).clamp(grid_x, grid.right());
-        ui.c.fill_rect(Rect::span(grid_x, x, grid.y, grid.bottom()), t.s(0x000000).with_alpha(70));
+        if x > grid_x {
+            overlays.push(GridOverlay { x: grid_x, w: x - grid_x, c: t.s(0x000000).with_alpha(70) });
+        }
     }
     let bars = pl::Bars::new(&s.session);
-    grid_lines(ui, s, &g, &bars, start_bar(&bars, start));
-    for &row in &visible {
-        let (y, h) = (g.y_of(row), g.rows.height(row));
-        // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-        ui.c.fill_rect(Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row)), t.pl_line(t.grid_gap));
-    }
+    grid_overlays(ui, s, &g, &bars, start_bar(&bars, start), &mut overlays);
+    ui.c.fill_grid(grid, &bands, &overlays, &post_bands);
     // Time selection (§7).
     if let Some((a, b)) = s.playlist.range {
         let (x0, x1) = (g.x_of(a as f32), g.x_of(b as f32));
@@ -826,7 +830,7 @@ pub fn marker_label(m: &TimeMarker) -> String {
 
 /// Vertical lines: grid units (dim), beats, bars (bright); every fourth bar group tinted, counted from bar `sb` (the
 /// Start marker's, §7a).
-fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
+fn grid_overlays(ui: &Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, out: &mut Vec<GridOverlay>) {
     let t = ui.t;
     let grid = g.grid;
     let bar_w = g.bar_w;
@@ -838,8 +842,11 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
     }
     // Lines at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
     let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.4));
+    let sub_beat = beat.mix(t.grid, 0.5);
     let bar_line = t.pl_line(t.grid_bar);
+    let alt_tint = t.grid_alt.with_alpha(160);
     let stroke = super::settings::grid_stroke(ui.c.scale);
+    let bar_stroke = if bar_step == 1 { 2.0 * stroke } else { stroke };
     let unit_t = pl::grid_ticks(g.ppq, bar_w);
     let unit = unit_t as f32 * g.ppt;
     let ref_t = g.ppq * 4;
@@ -854,17 +861,17 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
         let x = tick_x(at, 0.0);
         if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
             let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            ui.c.fill_rect(Rect::new(x, grid.y, tick_x(next, 0.0) - x, grid.h), t.grid_alt.with_alpha(160));
+            out.push(GridOverlay { x, w: tick_x(next, 0.0) - x, c: alt_tint });
         }
         if bar_step == 1 && unit_t < ref_t {
             let mut q = 1;
             while q * unit_t < len {
-                let c = if (q * unit_t) % g.ppq == 0 { beat } else { beat.mix(t.grid, 0.5) };
-                ui.c.fill_rect(Rect::new(tick_x(at, q as f32 * unit), grid.y, stroke, grid.h), c);
+                let c = if (q * unit_t) % g.ppq == 0 { beat } else { sub_beat };
+                out.push(GridOverlay { x: tick_x(at, q as f32 * unit), w: stroke, c });
                 q += 1;
             }
         }
-        ui.c.fill_rect(Rect::new(x, grid.y, if bar_step == 1 { 2.0 * stroke } else { stroke }, grid.h), bar_line);
+        out.push(GridOverlay { x, w: bar_stroke, c: bar_line });
     }
 }
 
@@ -1022,51 +1029,107 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     let lemon = super::lemon(ui);
     // An automation clip's body lets the clips under it show through; its title strip stays solid.
     let see = |col: Color| if kind == PickKind::Automation { col.with_alpha(AUTO_ALPHA) } else { col };
-    // Rect fills with the top corners knocked out (cheaper than rounded paths for hundreds of clips).
-    if lemon {
-        ui.c.fill_rrect(r, lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0), see(outline));
-    } else {
-        ui.c.fill_rect(r, see(outline));
-    }
-    let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
-    if !narrow && !lemon {
-        ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, 1.0), row);
-        ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, 1.0), row);
-    }
     let side = if narrow { 0.0 } else { 1.0 };
     let inner = Rect::new(r.x + side, r.y + 1.0, (r.w - 2.0 * side).max(1.0), r.h - 2.0);
     let title_h = TITLE_H - 2.0;
-    // Edge colour behind the strip (its top corners in the outline's colour), then the highlight row and the gradient.
-    // Lemon (spec: ui/lemon-design.md §7): a rounded tile with a flat title strip.
-    let ir = (lk::r_btn(t) - 1.0).min(inner.w / 2.0).min(inner.h / 2.0);
-    if lemon {
-        ui.c.fill_rrect(inner, ir, dim(top));
-    } else {
-        ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
-    }
-    if !narrow && inner.w > 4.0 && !lemon {
-        ui.c.fill_rect(Rect::new(inner.x, inner.y, 1.0, 1.0), outline);
-        ui.c.fill_rect(Rect::new(inner.right() - 1.0, inner.y, 1.0, 1.0), outline);
-    }
-    if inner.w > 3.0 && !lemon {
-        ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
-        ui.c.fill_rect_gradient(Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0), dim(top), dim(bottom), 0.0);
-    }
-    // Body: a slightly darker first row and a darker last row.
     let body_r = g.body(c);
     let body_r = Rect::new(inner.x, body_r.y, inner.w, inner.bottom() - body_r.y);
     // The content is measured from the body's true edges (the drawn ones may be pulled in, `clip_draw_rect`).
     let body_at = Body { r: body_r, x: clip_x + f64::from(side), w: f64::from((full_w - 2.0 * side).max(1.0)) };
+    let ir = (lk::r_btn(t) - 1.0).min(inner.w / 2.0).min(inner.h / 2.0);
     if kind == PickKind::Automation {
         // One see-through fill: the outline under it is see-through too, and two would darken the clip behind.
+        if lemon {
+            ui.c.fill_rrect(r, lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0), see(outline));
+            ui.c.fill_rrect(inner, ir, dim(top));
+        } else {
+            ui.c.fill_rect(r, see(outline));
+            let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
+            if !narrow {
+                ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, 1.0), row);
+                ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, 1.0), row);
+            }
+            ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
+            if !narrow && inner.w > 4.0 {
+                ui.c.fill_rect(Rect::new(inner.x, inner.y, 1.0, 1.0), outline);
+                ui.c.fill_rect(Rect::new(inner.right() - 1.0, inner.y, 1.0, 1.0), outline);
+            }
+            if inner.w > 3.0 {
+                ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
+                ui.c.fill_rect_gradient(Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0), dim(top), dim(bottom), 0.0);
+            }
+        }
         ui.c.fill_rect(body_r, see(dim(body)));
     } else if lemon {
-        ui.c.fill_rrect(body_r, ir, dim(body));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), dim(body));
+        // Lemon (spec: ui/lemon-design.md §7): a rounded tile with a flat title strip.
+        // Paint only the visible border around the opaque title + body instead of filling the full clip 3x over.
+        let out_rad = lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0);
+        let cap_h = (body_r.y - r.y).max(out_rad * 2.0).min(r.h);
+        let bot_h = (out_rad * 2.0 + 2.0).min(r.h);
+        if cap_h + bot_h >= r.h {
+            ui.c.fill_rrect(r, out_rad, outline);
+        } else {
+            ui.c.fill_rrect(Rect::new(r.x, r.y, r.w, cap_h), out_rad, outline);
+            ui.c.fill_rrect(Rect::new(r.x, r.bottom() - bot_h, r.w, bot_h), out_rad, outline);
+            if side > 0.0 {
+                let mid_y = r.y + cap_h - out_rad;
+                let mid_h = (r.bottom() - bot_h + out_rad - mid_y).max(0.0);
+                if mid_h > 0.0 {
+                    ui.c.fill_rect(Rect::new(r.x, mid_y, side, mid_h), outline);
+                    ui.c.fill_rect(Rect::new(r.right() - side, mid_y, side, mid_h), outline);
+                }
+            }
+        }
+        let title_cap = ((body_r.y - inner.y) + ir).min(inner.h);
+        if title_cap > 0.0 {
+            ui.c.fill_rrect(Rect::new(inner.x, inner.y, inner.w, title_cap), ir, dim(top));
+        }
+        if body_r.h > 0.0 {
+            let body_col = dim(body);
+            let br_bot = (ir * 2.0 + 1.0).min(body_r.h);
+            let flat_h = (body_r.h - ir).max(0.0);
+            if flat_h > 0.0 {
+                ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, flat_h), body_col);
+            }
+            if br_bot > 0.0 {
+                ui.c.fill_rrect(Rect::new(body_r.x, body_r.bottom() - br_bot, body_r.w, br_bot), ir, body_col);
+                if flat_h == 0.0 {
+                    ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), body_col);
+                }
+            }
+        }
     } else {
-        ui.c.fill_rect(body_r, dim(body));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), dim(body.shade(-0.08)));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0), dim(body.shade(-0.3)));
+        // Classic: 1 px border around opaque title + body (zero interior overdraw).
+        let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
+        if !narrow && r.w > 2.0 {
+            ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, 1.0), row);
+            ui.c.fill_rect(Rect::new(r.x + 1.0, r.y, r.w - 2.0, 1.0), outline);
+            ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, 1.0), row);
+            ui.c.fill_rect(Rect::new(r.x, r.y + 1.0, 1.0, (r.h - 1.0).max(0.0)), outline);
+            ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y + 1.0, 1.0, (r.h - 1.0).max(0.0)), outline);
+            ui.c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 1.0, r.w - 2.0, 1.0), outline);
+        } else {
+            ui.c.fill_rect(r, outline);
+        }
+        ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
+        if !narrow && inner.w > 4.0 {
+            ui.c.fill_rect(Rect::new(inner.x, inner.y, 1.0, 1.0), outline);
+            ui.c.fill_rect(Rect::new(inner.right() - 1.0, inner.y, 1.0, 1.0), outline);
+        }
+        if inner.w > 3.0 {
+            ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
+            ui.c.fill_rect_gradient(Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0), dim(top), dim(bottom), 0.0);
+        }
+        let body_col = dim(body);
+        if body_r.h > 2.0 {
+            ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), dim(body.shade(-0.08)));
+            ui.c.fill_rect(Rect::new(body_r.x, body_r.y + 1.0, body_r.w, body_r.h - 2.0), body_col);
+            ui.c.fill_rect(Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0), dim(body.shade(-0.3)));
+        } else {
+            ui.c.fill_rect(body_r, body_col);
+            ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), dim(body.shade(-0.08)));
+            ui.c.fill_rect(Rect::new(body_r.x, body_r.bottom() - 1.0, body_r.w, 1.0), dim(body.shade(-0.3)));
+        }
     }
 
     ui.c.push_clip(inner.intersect(&g.grid));
@@ -1274,14 +1337,30 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
         }
         let fb = fb.min(w.peaks.len());
         // Cap the work per column when zoomed far out.
-        let stride = ((fb - fa) / 32).max(1);
-        Some(w.peaks[fa..fb].iter().step_by(stride).fold((f32::MAX, f32::MIN), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b))))
+        let stride = ((fb - fa) / 16).max(1);
+        let mut lo = f32::MAX;
+        let mut hi = f32::MIN;
+        let mut idx = fa;
+        while idx < fb {
+            let (a, b) = w.peaks[idx];
+            if a < lo {
+                lo = a;
+            }
+            if b > hi {
+                hi = b;
+            }
+            idx += stride;
+        }
+        Some((lo, hi))
     };
+    let sc = ui.c.scale.max(1.0);
     let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
-    let mut top: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
-    let mut bottom: Vec<(f32, f32)> = Vec::with_capacity(n + 2);
+    let mut spans: Vec<(f32, f32)> = Vec::with_capacity(n + 1);
+    let sx0 = ((body.x + j0 * px) * f64::from(sc)).floor() as i32;
     let mut j = j0;
     let mut x = body.x + j * px;
+    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, path));
+    let mut col_buf: Vec<Color> = if tones.is_some() { Vec::with_capacity(n + 1) } else { Vec::new() };
     while x < x1 {
         let d = j * px;
         let Some((lo, hi)) = range(d, d + px) else { break };
@@ -1292,36 +1371,22 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
             let m = (yt + yb) / 2.0;
             (yt, yb) = (m - 0.35, m + 0.35);
         }
-        let (yt, yb) = (pl::snap(yt), pl::snap(yb));
-        let xm = pl::snap((x + px * 0.5).min(x1));
-        if top.is_empty() {
-            top.push((pl::snap(x), yt));
-            bottom.push((pl::snap(x), yb));
+        spans.push((yt as f32 * sc, yb as f32 * sc));
+        if let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) {
+            let (a, b) = frame_range(d, d + px);
+            let t = tones.span(a.max(0.0), b.max(0.0));
+            col_buf.push(waves.colour(t.centroid(), t.band_powers()).map_or(col, dim));
         }
-        top.push((xm, yt));
-        bottom.push((xm, yb));
         j += 1.0;
         x = body.x + j * px;
     }
-    let (Some(&(_, yt)), Some(&(_, yb))) = (top.last(), bottom.last()) else { return };
-    let x = pl::snap(x.min(x1));
-    top.push((x, yt));
-    bottom.push((x, yb));
-    let mut outline = top;
-    outline.extend(bottom.into_iter().rev());
-    // Colorful waveforms (spec: ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)"): the same shape,
-    // each device-pixel column in the colour of the frames it shows; silence keeps the plain colour.
-    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, path));
-    match (colours, tones) {
-        (Some((waves, dim)), Some(tones)) => {
-            ui.c.fill_polygon_columns(&outline, &mut |x| {
-                let d = ((f64::from(x) - body.x) / px).floor() * px;
-                let (a, b) = frame_range(d, d + px);
-                let t = tones.span(a.max(0.0), b.max(0.0));
-                waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
-            });
-        }
-        _ => ui.c.fill_polygon(&outline, col),
+    if spans.is_empty() {
+        return;
+    }
+    if !col_buf.is_empty() {
+        ui.c.fill_vspans_colored(sx0, &spans, &col_buf);
+    } else {
+        ui.c.fill_vspans(sx0, &spans, col);
     }
 }
 

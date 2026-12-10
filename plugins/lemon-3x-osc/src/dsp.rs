@@ -567,9 +567,9 @@ impl Engine {
     pub fn new(rate: f32) -> Self {
         Engine {
             rate: f64::from(rate),
-            voices: Vec::with_capacity(MAX_VOICES),
+            voices: Vec::new(),
             rng: 0x9e37_79b9_7f4a_7c15,
-            ended: Vec::with_capacity(MAX_VOICES * 2),
+            ended: Vec::new(),
             custom: None,
             levels: (std::f32::consts::SQRT_2, 0.0),
         }
@@ -760,10 +760,24 @@ impl Engine {
     /// Adds the voices into `l` / `r`.
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32], b: &Block) {
         let len = l.len().min(r.len());
+        if self.voices.is_empty() || len == 0 {
+            return;
+        }
+        // Constant-power pan gains and pitch/detune ratios are constant across the whole block.
+        let pan: [[f64; 2]; 3] = std::array::from_fn(|n| {
+            let a = (1.0 + b.osc[n].pan.clamp(-1.0, 1.0)) * PI / 4.0;
+            [a.cos(), a.sin()]
+        });
+        let sr = self.rate;
+        let osc_ratio: [[f64; 2]; 3] = std::array::from_fn(|n| {
+            let f = 2f64.powf(b.osc[n].semis / 12.0) / sr;
+            let r = if b.osc[n].detune == 0.0 { f } else { f * 2f64.powf(b.osc[n].detune / 1200.0) };
+            [f, r]
+        });
         let mut at = 0;
         while at < len {
             let end = (at + CTL).min(len);
-            self.span(&mut l[at..end], &mut r[at..end], b);
+            self.span(&mut l[at..end], &mut r[at..end], b, &pan, &osc_ratio);
             at = end;
         }
         let ended = &mut self.ended;
@@ -775,22 +789,18 @@ impl Engine {
         });
     }
 
-    fn span(&mut self, l: &mut [f32], r: &mut [f32], b: &Block) {
+    fn span(&mut self, l: &mut [f32], r: &mut [f32], b: &Block, pan: &[[f64; 2]; 3], osc_ratio: &[[f64; 2]; 3]) {
         let len = l.len();
         let sr = self.rate;
-        // Constant-power pan gains per oscillator and side.
-        let pan: [[f64; 2]; 3] = std::array::from_fn(|n| {
-            let a = (1.0 + b.osc[n].pan.clamp(-1.0, 1.0)) * PI / 4.0;
-            [a.cos(), a.sin()]
-        });
         // Mix weights: osc 1, osc 2, osc 3 (AM: osc 3 modulates instead).
         let w = [1.0 - b.m2, b.m2];
-        let (use1, use2) = (w[0] != 0.0, w[1] != 0.0);
-        let use3 = b.m3 != 0.0;
+        let used = [w[0] != 0.0, w[1] != 0.0, b.m3 != 0.0];
+        let any_noise = (0..3).any(|n| used[n] && b.osc[n].shape == NOISE);
         let filter_off = b.filter_off();
         let custom = self.custom.take();
         let (volume, lpan) = self.levels;
         let mut voices = std::mem::take(&mut self.voices);
+        let mut osc_buf = [[[0.0f64; CTL]; 2]; 3];
         for v in voices.iter_mut().filter(|v| !v.done) {
             let t0 = v.n as f64 / sr;
             let off = v.off.map(|o| o as f64 / sr);
@@ -807,10 +817,7 @@ impl Engine {
             // Pitch: envelope (cents) + LFO (cents) + bend + the host's tuning.
             let cents = b.targets[T_PITCH].mod_at(t0, off) + b.bend + v.tune * 100.0;
             let base = KEY60_HZ * 2f64.powf((f64::from(v.key) - 60.0) / 12.0 + cents / 1200.0);
-            let inc: [[f64; 2]; 3] = std::array::from_fn(|n| {
-                let f = base * 2f64.powf(b.osc[n].semis / 12.0) / sr;
-                [f, f * 2f64.powf(b.osc[n].detune / 1200.0)]
-            });
+            let inc: [[f64; 2]; 3] = std::array::from_fn(|n| [base * osc_ratio[n][0], base * osc_ratio[n][1]]);
             let co = if filter_off && v.mods == [0.0; 2] {
                 Coefs::Off
             } else {
@@ -824,41 +831,104 @@ impl Engine {
             let to = split(pan_at((v.n + len as u64) as f64 / sr), volume);
             let from = v.sides.replace(to).unwrap_or_else(|| split(pan_at(t0), volume));
             let ds = [(to[0] - from[0]) / len as f64, (to[1] - from[1]) / len as f64];
-            for i in 0..len {
-                let a = v.n + i as u64;
-                let g = (g0 + dg * i as f64) * close.map_or(1.0, |c| if a < c { 1.0 } else { fade(a - c) });
-                let k = (i + 1) as f64;
-                let side = [from[0] + ds[0] * k, from[1] + ds[1] * k];
-                let mut out = [0.0f64; 2];
-                for (s, o) in out.iter_mut().enumerate() {
-                    let mut osc = [0.0f64; 3];
-                    for n in 0..3 {
-                        let used = match n {
-                            0 => use1,
-                            1 => use2,
-                            _ => use3,
-                        };
-                        let os = &b.osc[n];
-                        let u = v.ph[n][s];
-                        let dt = inc[n][s];
-                        if used {
-                            let x = match os.shape {
-                                NOISE => self.noise(),
-                                CUSTOM => custom.as_deref().map_or(0.0, |c| c.boxed(u, dt)),
-                                sh if b.hq => hq(sh, u, dt),
-                                sh => boxed(sh, u, dt),
-                            };
-                            osc[n] = if os.invert { -x } else { x } * pan[n][s];
-                        }
-                        let p = u + dt;
+
+            // Fill non-noise oscillators per-oscillator in tight specialized loops.
+            for n in 0..3 {
+                let os = &b.osc[n];
+                if !used[n] {
+                    for s in 0..2 {
+                        let p = v.ph[n][s] + inc[n][s] * len as f64;
                         v.ph[n][s] = p - p.floor();
                     }
-                    let mix12 = w[0] * osc[0] + w[1] * osc[1];
-                    let y = if b.am { mix12 * (1.0 - b.m3 * osc[2]) } else { (1.0 - b.m3) * mix12 + b.m3 * osc[2] };
-                    *o = v.filt[s].tick(&co, y) * g * side[s];
+                    osc_buf[n][0][..len].fill(0.0);
+                    osc_buf[n][1][..len].fill(0.0);
+                    continue;
                 }
-                l[i] += out[0] as f32;
-                r[i] += out[1] as f32;
+                if os.shape == NOISE {
+                    continue;
+                }
+                let sign = if os.invert { -1.0 } else { 1.0 };
+                let shared = v.ph[n][0] == v.ph[n][1] && inc[n][0] == inc[n][1];
+                if shared {
+                    let u0 = v.ph[n][0];
+                    let dt = inc[n][0];
+                    let (left_buf, right_buf) = osc_buf[n].split_at_mut(1);
+                    if pan[n][0] == pan[n][1] {
+                        let end_ph = fill_osc(&mut left_buf[0][..len], os.shape, b.hq, custom.as_deref(), u0, dt, sign * pan[n][0]);
+                        v.ph[n][0] = end_ph;
+                        v.ph[n][1] = end_ph;
+                        right_buf[0][..len].copy_from_slice(&left_buf[0][..len]);
+                    } else {
+                        let end_ph = fill_osc(&mut left_buf[0][..len], os.shape, b.hq, custom.as_deref(), u0, dt, sign);
+                        v.ph[n][0] = end_ph;
+                        v.ph[n][1] = end_ph;
+                        let (pl, pr) = (pan[n][0], pan[n][1]);
+                        for i in 0..len {
+                            let x = left_buf[0][i];
+                            left_buf[0][i] = x * pl;
+                            right_buf[0][i] = x * pr;
+                        }
+                    }
+                } else {
+                    for s in 0..2 {
+                        v.ph[n][s] = fill_osc(&mut osc_buf[n][s][..len], os.shape, b.hq, custom.as_deref(), v.ph[n][s], inc[n][s], sign * pan[n][s]);
+                    }
+                }
+            }
+            // Preserve exact RNG draw order (i, s, n) when any active oscillator is NOISE.
+            if any_noise {
+                for i in 0..len {
+                    for s in 0..2 {
+                        for n in 0..3 {
+                            if used[n] && b.osc[n].shape == NOISE {
+                                let x = self.noise();
+                                osc_buf[n][s][i] = if b.osc[n].invert { -x } else { x } * pan[n][s];
+                            }
+                        }
+                    }
+                }
+                for n in 0..3 {
+                    if used[n] && b.osc[n].shape == NOISE {
+                        for s in 0..2 {
+                            let p = v.ph[n][s] + inc[n][s] * len as f64;
+                            v.ph[n][s] = p - p.floor();
+                        }
+                    }
+                }
+            }
+
+            let m3 = b.m3;
+            let one_m3 = 1.0 - m3;
+            let am = b.am;
+            let mut g_cur = g0;
+            let mut side0 = from[0];
+            let mut side1 = from[1];
+            let has_close = close.is_some();
+            let close_at = close.unwrap_or(u64::MAX);
+            for i in 0..len {
+                let g = if has_close {
+                    let a = v.n + i as u64;
+                    g_cur * if a < close_at { 1.0 } else { fade(a - close_at) }
+                } else {
+                    g_cur
+                };
+                g_cur += dg;
+                side0 += ds[0];
+                side1 += ds[1];
+                let mix0 = w[0] * osc_buf[0][0][i] + w[1] * osc_buf[1][0][i];
+                let mix1 = w[0] * osc_buf[0][1][i] + w[1] * osc_buf[1][1][i];
+                let (y0, y1) = if am {
+                    (mix0 * (1.0 - m3 * osc_buf[2][0][i]), mix1 * (1.0 - m3 * osc_buf[2][1][i]))
+                } else {
+                    (one_m3 * mix0 + m3 * osc_buf[2][0][i], one_m3 * mix1 + m3 * osc_buf[2][1][i])
+                };
+                let (o0, o1) = if matches!(co, Coefs::Off) {
+                    (y0 * g * side0, y1 * g * side1)
+                } else {
+                    (v.filt[0].tick(&co, y0) * g * side0, v.filt[1].tick(&co, y1) * g * side1)
+                };
+                l[i] += o0 as f32;
+                r[i] += o1 as f32;
             }
             v.n += len as u64;
             if close.is_some_and(|c| v.n >= c + FADE_SAMPLES) {
@@ -868,6 +938,141 @@ impl Engine {
         self.voices = voices;
         self.custom = custom;
     }
+}
+
+/// Fills `out` with `len` samples of one non-noise oscillator scaled by `gain` and returns the final wrapped phase.
+#[inline]
+fn fill_osc(out: &mut [f64], shape: u8, is_hq: bool, custom: Option<&Wave>, u0: f64, dt: f64, gain: f64) -> f64 {
+    let len = out.len();
+    if shape == CUSTOM {
+        let mut u = u0;
+        if let Some(c) = custom {
+            for y in out.iter_mut() {
+                *y = c.boxed(u, dt) * gain;
+                let p = u + dt;
+                u = if dt < 1.0 && p < 2.0 { if p >= 1.0 { p - 1.0 } else { p } } else { p - p.floor() };
+            }
+        } else {
+            out.fill(0.0);
+            let p = u0 + dt * len as f64;
+            u = p - p.floor();
+        }
+        return u;
+    }
+    if shape == SINE {
+        // Exact trig identity for boxed sine:
+        // (cos(2πu) - cos(2π(u + dt))) / (2π dt) = (sin(π dt) / (π dt)) * sin(2π(u + dt/2)).
+        // For HQ sine (or dt < 1e-9): sin(2πu). Both advance with a 2-op rotation phasor across <= 32 samples.
+        let (scale, a0) = if !is_hq && dt >= 1e-9 {
+            let half = PI * dt;
+            (gain * (half.sin() / half), 2.0 * PI * (u0 + 0.5 * dt))
+        } else {
+            (gain, 2.0 * PI * u0)
+        };
+        let step = 2.0 * PI * dt;
+        let (step_s, step_c) = step.sin_cos();
+        let (s0, c0) = a0.sin_cos();
+        let mut sv = s0 * scale;
+        let mut cv = c0 * scale;
+        for y in out.iter_mut() {
+            *y = sv;
+            let ns = sv * step_c + cv * step_s;
+            let nc = cv * step_c - sv * step_s;
+            sv = ns;
+            cv = nc;
+        }
+        let p = u0 + dt * len as f64;
+        return p - p.floor();
+    }
+    if is_hq {
+        let mut u = u0;
+        let fast_wrap = dt < 1.0;
+        for y in out.iter_mut() {
+            *y = hq(shape, u, dt) * gain;
+            let p = u + dt;
+            u = if fast_wrap { if p >= 1.0 { p - 1.0 } else { p } } else { p - p.floor() };
+        }
+        return u;
+    }
+    if dt < 1e-9 {
+        let mut u = u0;
+        for y in out.iter_mut() {
+            *y = wave(shape, u) * gain;
+            let p = u + dt;
+            u = if p >= 1.0 { p - 1.0 } else { p };
+        }
+        return u;
+    }
+    // Plain boxed mode: carry `prim1(shape, u)` across consecutive samples so each sample evaluates `prim1` once
+    // instead of twice, and avoid `floor()` whenever `dt < 1.0`.
+    let scale = gain / dt;
+    let fast_wrap = dt < 1.0;
+    let mut u = u0;
+    match shape {
+        TRIANGLE => {
+            let p_tri = |x: f64| -> f64 {
+                if x < 0.25 {
+                    2.0 * x * x
+                } else if x < 0.75 {
+                    2.0 * x - 2.0 * x * x - 0.25
+                } else {
+                    2.0 * x * x - 4.0 * x + 2.0
+                }
+            };
+            let mut prev = p_tri(u);
+            for y in out.iter_mut() {
+                let p = u + dt;
+                u = if fast_wrap { if p >= 1.0 { p - 1.0 } else { p } } else { p - p.floor() };
+                let next = p_tri(u);
+                *y = (next - prev) * scale;
+                prev = next;
+            }
+        }
+        SQUARE => {
+            let p_sq = |x: f64| -> f64 { if x < 0.5 { x } else { 1.0 - x } };
+            let mut prev = p_sq(u);
+            for y in out.iter_mut() {
+                let p = u + dt;
+                u = if fast_wrap { if p >= 1.0 { p - 1.0 } else { p } } else { p - p.floor() };
+                let next = p_sq(u);
+                *y = (next - prev) * scale;
+                prev = next;
+            }
+        }
+        SAW => {
+            let mut prev = u * u - u;
+            for y in out.iter_mut() {
+                let p = u + dt;
+                u = if fast_wrap { if p >= 1.0 { p - 1.0 } else { p } } else { p - p.floor() };
+                let next = u * u - u;
+                *y = (next - prev) * scale;
+                prev = next;
+            }
+        }
+        ROUNDED_SAW => {
+            let one = prim1(ROUNDED_SAW, 1.0);
+            let mut prev = prim1(ROUNDED_SAW, u);
+            for y in out.iter_mut() {
+                let p = u + dt;
+                let (wraps, nu) = if fast_wrap {
+                    if p >= 1.0 { (1.0, p - 1.0) } else { (0.0, p) }
+                } else {
+                    let w = p.floor();
+                    (w, p - w)
+                };
+                let next = prim1(ROUNDED_SAW, nu);
+                *y = (wraps * one + next - prev) * scale;
+                prev = next;
+                u = nu;
+            }
+        }
+        _ => {
+            out.fill(0.0);
+            let p = u0 + dt * len as f64;
+            u = p - p.floor();
+        }
+    }
+    u
 }
 
 #[cfg(test)]

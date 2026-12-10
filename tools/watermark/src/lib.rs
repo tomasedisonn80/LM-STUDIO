@@ -55,6 +55,8 @@ mod tests {
         "crates/os-app/asiosdk/",
         // The MIT-licensed PulseAudio client patched for stream teardown.
         "vendor/pulseaudio/",
+        // The ISC-licensed NIH-plug framework patched for smaller per-instance queues and lazy bg-worker threads.
+        "vendor/nih-plug/",
     ];
 
     /// The files that hold others' work (paths from the repository root) and their licence expression.

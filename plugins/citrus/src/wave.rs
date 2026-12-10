@@ -256,37 +256,26 @@ pub fn band_limited(table: &Table, hz: f32, rate: u32, smooth: bool, live: bool)
         }
     }
     let q = s(-1.0 / (hi as f64 - lo as f64 + 1.0));
-    let mut spec = table.spectrum.clone();
-    let mut weights = vec![0f32; spec.len()];
-    for (k, w) in weights.iter_mut().enumerate() {
-        *w = if k < lo {
-            1.0
-        } else if k <= hi {
-            s(f64::from(1.0f32 + q) + f64::from(q) * (k - lo) as f64)
-        } else {
-            0.0
-        };
-    }
-    if smooth && hi >= 1 {
-        let pi = std::f32::consts::PI;
-        let step = pi / hi as f32;
-        let ipi = s(1.0 / PI);
-        for (k, w) in weights.iter_mut().enumerate().take(hi + 1).skip(1) {
-            let a = *w * hi as f32;
-            let a = a * ipi;
-            *w = s(f64::from(a) * f64::from(k as f32 * step).sin() / k as f64);
+    let pi = std::f32::consts::PI;
+    let step = if hi >= 1 { pi / hi as f32 } else { 0.0 };
+    let ipi = s(1.0 / PI);
+    let weight_of = |k: usize| -> f64 {
+        if k > hi {
+            return 0.0;
         }
-    }
-    for (b, w) in spec.iter_mut().zip(&weights) {
-        b.0 *= f64::from(*w);
-        b.1 *= f64::from(*w);
-    }
+        let mut w = if k < lo {
+            1.0f32
+        } else {
+            s(f64::from(1.0f32 + q) + f64::from(q) * (k - lo) as f64)
+        };
+        if smooth && hi >= 1 && k >= 1 {
+            let a = (w * hi as f32) * ipi;
+            w = s(f64::from(a) * f64::from(k as f32 * step).sin() / k as f64);
+        }
+        f64::from(w)
+    };
     let mut t = vec![0f32; N + 1];
-    if live {
-        inverse_half(&spec, &mut t[..N]);
-    } else {
-        inverse(&spec, &mut t[..N]);
-    }
+    inverse_half_weighted(&table.spectrum, hi, weight_of, &mut t[..N]);
     for x in t[..N].iter_mut() {
         if x.abs() < TINY {
             *x = 0.0;
@@ -312,34 +301,34 @@ fn forward(x: &[f32]) -> Vec<(f64, f64)> {
 
 /// The inverse transform of bins 0..=N/2 (the rest mirrored) into a real table.
 fn inverse(spec: &[(f64, f64)], out: &mut [f32]) {
-    let mut re = vec![0f64; N];
-    let mut im = vec![0f64; N];
-    for (b, &(r, i)) in spec.iter().enumerate() {
-        re[b] = r;
-        im[b] = i;
-        if b != 0 && b != N / 2 {
-            re[N - b] = r;
-            im[N - b] = -i;
-        }
-    }
-    fft(&mut re, &mut im, true);
-    for (o, r) in out.iter_mut().zip(re) {
-        *o = r as f32;
-    }
+    inverse_half(spec, out);
 }
 
-/// `inverse`, the even samples as the real part and the odd as the imaginary part of a transform of half the points:
-/// half the time, for a result that differs in the last digits.
+/// `inverse`, the even samples as the real part and the odd as the imaginary part of a transform of half the points.
 fn inverse_half(spec: &[(f64, f64)], out: &mut [f32]) {
+    inverse_half_weighted(spec, N / 2, |_| 1.0, out);
+}
+
+fn inverse_half_weighted(spec: &[(f64, f64)], hi: usize, weight_of: impl Fn(usize) -> f64, out: &mut [f32]) {
     let half = N / 2;
-    let rotation = &twiddles(true)[N.trailing_zeros() as usize - 1];
+    let rot = &twiddles(true)[N.trailing_zeros() as usize - 1];
     let mut re = vec![0f64; half];
     let mut im = vec![0f64; half];
+    let (wr_s, wi_s) = (&rot.0, &rot.1);
+    let at = |k: usize| -> (f64, f64) {
+        if k > hi {
+            return (0.0, 0.0);
+        }
+        let w = weight_of(k);
+        let (r, i) = spec[k];
+        (r * w, i * w)
+    };
     for k in 0..half {
-        let (ar, ai) = spec[k];
-        let (br, bi) = (spec[half - k].0, -spec[half - k].1);
+        let (ar, ai) = at(k);
+        let (br, bi) = at(half - k);
+        let bi = -bi;
         let (dr, di) = (ar - br, ai - bi);
-        let (wr, wi) = rotation[k];
+        let (wr, wi) = (wr_s[k], wi_s[k]);
         // (a + b) + j w (a - b)
         re[k] = ar + br - (wr * di + wi * dr);
         im[k] = ai + bi + (wr * dr - wi * di);
@@ -351,23 +340,31 @@ fn inverse_half(spec: &[(f64, f64)], out: &mut [f32]) {
     }
 }
 
-/// The rotations of each stage of a transform of `N` points, worked out once.
-fn twiddles(inverse: bool) -> &'static [Vec<(f64, f64)>] {
-    static TABLES: [OnceLock<Vec<Vec<(f64, f64)>>>; 2] = [OnceLock::new(), OnceLock::new()];
+/// The rotations `(cos, sin)` of each stage of a transform of `N` points, worked out once.
+fn twiddles(inverse: bool) -> &'static [(Vec<f64>, Vec<f64>)] {
+    static TABLES: [OnceLock<Vec<(Vec<f64>, Vec<f64>)>>; 2] = [OnceLock::new(), OnceLock::new()];
     TABLES[usize::from(inverse)].get_or_init(|| {
         let sign = if inverse { 1.0 } else { -1.0 };
         let mut stages = Vec::new();
         let mut len = 2;
         while len <= N {
+            let half = len / 2;
             let ang = sign * 2.0 * PI / len as f64;
-            stages.push((0..len / 2).map(|k| ((ang * k as f64).cos(), (ang * k as f64).sin())).collect());
+            let mut wr = Vec::with_capacity(half);
+            let mut wi = Vec::with_capacity(half);
+            for k in 0..half {
+                let (s, c) = (ang * k as f64).sin_cos();
+                wr.push(c);
+                wi.push(s);
+            }
+            stages.push((wr, wi));
             len <<= 1;
         }
         stages
     })
 }
 
-/// An in-place radix-2 transform of `N` points (`inverse`: the conjugate kernel, not scaled).
+/// An in-place radix-2 transform of `n` points (`inverse`: the conjugate kernel, not scaled).
 fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
     let n = re.len();
     let mut j = 0;
@@ -384,25 +381,83 @@ fn fft(re: &mut [f64], im: &mut [f64], inverse: bool) {
         }
     }
     let tables = twiddles(inverse);
-    let mut len = 2;
-    let mut stage = 0;
+    // Stage 0 (len = 2, w = (1, 0)): zero-multiply pass.
+    if n >= 2 {
+        for start in (0..n).step_by(2) {
+            let (ar, ai, br, bi) = (re[start], im[start], re[start + 1], im[start + 1]);
+            re[start] = ar + br;
+            im[start] = ai + bi;
+            re[start + 1] = ar - br;
+            im[start + 1] = ai - bi;
+        }
+    }
+    #[cfg(target_arch = "x86_64")]
+    let use_avx2 = std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma");
+    let mut len = 4;
+    let mut stage = 1;
     while len <= n {
         let half = len / 2;
-        let tw = &tables[stage];
+        let (wr_s, wi_s) = (&tables[stage].0, &tables[stage].1);
+        #[cfg(target_arch = "x86_64")]
+        if use_avx2 && half >= 4 {
+            // SAFETY: AVX2 and FMA feature detection succeeded above.
+            unsafe {
+                fft_stage_avx2(re, im, wr_s, wi_s, len);
+            }
+            len <<= 1;
+            stage += 1;
+            continue;
+        }
         for start in (0..n).step_by(len) {
+            let (re_a, re_b) = re[start..start + len].split_at_mut(half);
+            let (im_a, im_b) = im[start..start + len].split_at_mut(half);
             for k in 0..half {
-                let (wr, wi) = tw[k];
-                let (a, b) = (start + k, start + k + half);
-                let xr = re[b] * wr - im[b] * wi;
-                let xi = re[b] * wi + im[b] * wr;
-                re[b] = re[a] - xr;
-                im[b] = im[a] - xi;
-                re[a] += xr;
-                im[a] += xi;
+                let (wr, wi) = (wr_s[k], wi_s[k]);
+                let (br, bi) = (re_b[k], im_b[k]);
+                let xr = br * wr - bi * wi;
+                let xi = br * wi + bi * wr;
+                re_b[k] = re_a[k] - xr;
+                im_b[k] = im_a[k] - xi;
+                re_a[k] += xr;
+                im_a[k] += xi;
             }
         }
         len <<= 1;
         stage += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2", enable = "fma")]
+unsafe fn fft_stage_avx2(re: &mut [f64], im: &mut [f64], wr_s: &[f64], wi_s: &[f64], len: usize) {
+    use std::arch::x86_64::*;
+    let n = re.len();
+    let half = len / 2;
+    let rp = re.as_mut_ptr();
+    let ip = im.as_mut_ptr();
+    let wrp = wr_s.as_ptr();
+    let wip = wi_s.as_ptr();
+    let mut start = 0;
+    while start < n {
+        let mut k = 0;
+        while k < half {
+            unsafe {
+                let wr = _mm256_loadu_pd(wrp.add(k));
+                let wi = _mm256_loadu_pd(wip.add(k));
+                let ar = _mm256_loadu_pd(rp.add(start + k));
+                let ai = _mm256_loadu_pd(ip.add(start + k));
+                let br = _mm256_loadu_pd(rp.add(start + half + k));
+                let bi = _mm256_loadu_pd(ip.add(start + half + k));
+                let xr = _mm256_fmsub_pd(br, wr, _mm256_mul_pd(bi, wi));
+                let xi = _mm256_fmadd_pd(br, wi, _mm256_mul_pd(bi, wr));
+                _mm256_storeu_pd(rp.add(start + k), _mm256_add_pd(ar, xr));
+                _mm256_storeu_pd(ip.add(start + k), _mm256_add_pd(ai, xi));
+                _mm256_storeu_pd(rp.add(start + half + k), _mm256_sub_pd(ar, xr));
+                _mm256_storeu_pd(ip.add(start + half + k), _mm256_sub_pd(ai, xi));
+            }
+            k += 4;
+        }
+        start += len;
     }
 }
 

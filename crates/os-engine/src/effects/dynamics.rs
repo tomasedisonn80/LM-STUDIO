@@ -126,13 +126,100 @@ impl Chain {
 
     /// Runs every stage over `buf`, one stage after the other.
     fn run(&mut self, buf: &mut [f32]) {
-        for s in &mut self.s {
+        let rise = self.rise;
+        let fall = self.fall;
+        if rise == 0.0 && fall == 0.0 {
+            if let Some(&last) = buf.last() {
+                let v = f64::from(last);
+                for s in &mut self.s {
+                    *s = v;
+                }
+            }
+            return;
+        }
+        let mut idx = 0;
+        let len = self.s.len();
+        if rise == fall {
+            while idx + 4 <= len {
+                let (mut s0, mut s1, mut s2, mut s3) = (self.s[idx], self.s[idx + 1], self.s[idx + 2], self.s[idx + 3]);
+                for x in buf.iter_mut() {
+                    let v0 = f64::from(*x);
+                    s0 = v0 + (s0 - v0) * rise;
+                    let v1 = f64::from(s0 as f32);
+                    s1 = v1 + (s1 - v1) * rise;
+                    let v2 = f64::from(s1 as f32);
+                    s2 = v2 + (s2 - v2) * rise;
+                    let v3 = f64::from(s2 as f32);
+                    s3 = v3 + (s3 - v3) * rise;
+                    *x = s3 as f32;
+                }
+                (self.s[idx], self.s[idx + 1], self.s[idx + 2], self.s[idx + 3]) = (s0, s1, s2, s3);
+                idx += 4;
+            }
+            for s_ref in &mut self.s[idx..] {
+                let mut s = *s_ref;
+                for x in buf.iter_mut() {
+                    let v = f64::from(*x);
+                    s = v + (s - v) * rise;
+                    *x = s as f32;
+                }
+                *s_ref = s;
+            }
+            return;
+        }
+        if rise == 0.0 {
+            while idx + 4 <= len {
+                let (mut s0, mut s1, mut s2, mut s3) = (self.s[idx], self.s[idx + 1], self.s[idx + 2], self.s[idx + 3]);
+                for x in buf.iter_mut() {
+                    let v0 = f64::from(*x);
+                    s0 = if v0 >= s0 { v0 } else { v0 + (s0 - v0) * fall };
+                    let v1 = f64::from(s0 as f32);
+                    s1 = if v1 >= s1 { v1 } else { v1 + (s1 - v1) * fall };
+                    let v2 = f64::from(s1 as f32);
+                    s2 = if v2 >= s2 { v2 } else { v2 + (s2 - v2) * fall };
+                    let v3 = f64::from(s2 as f32);
+                    s3 = if v3 >= s3 { v3 } else { v3 + (s3 - v3) * fall };
+                    *x = s3 as f32;
+                }
+                (self.s[idx], self.s[idx + 1], self.s[idx + 2], self.s[idx + 3]) = (s0, s1, s2, s3);
+                idx += 4;
+            }
+            for s_ref in &mut self.s[idx..] {
+                let mut s = *s_ref;
+                for x in buf.iter_mut() {
+                    let v = f64::from(*x);
+                    s = if v >= s { v } else { v + (s - v) * fall };
+                    *x = s as f32;
+                }
+                *s_ref = s;
+            }
+            return;
+        }
+        while idx + 4 <= len {
+            let (mut s0, mut s1, mut s2, mut s3) = (self.s[idx], self.s[idx + 1], self.s[idx + 2], self.s[idx + 3]);
+            for x in buf.iter_mut() {
+                let v0 = f64::from(*x);
+                s0 = v0 + (s0 - v0) * if v0 >= s0 { rise } else { fall };
+                let v1 = f64::from(s0 as f32);
+                s1 = v1 + (s1 - v1) * if v1 >= s1 { rise } else { fall };
+                let v2 = f64::from(s1 as f32);
+                s2 = v2 + (s2 - v2) * if v2 >= s2 { rise } else { fall };
+                let v3 = f64::from(s2 as f32);
+                s3 = v3 + (s3 - v3) * if v3 >= s3 { rise } else { fall };
+                *x = s3 as f32;
+            }
+            (self.s[idx], self.s[idx + 1], self.s[idx + 2], self.s[idx + 3]) = (s0, s1, s2, s3);
+            idx += 4;
+        }
+        for s_ref in &mut self.s[idx..] {
+            let mut s = *s_ref;
             for x in buf.iter_mut() {
                 let v = f64::from(*x);
-                let c = if v >= *s { self.rise } else { self.fall };
-                *s = v + (*s - v) * c;
-                *x = *s as f32;
+                let c = if v >= s { rise } else { fall };
+                s = v + (s - v) * c;
+                *x = s as f32;
             }
+            *s_ref = s;
         }
     }
 
@@ -453,6 +540,7 @@ impl Dynamics {
         let n = left.len();
         let w = &self.w;
         // 1. Peak of the undelayed input, held over the peak window.
+        let peak_n = w.peak_n as u64;
         for i in 0..n {
             let pk = left[i].abs().max(right[i].abs());
             self.inp[i] = pk;
@@ -461,7 +549,7 @@ impl Dynamics {
                 self.peaks.pop_back();
             }
             self.peaks.push_back((at, pk));
-            while self.peaks.front().is_some_and(|&(q, _)| q + w.peak_n as u64 <= at) {
+            while self.peaks.front().is_some_and(|&(q, _)| q + peak_n <= at) {
                 self.peaks.pop_front();
             }
             self.peak[i] = self.peaks.front().map_or(0.0, |&(_, v)| v);
@@ -474,85 +562,161 @@ impl Dynamics {
         if w.comp {
             let m = w.rms_m;
             let inv = (1.0 / (2.0 * m as f64)) as f32;
-            for i in 0..n {
-                let (l, r) = match key {
-                    Some((kl, kr)) => (kl.get(i).copied().unwrap_or(0.0), kr.get(i).copied().unwrap_or(0.0)),
-                    None => (left[i], right[i]),
-                };
-                let x = l * l + r * r;
-                self.rms_sum = (self.rms_sum - f64::from(self.rms_ring[self.rms_at])) + f64::from(x);
-                self.rms_ring[self.rms_at] = x;
-                self.rms_at = (self.rms_at + 1) % m;
-                self.rms[i] = ((f64::from(inv) * self.rms_sum) as f32).max(0.0).sqrt();
+            let inv_f64 = f64::from(inv);
+            let mut rms_sum = self.rms_sum;
+            let mut rms_at = self.rms_at;
+            let rms_ring = &mut self.rms_ring[..m];
+            let rms = &mut self.rms[..n];
+            match key {
+                None => {
+                    for i in 0..n {
+                        let l = left[i];
+                        let r = right[i];
+                        let x = l * l + r * r;
+                        rms_sum = (rms_sum - f64::from(rms_ring[rms_at])) + f64::from(x);
+                        rms_ring[rms_at] = x;
+                        rms_at += 1;
+                        if rms_at == m {
+                            rms_at = 0;
+                        }
+                        rms[i] = ((inv_f64 * rms_sum) as f32).max(0.0).sqrt();
+                    }
+                }
+                Some((kl, kr)) => {
+                    for i in 0..n {
+                        let l = kl.get(i).copied().unwrap_or(0.0);
+                        let r = kr.get(i).copied().unwrap_or(0.0);
+                        let x = l * l + r * r;
+                        rms_sum = (rms_sum - f64::from(rms_ring[rms_at])) + f64::from(x);
+                        rms_ring[rms_at] = x;
+                        rms_at += 1;
+                        if rms_at == m {
+                            rms_at = 0;
+                        }
+                        rms[i] = ((inv_f64 * rms_sum) as f32).max(0.0).sqrt();
+                    }
+                }
             }
+            self.rms_sum = rms_sum;
+            self.rms_at = rms_at;
             self.compressor.run(&mut self.rms[..n]);
             let db_unit = (10f64.ln() * 0.05) as f32;
+            let threshold = w.threshold;
+            let gain = w.gain;
+            let top = w.top;
+            let neg_thr_db = -w.thr_db;
+            let knee_kind = w.knee_kind;
+            let slope = w.slope;
+            let ka = w.ka;
+            let kb = w.kb;
+            let kc = w.kc;
+            let ratio = w.ratio;
             for i in 0..n {
                 let lv = self.rms[i];
-                if lv > w.threshold {
-                    let over = (f64::from(lv.min(w.top)).log10() as f32) * 20.0 + (-w.thr_db);
-                    let db = match w.knee_kind {
-                        0 => over * w.slope,
+                if lv > threshold {
+                    let over = (f64::from(lv.min(top)).log10() as f32) * 20.0 + neg_thr_db;
+                    let db = match knee_kind {
+                        0 => over * slope,
                         kind => {
                             let mut u = over + 1.0;
                             u = if kind > 0 {
-                                (f64::from(u * w.ka + 1.0).ln() as f32) * w.kb
+                                (f64::from(u * ka + 1.0).ln() as f32) * kb
                             } else {
-                                ((f64::from(u * w.kb).exp() as f32) + -1.0) * w.kc
+                                ((f64::from(u * kb).exp() as f32) + -1.0) * kc
                             };
-                            (u + -1.0) * w.ratio - over
+                            (u + -1.0) * ratio - over
                         }
                     };
-                    g[i] = (f64::from(db * db_unit).exp() as f32) * w.gain;
+                    g[i] = (f64::from(db * db_unit).exp() as f32) * gain;
                 }
             }
         }
 
         // 3. Delay the audio by the look-ahead.
         if w.look > 0 {
+            let look = w.look;
+            let mut at = self.delay_at;
+            let delay = &mut self.delay[..look];
             for i in 0..n {
-                let d = &mut self.delay[self.delay_at];
+                let d = &mut delay[at];
                 let out = *d;
                 *d = [left[i], right[i]];
                 left[i] = out[0];
                 right[i] = out[1];
-                self.delay_at = (self.delay_at + 1) % w.look;
+                at += 1;
+                if at == look {
+                    at = 0;
+                }
             }
+            self.delay_at = at;
         }
 
         // 4. Limiter and gate on the release-smoothed held peak.
         self.release.run(&mut self.peak[..n]);
-        for i in 0..n {
-            let lv = self.peak[i];
-            if lv * g[i] > w.limit {
-                g[i] = w.limit / lv;
+        let limit = w.limit;
+        let peak = &self.peak[..n];
+        if w.gate_below <= 0.0 {
+            for i in 0..n {
+                let lv = peak[i];
+                if lv * g[i] > limit {
+                    g[i] = limit / lv;
+                }
             }
-            if lv < w.gate_below {
-                g[i] = w.gate_gain + (self.gate_state - w.gate_gain) * w.gate_coef;
+            if n > 0 {
+                self.gate_state = g[n - 1];
             }
-            self.gate_state = g[i];
+        } else {
+            let gate_below = w.gate_below;
+            let gate_gain = w.gate_gain;
+            let gate_coef = w.gate_coef;
+            let mut gate_state = self.gate_state;
+            for i in 0..n {
+                let lv = peak[i];
+                if lv * g[i] > limit {
+                    g[i] = limit / lv;
+                }
+                if lv < gate_below {
+                    g[i] = gate_gain + (gate_state - gate_gain) * gate_coef;
+                }
+                gate_state = g[i];
+            }
+            self.gate_state = gate_state;
         }
 
         // 5. Attack smoothing of the gain; 6. output; 7. ceiling.
         self.attack.run(g);
         let ceiling = w.ceiling;
-        let inv_room = 1.0 / w.room;
-        for i in 0..n {
-            for s in [&mut left[i], &mut right[i]] {
-                let v = *s * g[i];
-                let a = v.abs();
-                *s = if w.saturate {
-                    if a > w.knee {
-                        let y = ((1.0 - (f64::from(w.knee - a) * f64::from(inv_room)).exp()) * f64::from(w.room) + f64::from(w.knee)) as f32;
-                        y.copysign(v)
-                    } else {
-                        v
-                    }
-                } else if a > ceiling {
-                    ceiling.copysign(v)
+        if w.saturate {
+            let knee = w.knee;
+            let room_f64 = f64::from(w.room);
+            let knee_f64 = f64::from(knee);
+            let inv_room_f64 = f64::from(1.0 / w.room);
+            for i in 0..n {
+                let gi = g[i];
+                let vl = left[i] * gi;
+                let al = vl.abs();
+                left[i] = if al > knee {
+                    let y = ((1.0 - (f64::from(knee - al) * inv_room_f64).exp()) * room_f64 + knee_f64) as f32;
+                    y.copysign(vl)
                 } else {
-                    v
+                    vl
                 };
+                let vr = right[i] * gi;
+                let ar = vr.abs();
+                right[i] = if ar > knee {
+                    let y = ((1.0 - (f64::from(knee - ar) * inv_room_f64).exp()) * room_f64 + knee_f64) as f32;
+                    y.copysign(vr)
+                } else {
+                    vr
+                };
+            }
+        } else {
+            for i in 0..n {
+                let gi = g[i];
+                let vl = left[i] * gi;
+                left[i] = if vl.abs() > ceiling { ceiling.copysign(vl) } else { vl };
+                let vr = right[i] * gi;
+                right[i] = if vr.abs() > ceiling { ceiling.copysign(vr) } else { vr };
             }
         }
         if self.meter_len > 0 {

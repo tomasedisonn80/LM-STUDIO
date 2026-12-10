@@ -1629,8 +1629,9 @@ impl Engine {
                             }
                         }
                         // Lemon Studio choice: an empty sampler channel plays a built-in tone so new
-                        // projects make sound (FL's empty sampler is silent).
-                        None if ch.kind == ChannelKind::Sampler => {
+                        // projects make sound (FL's empty sampler is silent). A channel already hosted
+                        // by an instrument from the start never plays the engine's own sample voice.
+                        None if ch.kind == ChannelKind::Sampler && !hosted.contains(&row) => {
                             Some(library.tones.entry(rate).or_insert_with(|| fallback_tone(rate)).clone())
                         }
                         None => None,
@@ -2025,8 +2026,8 @@ impl Engine {
             truncated_on_transport: false,
             controls,
             next_ctl: 0,
-            sounding: Vec::with_capacity(256),
-            voices: Vec::with_capacity(1024),
+            sounding: Vec::new(),
+            voices: Vec::new(),
             clock: Clock::new(rate, ppq, tick_tempo),
             tick: 0,
             frame: 0,
@@ -4102,7 +4103,6 @@ impl Engine {
         self.run_controllers(len, false);
         for b in &mut self.bus {
             b.clear();
-            b.resize(len * 2, 0.0);
         }
         if self.pdc.first {
             self.first_plan();
@@ -4121,10 +4121,10 @@ impl Engine {
         let click = self.click_track();
         if let Some(m) = self.metronome.as_mut().filter(|_| !self.exporting && !self.live_only) {
             let start = self.looping || tick < self.end_tick;
-            m.tick(tick - from, beat, beats, start, &mut self.bus[click][..len * 2]);
+            m.tick(tick - from, beat, beats, start, ensure_bus(&mut self.bus[click], len * 2));
         }
-        if !self.exporting {
-            self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
+        if !self.exporting && self.tap_clicks.sounding() {
+            self.tap_clicks.mix(ensure_bus(&mut self.bus[click], len * 2));
         }
         self.pad_voices(len);
         // Pause / resume: the sampler channels fade out of (into) the mixer's inputs; the effects behind them run on.
@@ -4133,6 +4133,9 @@ impl Engine {
             let total = self.fade_len as f32;
             let (left, out) = if self.fade_out > 0 { (self.fade_out as f32, true) } else { (self.fade_in as f32, false) };
             for b in &mut self.bus {
+                if b.is_empty() {
+                    continue;
+                }
                 for (f, fr) in b[..len * 2].chunks_exact_mut(2).enumerate() {
                     let down = ((left - f as f32) / total).clamp(0.0, 1.0);
                     let g = if out { down } else { 1.0 - down };
@@ -4175,7 +4178,11 @@ impl Engine {
         }
         self.mix(len, &song);
         self.out.clear();
-        self.out.extend_from_slice(&self.bus[0][..len * 2]);
+        if self.bus[0].len() >= len * 2 {
+            self.out.extend_from_slice(&self.bus[0][..len * 2]);
+        } else {
+            self.out.resize(len * 2, 0.0);
+        }
         // The main volume (spec: audio/mixer.md "Main volume"): playback hears it as a ramped gain on the master; an
         // export writes the samples without it and only its tail test sees it.
         let gain = if self.exporting {
@@ -4218,7 +4225,10 @@ impl Engine {
     /// track's pad for the latest path into it (spec: audio/delay-compensation.md "Pads").
     fn pad_voices(&mut self, len: usize) {
         for (b, t) in self.bus.iter_mut().zip(&mut self.tracks) {
-            t.pad.run(&mut b[..len * 2]);
+            if t.pad.len() == 0 || (b.is_empty() && t.pad.is_quiet()) {
+                continue;
+            }
+            t.pad.run(ensure_bus(b, len * 2));
         }
     }
 
@@ -4234,7 +4244,6 @@ impl Engine {
         self.run_controllers(len, true);
         for b in &mut self.bus {
             b.clear();
-            b.resize(len * 2, 0.0);
         }
         let (channels, w) = (&self.channels, self.sinc_w);
         let bus = &mut self.bus;
@@ -4242,7 +4251,7 @@ impl Engine {
         let (_, beat, beats) = click_bar_at(&self.click_bars, self.tick);
         let click = self.click_track();
         if let Some(m) = self.metronome.as_mut() {
-            m.count_in(done, beat, beats, &mut self.bus[click][..len * 2]);
+            m.count_in(done, beat, beats, ensure_bus(&mut self.bus[click], len * 2));
         }
         self.pad_voices(len);
         self.render_instruments(len, &song);
@@ -4252,7 +4261,11 @@ impl Engine {
         self.count_in -= 1;
         self.mix(len, &song);
         self.out.clear();
-        self.out.extend_from_slice(&self.bus[0][..len * 2]);
+        if self.bus[0].len() >= len * 2 {
+            self.out.extend_from_slice(&self.bus[0][..len * 2]);
+        } else {
+            self.out.resize(len * 2, 0.0);
+        }
         let mut ramp = self.main_glide.block(self.main_gain, len, os_dsp::glide::engine_limit(self.rate));
         if !(ramp.is_flat() && ramp.first() == 1.0) {
             for f in self.out.chunks_exact_mut(2) {
@@ -4279,21 +4292,24 @@ impl Engine {
         self.busy_until = None;
         for b in &mut self.bus {
             b.clear();
-            b.resize(len * 2, 0.0);
         }
         // Held, the engine still plays what is played live (typed notes, a controller's, a tap's click), so it stays the
         // stream's engine through Pause and Stop: the song's own voices stay where they are.
         let (channels, w) = (&self.channels, self.sinc_w);
         let bus = &mut self.bus;
         self.voices.retain_mut(|v| v.live.is_none() || render_voice(v, channels, bus, 0, 0, len, w));
-        if !self.exporting {
+        if !self.exporting && self.tap_clicks.sounding() {
             let click = self.click_track();
-            self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
+            self.tap_clicks.mix(ensure_bus(&mut self.bus[click], len * 2));
         }
         self.render_instruments(len, &song);
         self.mix(len, &song);
         self.out.clear();
-        self.out.extend_from_slice(&self.bus[0][..len * 2]);
+        if self.bus[0].len() >= len * 2 {
+            self.out.extend_from_slice(&self.bus[0][..len * 2]);
+        } else {
+            self.out.resize(len * 2, 0.0);
+        }
         let mut ramp = self.main_glide.block(self.main_gain, len, os_dsp::glide::engine_limit(self.rate));
         if !(ramp.is_flat() && ramp.first() == 1.0) {
             for f in self.out.chunks_exact_mut(2) {
@@ -4742,8 +4758,8 @@ impl Engine {
             }
             // A sample that is still playing must not be cut off by the idle tail.
             active |= o.active;
-            for (x, s) in self.bus[self.channels[c].insert].iter_mut().zip(&o.buf) {
-                *x += *s;
+            if !o.buf.is_empty() {
+                add_to_bus(&mut self.bus[self.channels[c].insert], &o.buf);
             }
             if !self.channels[c].outputs.is_empty() {
                 extra_out.push(c);
@@ -4763,8 +4779,8 @@ impl Engine {
                 if let Some(p) = pads[c].get_mut(k) {
                     p.run(buf);
                 }
-                for (x, s) in self.bus[t].iter_mut().zip(buf.iter()) {
-                    *x += *s;
+                if !buf.is_empty() && buf.iter().any(|&x| x != 0.0) {
+                    add_to_bus(&mut self.bus[t], buf);
                 }
             }
         }
@@ -5122,7 +5138,8 @@ fn keyed_copy(ch: &mut ChannelState, library: &mut SampleLibrary, key: u16) -> O
 }
 
 fn render_voice(v: &mut Voice, channels: &[ChannelState], bus: &mut [Vec<f32>], span: usize, offset: usize, end: usize, w: f64) -> bool {
-    render_voice_into(v, channels, &mut bus[channels[v.channel].insert], span, offset, end, w)
+    let out = ensure_bus(&mut bus[channels[v.channel].insert], end * 2);
+    render_voice_into(v, channels, out, span, offset, end, w)
 }
 
 /// `render_voice` into `out`, its track's input (or a buffer of its own, added into it later).
@@ -5276,12 +5293,74 @@ struct Lane<'a> {
     moved: &'a mut bool,
 }
 
+#[inline]
+fn ensure_bus(b: &mut Vec<f32>, samples: usize) -> &mut [f32] {
+    if b.len() < samples {
+        b.resize(samples, 0.0);
+    }
+    &mut b[..samples]
+}
+
+#[inline]
+fn add_to_bus(b: &mut Vec<f32>, src: &[f32]) {
+    if src.is_empty() {
+        return;
+    }
+    if b.is_empty() {
+        b.extend_from_slice(src);
+    } else {
+        if b.len() < src.len() {
+            b.resize(src.len(), 0.0);
+        }
+        for (x, s) in b.iter_mut().zip(src) {
+            *x += *s;
+        }
+    }
+}
+
+/// True when track `t` has audio, effects, EQ, monitoring, recording, sidechain listeners, capture, or non-quiet pads
+/// this tick; otherwise [`advance_silent_track`] produces the bit-exact state update in O(1).
+#[inline]
+fn track_needs_mix(t: usize, track: &MixTrack, buf: &[f32], has_capture: bool, cx: &multicore::MixCx) -> bool {
+    !buf.is_empty()
+        || !track.effects.is_empty()
+        || !track.eq.is_flat()
+        || track.rec.is_some()
+        || has_capture
+        || cx.current.is_some_and(|(source, _)| source == t)
+        || unsafe { cx.keys.has(t) }
+        || cx.io.is_some_and(|(_, ch, _)| input_channels(track.input, ch).is_some())
+        || !track.direct_pad.is_quiet()
+        || track.routes.iter().any(|r| !r.pad.is_quiet())
+}
+
+/// Bit-exact O(1) update for a completely silent trivial track: advances gain/send glides and clears its outbox.
+#[inline]
+fn advance_silent_track(track: &mut MixTrack, out: &mut multicore::Outbox, frames: usize, limit: f32) {
+    out.clear();
+    track.record_audio.audio.clear();
+    let to = track.matrix;
+    for i in 0..2 {
+        for j in 0..2 {
+            let _ = track.gains[i][j].block(to[i][j], frames, limit);
+        }
+    }
+    for route in &mut track.routes {
+        let _ = route.glide.block(route.gain, frames, limit);
+    }
+}
+
 /// A mixer track's turn in a tick (`Engine::mix`): a monitored input joins, its slots, its equaliser, its fader matrix;
 /// its output for the slots that listen to it, its meters, its capture; then what it sends to other tracks and plays on
 /// a device pair goes to its outbox.
 fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
     let Lane { t, track, buf, capture, skip, out, until, missed, moved } = lane;
     let (frames, limit) = (cx.frames, cx.limit);
+    if !track_needs_mix(t, track, buf, capture.is_some(), cx) {
+        advance_silent_track(track, out, frames, limit);
+        return;
+    }
+    let _ = ensure_bus(buf, frames * 2);
     out.clear();
     // A monitored input joins what reaches the track, before its slots (spec: audio/track-io.md §2.2).
     if let Some((inputs, ch, _)) = cx.io {
@@ -5357,10 +5436,14 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
     ]];
     if ramps.iter().flatten().all(|r| r.is_flat()) {
         let [[ll, lr], [rl, rr]] = ramps.map(|r| r.map(|g| g.first()));
-        for f in buf.chunks_exact_mut(2) {
-            let (l, r) = (f[0], f[1]);
-            f[0] = ll * l + lr * r;
-            f[1] = rr * r + rl * l;
+        if ll == 0.0 && lr == 0.0 && rl == 0.0 && rr == 0.0 {
+            buf.fill(0.0);
+        } else if !(ll == 1.0 && lr == 0.0 && rl == 0.0 && rr == 1.0) {
+            for f in buf.chunks_exact_mut(2) {
+                let (l, r) = (f[0], f[1]);
+                f[0] = ll * l + lr * r;
+                f[1] = rr * r + rl * l;
+            }
         }
     } else {
         for f in buf.chunks_exact_mut(2) {
@@ -5394,18 +5477,23 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
         k.clear();
         k.extend_from_slice(buf);
     }
-    let pk = &mut track.peak;
+    let (mut pl, mut pr) = (0.0f32, 0.0f32);
     for f in buf.chunks_exact(2) {
-        pk[0] = pk[0].max(f[0].abs());
-        pk[1] = pk[1].max(f[1].abs());
+        pl = pl.max(f[0].abs());
+        pr = pr.max(f[1].abs());
     }
+    track.peak[0] = track.peak[0].max(pl);
+    track.peak[1] = track.peak[1].max(pr);
+    let silent_out = pl == 0.0 && pr == 0.0;
     // The direct output, after the fader matrix, besides the sends (the master's goes out in `route_out`); with Delay
     // audio output on it waits in its pad to be as late as the master's.
     if let (Some((_, _, pairs)), true) = (cx.io, t != 0) {
         if let Some(p) = usize::try_from(track.output).ok().filter(|&p| p < pairs) {
-            let direct = out.put(multicore::Dest::Pair(p));
-            direct.extend_from_slice(buf);
-            track.direct_pad.run(direct);
+            if !silent_out || !track.direct_pad.is_quiet() {
+                let direct = out.put(multicore::Dest::Pair(p));
+                direct.extend_from_slice(buf);
+                track.direct_pad.run(direct);
+            }
         }
     }
     if let Some(c) = capture {
@@ -5421,6 +5509,9 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
     for route in &mut track.routes {
         let mut ramp = route.glide.block(route.gain, frames, limit);
         if route.pad.len() > 0 {
+            if silent_out && route.pad.is_quiet() {
+                continue;
+            }
             // Delay compensation: the send's level, then its pad, which runs every tick (also at level 0).
             let padded = out.put(multicore::Dest::Track(route.dest));
             if ramp.is_flat() {
@@ -5433,6 +5524,8 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
                 }
             }
             route.pad.run(padded);
+        } else if silent_out {
+            continue;
         } else if !ramp.is_flat() {
             let into = out.put(multicore::Dest::Track(route.dest));
             for s in buf.chunks_exact(2) {
@@ -5670,12 +5763,15 @@ fn instrument_job(
     let (l, r) = (&mut sc.l[..n], &mut sc.r[..n]);
     // Extra outputs only for a channel that sends one somewhere (spec: audio/multi-output.md).
     let extras = ch.outputs.len();
-    if extras > 0 {
-        out.planar.resize(2 * extras * n, 0.0);
-        inst.process_extra(cx.rate, l, r, &mut out.planar[..2 * extras * n]);
+    let produced = if extras > 0 {
+        let need = 2 * extras * n;
+        if out.planar.len() < need {
+            out.planar.resize(need, 0.0);
+        }
+        inst.process_checked(cx.rate, l, r, &mut out.planar[..need])
     } else {
-        inst.process(cx.rate, l, r);
-    }
+        inst.process_checked(cx.rate, l, r, &mut [])
+    };
     if let Some(events) = midi_out {
         inst.drain_midi_ports(events);
     }
@@ -5683,7 +5779,7 @@ fn instrument_job(
     // An instrument without voice gains: the clips' shapes on its whole output. A clip that has ended keeps the channel
     // silent through its choke's tail only while no other clip of the channel plays; then the playing clips' gains
     // alone count. Clips that overlap still share one gain, so a crossfade between them dips.
-    if !voiced && shapes().next().is_some() {
+    if produced && !voiced && shapes().next().is_some() {
         for f in 0..n {
             let ended = |s: &InstClip| s.shape.since + s.age + f as u64 >= s.shape.total;
             let playing = shapes().any(|s| !ended(&*s));
@@ -5702,34 +5798,174 @@ fn instrument_job(
     // A level that changed smooths over the tick, as a voice's does: it has arrived when the curve says so (spec:
     // audio/automation.md).
     let (sl, sr) = out.gain.replace((gl, gr)).unwrap_or((gl, gr));
-    let levels = |l: &[f32], r: &[f32], into: &mut Vec<f32>| {
-        if (sl, sr) == (gl, gr) {
-            into.extend(l.iter().zip(r.iter()).flat_map(|(&a, &b)| [a * gl, b * gr]));
-        } else {
-            let (dl, dr) = ((gl - sl) / n as f32, (gr - sr) / n as f32);
-            into.extend(l.iter().zip(r.iter()).enumerate().flat_map(|(f, (&a, &b))| {
-                let x = (f + 1) as f32;
-                [a * (sl + dl * x), b * (sr + dr * x)]
-            }));
+    let (main_nz, main_loud, loud_extra) = if !produced {
+        (false, false, false)
+    } else {
+        let levels = |l: &[f32], r: &[f32], into: &mut Vec<f32>| -> (bool, bool) {
+            if (sl, sr) == (gl, gr) {
+                if gl == 0.0 && gr == 0.0 {
+                    return (false, false);
+                }
+                #[cfg(target_arch = "x86_64")]
+                {
+                    use std::arch::x86_64::*;
+                    // SAFETY: SSE2 is baseline on x86_64; `l` and `r` both have length `n`.
+                    unsafe {
+                        let mask_i = _mm_set1_epi32(0x7fff_ffff);
+                        let mut acc = _mm_setzero_si128();
+                        let lp = l.as_ptr();
+                        let rp = r.as_ptr();
+                        let mut i = 0;
+                        while i + 4 <= n {
+                            let lv = _mm_castps_si128(_mm_loadu_ps(lp.add(i)));
+                            let rv = _mm_castps_si128(_mm_loadu_ps(rp.add(i)));
+                            acc = _mm_or_si128(acc, _mm_or_si128(lv, rv));
+                            i += 4;
+                        }
+                        acc = _mm_and_si128(acc, mask_i);
+                        let mut in_bits = (_mm_movemask_epi8(_mm_cmpeq_epi32(acc, _mm_setzero_si128())) != 0xffff) as u32;
+                        while i < n && in_bits == 0 {
+                            in_bits |= (l[i].to_bits() | r[i].to_bits()) & 0x7fff_ffff;
+                            i += 1;
+                        }
+                        if in_bits == 0 {
+                            return (false, false);
+                        }
+                        into.clear();
+                        into.reserve(2 * n);
+                        let dp = into.as_mut_ptr();
+                        let sign_mask = _mm_set1_ps(-0.0);
+                        let gl_v = _mm_set1_ps(gl);
+                        let gr_v = _mm_set1_ps(gr);
+                        let unity = gl == 1.0 && gr == 1.0;
+                        let mut out_acc = _mm_setzero_si128();
+                        let mut max_v = _mm_setzero_ps();
+                        let mut i = 0;
+                        while i + 4 <= n {
+                            let mut lv = _mm_loadu_ps(lp.add(i));
+                            let mut rv = _mm_loadu_ps(rp.add(i));
+                            if !unity {
+                                lv = _mm_mul_ps(lv, gl_v);
+                                rv = _mm_mul_ps(rv, gr_v);
+                            }
+                            let lo = _mm_unpacklo_ps(lv, rv);
+                            let hi = _mm_unpackhi_ps(lv, rv);
+                            _mm_storeu_ps(dp.add(2 * i), lo);
+                            _mm_storeu_ps(dp.add(2 * i + 4), hi);
+                            out_acc = _mm_or_si128(out_acc, _mm_or_si128(_mm_castps_si128(lv), _mm_castps_si128(rv)));
+                            max_v = _mm_max_ps(max_v, _mm_max_ps(_mm_andnot_ps(sign_mask, lv), _mm_andnot_ps(sign_mask, rv)));
+                            i += 4;
+                        }
+                        out_acc = _mm_and_si128(out_acc, mask_i);
+                        let mut out_bits = (_mm_movemask_epi8(_mm_cmpeq_epi32(out_acc, _mm_setzero_si128())) != 0xffff) as u32;
+                        let shuf = _mm_max_ps(max_v, _mm_movehl_ps(max_v, max_v));
+                        let mut max_abs = _mm_cvtss_f32(_mm_max_ss(shuf, _mm_shuffle_ps::<0x55>(shuf, shuf)));
+                        while i < n {
+                            let al = if unity { *lp.add(i) } else { *lp.add(i) * gl };
+                            let br = if unity { *rp.add(i) } else { *rp.add(i) * gr };
+                            dp.add(2 * i).write(al);
+                            dp.add(2 * i + 1).write(br);
+                            out_bits |= (al.to_bits() | br.to_bits()) & 0x7fff_ffff;
+                            max_abs = max_abs.max(al.abs()).max(br.abs());
+                            i += 1;
+                        }
+                        into.set_len(2 * n);
+                        return (out_bits != 0, max_abs > auto_bypass::SILENT);
+                    }
+                }
+                #[cfg(not(target_arch = "x86_64"))]
+                {
+                    let mut in_bits = 0u32;
+                    for &x in l {
+                        in_bits |= x.to_bits() & 0x7fff_ffff;
+                    }
+                    for &x in r {
+                        in_bits |= x.to_bits() & 0x7fff_ffff;
+                    }
+                    if in_bits == 0 {
+                        return (false, false);
+                    }
+                    into.clear();
+                    into.reserve(2 * n);
+                    let dst = into.spare_capacity_mut();
+                    let mut out_bits = 0u32;
+                    let mut max_abs = 0.0f32;
+                    if gl == 1.0 && gr == 1.0 {
+                        for i in 0..n {
+                            let a = l[i];
+                            let b = r[i];
+                            dst[2 * i].write(a);
+                            dst[2 * i + 1].write(b);
+                            out_bits |= (a.to_bits() | b.to_bits()) & 0x7fff_ffff;
+                            max_abs = max_abs.max(a.abs()).max(b.abs());
+                        }
+                    } else {
+                        for i in 0..n {
+                            let al = l[i] * gl;
+                            let br = r[i] * gr;
+                            dst[2 * i].write(al);
+                            dst[2 * i + 1].write(br);
+                            out_bits |= (al.to_bits() | br.to_bits()) & 0x7fff_ffff;
+                            max_abs = max_abs.max(al.abs()).max(br.abs());
+                        }
+                    }
+                    // SAFETY: every element in 0..2*n was initialized above and f32 has no drop glue.
+                    unsafe { into.set_len(2 * n) };
+                    (out_bits != 0, max_abs > auto_bypass::SILENT)
+                }
+            } else {
+                let (dl, dr) = ((gl - sl) / n as f32, (gr - sr) / n as f32);
+                into.clear();
+                into.reserve(2 * n);
+                let dst = into.spare_capacity_mut();
+                let mut out_bits = 0u32;
+                let mut max_abs = 0.0f32;
+                for i in 0..n {
+                    let x = (i + 1) as f32;
+                    let al = l[i] * (sl + dl * x);
+                    let br = r[i] * (sr + dr * x);
+                    dst[2 * i].write(al);
+                    dst[2 * i + 1].write(br);
+                    out_bits |= (al.to_bits() | br.to_bits()) & 0x7fff_ffff;
+                    max_abs = max_abs.max(al.abs()).max(br.abs());
+                }
+                // SAFETY: every element in 0..2*n was initialized above and f32 has no drop glue.
+                unsafe { into.set_len(2 * n) };
+                (out_bits != 0, max_abs > auto_bypass::SILENT)
+            }
+        };
+        let (main_nz, main_loud) = levels(l, r, &mut out.buf);
+        // The extra outputs that go somewhere, with the channel's levels as its main output has them (a Lemon Studio
+        // choice: spec audio/multi-output.md §3).
+        out.extra.resize_with(out.extra.len().max(extras), Vec::new);
+        let mut loud_extra = false;
+        for (k, port) in ch.outputs.iter().enumerate() {
+            if port.is_none() {
+                continue;
+            }
+            let side = |s: usize| &out.planar[(2 * k + s) * n..(2 * k + s + 1) * n];
+            let (nz, loud) = levels(side(0), side(1), &mut out.extra[k]);
+            if !nz {
+                out.extra[k].clear();
+            }
+            loud_extra |= loud;
         }
+        (main_nz, main_loud, loud_extra)
     };
-    levels(l, r, &mut out.buf);
-    // The extra outputs that go somewhere, with the channel's levels as its main output has them (a Lemon Studio
-    // choice: spec audio/multi-output.md §3).
-    out.extra.resize_with(out.extra.len().max(extras), Vec::new);
-    let mut loud_extra = false;
-    for (k, port) in ch.outputs.iter().enumerate() {
-        if port.is_none() {
-            continue;
-        }
-        let side = |s: usize| &out.planar[(2 * k + s) * n..(2 * k + s + 1) * n];
-        levels(side(0), side(1), &mut out.extra[k]);
-        loud_extra |= !auto_bypass::silent(&out.extra[k]);
-    }
-    out.quiet.note(quiet_in && !out.active && !loud_extra && auto_bypass::silent(&out.buf), n);
+    out.quiet.note(quiet_in && !out.active && !loud_extra && !main_loud, n);
     // Delay compensation: the channel waits for the latest path into its track.
     if let Some(pad) = pad.filter(|p| p.len() > 0) {
-        pad.run(&mut out.buf);
+        if main_nz || !pad.is_quiet() {
+            if out.buf.is_empty() {
+                out.buf.resize(2 * n, 0.0);
+            }
+            pad.run(&mut out.buf);
+            if !out.buf.iter().any(|&x| x != 0.0) {
+                out.buf.clear();
+            }
+        }
+    } else if !main_nz {
+        out.buf.clear();
     }
 }
 
@@ -5875,53 +6111,59 @@ fn run_slot(
             h.transport_fx(song);
             // The key's two sides go behind the input's in `l` and `r`.
             let uses_key = key.is_some() || h.key_from_main_fx();
-            match key {
-                Some(k) => {
-                    l.extend(k.chunks_exact(2).map(|f| f[0]));
-                    r.extend(k.chunks_exact(2).map(|f| f[1]));
-                }
-                None if uses_key => {
-                    l.extend_from_within(..n);
-                    r.extend_from_within(..n);
-                }
-                None => {
-                    l.resize(2 * n, 0.0);
-                    r.resize(2 * n, 0.0);
-                }
-            }
             let available = if on && !fx.aux_outputs.is_empty() { h.extra_outputs_fx() } else { 0 };
             let connected = fx.aux_outputs.partition_point(|o| usize::from(o.bus) < available);
             let (outputs, missing) = fx.aux_outputs.split_at_mut(connected);
             missing.iter_mut().for_each(HostedOutput::clear);
-            let count = outputs.last().map_or(0, |o| usize::from(o.bus) + 1);
-            l.resize((2 + count * 2) * n, 0.0);
-            let ((il, rest), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
-            let (kl, aux) = rest.split_at_mut(n);
-            let key = uses_key.then_some((&kl[..], &kr[..]));
-            let processed = if fx.aux_inputs.is_empty() {
-                if outputs.is_empty() {
-                    match key {
-                        Some(key) => h.process_fx_keyed(rate, il, ir, key),
-                        None => h.process_fx(rate, il, ir),
-                    }
-                    true
-                } else {
-                    h.process_fx_extra(rate, il, ir, key, aux)
-                }
+            let processed = if !uses_key && outputs.is_empty() && fx.aux_inputs.is_empty() {
+                h.process_fx(rate, l, r);
+                true
             } else {
-                let mut inputs = [None; MAX_HOSTED_AUX_INPUTS];
-                inputs[0] = key;
-                let mut end = 1;
-                for route in &fx.aux_inputs {
-                    if route.audio.len() == 2 * n {
-                        inputs[route.bus] = Some(route.audio.split_at(n));
-                        end = route.bus + 1;
+                match key {
+                    Some(k) => {
+                        l.extend(k.chunks_exact(2).map(|f| f[0]));
+                        r.extend(k.chunks_exact(2).map(|f| f[1]));
+                    }
+                    None if uses_key => {
+                        l.extend_from_within(..n);
+                        r.extend_from_within(..n);
+                    }
+                    None => {
+                        l.resize(2 * n, 0.0);
+                        r.resize(2 * n, 0.0);
                     }
                 }
-                h.process_fx_buses(rate, il, ir, &inputs[..end], aux)
+                let count = outputs.last().map_or(0, |o| usize::from(o.bus) + 1);
+                l.resize((2 + count * 2) * n, 0.0);
+                let ((il, rest), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
+                let (kl, aux) = rest.split_at_mut(n);
+                let key = uses_key.then_some((&kl[..], &kr[..]));
+                if fx.aux_inputs.is_empty() {
+                    if outputs.is_empty() {
+                        match key {
+                            Some(key) => h.process_fx_keyed(rate, il, ir, key),
+                            None => h.process_fx(rate, il, ir),
+                        }
+                        true
+                    } else {
+                        h.process_fx_extra(rate, il, ir, key, aux)
+                    }
+                } else {
+                    let mut inputs = [None; MAX_HOSTED_AUX_INPUTS];
+                    inputs[0] = key;
+                    let mut end = 1;
+                    for route in &fx.aux_inputs {
+                        if route.audio.len() == 2 * n {
+                            inputs[route.bus] = Some(route.audio.split_at(n));
+                            end = route.bus + 1;
+                        }
+                    }
+                    h.process_fx_buses(rate, il, ir, &inputs[..end], aux)
+                }
             };
             if !outputs.is_empty() {
                 if processed {
+                    let aux = &l[2 * n..];
                     for route in outputs {
                         let start = usize::from(route.bus) * 2 * n;
                         let (al, ar) = aux[start..start + 2 * n].split_at(n);
@@ -6606,23 +6848,50 @@ fn clip_audible(project: &Project, c: &os_model::Clip) -> bool {
 /// A plucked tone at key 60 (261.6 Hz), about 1.5 s: decaying harmonics of a saw.
 fn fallback_tone(rate: u32) -> Arc<Sample> {
     use std::f64::consts::TAU;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<u32, Arc<Sample>>>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Ok(map) = cache.lock() {
+        if let Some(s) = map.get(&rate) {
+            return s.clone();
+        }
+    }
     let n = (f64::from(rate) * 1.5) as usize;
     let f0 = 261.625_565;
+    let inv_rate = 1.0 / f64::from(rate);
+    let nyq = f64::from(rate) * 0.5;
+    let mut harmonics = [(0.0f64, 0.0f64, 0.0f64, 0.0f64); 10];
+    let mut nh = 0usize;
+    for h in 1..=10 {
+        let hf = f64::from(h);
+        if f0 * hf > nyq {
+            break;
+        }
+        let w = TAU * f0 * hf * inv_rate;
+        let decay = (-(2.5 + 2.0 * hf) * inv_rate).exp();
+        let (s, c) = w.sin_cos();
+        // Initial complex phasor (re = 1/hf, im = 0): after i steps, im = sin(i*w) * decay^i / hf.
+        harmonics[nh] = (1.0 / hf, 0.0, c * decay, s * decay);
+        nh += 1;
+    }
     let mut left = Vec::with_capacity(n);
+    let attack_step = inv_rate / 0.004;
     for i in 0..n {
-        let t = i as f64 / f64::from(rate);
-        let attack = (t / 0.004).min(1.0);
+        let attack = (i as f64 * attack_step).min(1.0);
         let mut v = 0.0;
-        for h in 1..=10 {
-            let hf = f64::from(h);
-            if f0 * hf > f64::from(rate) / 2.0 {
-                break;
-            }
-            v += (TAU * f0 * hf * t).sin() / hf * (-t * (2.5 + 2.0 * hf)).exp();
+        for h in &mut harmonics[..nh] {
+            v += h.1;
+            let nr = h.0 * h.2 - h.1 * h.3;
+            let ni = h.0 * h.3 + h.1 * h.2;
+            h.0 = nr;
+            h.1 = ni;
         }
         left.push((0.45 * attack * v) as f32);
     }
-    Arc::new(Sample { rate, right: left.clone(), left })
+    let s = Arc::new(Sample { rate, right: left.clone(), left });
+    if let Ok(mut map) = cache.lock() {
+        map.insert(rate, s.clone());
+    }
+    s
 }
 
 /// A pattern's length in ticks, by the rule the app shares ([`Project::pattern_length`]): an explicit length wins;

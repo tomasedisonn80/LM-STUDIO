@@ -133,6 +133,8 @@ pub struct Control {
     pub watched: bool,
     /// How many things the project had at the last `settle` (`settle_tick`).
     counted: [usize; 11],
+    /// Project revision at the last `settle_tick` (skips `count(p)` when the project hasn't been touched).
+    settled_rev: u64,
     /// Clients' gestures under way (`begin_in`): their number and the name of their step.
     gestures: std::collections::BTreeMap<u64, Option<String>>,
     gesture_seq: u64,
@@ -153,9 +155,13 @@ impl Control {
     /// `settle` on the app's tick: when the project was edited (`dirty`) or holds another number of things (one was
     /// added or copied), else nothing to do.
     pub fn settle_tick(&mut self, p: &mut crate::locked::Locked, dirty: bool) {
+        if !dirty && p.rev() == self.settled_rev {
+            return;
+        }
         if dirty || count(p) != self.counted {
             p.write_if(|p| self.settle(p));
         }
+        self.settled_rev = p.rev();
     }
 
     pub fn set_param(&mut self, owner: u32, param: u32, v: f64) {

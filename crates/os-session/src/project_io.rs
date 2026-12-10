@@ -481,6 +481,16 @@ pub fn mark_saved(ses: &mut Session, looks: &crate::lemon_state::Looks) {
 /// `.lemon` file keeps of the project, Patcher slots as containers, counted as saved, and loading. Returns what an
 /// interface would say, or why it could not open.
 pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
+    open_headless_inner(ses, path, true)
+}
+
+/// Like [`open_headless`], for one-shot offline renders that never save or check unsaved state: skips cloning the
+/// entire [`os_model::Project`] into `ses.saved`.
+pub fn open_for_render(ses: &mut Session, path: &Path) -> Result<String, String> {
+    open_headless_inner(ses, path, false)
+}
+
+fn open_headless_inner(ses: &mut Session, path: &Path, snapshot_saved: bool) -> Result<String, String> {
     let (file, project, converted) = read(path).map_err(|(e, _)| format!("Could not open {}: {e}", path.display()))?;
     open_in(ses, file, project, path.to_path_buf());
     let origin = crate::project_files::physical_project_path(path);
@@ -494,7 +504,13 @@ pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
     }
     let effects = ses.plugins.effects.clone();
     let patchers = crate::container::open_patchers(ses, &effects);
-    mark_saved(ses, &crate::lemon_state::Looks::none());
+    if snapshot_saved {
+        mark_saved(ses, &crate::lemon_state::Looks::none());
+    } else {
+        let control = &mut ses.control;
+        ses.project.write_if(|p| control.settle(p));
+        ses.plugin_edited = false;
+    }
     start_loading(ses);
     let mut message = opened_message(path, converted);
     if let Some(patchers) = patchers {

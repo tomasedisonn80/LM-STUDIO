@@ -30,6 +30,10 @@ impl OutConn {
 pub fn input_names() -> Vec<String> {
     #[cfg(feature = "midi-io")]
     {
+        #[cfg(target_os = "linux")]
+        if !std::path::Path::new("/dev/snd/seq").exists() {
+            return Vec::new();
+        }
         let Ok(m) = midir::MidiInput::new(CLIENT) else { return Vec::new() };
         m.ports().iter().map(|p| m.port_name(p).unwrap_or_default()).collect()
     }
@@ -41,6 +45,10 @@ pub fn input_names() -> Vec<String> {
 pub fn output_names() -> Vec<String> {
     #[cfg(feature = "midi-io")]
     {
+        #[cfg(target_os = "linux")]
+        if !std::path::Path::new("/dev/snd/seq").exists() {
+            return Vec::new();
+        }
         let Ok(m) = midir::MidiOutput::new(CLIENT) else { return Vec::new() };
         m.ports().iter().map(|p| m.port_name(p).unwrap_or_default()).collect()
     }

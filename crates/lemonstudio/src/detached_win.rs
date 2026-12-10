@@ -384,6 +384,21 @@ impl Shell {
         let size = d.window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
         let k = ui_scale(&d.window) as f32;
+        if cfg!(target_endian = "little") {
+            if d.canvas.is_none() {
+                d.canvas = Canvas::new(1, 1, k).ok();
+            }
+            let Some(canvas) = d.canvas.as_mut() else { return };
+            if d.surface.resize(w, h).is_ok() {
+                if let Ok(mut buf) = d.surface.buffer_mut() {
+                    canvas.paint_into_xrgb(&mut buf, size.width as usize, (0, 0), size.width, size.height, k, |canvas| {
+                        self.app.paint_detached(d.win, canvas);
+                    });
+                    let _ = buf.present();
+                }
+            }
+            return;
+        }
         if d.canvas.is_none() {
             d.canvas = Canvas::new(size.width, size.height, k).ok();
         }

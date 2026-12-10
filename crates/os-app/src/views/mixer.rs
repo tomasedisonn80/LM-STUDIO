@@ -51,6 +51,16 @@ pub const SEP_W: f32 = 6.0;
 const SCALE_W: f32 = 44.0;
 const MASTER_GAP: f32 = 9.0;
 
+fn bus_name(n: u16) -> std::borrow::Cow<'static, str> {
+    static NAMES: std::sync::OnceLock<Box<[String]>> = std::sync::OnceLock::new();
+    let table = NAMES.get_or_init(|| (0..=512u16).map(|i| format!("Bus {i}")).collect());
+    if let Some(s) = table.get(usize::from(n)) {
+        std::borrow::Cow::Borrowed(s.as_str())
+    } else {
+        std::borrow::Cow::Owned(format!("Bus {n}"))
+    }
+}
+
 /// Where the inserts' strips are (spec: ui/mixer.md §6.1 "Group, Layout and CPU entries"). Per part (docked left,
 /// middle, right) the tracks in track order, each with its x from the part's start and whether a separator's gap is
 /// before it; and each part's width. A separator on a part's first strip adds no gap (Lemon Studio's choice).
@@ -218,7 +228,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let outer = r;
     let inner = super::float_frame(ui, s, Win::Mixer, r);
     let r = inner.unwrap_or(r);
+    if r.h >= 2.0 * TITLE_H {
+        ui.c.set_cover(Some(Rect::new(r.x + 1.0, r.y + TITLE_H, (r.w - panel_w - 2.0).max(0.0), (r.h - TITLE_H - 1.0).max(0.0))));
+    }
     let client = super::window_frame_ex(ui, Win::Mixer, Rect::new(r.x, r.y, r.w - panel_w, r.h), "", 0.0, false, inner.is_some());
+    ui.c.set_cover(None);
     title_tools(ui, s, r);
     if r.h < 2.0 * TITLE_H {
         // Collapsed to the title bar: only the slot panel's title with the window buttons.
@@ -265,8 +279,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     if lemon {
         lk::outlined(ui.c, col, lk::r_btn(ui.t), ui.t.s(0x191d1e), ui.t.s(0x222527));
     } else {
-        ui.c.fill_rrect(col, 3.0, ui.t.s(0x191d1e));
-        ui.c.fill_rrect(col.inset(1.0), 2.5, ui.t.s(0x222527));
+        ui.c.fill_rrect_outlined(col, 3.0, ui.t.s(0x191d1e), col.inset(1.0), 2.5, ui.t.s(0x222527));
     }
     // Marks closer than a label height are skipped when the window is squished: "0" always shows, "+3" only with room
     // above it, the rest downward from "0". The alternate scale has no "+3".
@@ -318,7 +331,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     for k in 0..3 {
         ui.c.fill_rect(Rect::new(gap + 4.0, ly.y(497.0 + 3.0 * k as f32), 1.0, 1.0), ui.t.s(0x3a3e41));
     }
+    let mut receives = vec![false; usize::from(mx::inserts(&s.session)) + 2];
+    for m in &s.session.project.mixer {
+        for &dst in &m.routes {
+            if dst != m.index {
+                if let Some(slot) = receives.get_mut(usize::from(dst)) {
+                    *slot = true;
+                }
+            }
+        }
+    }
+    let has_recv = |n: u16| receives.get(usize::from(n)).copied().unwrap_or(false);
     let (sep_top, sep_bottom) = (ly.y(HEAD_Y0), bottom - 18.0);
+    let cur_name = mx::name(&s.session, s.selected_mixer);
+    let area_view = area.intersect(&strips);
     ui.c.push_clip(area);
     for &(n, off, gap) in &docks.parts[1] {
         let left = area.x + off - scroll;
@@ -328,7 +354,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         if gap {
             separator(ui, left, sep_top, sep_bottom);
         }
-        strip(ui, s, n, left, bottom, f, &ly, area.intersect(&strips));
+        strip(ui, s, n, left, bottom, f, &ly, area_view, has_recv(n), &cur_name);
     }
     // "+" after the last strip, at the fader handle's height (spec: ui/mixer.md §1).
     let px = area.x + docks.widths[1] - scroll + 14.0;
@@ -344,13 +370,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         icons::draw(ui.c, Icon::Plus, pb.inset(3.0), ink);
     }
     ui.c.pop_clip();
-    strip(ui, s, 0, r.x + SCALE_W, bottom, f, &ly, strips);
+    strip(ui, s, 0, r.x + SCALE_W, bottom, f, &ly, strips, false, &cur_name);
     for (p, x0) in [(0, strips.x + docks.master_end), (2, area.right())] {
         for &(n, off, gap) in &docks.parts[p] {
             if gap {
                 separator(ui, x0 + off, sep_top, sep_bottom);
             }
-            strip(ui, s, n, x0 + off, bottom, f, &ly, strips);
+            strip(ui, s, n, x0 + off, bottom, f, &ly, strips, has_recv(n), &cur_name);
         }
     }
 
@@ -389,7 +415,17 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, scroll: f32, bott
     let (ay, ky) = (bottom - 38.0, bottom - 40.0);
     let cur = s.selected_mixer;
     let from = (socket_x(cur), ay);
-    let sends: Vec<(u16, f64)> = (0..=mx::inserts(&s.session)).filter(|&n| n != cur).filter_map(|n| Some((n, mx::send(&s.session, cur, n)?))).collect();
+    let max_insert = mx::inserts(&s.session);
+    let mut sends: Vec<(u16, f64)> = mx::track(&s.session, cur).map_or_else(Vec::new, |t| {
+        t.routes
+            .iter()
+            .copied()
+            .filter(|&n| n != cur && n <= max_insert)
+            .map(|n| (n, t.send_levels.iter().find(|(d, _)| *d == n).map_or(0.8, |&(_, l)| l)))
+            .collect()
+    });
+    sends.sort_unstable_by_key(|&(n, _)| n);
+    sends.dedup_by_key(|e| e.0);
     let mut cables = s.cables.borrow_mut();
     cables.begin(cur);
     for &(n, level) in &sends {
@@ -555,7 +591,7 @@ fn meter_bar(ui: &mut Ui, x: f32, w: f32, bottom: f32, db: f32, hold: f32, cfg: 
 }
 
 /// One strip. The master shares the effect overview in Extra large and uses Wide in other layouts.
-fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, ly: &Ly, view: Rect) {
+fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, ly: &Ly, view: Rect, has_recv: bool, cur_name: &str) {
     let layout = mx::strip_layout(if n == 0 { s.mixer.master_layout() } else { s.mixer.layout });
     let show_effects = s.mixer.layout == mx::EXTRA_LARGE;
     let width = layout.width;
@@ -565,7 +601,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     }
     ui.c.push_clip(clip);
     let t = ui.t;
-    let track = s.session.project.mixer.iter().find(|m| m.index == n);
+    let track = mx::track(&s.session, n);
     let selected = s.selected_mixer == n;
     let also = !selected && mx::is_selected(s, n);
     let edge = if show_effects { 18.0 } else { (width * (12.0 / STRIP_W)).max(9.5) };
@@ -588,13 +624,39 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     let tint = track.and_then(|m| m.color).map(super::rgb);
     let body = tint.map_or(body, |c| body.mix(c, mx::view_opts::body_tint()));
     let lemon = super::lemon(ui);
+    let head_y0 = ly.y(PANEL_Y0);
+    let head_y1 = ly.y(PANEL_Y1);
+    let body_top = (head_y1 - 10.0).max(ly.y(HEAD_Y1) + 1.0);
+    let upper_h = (body_top - head_y0).max(0.0);
     if lemon {
         // Lemon (spec: ui/lemon-design.md §8): each strip is a rounded card on the dark gap colour.
-        let card = Rect::new(left, ly.y(HEAD_Y1) + 1.0, width, bottom - ly.y(HEAD_Y1) - 1.0);
-        ui.c.fill_rect(card, ui.t.s(0x131517));
-        ui.c.fill_rrect(Rect::new(card.x + 1.5, card.y + 1.0, card.w - 3.0, card.h - 4.0), lk::r_panel(t), body);
+        // Skip painting card/body behind the opaque upper head panel (only the 1 px outer edges are visible there).
+        let dark = ui.t.s(0x131517);
+        if upper_h > 0.0 {
+            ui.c.fill_rect(Rect::new(left, head_y0, 1.0, upper_h), dark);
+            ui.c.fill_rect(Rect::new(left + width - 1.0, head_y0, 1.0, upper_h), dark);
+        }
+        let lower_h = (bottom - body_top).max(0.0);
+        if lower_h > 0.0 {
+            let rp = lk::r_panel(t);
+            let inner_top = (body_top - rp).max(ly.y(HEAD_Y1) + 2.0);
+            ui.c.fill_rrect_outlined(
+                Rect::new(left, body_top, width, lower_h),
+                0.0,
+                dark,
+                Rect::new(left + 1.5, inner_top, width - 3.0, (bottom - 3.0 - inner_top).max(0.0)),
+                rp,
+                body,
+            );
+        }
     } else {
-        ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, width, bottom - ly.y(HEAD_Y1) - 1.0), body);
+        if upper_h > 0.0 {
+            ui.c.fill_rect(Rect::new(left, head_y0, 1.0, upper_h), body);
+        }
+        let lower_h = (bottom - body_top).max(0.0);
+        if lower_h > 0.0 {
+            ui.c.fill_rect(Rect::new(left, body_top, width - 1.0, lower_h), body);
+        }
         ui.c.fill_rect(Rect::new(left + width - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x1c1f21));
     }
     // View ▸ Lines between tracks: a light dividing line.
@@ -602,8 +664,14 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.c.fill_rect(Rect::new(left + width - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x41474a));
     }
     // The whole strip selects (Ctrl adds, Shift renames); controls register on top of it (spec: ui/mixer.md §2).
-    ui.hit(clip, Action::Mix(MHit::Strip(n)), mx::name(&s.session, n));
-    let hov = ui.hovering(Rect::new(left, ly.y(HEAD_Y0), width, ly.y(PANEL_Y1) - ly.y(HEAD_Y0)).intersect(&clip));
+    let name: std::borrow::Cow<'static, str> = match track.and_then(|m| m.name.as_deref()).filter(|s| !s.is_empty()) {
+        Some(s) => std::borrow::Cow::Owned(s.to_owned()),
+        None if n == 0 => std::borrow::Cow::Borrowed("Master"),
+        None if mx::current_track(&s.session) == Some(n) => std::borrow::Cow::Borrowed("Current"),
+        None => bus_name(n),
+    };
+    ui.hit(clip, Action::Mix(MHit::Strip(n)), name.clone());
+    let hov = ui.hovering(Rect::new(left, ly.y(HEAD_Y0), width, head_y1 - ly.y(HEAD_Y0)).intersect(&clip));
 
     // Header number (insert strips only; the master's "M" sits in the fixed header band).
     if n != 0 {
@@ -629,12 +697,27 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
             let lit = ui.hover_fade(crate::motion::key(("strip", n)), hov, number, crate::motion::SLOT_HOVER);
             ui.t.s(0x6d7275).mix(ui.t.tx(0x9aa1a5), lit)
         };
-        ui.c.text_center(Font::new(17), number, c, &n.to_string());
+        let mut nbuf = [0u8; 6];
+        let mut idx = nbuf.len();
+        let mut rem = n;
+        loop {
+            idx -= 1;
+            nbuf[idx] = b'0' + (rem % 10) as u8;
+            rem /= 10;
+            if rem == 0 {
+                break;
+            }
+        }
+        let num_str = std::str::from_utf8(&nbuf[idx..]).unwrap_or("");
+        ui.c.text_center(Font::new(17), number, c, num_str);
     }
 
-    // Dark head panel (name, LED, pan) with a rounded bottom.
-    ui.c.fill_rrect(Rect::new(left + 1.0, ly.y(PANEL_Y0), width - 2.0, ly.y(PANEL_Y1) - ly.y(PANEL_Y0)), 9.0, ui.t.s(0x1d1f21));
-    ui.c.fill_rect(Rect::new(left + 1.0, ly.y(PANEL_Y0), width - 2.0, 12.0), ui.t.s(0x1d1f21));
+    // Dark head panel (name, LED, pan) with a rounded bottom (square off only the two 9x9 top corners).
+    let head_col = ui.t.s(0x1d1f21);
+    ui.c.fill_rrect(Rect::new(left + 1.0, head_y0, width - 2.0, head_y1 - head_y0), 9.0, head_col);
+    let sq = 9.0f32.min((width - 2.0) * 0.5).min((head_y1 - head_y0).max(0.0));
+    ui.c.fill_rect(Rect::new(left + 1.0, head_y0, sq, sq), head_col);
+    ui.c.fill_rect(Rect::new(left + width - 1.0 - sq, head_y0, sq, sq), head_col);
 
     // Meter slot with its tick marks; the selected strip gets a green frame. An "alt" layout shortens it by the
     // name's row under it.
@@ -643,11 +726,9 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     let meter = Rect::new(mx - layout.meter / 2.0 + 0.5, ly.y(METER_Y0), layout.meter, ly.y(meter_y1) - ly.y(METER_Y0));
     let stereo = Rect::new(meter.x + 2.0, meter.y + 2.0, meter.w - 4.0, meter.h - 4.0);
     if lemon {
-        ui.c.fill_rrect(meter, lk::r_small(t), ui.t.s(0x191d1e));
-        ui.c.fill_rrect(stereo, 2.5, ui.t.s(0x232729));
+        ui.c.fill_rrect_outlined(meter, lk::r_small(t), ui.t.s(0x191d1e), stereo, 2.5, ui.t.s(0x232729));
     } else {
-        ui.c.fill_rrect(meter, 2.0, ui.t.s(0x191d1e));
-        ui.c.fill_rect(Rect { w: stereo.w - 1.0, ..stereo }, ui.t.s(0x232729));
+        ui.c.fill_rrect_outlined(meter, 2.0, ui.t.s(0x191d1e), Rect { w: stereo.w - 1.0, ..stereo }, 0.0, ui.t.s(0x232729));
     }
     for y in [181.0, 230.0, 278.0, 327.0, 375.0, 423.0] {
         ui.c.fill_rect(Rect::new(meter.x + 3.0, ly.y(y), meter.w - 7.0, 1.0), ui.t.s(0x111315));
@@ -676,7 +757,6 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     }
 
     // The overview leaves a horizontal title above its slots.
-    let name = track.and_then(|m| m.name.clone()).unwrap_or_else(|| if n == 0 { "Master".into() } else { format!("Bus {n}") });
     let name_c = track
         .and_then(|m| m.color)
         .map(super::rgb)
@@ -687,7 +767,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     let icon = crate::playlist::window_icon(&s.session.project, crate::playlist::TRACK_ICON_KEY + usize::from(n));
     if show_effects {
         let x = left + 5.0;
-        let title = Rect::new(x, ly.y(PANEL_Y0) + 4.0, meter.x - 9.0 - x, 15.0);
+        let title = Rect::new(x, head_y0 + 4.0, meter.x - 9.0 - x, 15.0);
         ui.c.push_clip(title);
         if let Some(ic) = icon {
             icons::draw(ui.c, ic, Rect::new(title.x, title.y + 1.0, 12.0, 12.0), name_c);
@@ -715,10 +795,10 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         }
         let lead = if icon.is_some() { 15.0 } else { 0.0 };
         let name_left = (sx - 10.0).max(left + 1.0);
-        ui.c.push_clip(Rect::new(name_left, ly.y(PANEL_Y0), 20.0, ly.y(METER_Y1) - ly.y(PANEL_Y0)));
+        ui.c.push_clip(Rect::new(name_left, head_y0, 20.0, ly.y(METER_Y1) - head_y0));
         let mut y0 = meter.bottom() - 1.0 - lead;
         if mx::view_opts::names_top() {
-            y0 = y0.min(ly.y(PANEL_Y0) + 4.0 + ui.c.text_width(Font::new(15), &name));
+            y0 = y0.min(head_y0 + 4.0 + ui.c.text_width(Font::new(15), &name));
         }
         ui.c.text_vertical(Font::new(15), sx - 7.0, y0, name_c, &name);
         ui.c.pop_clip();
@@ -735,8 +815,14 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         led(ui, control_x, ly.y(LED_Y), enabled);
     }
     let pan = KnobId::MixPan(n);
-    ui.hit_in(clip, Rect::new(control_x - 14.0, ly.y(PAN_Y) - 14.0, 28.0, 28.0), Action::Knob(pan), s.knob_text(pan));
-    mixer_knob(ui, control_x, ly.y(PAN_Y), 10.5, 15.0, s.knob_at(pan, control_x, ly.y(PAN_Y), 16.0), Some(true));
+    let pan_v = s.knob_at(pan, control_x, ly.y(PAN_Y), 16.0);
+    let pan_hint: std::borrow::Cow<'static, str> = if ((pan_v - 0.5) * 200.0).round() == 0.0 {
+        std::borrow::Cow::Borrowed("Panning: Centered")
+    } else {
+        std::borrow::Cow::Owned(s.knob_text(pan))
+    };
+    ui.hit_in(clip, Rect::new(control_x - 14.0, ly.y(PAN_Y) - 14.0, 28.0, 28.0), Action::Knob(pan), pan_hint);
+    mixer_knob(ui, control_x, ly.y(PAN_Y), 10.5, 15.0, pan_v, Some(true));
 
     // Reverse polarity (⇕) and swap left / right (⇔) buttons, lit when on, then the separation knob (§4).
     // They keep their size and spacing below the fader's top at any mixer height (FL's short mixer stacks them the
@@ -748,20 +834,28 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         let (sep_y, swap_y, ring_y) = (top + SEP_Y - TRACK_Y0, top + SWAP_Y - TRACK_Y0, top + RING_Y - TRACK_Y0);
         let pr = Rect::new(sx - 8.0, sep_y - 8.0, 16.0, 16.0);
         let hp = ui.hit_in(clip, pr, Action::Mix(MHit::Polarity(n)), "Reverse polarity");
-        let mut g = Glyph::new();
-        g.polygon(&[(sx - 5.0, sep_y - 1.5), (sx, sep_y - 6.0), (sx + 5.0, sep_y - 1.5)]);
-        g.polygon(&[(sx - 5.0, sep_y + 1.5), (sx, sep_y + 6.0), (sx + 5.0, sep_y + 1.5)]);
-        ui.c.glyph(if pol { ui.t.h(0xf3b234) } else if hp { ui.t.tx(0xffffff) } else { ui.t.tx(0xb7c3ca) }, &g);
+        let pc = if pol { ui.t.h(0xf3b234) } else if hp { ui.t.tx(0xffffff) } else { ui.t.tx(0xb7c3ca) };
+        ui.c.cached_glyph(0x4d49_5801, sx, sep_y, pr, pc, |g, ox, oy| {
+            g.polygon(&[(ox - 5.0, oy - 1.5), (ox, oy - 6.0), (ox + 5.0, oy - 1.5)]);
+            g.polygon(&[(ox - 5.0, oy + 1.5), (ox, oy + 6.0), (ox + 5.0, oy + 1.5)]);
+        });
         let wr = Rect::new(sx - 8.0, swap_y - 8.0, 16.0, 16.0);
         let hw = ui.hit_in(clip, wr, Action::Mix(MHit::Swap(n)), "Swap left & right channels");
-        let mut g = Glyph::new();
-        g.polygon(&[(sx - 1.0, swap_y - 6.0), (sx - 7.0, swap_y), (sx - 1.0, swap_y + 6.0)]);
-        g.polygon(&[(sx + 1.5, swap_y - 6.0), (sx + 7.5, swap_y), (sx + 1.5, swap_y + 6.0)]);
-        ui.c.glyph(if swp { Color::rgb(0x5fb6f0) } else if hw { ui.t.tx(0xffffff) } else { ui.t.tx(0xb7c3ca) }, &g);
+        let sc_col = if swp { Color::rgb(0x5fb6f0) } else if hw { ui.t.tx(0xffffff) } else { ui.t.tx(0xb7c3ca) };
+        ui.c.cached_glyph(0x4d49_5802, sx, swap_y, wr, sc_col, |g, ox, oy| {
+            g.polygon(&[(ox - 1.0, oy - 6.0), (ox - 7.0, oy), (ox - 1.0, oy + 6.0)]);
+            g.polygon(&[(ox + 1.5, oy - 6.0), (ox + 7.5, oy), (ox + 1.5, oy + 6.0)]);
+        });
         ui.c.fill_rect(Rect::new(sx - 0.5, swap_y - 6.0, 1.0, 12.0), ui.t.s(0x5a6266));
         let sep = KnobId::MixSep(n);
-        ui.hit_in(clip, Rect::new(sx - 9.0, ring_y - 9.0, 18.0, 18.0), Action::Knob(sep), s.knob_text(sep));
-        mixer_knob(ui, sx, ring_y, 6.0, 9.5, s.knob_at(sep, sx, ring_y, 10.0), Some(true));
+        let sep_v = s.knob_at(sep, sx, ring_y, 10.0);
+        let sep_hint: std::borrow::Cow<'static, str> = if ((sep_v - 0.5) * 200.0).round() == 0.0 {
+            std::borrow::Cow::Borrowed("Stereo separation: Original")
+        } else {
+            std::borrow::Cow::Owned(s.knob_text(sep))
+        };
+        ui.hit_in(clip, Rect::new(sx - 9.0, ring_y - 9.0, 18.0, 18.0), Action::Knob(sep), sep_hint);
+        mixer_knob(ui, sx, ring_y, 6.0, 9.5, sep_v, Some(true));
     }
 
     // Fader: track, gain marks, handle (green on the selected strip, with the track lit below it).
@@ -785,7 +879,12 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
             ui.c.fill_rect(Rect::new(mx - 1.0, hy, 2.0, track_y1 - hy), ui.t.a(0x8ec63a));
         }
     }
-    let hov = ui.hit_in(clip, Rect::new(mx - 9.0, ly.y(TRACK_Y0) - 5.0, 18.0, track_y1 - ly.y(TRACK_Y0) + 10.0), Action::Fader(n), mx::level_text("Volume", f64::from(v)));
+    let vol_hint: std::borrow::Cow<'static, str> = if (v - 0.8).abs() < 1e-6 {
+        std::borrow::Cow::Borrowed("Volume: 100%  0.0dB  1.00")
+    } else {
+        std::borrow::Cow::Owned(mx::level_text("Volume", f64::from(v)))
+    };
+    let hov = ui.hit_in(clip, Rect::new(mx - 9.0, ly.y(TRACK_Y0) - 5.0, 18.0, track_y1 - ly.y(TRACK_Y0) + 10.0), Action::Fader(n), vol_hint);
     fader_handle(ui, mx, hy, selected, hov);
 
     // Input pin: not available yet, greyed out. The latency clock under it sets the track latency (right click); the
@@ -793,22 +892,31 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     let master = n == 0;
     let by = bottom;
     let pin_c = if master { ui.t.h(0xf09a28) } else { ui.t.s(0x4d5357) };
-    let mut g = Glyph::new();
-    g.rrect(Rect::new(sx - 4.0, by - 146.0, 8.0, 9.0), 3.0);
-    g.polygon(&[(sx - 2.5, by - 138.0), (sx + 2.5, by - 138.0), (sx, by - 133.0)]);
-    ui.c.glyph(pin_c, &g);
+    ui.c.cached_glyph(0x4d49_5803, sx, by - 146.0, Rect::new(sx - 5.0, by - 147.0, 10.0, 15.0), pin_c, |g, ox, oy| {
+        g.rrect(Rect::new(ox - 4.0, oy, 8.0, 9.0), 3.0);
+        g.polygon(&[(ox - 2.5, oy + 8.0), (ox + 2.5, oy + 8.0), (ox, oy + 13.0)]);
+    });
     ui.c.fill_rect(Rect::new(sx - 1.0, by - 145.0, 2.0, 9.0), if master { ui.t.h(0x7a3c08) } else { ui.t.s(0x23272a) });
     ui.off(Rect::new(sx - 8.0, by - 148.0, 16.0, 18.0), "Track audio input");
     ui.veil(Rect::new(sx - 9.0, by - 149.0, 18.0, 20.0), body);
     // Orange on the master and on a track with a latency setting (spec: ui/mixer.md §4).
     let lat = track.map_or(0.0, |m| m.latency_out);
     let clock = Rect::new(sx - 8.0, by - 125.0, 16.0, 16.0);
-    let hov = ui.hit_in(clip, clock, Action::Mix(MHit::Latency(n)), format!("Track latency  {}", mx::latency_text(lat)));
+    let lat_hint: std::borrow::Cow<'static, str> = if lat == 0.0 {
+        std::borrow::Cow::Borrowed("Track latency  (none)")
+    } else {
+        std::borrow::Cow::Owned(format!("Track latency  {}", mx::latency_text(lat)))
+    };
+    let hov = ui.hit_in(clip, clock, Action::Mix(MHit::Latency(n)), lat_hint);
     let clk = ui.hover_ink(hov, clock, if master || lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4d4e0) }, ui.t.tx(0xffffff));
-    let mut g = Glyph::new();
-    g.ring(sx, by - 117.0, 6.0, 1.6).rect(sx - 0.7, by - 121.0, 1.4, 4.5).rect(sx - 0.7, by - 117.7, 3.5, 1.4);
-    ui.c.glyph(clk, &g);
-    let hint = if armed { format!("Record to: {}", crate::track_rec_ui::armed_file(s, n)) } else { "Arm disk recording".into() };
+    ui.c.cached_glyph(0x4d49_5804, sx, by - 117.0, clock, clk, |g, ox, oy| {
+        g.ring(ox, oy, 6.0, 1.6).rect(ox - 0.7, oy - 4.0, 1.4, 4.5).rect(ox - 0.7, oy - 0.7, 3.5, 1.4);
+    });
+    let hint: std::borrow::Cow<'static, str> = if armed {
+        std::borrow::Cow::Owned(format!("Record to: {}", crate::track_rec_ui::armed_file(s, n)))
+    } else {
+        std::borrow::Cow::Borrowed("Arm disk recording")
+    };
     let arm = Rect::new(sx - 7.0, by - 107.0, 14.0, 14.0);
     let hov = ui.hit_in(clip, arm, Action::Mix(MHit::Arm(n)), hint);
     if armed {
@@ -827,7 +935,6 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.c.pop_clip();
         return;
     }
-    let cur_name = mx::name(&s.session, cur);
     if selected {
         down_arrow(ui, kx, ay);
     } else if let Some(level) = mx::send(&s.session, cur, n) {
@@ -837,18 +944,18 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.hit_in(clip, Rect::new(kx - 13.0, ky - 13.0, 26.0, 26.0), Action::Knob(id), s.knob_text(id));
         send_knob(ui, s, n, kx, ky, level);
         let ur = Rect::new(kx - 6.0, by - 61.0, 12.0, 8.0);
-        let hov = ui.hit_in(clip, ur, Action::Mix(MHit::Unroute(n)), format!("Remove the send from {cur_name} to {}", mx::name(&s.session, n)));
+        let hov = ui.hit_in(clip, ur, Action::Mix(MHit::Unroute(n)), format!("Remove the send from {cur_name} to {name}"));
         let ink = ui.hover_ink(hov, ur, t.accent, ui.t.tx(0xffffff));
         ui.c.fill_polygon(&[(kx - 4.0, by - 55.0), (kx, by - 59.0), (kx + 4.0, by - 55.0)], ink);
     } else if !(master && cur == 0) {
-        let hint = format!("Enable send from {cur_name} to {}  Ctrl/Shift", mx::name(&s.session, n));
+        let hint = format!("Enable send from {cur_name} to {name}  Ctrl/Shift");
         let route = Rect::new(kx - 8.0, ay - 8.0, 16.0, 14.0);
         let hov = ui.hit_in(clip, route, Action::Mix(MHit::Route(n)), hint);
-        let mut g = Glyph::new();
-        g.polygon(&[(kx - 6.5, ay + 3.0), (kx, ay - 3.5), (kx + 6.5, ay + 3.0)]);
         let ink = ui.hover_ink(hov, route, ui.t.tx(0xd8e0e6), t.accent);
-        ui.c.glyph(ink, &g);
-        if !master && mx::receives(&s.session, n) {
+        ui.c.cached_glyph(0x4d49_5805, kx, ay, route, ink, |g, ox, oy| {
+            g.polygon(&[(ox - 6.5, oy + 3.0), (ox, oy - 3.5), (ox + 6.5, oy + 3.0)]);
+        });
+        if !master && has_recv {
             ui.c.fill_polygon(&[(kx - 3.5, ay - 9.0), (kx, ay - 12.5), (kx + 3.5, ay - 9.0)], ui.t.h(0xf09a28));
         }
     }
@@ -918,11 +1025,18 @@ fn mixer_knob(ui: &mut Ui, cx: f32, cy: f32, r: f32, halo: f32, value: f32, arc:
 /// −18 dB (2 px clear of the track), and faint 4 px rails between consecutive ticks (1 px clear of each tick). They
 /// belong to the track: the handle covers them as it moves.
 fn fader_marks(ui: &mut Ui, mx: f32, track_y1: f32, ly: &Ly) {
-    let ys: Vec<f32> = [0.0, -6.0, -12.0, -18.0]
-        .iter()
-        .map(|&db| ly.y(HANDLE_0DB + (0.8 - fader_value(db)) * 440.0).floor())
-        .filter(|&y| y < track_y1 - 1.0)
-        .collect();
+    static MARK_VALS: std::sync::OnceLock<[f32; 4]> = std::sync::OnceLock::new();
+    let vals = MARK_VALS.get_or_init(|| [0.0, -6.0, -12.0, -18.0].map(fader_value));
+    let mut ys = [0.0f32; 4];
+    let mut len = 0usize;
+    for &fv in vals {
+        let y = ly.y(HANDLE_0DB + (0.8 - fv) * 440.0).floor();
+        if y < track_y1 - 1.0 {
+            ys[len] = y;
+            len += 1;
+        }
+    }
+    let ys = &ys[..len];
     let (tick, rail) = (ui.t.s(0x181a1c), ui.t.s(0x202324));
     for w in ys.windows(2) {
         let (a, b) = (w[0] + 2.0, w[1] - 1.0);
@@ -931,7 +1045,7 @@ fn fader_marks(ui: &mut Ui, mx: f32, track_y1: f32, ly: &Ly) {
             ui.c.fill_rect(Rect::new(mx + 3.5, a, 4.0, b - a), rail);
         }
     }
-    for y in ys {
+    for &y in ys {
         ui.c.fill_rect(Rect::new(mx - 9.5, y, 6.0, 1.0), tick);
         ui.c.fill_rect(Rect::new(mx + 3.5, y, 6.0, 1.0), tick);
     }
@@ -1092,18 +1206,22 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     }
     // The response curve: the three bands' summed gain over the graph's width, which spans the frequency knob's
     // 10 Hz .. 16 kHz law; ±18 dB fills the graph's half-height.
-    let half = eq.h / 2.0 - 4.0;
-    let steps = (eq.w - 2.0) as usize;
-    let pts: Vec<(f32, f32)> = (0..=steps)
-        .map(|i| {
-            let p = i as f32 / steps as f32;
-            let hz = os_dsp::mixer::eq_frequency((p * 65536.0).round() as i32);
-            let db = os_dsp::mixer::eq_response_db(settings, 44100, f64::from(hz)) as f32;
-            (eq.x + 1.0 + p * (eq.w - 2.0), eq.cy() - (db / 18.0).clamp(-1.0, 1.0) * half) // as mx::eq_graph_db
-        })
-        .collect();
     ui.c.push_clip(eq.inset(1.0));
-    ui.c.polyline(&pts, 2.0, ui.t.tx(0xc9cfd3));
+    if settings == os_model::EQ_DEFAULT {
+        ui.c.fill_rect(Rect::new(eq.x + 1.0, eq.cy() - 1.0, eq.w - 2.0, 2.0), ui.t.tx(0xc9cfd3));
+    } else {
+        let half = eq.h / 2.0 - 4.0;
+        let steps = (eq.w - 2.0) as usize;
+        let pts: Vec<(f32, f32)> = (0..=steps)
+            .map(|i| {
+                let p = i as f32 / steps as f32;
+                let hz = os_dsp::mixer::eq_frequency((p * 65536.0).round() as i32);
+                let db = os_dsp::mixer::eq_response_db(settings, 44100, f64::from(hz)) as f32;
+                (eq.x + 1.0 + p * (eq.w - 2.0), eq.cy() - (db / 18.0).clamp(-1.0, 1.0) * half) // as mx::eq_graph_db
+            })
+            .collect();
+        ui.c.polyline(&pts, 2.0, ui.t.tx(0xc9cfd3));
+    }
     ui.c.pop_clip();
     for k in 0..3 {
         let fx = r.x + 162.0 + 22.0 * k as f32;

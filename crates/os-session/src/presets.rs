@@ -138,8 +138,48 @@ pub fn list_in(dir: &Path) -> Vec<Preset> {
 // ---------------------------------------------------------------------------------------------------------------
 // Factory presets: `factory-presets/<plugin>/[<folder>/]<name>.ospreset` in this crate, compiled in by `build.rs`.
 
-/// (path under the factory folder, `/`-separated; file bytes).
-static FACTORY: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/factory_presets.rs"));
+static FACTORY_NAMES: &str = include_str!(concat!(env!("OUT_DIR"), "/factory_names.bin"));
+static FACTORY_DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/factory_data.bin"));
+include!(concat!(env!("OUT_DIR"), "/factory_presets.rs"));
+
+fn factory_rel(entry: &(u32, u16, u32, u32, u32)) -> &'static str {
+    let off = entry.0 as usize;
+    &FACTORY_NAMES[off..off + usize::from(entry.1)]
+}
+
+fn lzss_decompress(src: &[u8], raw_len: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw_len);
+    let mut i = 0usize;
+    while i < src.len() && out.len() < raw_len {
+        let flags = src[i];
+        i += 1;
+        for bit in 0..8 {
+            if out.len() >= raw_len || i >= src.len() {
+                break;
+            }
+            if (flags & (1 << bit)) != 0 {
+                let token = u16::from_le_bytes([src[i], src[i + 1]]);
+                i += 2;
+                let dist = usize::from(token & 0x0fff) + 1;
+                let len = usize::from(token >> 12) + 3;
+                for _ in 0..len {
+                    let b = out[out.len() - dist];
+                    out.push(b);
+                }
+            } else {
+                out.push(src[i]);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+fn factory_entry_bytes(entry: &(u32, u16, u32, u32, u32)) -> Vec<u8> {
+    let off = entry.2 as usize;
+    let comp = &FACTORY_DATA[off..off + entry.3 as usize];
+    lzss_decompress(comp, entry.4 as usize)
+}
 
 /// The root of factory preset paths. `<` is not allowed in Windows file names (nor used in folder names elsewhere), so
 /// no file on disk is ever taken for one.
@@ -150,11 +190,10 @@ pub fn is_factory(p: &Path) -> bool {
     p.starts_with(FACTORY_ROOT)
 }
 
-/// The factory presets of `plugin` in `files`, sorted as [`list_in`] sorts.
-fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
+fn factory_from_rels<'a>(rels: impl Iterator<Item = &'a str>, plugin: &str) -> Vec<Preset> {
     let folder = folder_name(plugin);
     let (mut loose, mut nested) = (Vec::new(), Vec::new());
-    for (rel, _) in files {
+    for rel in rels {
         let parts: Vec<&str> = rel.split('/').collect();
         if parts[0] != folder {
             continue;
@@ -170,9 +209,15 @@ fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
     sorted(loose, nested)
 }
 
+/// The factory presets of `plugin` in `files`, sorted as [`list_in`] sorts.
+#[cfg(test)]
+fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
+    factory_from_rels(files.iter().map(|(rel, _)| *rel), plugin)
+}
+
 /// The factory presets of `plugin`: Lemon Studio's, then (for Citrus and Smith) the `.fst` files of an installed copy.
 pub fn factory(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<Preset> {
-    let mut v = factory_in(FACTORY, plugin);
+    let mut v = factory_from_rels(FACTORY_INDEX.iter().map(factory_rel), plugin);
     v.extend(crate::citrus::more_presets(st, plugin));
     v.extend(crate::smith::more_presets(st, plugin));
     v
@@ -180,22 +225,32 @@ pub fn factory(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<Pr
 
 /// The plugin folders that have factory presets.
 pub fn factory_plugins() -> Vec<&'static str> {
-    let mut v: Vec<&str> = FACTORY.iter().filter_map(|(rel, _)| rel.split('/').next()).collect();
+    let mut v: Vec<&str> = FACTORY_INDEX.iter().filter_map(|e| factory_rel(e).split('/').next()).collect();
     v.dedup();
     v
 }
 
 /// A factory preset's bytes, by its path.
+#[cfg(test)]
 fn factory_bytes_in(files: &[(&str, &'static [u8])], path: &Path) -> Option<&'static [u8]> {
     let rel = path.strip_prefix(FACTORY_ROOT).ok()?;
     let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     files.iter().find(|(r, _)| r.split('/').eq(parts.iter().map(String::as_str))).map(|(_, b)| *b)
 }
 
+fn read_factory(path: &Path) -> Option<Vec<u8>> {
+    let rel = path.strip_prefix(FACTORY_ROOT).ok()?;
+    let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    FACTORY_INDEX
+        .iter()
+        .find(|e| factory_rel(e).split('/').eq(parts.iter().map(String::as_str)))
+        .map(factory_entry_bytes)
+}
+
 /// A preset file's bytes, from the disk or from the factory presets.
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
     if is_factory(path) {
-        return factory_bytes_in(FACTORY, path).map(<[u8]>::to_vec).ok_or_else(|| format!("{} is not a factory preset", shown_name(path)));
+        return read_factory(path).ok_or_else(|| format!("{} is not a factory preset", shown_name(path)));
     }
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -723,8 +778,10 @@ mod tests {
         assert_eq!(factory_bytes_in(FILES, Path::new("<factory>/Lemon Trio/Lead.ospreset")), None);
         assert!(!is_factory(Path::new("C:/Presets/Lemon Trio/Bass.ospreset")));
         // The compiled-in presets all read as presets of the plugin they are filed under.
-        for (rel, bytes) in FACTORY {
-            let (h, rest) = decode(bytes).unwrap_or_else(|| panic!("{rel} is not a preset"));
+        for entry in FACTORY_INDEX {
+            let rel = factory_rel(entry);
+            let bytes = factory_entry_bytes(entry);
+            let (h, rest) = decode(&bytes).unwrap_or_else(|| panic!("{rel} is not a preset"));
             assert_eq!(folder_name(&h.plugin), rel.split('/').next().unwrap(), "{rel}");
             if h.body == PARAMS_BODY {
                 parse_params(std::str::from_utf8(rest).unwrap()).unwrap_or_else(|e| panic!("{rel}: {e}"));
@@ -897,7 +954,7 @@ mod tests {
         for key in keys {
             let d = pl.descriptor(key).unwrap();
             let infos = pl.param_infos(key);
-            for p in factory_in(FACTORY, &d.name) {
+            for p in factory_from_rels(FACTORY_INDEX.iter().map(factory_rel), &d.name) {
                 let Ok((h, body)) = load(&p.path, &d.uid()) else { panic!("{} does not load for {}", p.name, d.name) };
                 assert_eq!(h.plugin, d.name);
                 // A state preset (Press, Pulp Filter): the plugin's own tests read its state.
@@ -913,7 +970,7 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked > 0 || FACTORY.is_empty());
+        assert!(checked > 0 || FACTORY_INDEX.is_empty());
     }
 
     // spec: plugins/presets.md "Import": VST 3 and VST 2 files are taken by a plugin of their format and id only.

@@ -28,15 +28,15 @@ use os_dsp::tone::Tones;
 
 use crate::dsp::MAX_VOICES;
 
-/// Frames held in memory from each point a voice starts at (0.68 s at 48 kHz): the reader has that long to start the
+/// Frames held in memory from each point a voice starts at (0.34 s at 48 kHz): the reader has that long to start the
 /// voice's ring.
-pub const HEAD: usize = 1 << 15;
+pub const HEAD: usize = 1 << 14;
 /// Frames held before each point: the most a read reaches back.
 pub const BEFORE: usize = N_MAX;
 /// Frames in a voice's ring (a power of two).
-pub const RING: usize = 1 << 16;
+pub const RING: usize = 1 << 14;
 /// Frames the reader reads at a time.
-const CHUNK: usize = 1 << 13;
+const CHUNK: usize = 1 << 12;
 /// A voice's ring starts this far before the end of the held frames it plays, so a read that leaves them finds all
 /// its frames in the ring.
 const OVERLAP: usize = 2 * N_MAX + 2;
@@ -172,10 +172,57 @@ impl Layout {
             right.fill(0.0);
             return;
         }
-        for (k, fr) in bytes.chunks_exact(block).enumerate() {
-            let l = self.value(&fr[..w]);
-            left[k] = l;
-            right[k] = if self.channels > 1 { self.value(&fr[w..2 * w]) } else { l };
+        match (self.kind, self.big, self.channels) {
+            (Kind::I16, false, 2) => {
+                const INV16: f32 = 1.0 / 32768.0;
+                for ((l, r), fr) in left.iter_mut().zip(right.iter_mut()).zip(bytes.chunks_exact(4)) {
+                    *l = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * INV16;
+                    *r = f32::from(i16::from_le_bytes([fr[2], fr[3]])) * INV16;
+                }
+            }
+            (Kind::I16, false, 1) => {
+                const INV16: f32 = 1.0 / 32768.0;
+                for ((l, r), fr) in left.iter_mut().zip(right.iter_mut()).zip(bytes.chunks_exact(2)) {
+                    let v = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * INV16;
+                    *l = v;
+                    *r = v;
+                }
+            }
+            (Kind::F32, false, 2) => {
+                for ((l, r), fr) in left.iter_mut().zip(right.iter_mut()).zip(bytes.chunks_exact(8)) {
+                    *l = f32::from_bits(u32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]));
+                    *r = f32::from_bits(u32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]));
+                }
+            }
+            (Kind::F32, false, 1) => {
+                for ((l, r), fr) in left.iter_mut().zip(right.iter_mut()).zip(bytes.chunks_exact(4)) {
+                    let v = f32::from_bits(u32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]));
+                    *l = v;
+                    *r = v;
+                }
+            }
+            (Kind::I24, false, 2) => {
+                const INV24: f32 = 1.0 / 8_388_608.0;
+                for ((l, r), fr) in left.iter_mut().zip(right.iter_mut()).zip(bytes.chunks_exact(6)) {
+                    *l = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * INV24;
+                    *r = (i32::from_le_bytes([0, fr[3], fr[4], fr[5]]) >> 8) as f32 * INV24;
+                }
+            }
+            (Kind::I24, false, 1) => {
+                const INV24: f32 = 1.0 / 8_388_608.0;
+                for ((l, r), fr) in left.iter_mut().zip(right.iter_mut()).zip(bytes.chunks_exact(3)) {
+                    let v = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * INV24;
+                    *l = v;
+                    *r = v;
+                }
+            }
+            _ => {
+                for (k, fr) in bytes.chunks_exact(block).enumerate() {
+                    let l = self.value(&fr[..w]);
+                    left[k] = l;
+                    right[k] = if self.channels > 1 { self.value(&fr[w..2 * w]) } else { l };
+                }
+            }
         }
     }
 }
@@ -585,6 +632,8 @@ pub struct Feed {
     req: u32,
     start: usize,
     released: usize,
+    /// Last `filled` count at which we woke the reader thread for this request (`usize::MAX` = initial wake).
+    woke_at: usize,
 }
 
 impl Feed {
@@ -713,6 +762,10 @@ impl Played {
     /// Points `feed` at a ring filling from frame `start`, taking a ring when it has none. A ring that already fills
     /// from there is kept while it still holds that frame (a voice back in a loop has read past it: a new request).
     fn aim(&self, feed: &mut Feed, start: usize) {
+        self.aim_opt(feed, start, true);
+    }
+
+    fn aim_opt(&self, feed: &mut Feed, start: usize, wake: bool) {
         if feed.slot.is_some() && feed.start == start && feed.released == 0 {
             return;
         }
@@ -721,8 +774,39 @@ impl Played {
         let req = unpack(slot.want.load(Ordering::Relaxed)).0.wrapping_add(1).max(1);
         slot.used.store(pack(req, 0), Ordering::Release);
         slot.want.store(pack(req, start), Ordering::Release);
-        *feed = Feed { slot: Some(i), req, start, released: 0 };
-        self.disk.wake();
+        *feed = Feed { slot: Some(i), req, start, released: 0, woke_at: if wake { usize::MAX } else { 0 } };
+        if wake {
+            self.disk.wake();
+        }
+    }
+
+    /// True if `feed`'s ring currently has room for another reader chunk (or the rest of the file) and we have not
+    /// already woken the reader at this `filled` watermark. Avoids waking the disk thread on blocks where the ring is
+    /// still full.
+    pub fn needs_wake(&self, feed: &mut Feed) -> bool {
+        let Some(i) = feed.slot else { return false };
+        let slot = &self.disk.inner.slots[usize::from(i)];
+        let (g, filled) = unpack(slot.have.load(Ordering::Acquire));
+        if g != feed.req {
+            if feed.woke_at != usize::MAX {
+                feed.woke_at = usize::MAX;
+                return true;
+            }
+            return false;
+        }
+        let frames = self.disk.inner.layout.frames;
+        let at = feed.start + filled;
+        if at >= frames {
+            return false;
+        }
+        let rest = frames - at;
+        let room = (feed.released + RING).saturating_sub(filled);
+        if room >= CHUNK.min(rest) && feed.woke_at != filled {
+            feed.woke_at = filled;
+            true
+        } else {
+            false
+        }
     }
 
     /// One frame read at `pos` and `ratio` as [`resample::read`] reads the kept sample frames in memory. Use the
@@ -730,7 +814,13 @@ impl Played {
     /// `None` while the reader is catching up, or read the frames now when `wait` is on for offline rendering.
     pub fn read(&self, feed: &mut Feed, kept: usize, pos: f64, ratio: f64, quality: Quality, wait: bool) -> Option<(f32, f32)> {
         let n = kept.min(self.frames());
-        let (lo, hi) = resample::reach_with_quality(n, pos, ratio, quality);
+        let exact_copy = ratio == 1.0 && pos >= 0.0 && pos.fract() == 0.0;
+        let (lo, hi) = if exact_copy {
+            let i = (pos as usize).min(n.saturating_sub(1));
+            (i, i)
+        } else {
+            resample::reach_with_quality(n, pos, ratio, quality)
+        };
         loop {
             // The voice's ring, once the frames are in.
             if let Some(i) = feed.slot {
@@ -739,11 +829,14 @@ impl Played {
                 if g == feed.req && lo >= feed.start + feed.released && hi < feed.start + filled {
                     if let Some(ring) = slot.ring.get() {
                         let rel = lo.saturating_sub(KEEP).saturating_sub(feed.start);
-                        if rel > feed.released {
+                        if rel >= feed.released + 256 {
                             feed.released = rel;
                             slot.used.store(pack(feed.req, rel), Ordering::Release);
                         }
                         let s = feed.start;
+                        if exact_copy {
+                            return Some(ring.at(lo - s));
+                        }
                         return Some(resample::read_by(n, pos, ratio, quality, |x| ring.at(x - s)));
                     }
                 }
@@ -751,14 +844,96 @@ impl Played {
             // Held frames; the ring is started near their end, ready for when the voice leaves them.
             if let Some(h) = self.held.iter().find(|h| h.start <= lo && hi < h.end()) {
                 if h.end() < n {
-                    self.aim(feed, h.end().saturating_sub(OVERLAP).max(h.start));
+                    self.aim_opt(feed, h.end().saturating_sub(OVERLAP).max(h.start), !wait);
+                }
+                if exact_copy {
+                    return Some(h.at(lo));
+                }
+                let hlen = n.saturating_sub(h.start).min(h.left.len());
+                if h.start == 0 || lo > h.start {
+                    return Some(resample::read(&h.left[..hlen], &h.right[..hlen], pos - h.start as f64, ratio, quality));
                 }
                 return Some(resample::read_by(n, pos, ratio, quality, |x| h.at(x)));
             }
             // Not in: the ring is on its way here, or is sent here.
             let coming = feed.slot.is_some() && lo >= feed.start + feed.released && hi < feed.start + feed.released + RING;
             if !coming {
-                self.aim(feed, lo.saturating_sub(BEFORE));
+                self.aim_opt(feed, lo.saturating_sub(BEFORE), !wait);
+            }
+            let i = feed.slot?;
+            if !wait || !self.disk.inner.slots[usize::from(i)].fill_to(&self.disk.inner, feed.req, hi + 1 - feed.start) {
+                return None;
+            }
+        }
+    }
+
+    /// Reads `count` contiguous 1:1 frames starting at whole index `start_i` (`start_i + count <= kept.min(frames)`),
+    /// invoking `f(j, l, r)` for each frame `0..count` with a single atomic acquire check for the whole block.
+    /// Returns `false` if the block is not yet available (caller falls back to per-sample `read()`).
+    #[inline]
+    pub fn read_block_1to1(
+        &self, feed: &mut Feed, kept: usize, start_i: usize, count: usize, wait: bool,
+        mut f: impl FnMut(usize, f32, f32) -> bool,
+    ) -> Option<bool> {
+        if count == 0 {
+            return Some(true);
+        }
+        let n = kept.min(self.frames());
+        let hi = start_i + count - 1;
+        if hi >= n {
+            return None;
+        }
+        loop {
+            if let Some(i) = feed.slot {
+                let slot = &self.disk.inner.slots[usize::from(i)];
+                let (g, filled) = unpack(slot.have.load(Ordering::Acquire));
+                if g == feed.req && start_i >= feed.start + feed.released && hi < feed.start + filled {
+                    if let Some(ring) = slot.ring.get() {
+                        let rel = hi.saturating_sub(KEEP).saturating_sub(feed.start);
+                        if rel >= feed.released + 256 {
+                            feed.released = rel;
+                            slot.used.store(pack(feed.req, rel), Ordering::Release);
+                        }
+                        let start_idx = (start_i - feed.start) & (RING - 1);
+                        let first_n = count.min(RING - start_idx);
+                        let rl0 = &ring.left[start_idx..start_idx + first_n];
+                        let rr0 = &ring.right[start_idx..start_idx + first_n];
+                        for (j, (al, ar)) in rl0.iter().zip(rr0.iter()).enumerate() {
+                            if !f(j, f32::from_bits(al.load(Ordering::Relaxed)), f32::from_bits(ar.load(Ordering::Relaxed))) {
+                                return Some(false);
+                            }
+                        }
+                        if first_n < count {
+                            let rem = count - first_n;
+                            let rl1 = &ring.left[..rem];
+                            let rr1 = &ring.right[..rem];
+                            for (k, (al, ar)) in rl1.iter().zip(rr1.iter()).enumerate() {
+                                if !f(first_n + k, f32::from_bits(al.load(Ordering::Relaxed)), f32::from_bits(ar.load(Ordering::Relaxed))) {
+                                    return Some(false);
+                                }
+                            }
+                        }
+                        return Some(true);
+                    }
+                }
+            }
+            if let Some(h) = self.held.iter().find(|h| h.start <= start_i && hi < h.end()) {
+                if h.end() < n {
+                    self.aim_opt(feed, h.end().saturating_sub(OVERLAP).max(h.start), !wait);
+                }
+                let off = start_i - h.start;
+                let sl = &h.left[off..off + count];
+                let sr = &h.right[off..off + count];
+                for j in 0..count {
+                    if !f(j, sl[j], sr[j]) {
+                        return Some(false);
+                    }
+                }
+                return Some(true);
+            }
+            let coming = feed.slot.is_some() && start_i >= feed.start + feed.released && hi < feed.start + feed.released + RING;
+            if !coming {
+                self.aim_opt(feed, start_i.saturating_sub(BEFORE), !wait);
             }
             let i = feed.slot?;
             if !wait || !self.disk.inner.slots[usize::from(i)].fill_to(&self.disk.inner, feed.req, hi + 1 - feed.start) {

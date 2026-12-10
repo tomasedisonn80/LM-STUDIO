@@ -108,14 +108,12 @@ pub fn sunken(c: &mut Canvas, t: &Palette, r: Rect, fill: Color) {
     if lemon::on(t) {
         return lemon::well(c, t, r, fill);
     }
-    c.fill_rect(r, t.s(0x1d2022));
-    c.fill_rect(r.inset(1.0), fill);
+    c.fill_rrect_outlined(r, 0.0, t.s(0x1d2022), r.inset(1.0), 0.0, fill);
 }
 
 /// A 1 px outline with a fill (rounded).
 pub fn bordered(c: &mut Canvas, r: Rect, radius: f32, border: Color, fill: Color) {
-    c.fill_rrect(r, radius, border);
-    c.fill_rrect(r.inset(1.0), (radius - 0.5).max(0.0), fill);
+    c.fill_rrect_outlined(r, radius, border, r.inset(1.0), (radius - 0.5).max(0.0), fill);
 }
 
 /// Dotted vertical separator (four 2x2 dots).
@@ -281,19 +279,39 @@ pub fn pill(c: &mut Canvas, t: &Palette, r: Rect, label: &str, font: Font, st: S
 
 /// Round LED (enable switches). `radius` 5 (rack) or 6 (mixer, playlist). Uses the Mute role (green).
 pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
-    if lemon::on(t) {
-        return lemon::led(c, t, cx, cy, radius, st);
-    }
-    let k = radius / 6.0;
-    c.fill_circle(cx, cy, radius, if st.hover { t.s(0x6f7173) } else { t.s(0x595b5c) });
-    c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
-    if st.on {
-        c.fill_circle(cx, cy, 4.2 * k, t.led(0x3d7803));
-        c.fill_circle(cx, cy, 3.4 * k, t.led(0xa0dd48));
-        c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, t.led(0xe2f5b8));
+    let is_lemon = lemon::on(t);
+    let mut id = mix_u64(0x4c45_4401, u64::from(radius.to_bits()));
+    id = mix_u64(id, (u64::from(is_lemon) << 3) | (u64::from(st.on) << 2) | (u64::from(st.hover) << 1) | u64::from(st.disabled));
+    if is_lemon {
+        use os_theme::design::lemon as brand;
+        id = mix_col(id, t.brand_grey(brand::DARK_HIGHLIGHT));
+        id = mix_col(id, t.toolbar_line);
+        id = mix_col(id, t.brand_led(brand::HIGHLIGHT));
+        id = mix_col(id, t.brand_led(brand::MAIN));
+        id = mix_col(id, t.brand_led(brand::COLORED_DARK));
     } else {
-        c.fill_circle(cx, cy, 4.0 * k, t.s(0x1f2a14));
+        id = mix_col(id, t.s(0x595b5c));
+        id = mix_col(id, t.s(0x283028));
+        id = mix_col(id, t.led(0xa0dd48));
+        id = mix_col(id, t.s(0x1f2a14));
     }
+    let ext_r = radius + 1.5;
+    let ext = Rect::new(-ext_r, -ext_r, 2.0 * ext_r, 2.0 * ext_r);
+    c.cached_sprite(id, cx, cy, ext, |c, cx, cy| {
+        if is_lemon {
+            return lemon::led(c, t, cx, cy, radius, st);
+        }
+        let k = radius / 6.0;
+        c.fill_circle(cx, cy, radius, if st.hover { t.s(0x6f7173) } else { t.s(0x595b5c) });
+        c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
+        if st.on {
+            c.fill_circle(cx, cy, 4.2 * k, t.led(0x3d7803));
+            c.fill_circle(cx, cy, 3.4 * k, t.led(0xa0dd48));
+            c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, t.led(0xe2f5b8));
+        } else {
+            c.fill_circle(cx, cy, 4.0 * k, t.s(0x1f2a14));
+        }
+    });
 }
 
 /// Square check mark / tick (menus).
@@ -333,52 +351,83 @@ pub enum KnobLook {
     Mixer { halo: f32, arc: bool },
 }
 
+#[inline]
+fn mix_u64(mut h: u64, v: u64) -> u64 {
+    h ^= v;
+    h.wrapping_mul(0x517c_c1b7_2722_0a95)
+}
+
+#[inline]
+fn mix_col(h: u64, c: Color) -> u64 {
+    mix_u64(h, u64::from(u32::from_le_bytes([c.r, c.g, c.b, c.a])))
+}
+
 pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, bipolar: bool, look: KnobLook, st: State) {
     if lemon::on(t) {
         return lemon::knob(c, t, cx, cy, r, value, bipolar, look, st);
     }
     let v = value.clamp(0.0, 1.0);
-    let start = 0.75 * PI;
-    let sweep = 1.5 * PI;
-    let a = start + sweep * v;
-    let (a0, a1) = if bipolar { (start + sweep / 2.0, a) } else { (start, a) };
-    let lift = |col: Color| if st.hover { col.shade(0.08) } else { col };
-    match look {
-        KnobLook::Ring => {
-            let (col, track) = (t.glyph, t.button_hi);
-            c.fill_circle(cx, cy, r, lift(track.shade(-0.5)));
-            c.arc(cx, cy, r - 1.5, start, sweep, 2.0, track);
-            if (a1 - a0).abs() > 0.01 {
-                c.arc(cx, cy, r - 1.5, a0.min(a1), (a1 - a0).abs(), 2.0, col);
-            }
-            c.line(cx + (r - 6.0).max(1.0) * a.cos(), cy + (r - 6.0).max(1.0) * a.sin(), cx + (r - 2.5) * a.cos(), cy + (r - 2.5) * a.sin(), 1.6, col);
-        }
-        KnobLook::Ball => {
-            c.fill_circle(cx, cy, r, t.toolbar_line.shade(-0.3));
-            c.fill_circle(cx, cy, r - 1.0, lift(t.button_hi.shade(0.02)));
-            c.fill_circle(cx, cy + 0.6, r - 2.2, lift(t.sunken_dark.shade(-0.1)));
-            c.fill_circle(cx - r * 0.25, cy - r * 0.35, r * 0.35, Color::rgb(0xffffff).with_alpha(14));
-            let pc = if st.hover { t.glyph } else { t.glyph.shade(-0.15) };
-            c.line(cx + r * 0.3 * a.cos(), cy + r * 0.3 * a.sin(), cx + (r - 2.5) * a.cos(), cy + (r - 2.5) * a.sin(), (r * 0.2).clamp(1.4, 2.0), pc);
-        }
-        KnobLook::Row => {
-            c.fill_circle(cx, cy, r, t.s(0x1e2022));
-            c.fill_circle(cx, cy - 0.5, r - 1.0, lift(t.s(0x303234)));
-            c.fill_circle(cx, cy + 0.3, r - 1.7, lift(t.s(0x232527)));
-            let pc = if st.hover { t.tx(0xffffff) } else { t.tx(0xadb2b6) };
-            c.line(cx + 1.2 * a.cos(), cy + 1.2 * a.sin(), cx + (r - 1.9) * a.cos(), cy + (r - 1.9) * a.sin(), 2.0, pc);
-        }
+    let qv = (v * 1024.0).round() as u32;
+    let (ext_r, mut id) = match look {
+        KnobLook::Ring => (r + 2.0, mix_col(mix_col(1, t.glyph), t.button_hi)),
+        KnobLook::Ball => (r + 2.0, mix_col(mix_col(mix_col(mix_col(2, t.toolbar_line), t.button_hi), t.sunken_dark), t.glyph)),
+        KnobLook::Row => (r + 2.0, mix_col(mix_col(mix_col(mix_col(3, t.s(0x1e2022)), t.s(0x303234)), t.tx(0xffffff)), t.tx(0xadb2b6))),
         KnobLook::Mixer { halo, arc } => {
-            c.fill_circle(cx, cy, halo, t.s(0x1b1d20));
-            c.stroke_circle(cx, cy, halo - 0.5, 1.0, t.s(0x16181a));
-            c.fill_circle(cx, cy, r + 0.6, t.s(0x16181b));
-            c.fill_rect_gradient(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), lift(t.s(0x3c3e41)), t.s(0x17191c), r);
-            c.arc(cx, cy, r - 0.6, 1.15 * PI, 0.7 * PI, 1.2, t.s(0x55575a));
-            if arc && (a1 - a0).abs() > 0.02 {
-                c.arc(cx, cy, halo - 2.0, a0.min(a1), (a1 - a0).abs(), (halo * 0.22).max(2.0), t.h(0xce2900));
+            let mut h = mix_u64(4, u64::from(halo.to_bits()));
+            h = mix_u64(h, u64::from(arc));
+            h = mix_col(h, t.s(0x1b1d20));
+            h = mix_col(h, t.s(0x3c3e41));
+            h = mix_col(h, t.h(0xce2900));
+            (halo.max(r) + 2.0, h)
+        }
+    };
+    id = mix_u64(id, u64::from(r.to_bits()));
+    id = mix_u64(id, u64::from(qv));
+    id = mix_u64(id, (u64::from(bipolar) << 2) | (u64::from(st.hover) << 1) | u64::from(st.disabled));
+    let ext = Rect::new(-ext_r, -ext_r, 2.0 * ext_r, 2.0 * ext_r);
+    c.cached_sprite(id, cx, cy, ext, |c, cx, cy| {
+        let start = 0.75 * PI;
+        let sweep = 1.5 * PI;
+        let a = start + sweep * v;
+        let (a0, a1) = if bipolar { (start + sweep / 2.0, a) } else { (start, a) };
+        let lift = |col: Color| if st.hover { col.shade(0.08) } else { col };
+        match look {
+            KnobLook::Ring => {
+                let (col, track) = (t.glyph, t.button_hi);
+                c.fill_circle(cx, cy, r, lift(track.shade(-0.5)));
+                c.arc(cx, cy, r - 1.5, start, sweep, 2.0, track);
+                if (a1 - a0).abs() > 0.01 {
+                    c.arc(cx, cy, r - 1.5, a0.min(a1), (a1 - a0).abs(), 2.0, col);
+                }
+                c.line(cx + (r - 6.0).max(1.0) * a.cos(), cy + (r - 6.0).max(1.0) * a.sin(), cx + (r - 2.5) * a.cos(), cy + (r - 2.5) * a.sin(), 1.6, col);
+            }
+            KnobLook::Ball => {
+                c.fill_circle(cx, cy, r, t.toolbar_line.shade(-0.3));
+                c.fill_circle(cx, cy, r - 1.0, lift(t.button_hi.shade(0.02)));
+                c.fill_circle(cx, cy + 0.6, r - 2.2, lift(t.sunken_dark.shade(-0.1)));
+                c.fill_circle(cx - r * 0.25, cy - r * 0.35, r * 0.35, Color::rgb(0xffffff).with_alpha(14));
+                let pc = if st.hover { t.glyph } else { t.glyph.shade(-0.15) };
+                c.line(cx + r * 0.3 * a.cos(), cy + r * 0.3 * a.sin(), cx + (r - 2.5) * a.cos(), cy + (r - 2.5) * a.sin(), (r * 0.2).clamp(1.4, 2.0), pc);
+            }
+            KnobLook::Row => {
+                c.fill_circle(cx, cy, r, t.s(0x1e2022));
+                c.fill_circle(cx, cy - 0.5, r - 1.0, lift(t.s(0x303234)));
+                c.fill_circle(cx, cy + 0.3, r - 1.7, lift(t.s(0x232527)));
+                let pc = if st.hover { t.tx(0xffffff) } else { t.tx(0xadb2b6) };
+                c.line(cx + 1.2 * a.cos(), cy + 1.2 * a.sin(), cx + (r - 1.9) * a.cos(), cy + (r - 1.9) * a.sin(), 2.0, pc);
+            }
+            KnobLook::Mixer { halo, arc } => {
+                c.fill_circle(cx, cy, halo, t.s(0x1b1d20));
+                c.stroke_circle(cx, cy, halo - 0.5, 1.0, t.s(0x16181a));
+                c.fill_circle(cx, cy, r + 0.6, t.s(0x16181b));
+                c.fill_rect_gradient(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), lift(t.s(0x3c3e41)), t.s(0x17191c), r);
+                c.arc(cx, cy, r - 0.6, 1.15 * PI, 0.7 * PI, 1.2, t.s(0x55575a));
+                if arc && (a1 - a0).abs() > 0.02 {
+                    c.arc(cx, cy, halo - 2.0, a0.min(a1), (a1 - a0).abs(), (halo * 0.22).max(2.0), t.h(0xce2900));
+                }
             }
         }
-    }
+    });
 }
 
 /// Fader handle centred at (cx, cy): grey cap, accent green when selected.
@@ -386,8 +435,6 @@ pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: boo
     if lemon::on(t) {
         return lemon::fader_handle(c, t, cx, cy, selected, st);
     }
-    let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
-    c.fill_rrect(h.outset(1.0), 3.0, t.s(0x121416));
     let (top, mid, low) = if selected {
         (t.a(0xc8f56e), t.a(0x8fd236), t.a(0x3f7a10))
     } else if st.hover || st.pressed {
@@ -395,10 +442,17 @@ pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: boo
     } else {
         (t.s(0x6a6e71), t.s(0x46494c), t.s(0x222528))
     };
-    c.fill_rect_gradient(Rect::new(h.x, h.y, h.w, 10.0), top, mid, 2.5);
-    c.fill_rect_gradient(Rect::new(h.x, h.y + 10.0, h.w, 13.0), mid.shade(-0.25), low, 2.5);
-    c.fill_rect(Rect::new(h.x, h.y + 8.0, h.w, 4.0), mid.shade(-0.1));
-    c.fill_rect(Rect::new(h.x + 2.0, h.y + 16.0, h.w - 4.0, 1.0), low.shade(-0.4));
+    let mut id = mix_col(mix_col(mix_col(mix_col(10, t.s(0x121416)), top), mid), low);
+    id = mix_u64(id, (u64::from(selected) << 1) | u64::from(st.hover || st.pressed));
+    let ext = Rect::new(-9.0, -13.0, 18.0, 27.0);
+    c.cached_sprite(id, cx, cy, ext, |c, cx, cy| {
+        let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
+        c.fill_rrect(h.outset(1.0), 3.0, t.s(0x121416));
+        c.fill_rect_gradient(Rect::new(h.x, h.y, h.w, 10.0), top, mid, 2.5);
+        c.fill_rect_gradient(Rect::new(h.x, h.y + 10.0, h.w, 13.0), mid.shade(-0.25), low, 2.5);
+        c.fill_rect(Rect::new(h.x, h.y + 8.0, h.w, 4.0), mid.shade(-0.1));
+        c.fill_rect(Rect::new(h.x + 2.0, h.y + 16.0, h.w - 4.0, 1.0), low.shade(-0.4));
+    });
 }
 
 // ---------------------------------------------------------------- scrolling

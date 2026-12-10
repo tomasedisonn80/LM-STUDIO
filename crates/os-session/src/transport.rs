@@ -102,7 +102,7 @@ const RING_QUIET_LEVEL: f32 = 1.584_893_1e-5;
 const MARGIN_MIN: f64 = 0.003;
 const MARGIN_MAX: f64 = 0.006;
 /// Minimum capacity of a stream's sample queue and the number of tick positions it can hold.
-const QUEUE_SAMPLES: usize = 1 << 19;
+const QUEUE_SAMPLES: usize = 1 << 16;
 const QUEUE_TICKS: usize = 1 << 12;
 /// Reserve room for a whole tick in frames, independent of how many output channels it contains. At 10 BPM,
 /// 24 PPQ, and 192 kHz, one tick takes 48,000 frames.
@@ -326,7 +326,7 @@ const TAP_FRAMES: usize = MAX_FFT + 2 * 8192;
 
 impl Default for Tap {
     fn default() -> Self {
-        Tap { l: vec![0.0; TAP_FRAMES], r: vec![0.0; TAP_FRAMES], total: 0, block: 0, start: 0, frames: 0, at: None, rate: 0, metered: 0 }
+        Tap { l: Vec::new(), r: Vec::new(), total: 0, block: 0, start: 0, frames: 0, at: None, rate: 0, metered: 0 }
     }
 }
 
@@ -335,6 +335,10 @@ impl Tap {
     /// The streams of one device block (playback and live notes) are summed, as the device hears them; a new device
     /// block comes after the last.
     fn push(&mut self, stereo: &[f32], w: usize, block: u64, at: Instant, rate: u32) {
+        if self.l.is_empty() {
+            self.l.resize(TAP_FRAMES, 0.0);
+            self.r.resize(TAP_FRAMES, 0.0);
+        }
         let n = (stereo.len() / w) as u64;
         let same = block != 0 && block == self.block && n == self.frames;
         if !same {
@@ -755,37 +759,38 @@ pub fn headless() {
 #[derive(Default)]
 struct Sent {
     rev: u64,
-    project: Option<Project>,
+    project: Option<Arc<Project>>,
 }
 
 /// Queues `project` for the audio thread: in-band `Cmd::LiveEdits` tagged with the current full-update revision when
 /// only live-editable levels changed, else a coalesced full `Cmd::Update` in `latest` at the next revision.
-fn enqueue_update(sent: &Mutex<Sent>, latest: &Mutex<Option<(u64, Project)>>, tx: &Sender<Cmd>, project: &Project) {
+fn enqueue_update(sent: &Mutex<Sent>, latest: &Mutex<Option<(u64, Arc<Project>)>>, tx: &Sender<Cmd>, project: &Project) {
     if let Ok(mut sent) = sent.lock() {
-        if let Some(edits) = sent.project.as_mut().and_then(|s| os_engine::live_edits(s, project)) {
+        if let Some(edits) = sent.project.as_mut().and_then(|s| os_engine::live_edits(Arc::make_mut(s), project)) {
             let _ = tx.send(Cmd::LiveEdits(sent.rev, edits));
             return;
         }
+        let shared = Arc::new(project.clone());
         sent.rev += 1;
-        sent.project = Some(project.clone());
+        sent.project = Some(shared.clone());
         // Edits can come faster than engines are built: keep only the newest, tagged with its revision so earlier
         // in-band `Cmd::LiveEdits` cannot overwrite it after `latest` jumps ahead.
         if let Ok(mut slot) = latest.lock() {
-            *slot = Some((sent.rev, project.clone()));
+            *slot = Some((sent.rev, shared));
         }
         let _ = tx.send(Cmd::Update);
         return;
     }
     if let Ok(mut slot) = latest.lock() {
         let rev = slot.as_ref().map_or(1, |(r, _)| r + 1);
-        *slot = Some((rev, project.clone()));
+        *slot = Some((rev, Arc::new(project.clone())));
     }
     let _ = tx.send(Cmd::Update);
 }
 
 pub struct Transport {
     tx: Sender<Cmd>,
-    latest: Arc<Mutex<Option<(u64, Project)>>>,
+    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
     /// The project `update` last sent, with its edits; `None` once a playback starts from a project of its own.
     sent: Mutex<Sent>,
     /// How many times `update` was called (tests: an idle tick hands playback nothing).
@@ -1118,7 +1123,7 @@ impl Transport {
     /// Tests: the project the engine was last given whole, with the live edits since (the equivalence harness).
     #[cfg(any(test, feature = "test-util"))]
     pub fn sent_for_tests(&self) -> Option<Project> {
-        self.sent.lock().ok().and_then(|s| s.project.clone())
+        self.sent.lock().ok().and_then(|s| s.project.as_deref().cloned())
     }
 
     /// Tests: how many times the engine was handed the project (`update`).
@@ -1129,7 +1134,7 @@ impl Transport {
 
     /// Whether playback holds `project` as it is (what `update` last sent, with its edits).
     pub fn holds(&self, project: &Project) -> bool {
-        self.sent.lock().is_ok_and(|s| s.project.as_ref() == Some(project))
+        self.sent.lock().is_ok_and(|s| s.project.as_deref() == Some(project))
     }
 
     pub fn update(&self, project: &Project) {
@@ -1333,6 +1338,10 @@ impl Transport {
     /// of frames heard; an unchanged count means nothing was played since the last call (`Tap::heard`).
     pub fn tap(&self, out: &mut [f32]) -> u64 {
         let Ok(t) = self.shared.tap.lock() else { return 0 };
+        if t.l.is_empty() {
+            out.fill(0.0);
+            return 0;
+        }
         let heard = t.heard(Instant::now());
         let n = out.len().min(MAX_FFT).min(heard as usize);
         let skip = out.len() - n;
@@ -1353,6 +1362,9 @@ impl Transport {
     /// Output peaks (L, R) of what was heard since the last call (the toolbar meter's feed).
     pub fn take_peaks(&self) -> (f32, f32) {
         let Ok(mut t) = self.shared.tap.lock() else { return (0.0, 0.0) };
+        if t.l.is_empty() {
+            return (0.0, 0.0);
+        }
         let heard = t.heard(Instant::now());
         let from = t.metered.max(heard.saturating_sub(TAP_FRAMES as u64));
         t.metered = heard;
@@ -1906,9 +1918,9 @@ impl Drop for FeedThread {
     }
 }
 
-/// The mixer and feeder request elevated priority when it is enabled at startup.
+/// The mixer and feeder request elevated priority when it is enabled at startup (skipped in headless `--render`).
 pub fn raise_priority() {
-    if crate::mix_threads::high_priority() {
+    if !HEADLESS.load(Ordering::Acquire) && crate::mix_threads::high_priority() {
         request_high_priority();
     }
 }
@@ -2111,7 +2123,7 @@ enum Role {
 /// time, the next one after the resets it asked for (`Stream::swap`).
 struct Audio {
     shared: Arc<Shared>,
-    latest: Arc<Mutex<Option<(u64, Project)>>>,
+    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
     /// Revision of the most recent full `Cmd::Update` applied here; earlier `Cmd::LiveEdits` are stale and ignored.
     applied_rev: u64,
     inst: Instruments,
@@ -2126,7 +2138,7 @@ struct Audio {
     /// A paused playback while the live engine has the instruments (live notes, an open editor; it lets go of the notes
     /// it held at them, `Engine::release_instruments`), or one paused when it moved to a new stream.
     parked: Option<(Engine, Play)>,
-    live_project: Option<Project>,
+    live_project: Option<Arc<Project>>,
     /// Resets owed to the hosted plugins: done with the next engine handed in (`Stream::swap`), or here once nothing
     /// processes them (a stopped playback's instruments once its channels have faded while its tails ring).
     pend: u8,
@@ -2152,7 +2164,7 @@ struct Audio {
     device: OutputDevice,
 }
 
-fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option<(u64, Project)>>>, inst: Instruments, library: SampleLibrary) {
+fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>, inst: Instruments, library: SampleLibrary) {
     #[cfg(any(test, feature = "test-util"))]
     let device = OutputDevice::counted(shared.device_opens.clone());
     #[cfg(not(any(test, feature = "test-util")))]
@@ -2186,10 +2198,35 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
     let mut logged = Instant::now();
     loop {
         crate::device::pump();
-        match rx.recv_timeout(Duration::from_millis(10)) {
-            Ok(cmd) => a.command(cmd),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
+        let idle = a.main.is_none()
+            && a.pre.is_none()
+            && a.preview_until.is_none()
+            && a.closing.is_none()
+            && a.rewind_at.is_none()
+            && a.lost.is_none()
+            && a.open_asio.is_none()
+            && matches!(a.role, Role::Idle);
+        #[cfg(not(windows))]
+        if idle {
+            match rx.recv() {
+                Ok(cmd) => a.command(cmd),
+                Err(_) => return,
+            }
+        } else {
+            match rx.recv_timeout(Duration::from_millis(10)) {
+                Ok(cmd) => a.command(cmd),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+        #[cfg(windows)]
+        {
+            let timeout = if idle { Duration::from_millis(250) } else { Duration::from_millis(10) };
+            match rx.recv_timeout(timeout) {
+                Ok(cmd) => a.command(cmd),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
         }
         a.after();
         if debug && logged.elapsed() >= Duration::from_secs(2) {
@@ -2345,8 +2382,8 @@ impl Audio {
             return true;
         }
         // A click needs no channel: it also starts the live engine before any project was sent.
-        let project = self.live_project.clone().or(tap.then(Project::default));
-        self.go_live(project.as_ref())
+        let project = self.live_project.clone().or_else(|| tap.then(|| Arc::new(Project::default())));
+        self.go_live(project.as_deref())
     }
 
     /// The playback and a paused one parked (each rebuilt for an edited project, the instruments or the factory
@@ -2362,7 +2399,7 @@ impl Audio {
         let Some(s) = main.as_ref() else { return };
         let spec = match role {
             Role::Song(p) | Role::Ringing(p, _) => Some((&p.project, p.mode, false)),
-            Role::Live => live_project.as_ref().map(|p| (p, PlayMode::Pattern(1), true)),
+            Role::Live => live_project.as_deref().map(|p| (p, PlayMode::Pattern(1), true)),
             Role::Idle => None,
         };
         let switched = |e: &mut Engine, project: &Project| {
@@ -2477,7 +2514,7 @@ impl Audio {
                     Role::Song(p) | Role::Ringing(p, _) => Some(&mut p.project),
                     _ => None,
                 };
-                for p in [role, self.parked.as_mut().map(|p| &mut p.1.project), self.held.as_mut().map(|h| &mut h.0), self.live_project.as_mut()].into_iter().flatten() {
+                for p in [role, self.parked.as_mut().map(|p| &mut p.1.project), self.held.as_mut().map(|h| &mut h.0), self.live_project.as_mut().map(Arc::make_mut)].into_iter().flatten() {
                     edits.iter().for_each(|x| x.apply_to(p));
                 }
             }
@@ -2485,13 +2522,13 @@ impl Audio {
                 if let Some((rev, project)) = self.latest.lock().ok().and_then(|mut l| l.take()) {
                     self.applied_rev = rev;
                     if let Role::Song(p) | Role::Ringing(p, _) = &mut self.role {
-                        p.project = project.clone();
+                        p.project = (*project).clone();
                     }
                     if let Some((_, p)) = self.parked.as_mut() {
-                        p.project = project.clone();
+                        p.project = (*project).clone();
                     }
                     if let Some(h) = self.held.as_mut() {
-                        h.0 = project.clone();
+                        h.0 = (*project).clone();
                     }
                     self.live_project = Some(project);
                     self.rebuild();
@@ -2567,8 +2604,9 @@ impl Audio {
                 match (hosted, note, row) {
                     (true, Some(n), Some(r)) => {
                         let ready = self.playing() || self.holds() || {
-                            let p = self.live_project.clone().unwrap_or_else(|| (*project).clone());
-                            self.go_live(Some(&p))
+                            let p = self.live_project.clone();
+                            let proj = p.as_deref().unwrap_or(&project);
+                            self.go_live(Some(proj))
                         };
                         if let (true, Some(s)) = (ready, &self.main) {
                             let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
@@ -2650,8 +2688,9 @@ impl Audio {
         };
         if !notes.is_empty() {
             let ready = self.playing() || self.holds() || {
-                let p = self.live_project.clone().unwrap_or_else(|| project.clone());
-                self.go_live(Some(&p))
+                let p = self.live_project.clone();
+                let proj = p.as_deref().unwrap_or(&project);
+                self.go_live(Some(proj))
             };
             if let (true, Some(s)) = (ready, &self.main) {
                 let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
@@ -2685,7 +2724,7 @@ impl Audio {
         self.parked = None;
         let ringing = matches!(std::mem::replace(&mut self.role, Role::Idle), Role::Ringing(..));
         self.listen_retry = true;
-        self.live_project = Some(project.clone());
+        self.live_project = Some(Arc::new(project.clone()));
         let at = At { tick: start, paused: false, truncated: starts.truncated, count_in: starts.count_in };
         // The instruments are reset unless nothing has played them since they were, or they ring out what the Stop
         // before let go of (`reset_hosts`).
@@ -2938,7 +2977,7 @@ impl Audio {
         if self.listen && self.listen_retry && !self.closed && self.closing.is_none() && self.lost.is_none() && still {
             self.listen_retry = false;
             let p = self.live_project.clone();
-            if p.is_some() && !self.go_live(p.as_ref()) {
+            if p.is_some() && !self.go_live(p.as_deref()) {
                 eprintln!("lemonstudio: no live engine for the open plugin editor");
             }
         }

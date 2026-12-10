@@ -7,8 +7,59 @@
 
 use std::path::PathBuf;
 
-/// The factory presets in `factory-presets/<plugin>/[<folder>/]<name>.ospreset`, as a Rust slice expression of (path
-/// under that folder, `/`-separated; bytes) for `presets.rs` to include (spec: plugins/presets.md "Factory presets").
+/// Compact zero-dep LZSS compressor (4 KiB window, 3..=18 byte matches) to shrink embedded factory presets.
+fn lzss_compress(src: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(src.len() / 2);
+    let mut i = 0usize;
+    while i < src.len() {
+        let flag_pos = out.len();
+        out.push(0);
+        let mut flags = 0u8;
+        for bit in 0..8 {
+            if i >= src.len() {
+                break;
+            }
+            let win_start = i.saturating_sub(4096);
+            let max_len = (src.len() - i).min(18);
+            let mut best_len = 0usize;
+            let mut best_dist = 0usize;
+            if max_len >= 3 {
+                let (b0, b1, b2) = (src[i], src[i + 1], src[i + 2]);
+                let mut j = i;
+                while j > win_start {
+                    j -= 1;
+                    if src[j] == b0 && src[j + 1] == b1 && src[j + 2] == b2 {
+                        let mut len = 3;
+                        while len < max_len && src[j + len] == src[i + len] {
+                            len += 1;
+                        }
+                        if len > best_len {
+                            best_len = len;
+                            best_dist = i - j;
+                            if len == max_len {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if best_len >= 3 {
+                flags |= 1 << bit;
+                let token = (((best_len - 3) as u16) << 12) | ((best_dist - 1) as u16);
+                out.extend_from_slice(&token.to_le_bytes());
+                i += best_len;
+            } else {
+                out.push(src[i]);
+                i += 1;
+            }
+        }
+        out[flag_pos] = flags;
+    }
+    out
+}
+
+/// The factory presets in `factory-presets/<plugin>/[<folder>/]<name>.ospreset`, packed into contiguous name/data blobs
+/// with a relocation-free integer index for `presets.rs` (spec: plugins/presets.md "Factory presets").
 fn factory_presets() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("factory-presets");
     println!("cargo:rerun-if-changed={}", root.display());
@@ -31,12 +82,27 @@ fn factory_presets() {
             }
         }
     }
-    let mut out = String::from("&[\n");
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let mut names = String::new();
+    let mut data = Vec::new();
+    let mut index = String::from("static FACTORY_INDEX: &[(u32, u16, u32, u32, u32)] = &[\n");
     for (rel, path) in found {
-        out.push_str(&format!("    ({rel:?}, include_bytes!({:?}) as &[u8]),\n", path.display().to_string()));
+        println!("cargo:rerun-if-changed={}", path.display());
+        let raw = std::fs::read(&path).unwrap();
+        let comp = lzss_compress(&raw);
+        let name_off = names.len() as u32;
+        let name_len = rel.len() as u16;
+        names.push_str(&rel);
+        let data_off = data.len() as u32;
+        let comp_len = comp.len() as u32;
+        let raw_len = raw.len() as u32;
+        data.extend_from_slice(&comp);
+        index.push_str(&format!("    ({name_off}, {name_len}, {data_off}, {comp_len}, {raw_len}),\n"));
     }
-    out.push(']');
-    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("factory_presets.rs"), out).unwrap();
+    index.push_str("];\n");
+    std::fs::write(out_dir.join("factory_names.bin"), names).unwrap();
+    std::fs::write(out_dir.join("factory_data.bin"), data).unwrap();
+    std::fs::write(out_dir.join("factory_presets.rs"), index).unwrap();
 }
 
 fn main() {

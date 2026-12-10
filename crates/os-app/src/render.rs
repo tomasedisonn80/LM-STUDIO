@@ -117,7 +117,7 @@ pub fn render(o: &Opts) -> Result<(), String> {
     };
     // Instances start at the render rate (`Plugins::create_with` activates at the current rate).
     ses.plugins.set_rate(o.rate);
-    match crate::project_io::open_headless(&mut ses, &o.project) {
+    match crate::project_io::open_for_render(&mut ses, &o.project) {
         Ok(m) => eprintln!("OPEN {m}"),
         Err(e) => {
             eprintln!("OPEN {e}");
@@ -130,26 +130,41 @@ pub fn render(o: &Opts) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(5));
     }
     // Effects, wrapped plugins and 3x Osc are hosted on the ticks after loading.
+    // Built-in plugins host synchronously across a few host_ticks; external scans settle quickly once counts stop changing.
     let mut last = usize::MAX;
+    let mut stable = 0u32;
+    let min_stable = if o.hosted == Hosted::Builtin { 2 } else { 20 };
     for _ in 0..400 {
         crate::project_io::host_tick(&mut ses);
         let n = ses.plugins.hosted.len();
-        if n == last && t0.elapsed() > Duration::from_secs(2) {
-            break;
+        if n == last {
+            stable += 1;
+            if stable >= min_stable && (o.hosted == Hosted::Builtin || t0.elapsed() > Duration::from_secs(2)) {
+                break;
+            }
+        } else {
+            stable = 0;
+            last = n;
         }
-        last = n;
-        std::thread::sleep(Duration::from_millis(10));
+        if o.hosted != Hosted::Builtin {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
     eprintln!("HOSTED {} in {:.1} s", ses.plugins.hosted.len(), t0.elapsed().as_secs_f64());
     report(&ses);
 
     ses.plugins.set_offline(true);
     let project = crate::rack::play_project_in(&ses);
+    // The headless render never saves or compares dirty state: drop the raw FLP events and saved clone now.
+    ses.file = None;
+    ses.saved = Default::default();
     let mut library = crate::transport::host_library(crate::factory_folder::dir(&crate::settings_file::store()));
     lemon_sampler::set_host_ticks(project.ppq);
     let mut e = Engine::with_instruments(&project, &mut library, o.rate, PlayMode::Song, &ses.plugins.instruments());
     crate::effect_ports::attach_effects(&mut e, &project, ses.plugins.effects());
     crate::effect_ports::attach_outputs(&mut e, &project);
+    drop(project);
+    ses.project = Default::default();
     if o.from > 0 {
         e.seek_tick(o.from);
     } else {
@@ -157,49 +172,104 @@ pub fn render(o: &Opts) -> Result<(), String> {
         e.follow_markers();
     }
     let t1 = Instant::now();
-    let (audio, len) = render_audio(&mut e, o.rate, o.seconds);
     let rate = u64::from(o.rate);
+    let streamed = render_audio_to_wav(&mut e, o.rate, o.seconds, &o.out);
     drop(e);
-    let written = std::fs::File::create(&o.out).and_then(|file| {
-        let mut w = std::io::BufWriter::new(file);
-        os_engine::wav::write_f32_stereo(&mut w, o.rate, &audio)?;
-        std::io::Write::flush(&mut w)
-    });
-    let peak = audio.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    eprintln!("RENDERED {:.2} s (song {:.2} s) at {} Hz in {:.1} s, peak {peak:.3}", audio.len() as f64 / 2.0 / rate as f64, len as f64 / rate as f64, o.rate, t1.elapsed().as_secs_f64());
+    if let Ok((frames, len, peak)) = &streamed {
+        eprintln!(
+            "RENDERED {:.2} s (song {:.2} s) at {} Hz in {:.1} s, peak {peak:.3}",
+            *frames as f64 / rate as f64,
+            *len as f64 / rate as f64,
+            o.rate,
+            t1.elapsed().as_secs_f64()
+        );
+    }
     crate::project_io::reset_hosted(&mut ses);
     // The instances let go are destroyed now, on this thread, as the window does at exit: left on the retired list
     // they were destroyed in the process's exit, after Windows had ended their threads, and a plugin that joins a
     // thread of its own in its destructor (Citrus) aborted the process: a render that had written its file exited 127.
     drop(ses);
     crate::plugins::sweep_retired();
-    written.map_err(|e| format!("{}: {e}", o.out.display()))
+    streamed.map(|_| ()).map_err(|e| format!("{}: {e}", o.out.display()))
 }
 
-/// Uses the rendered song end before capping its tail. The optional duration caps the entire output.
-fn render_audio(engine: &mut Engine, rate: u32, seconds: Option<f64>) -> (Vec<f32>, u64) {
+/// Core streaming render loop shared by WAV export and unit tests: renders 32-tick chunks into `sink` and returns
+/// `(total_frames, song_frames, peak)`.
+fn render_audio_stream(
+    engine: &mut Engine,
+    rate: u32,
+    seconds: Option<f64>,
+    mut sink: impl FnMut(&[f32]) -> std::io::Result<()>,
+) -> std::io::Result<(u64, u64, f32)> {
     let start = engine.position();
     let estimate = engine.frames_left().max(1);
     let tail = u64::from(rate) * 30;
     let limit = seconds.map_or(u64::MAX, |seconds| (seconds.max(0.0) * f64::from(rate)) as u64);
     let mut song = engine.past_end().then_some(0u64);
     let mut cap = song.map_or(limit, |_| limit.min(tail));
-    let mut audio = Vec::new();
-    while ((audio.len() / 2) as u64) < cap {
-        let done = engine.render_ticks(32, &mut audio);
+    let mut chunk = Vec::with_capacity(16384);
+    let mut total_frames = 0u64;
+    let mut peak = 0.0f32;
+    while total_frames < cap {
+        chunk.clear();
+        let done = engine.render_ticks(32, &mut chunk);
         if song.is_none() && let Some(end) = engine.song_end_frame() {
             let frames = end.saturating_sub(start);
             song = Some(frames);
             cap = limit.min(frames.saturating_add(tail));
         }
+        let max_samples = ((cap - total_frames).min((chunk.len() / 2) as u64) as usize) * 2;
+        let slice = &chunk[..max_samples];
+        for &s in slice {
+            peak = peak.max(s.abs());
+        }
+        sink(slice)?;
+        total_frames += (max_samples / 2) as u64;
         if done {
             break;
         }
     }
-    if (audio.len() / 2) as u64 > cap {
-        audio.truncate(cap as usize * 2);
-    }
-    (audio, song.unwrap_or(estimate))
+    Ok((total_frames, song.unwrap_or(estimate), peak))
+}
+
+/// Streams rendered stereo f32 audio directly to a WAV file in small chunks so long renders use bounded RAM.
+fn render_audio_to_wav(engine: &mut Engine, rate: u32, seconds: Option<f64>, out: &std::path::Path) -> std::io::Result<(u64, u64, f32)> {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut file = std::fs::File::create(out)?;
+    let mut w = std::io::BufWriter::with_capacity(64 * 1024, &mut file);
+    os_engine::wav::write_f32_stereo_header(&mut w, rate, 0)?;
+    let (total_frames, song, peak) = render_audio_stream(engine, rate, seconds, |slice| {
+        #[cfg(target_endian = "little")]
+        {
+            // SAFETY: f32 slice reinterpreted as little-endian bytes for sequential write.
+            let bytes = unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), std::mem::size_of_val(slice)) };
+            w.write_all(bytes)
+        }
+        #[cfg(not(target_endian = "little"))]
+        {
+            for &s in slice {
+                w.write_all(&s.to_le_bytes())?;
+            }
+            Ok(())
+        }
+    })?;
+    w.flush()?;
+    drop(w);
+    file.seek(SeekFrom::Start(0))?;
+    os_engine::wav::write_f32_stereo_header(&mut file, rate, total_frames)?;
+    file.flush()?;
+    Ok((total_frames, song, peak))
+}
+
+#[cfg(test)]
+fn render_audio(engine: &mut Engine, rate: u32, seconds: Option<f64>) -> (Vec<f32>, u64) {
+    let mut out = Vec::new();
+    let (_, song, _) = render_audio_stream(engine, rate, seconds, |slice| {
+        out.extend_from_slice(slice);
+        Ok(())
+    })
+    .expect("in-memory render");
+    (out, song)
 }
 
 /// What plays each channel and mixer slot: the hosted plugin (name, format) or the engine.

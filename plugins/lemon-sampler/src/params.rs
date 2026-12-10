@@ -8,7 +8,7 @@
 //!
 // spec: plugins/lemon-sampler.md (§Controls: ids, ranges, defaults, value texts)
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
 
 use nih_plug::prelude::*;
@@ -25,6 +25,8 @@ pub type Fmt = Arc<dyn Fn(f32) -> String + Send + Sync>;
 /// value it had at the edit (automation / undo in the host). Entries are keyed by the parameter's address, unique per
 /// plugin instance.
 static LIVE: std::sync::Mutex<Vec<LiveEdit>> = std::sync::Mutex::new(Vec::new());
+/// Fast-path flag: false while `LIVE` is empty so audio-thread parameter reads avoid locking the global mutex.
+static HAS_LIVE: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct LiveEdit {
@@ -42,12 +44,17 @@ pub fn live_set(addr: usize, norm: f32, host: f32) {
         if (norm - host).abs() > 1e-7 {
             l.push(LiveEdit { addr, norm, base: host });
         }
+        HAS_LIVE.store(!l.is_empty(), Ordering::Release);
     }
 }
 
 /// The normalised value the sound should use for the parameter at `addr` (`host` = its host value), or `None` to use
 /// the host's. Never blocks: when the editor holds the list, the host value is used for this block.
+#[inline]
 pub fn live_norm(addr: usize, host: f32) -> Option<f32> {
+    if !HAS_LIVE.load(Ordering::Acquire) {
+        return None;
+    }
     // Tests run side by side and all set parameters through the one list: a read that gave up while another test
     // held it would see the default instead of the value its test set (Keep on disk off, so nothing on disk).
     #[cfg(not(test))]
@@ -61,14 +68,19 @@ pub fn live_norm(addr: usize, host: f32) -> Option<f32> {
     } else {
         // Confirmed, or the host changed it since: the host's value from now on.
         l.swap_remove(i);
+        HAS_LIVE.store(!l.is_empty(), Ordering::Release);
         None
     }
 }
 
 /// Forgets the edits of parameters inside `from..to` (a dropped instance).
 fn live_forget(from: usize, to: usize) {
+    if !HAS_LIVE.load(Ordering::Acquire) {
+        return;
+    }
     if let Ok(mut l) = LIVE.lock() {
         l.retain(|e| e.addr < from || e.addr >= to);
+        HAS_LIVE.store(!l.is_empty(), Ordering::Release);
     }
 }
 
@@ -97,7 +109,11 @@ pub trait Live {
 
 impl Live for FloatParam {
     type Plain = f32;
+    #[inline(always)]
     fn live(&self) -> f32 {
+        if !HAS_LIVE.load(Ordering::Acquire) {
+            return self.value();
+        }
         match live_norm(self as *const Self as usize, self.unmodulated_normalized_value()) {
             Some(n) => self.preview_plain(n),
             None => self.value(),
@@ -107,7 +123,11 @@ impl Live for FloatParam {
 
 impl Live for IntParam {
     type Plain = i32;
+    #[inline(always)]
     fn live(&self) -> i32 {
+        if !HAS_LIVE.load(Ordering::Acquire) {
+            return self.value();
+        }
         match live_norm(self as *const Self as usize, self.unmodulated_normalized_value()) {
             Some(n) => self.preview_plain(n),
             None => self.value(),
@@ -117,7 +137,11 @@ impl Live for IntParam {
 
 impl Live for BoolParam {
     type Plain = bool;
+    #[inline(always)]
     fn live(&self) -> bool {
+        if !HAS_LIVE.load(Ordering::Acquire) {
+            return self.value();
+        }
         match live_norm(self as *const Self as usize, self.unmodulated_normalized_value()) {
             Some(n) => self.preview_plain(n),
             None => self.value(),

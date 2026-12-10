@@ -630,13 +630,12 @@ pub const MAX_VOICES: usize = 128;
 
 impl Engine {
     pub fn new(rate: f32) -> Self {
-        Self::with_room(rate, MAX_VOICES)
+        Self::with_room(rate, 4)
     }
 
     /// An engine with room made for `voices` voices (it still plays up to `MAX_VOICES`): Lemon Drum Sampler keeps one
     /// per layer, most of them quiet.
-    pub fn with_room(rate: f32, voices: usize) -> Self {
-        let voices = voices.clamp(1, MAX_VOICES);
+    pub fn with_room(rate: f32, _voices: usize) -> Self {
         Engine {
             sample: None,
             reversed: None,
@@ -646,7 +645,7 @@ impl Engine {
             file_frames: 0.0,
             quality: Quality::Table,
             rate,
-            voices: Vec::with_capacity(voices),
+            voices: Vec::new(),
             time: Time::default(),
             timing: Timing::all(&Record::new_channel_records(), 96, 130.0),
             timed: None,
@@ -660,7 +659,7 @@ impl Engine {
             call: 0,
             levels: (std::f32::consts::SQRT_2, 0.0),
             streams: Vec::new(),
-            ended: Vec::with_capacity(voices * 2),
+            ended: Vec::new(),
         }
     }
 
@@ -1150,10 +1149,16 @@ impl Engine {
             self.call = self.call.saturating_sub(chunk as u32);
             f += chunk;
         }
-        // The reader tops up the rings the block read from.
-        if let Some(Src::Disk(d)) = &src {
-            if self.voices.iter().any(|v| v.feed.active()) {
-                d.disk().wake();
+        // The reader tops up the rings the block read from (offline renders fill synchronously via `fill_to`).
+        if !self.wait {
+            if let Some(Src::Disk(d)) = &src {
+                let mut need = false;
+                for v in &mut self.voices {
+                    need |= d.needs_wake(&mut v.feed);
+                }
+                if need {
+                    d.disk().wake();
+                }
             }
         }
     }
@@ -1281,7 +1286,9 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
         v.fades = true;
     }
     let from = (!near && !stretching).then_some(v.pos);
-    let copy = from.is_some() && ratio == 1.0 && (v.pos as f32).fract() == 0.0 && matches!(src, Src::Ram(_));
+    let copy = from.is_some()
+        && ratio == 1.0
+        && if matches!(src, Src::Ram(_)) { (v.pos as f32).fract() == 0.0 } else { v.pos.fract() == 0.0 };
     v.tick = TickState { len, done: 0, ratio, from, copy, ramp: [ramp(0), ramp(1)] };
 }
 
@@ -1312,6 +1319,144 @@ fn render_voice(
     let ratio = v.tick.ratio;
     // What is heard moves on by the ratio, or by `speed` in a stretching voice.
     let advance = if stretching { cx.speed } else { ratio };
+    // Fast path for steady interior 1:1 copy voices (RAM or disk-streamed) with passthrough filter and no active fades/closing.
+    if v.tick.copy
+        && !stretching
+        && v.filt.is_passthrough()
+        && v.close.is_none()
+        && v.gap == 0
+        && !(v.fades && v.age < u64::from(v.open))
+        && let Some(from) = v.tick.from
+    {
+        let count = out_l.len();
+        let first_pos = from + f64::from(v.tick.done);
+        let last_pos = first_pos + (count.saturating_sub(1)) as f64;
+        if first_pos >= 0.0 && last_pos < end {
+            let start_i = first_pos.round_ties_even() as usize;
+            let mut ran = false;
+            let mut alive = true;
+            let steady_ramp = v.tick.ramp[0].step == 0.0 && v.tick.ramp[1].step == 0.0;
+            match src {
+                Src::Ram(s) => {
+                    let sl = &s.left[start_i..start_i + count];
+                    let sr = &s.right[start_i..start_i + count];
+                    if steady_ramp {
+                        let (gl, gr) = (v.tick.ramp[0].even, v.tick.ramp[1].even);
+                        v.tick.ramp[0].j += count as u32;
+                        v.tick.ramp[1].j += count as u32;
+                        if let Some(hv) = v.vol.as_mut() {
+                            if hv.left == 0 {
+                                let h = hv.now;
+                                for j in 0..count {
+                                    let ol = (sl[j] * gl) * h;
+                                    let or = (sr[j] * gr) * h;
+                                    let Some((ol, or)) = shape(v.id, ol, or) else { alive = false; break };
+                                    out_l[j] += ol;
+                                    out_r[j] += or;
+                                }
+                            } else {
+                                for j in 0..count {
+                                    let h = hv.next();
+                                    let ol = (sl[j] * gl) * h;
+                                    let or = (sr[j] * gr) * h;
+                                    let Some((ol, or)) = shape(v.id, ol, or) else { alive = false; break };
+                                    out_l[j] += ol;
+                                    out_r[j] += or;
+                                }
+                            }
+                        } else {
+                            for j in 0..count {
+                                let ol = sl[j] * gl;
+                                let or = sr[j] * gr;
+                                let Some((ol, or)) = shape(v.id, ol, or) else { alive = false; break };
+                                out_l[j] += ol;
+                                out_r[j] += or;
+                            }
+                        }
+                    } else if let Some(hv) = v.vol.as_mut() {
+                        for j in 0..count {
+                            let h = hv.next();
+                            let ol = (sl[j] * v.tick.ramp[0].next()) * h;
+                            let or = (sr[j] * v.tick.ramp[1].next()) * h;
+                            let Some((ol, or)) = shape(v.id, ol, or) else { alive = false; break };
+                            out_l[j] += ol;
+                            out_r[j] += or;
+                        }
+                    } else {
+                        for j in 0..count {
+                            let ol = sl[j] * v.tick.ramp[0].next();
+                            let or = sr[j] * v.tick.ramp[1].next();
+                            let Some((ol, or)) = shape(v.id, ol, or) else { alive = false; break };
+                            out_l[j] += ol;
+                            out_r[j] += or;
+                        }
+                    }
+                    ran = true;
+                }
+                Src::Disk(d) => {
+                    let vid = v.id;
+                    if steady_ramp && v.vol.is_none() {
+                        let (gl, gr) = (v.tick.ramp[0].even, v.tick.ramp[1].even);
+                        if let Some(ok) = d.read_block_1to1(&mut v.feed, kept, start_i, count, cx.wait, |j, l, r| {
+                            let Some((ol, or)) = shape(vid, l * gl, r * gr) else { return false };
+                            out_l[j] += ol;
+                            out_r[j] += or;
+                            true
+                        }) {
+                            v.tick.ramp[0].j += count as u32;
+                            v.tick.ramp[1].j += count as u32;
+                            ran = true;
+                            alive = ok;
+                        }
+                    } else if steady_ramp && v.vol.as_ref().is_some_and(|hv| hv.left == 0) {
+                        let (gl, gr) = (v.tick.ramp[0].even, v.tick.ramp[1].even);
+                        let h = v.vol.as_ref().unwrap().now;
+                        if let Some(ok) = d.read_block_1to1(&mut v.feed, kept, start_i, count, cx.wait, |j, l, r| {
+                            let Some((ol, or)) = shape(vid, (l * gl) * h, (r * gr) * h) else { return false };
+                            out_l[j] += ol;
+                            out_r[j] += or;
+                            true
+                        }) {
+                            v.tick.ramp[0].j += count as u32;
+                            v.tick.ramp[1].j += count as u32;
+                            ran = true;
+                            alive = ok;
+                        }
+                    } else {
+                        let ramp = &mut v.tick.ramp;
+                        let vol = &mut v.vol;
+                        if let Some(ok) = d.read_block_1to1(&mut v.feed, kept, start_i, count, cx.wait, |j, l, r| {
+                            let (mut ol, mut or) = (l * ramp[0].next(), r * ramp[1].next());
+                            if let Some(hv) = vol.as_mut() {
+                                let h = hv.next();
+                                ol *= h;
+                                or *= h;
+                            }
+                            let Some((ol, or)) = shape(vid, ol, or) else { return false };
+                            out_l[j] += ol;
+                            out_r[j] += or;
+                            true
+                        }) {
+                            ran = true;
+                            alive = ok;
+                        }
+                    }
+                }
+            }
+            if ran {
+                if !alive {
+                    return false;
+                }
+                v.age += count as u64;
+                v.tick.done += count as u32;
+                if v.tick.done == v.tick.len {
+                    end_tick(v);
+                }
+                return true;
+            }
+        }
+    }
+    let passthrough = v.filt.is_passthrough();
     for j in 0..out_l.len() {
         let k = v.tick.done;
         let pos = match v.tick.from {
@@ -1374,8 +1519,10 @@ fn render_voice(
                 }
             },
         };
-        l = v.filt.run(0, k as usize, l);
-        r = v.filt.run(1, k as usize, r);
+        if !passthrough {
+            l = v.filt.run(0, k as usize, l);
+            r = v.filt.run(1, k as usize, r);
+        }
         // The fades act on the signal before the gains (spec: audio/declick.md "Where the fades sit"). FL works on a
         // voice's fades only from the tick in which it reaches its end or is released, so an opening shows only on a
         // voice that gets there while it is younger than its opening ("When the opening applies").
@@ -1471,18 +1618,50 @@ struct Filter {
     bq: [[Biquad; 2]; 2],
     sv: [[Svf; 2]; 2],
     coef: Coef,
+    /// Cached key `(kind, x_bits, y_bits, rate_bits)` and correction for non-gliding filter modes (1..=7).
+    cached: Option<(u8, u32, u32, u64, f32)>,
 }
 
 impl Default for Filter {
     fn default() -> Self {
-        Filter { on: false, c: None, fast: [(0.0, 0.0); 2], bq: Default::default(), sv: Default::default(), coef: Coef::Fast { step: 0.0, r: 0.0 } }
+        Filter {
+            on: false,
+            c: None,
+            fast: [(0.0, 0.0); 2],
+            bq: Default::default(),
+            sv: Default::default(),
+            coef: Coef::Fast { step: 0.0, r: 0.0 },
+            cached: None,
+        }
     }
 }
 
 impl Filter {
+    #[inline(always)]
+    fn is_passthrough(&self) -> bool {
+        !self.on && matches!(self.coef, Coef::Fast { .. })
+    }
+
     /// Works out a tick's coefficients from the knob positions `x` (mod X) and `y` (mod Y), for a tick of `n` samples
     /// at `rate`. Returns the gain correction (type 5; 1 otherwise).
     fn tick(&mut self, kind: u8, x: f32, y: f32, n: usize, rate: f64) -> f32 {
+        // Common unfiltered default (Fast LP fully open, no resonance): skip transcendentals entirely.
+        if (kind == 0 || kind > 7) && x >= 1.0 && y <= 0.0 && !self.on {
+            if self.c.is_none() {
+                self.c = Some(1.0);
+            }
+            self.coef = Coef::Fast { step: 0.0, r: 0.0 };
+            self.cached = None;
+            return 1.0;
+        }
+        if (1..=7).contains(&kind) {
+            let key = (kind, x.to_bits(), y.to_bits(), rate.to_bits());
+            if let Some((ck, cx, cy, cr, corr)) = self.cached
+                && (ck, cx, cy, cr) == key
+            {
+                return corr;
+            }
+        }
         let k = (44100.0 / rate) as f32;
         match kind {
             1..=5 => {
@@ -1516,11 +1695,13 @@ impl Filter {
                     }
                 };
                 self.coef = Coef::Biquad { b, twice: kind == 5 };
-                if kind == 5 {
+                let corr = if kind == 5 {
                     (1.0 - f64::from(q) * (3.2 - f64::from(w)) * 0.046875) as f32
                 } else {
                     1.0
-                }
+                };
+                self.cached = Some((kind, x.to_bits(), y.to_bits(), rate.to_bits(), corr));
+                corr
             }
             6 | 7 => {
                 let f = if x > 0.0 { (((f64::from(x) * 26f64.ln()).exp() - 1.0) as f32 * 0.04 * k).min(1.0) } else { 0.0 };
@@ -1533,9 +1714,11 @@ impl Filter {
                     0.2
                 };
                 self.coef = Coef::Svf { f: f64::from(f), d, d2: (kind == 7).then(|| d + (1.0 - d) * 0.25) };
+                self.cached = Some((kind, x.to_bits(), y.to_bits(), rate.to_bits(), 1.0));
                 1.0
             }
             _ => {
+                self.cached = None;
                 let ln601 = 601f64.ln() as f32;
                 let target = if x <= 0.0 {
                     0.0

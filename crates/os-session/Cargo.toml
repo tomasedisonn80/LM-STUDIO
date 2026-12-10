@@ -70,6 +70,7 @@ os-dsp.workspace = true
 os-flp.workspace = true
 os-engine.workspace = true
 os-hostlink.workspace = true
+os-plugkit = { path = "../os-plugkit", default-features = false }
 os-clap = { path = "../os-clap" }
 os-native = { path = "../os-native", optional = true }
 os-host.workspace = true

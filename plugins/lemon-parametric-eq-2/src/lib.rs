@@ -51,7 +51,7 @@ pub struct Scope {
 impl Default for Shared {
     fn default() -> Self {
         Shared {
-            scope: Mutex::new(Scope { buf: vec![0.0; SCOPE_LEN], pos: 0, written: 0 }),
+            scope: Mutex::new(Scope { buf: Vec::new(), pos: 0, written: 0 }),
             rate: AtomicU32::new(44100),
             editor_open: AtomicBool::new(false),
             lock_spare: AtomicBool::new(false),
@@ -87,6 +87,9 @@ fn audition_band(kind: i32, bandpass: bool) -> i32 {
 impl Scope {
     /// The newest `n` samples, oldest first.
     pub fn latest(&self, n: usize) -> Vec<f32> {
+        if self.buf.is_empty() {
+            return vec![0.0; n.min(SCOPE_LEN)];
+        }
         let n = n.min(self.buf.len());
         (0..n).map(|i| self.buf[(self.pos + self.buf.len() - n + i) % self.buf.len()]).collect()
     }
@@ -176,6 +179,10 @@ impl LemonEq {
             _ => (l + r) * 0.5,
         }));
         if let Ok(mut s) = self.shared.scope.try_lock() {
+            if s.buf.is_empty() {
+                s.buf = vec![0.0; SCOPE_LEN];
+                s.pos = 0;
+            }
             let n = s.buf.len();
             for &x in &self.feed {
                 let p = s.pos;

@@ -157,14 +157,20 @@ fn catch_for<R, F: FnOnce() -> R>(_module: Option<&Module>, f: F) -> Result<R, u
     #[cfg(plugin_guard)]
     {
         let mut slot = Slot::<R, F> { f: Some(f), r: None, #[cfg(unix)] panic: None };
-        let mut fault = Fault { code: 0, message: [0; 256] };
+        let mut fault = std::mem::MaybeUninit::<Fault>::uninit();
+        let fault_ptr = fault.as_mut_ptr();
+        // SAFETY: initialize only the fault code and first NUL terminator; full 512-byte message is only written on crash.
+        unsafe {
+            (&raw mut (*fault_ptr).code).write(0);
+            (&raw mut (*fault_ptr).message).cast::<u16>().write(0);
+        }
         // SAFETY: the trampoline gets the slot it was instantiated for, alive for the whole call.
         #[cfg(windows)]
-        let done = unsafe { os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), &mut fault) } != 0;
+        let done = unsafe { os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), fault_ptr) } != 0;
         #[cfg(unix)]
         let done = unsafe {
             let module = _module.map_or(std::ptr::null(), |m| (m as *const Module).cast());
-            os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), &mut fault, module)
+            os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), fault_ptr, module)
         } != 0;
         #[cfg(unix)]
         if let Some(p) = slot.panic.take() {
@@ -174,13 +180,23 @@ fn catch_for<R, F: FnOnce() -> R>(_module: Option<&Module>, f: F) -> Result<R, u
             Some(r) if done => Ok(r),
             _ => {
                 TRIPPED.store(true, Ordering::Release);
-                let len = fault.message.iter().position(|&c| c == 0).unwrap_or(fault.message.len());
-                LAST_MESSAGE.with(|m| *m.borrow_mut() = String::from_utf16_lossy(&fault.message[..len]));
+                // SAFETY: `code` and NUL-terminated prefix of `message` are initialized above and/or by the C guard.
+                let (code, msg) = unsafe {
+                    let code = (&raw const (*fault_ptr).code).read();
+                    let msg_ptr = (&raw const (*fault_ptr).message).cast::<u16>();
+                    let mut len = 0usize;
+                    while len < 256 && msg_ptr.add(len).read() != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(msg_ptr, len);
+                    (code, String::from_utf16_lossy(slice))
+                };
+                LAST_MESSAGE.with(|m| *m.borrow_mut() = msg);
                 #[cfg(unix)]
                 for reset in AFTER_CRASH.lock().unwrap_or_else(|e| e.into_inner()).clone() {
                     reset();
                 }
-                Err(fault.code.max(1))
+                Err(code.max(1))
             }
         }
     }

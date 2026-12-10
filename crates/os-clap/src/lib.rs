@@ -817,6 +817,7 @@ pub struct Plugin {
     /// other ports), the channel pointers and the port buffers of the current process call: sized at activation, so
     /// the audio thread never allocates.
     scratch: Vec<f32>,
+    scratch_stride: usize,
     in_ptrs: Vec<*mut f32>,
     out_ptrs: Vec<*mut f32>,
     in_bufs: Vec<clap_audio_buffer>,
@@ -1128,14 +1129,14 @@ impl Plugin {
                 max_frames: MAX_FRAMES,
                 processing: false,
                 wanted_rate: AtomicU32::new(0),
-                queue: Vec::with_capacity(256),
-                notes: Vec::with_capacity(256),
-                mods: Vec::with_capacity(64),
-                exprs: Vec::with_capacity(64),
-                midi_queue: Vec::with_capacity(16),
-                midis: Vec::with_capacity(16),
-                seq: Vec::with_capacity(320),
-                order: Vec::with_capacity(320),
+                queue: Vec::new(),
+                notes: Vec::new(),
+                mods: Vec::new(),
+                exprs: Vec::new(),
+                midi_queue: Vec::new(),
+                midis: Vec::new(),
+                seq: Vec::new(),
+                order: Vec::new(),
                 start_param: None,
                 end_param: None,
                 rev_param: None,
@@ -1183,6 +1184,7 @@ impl Plugin {
                 aux_outs: Vec::new(),
                 aux_out_names: Vec::new(),
                 scratch: Vec::new(),
+                scratch_stride: 0,
                 in_ptrs: Vec::new(),
                 out_ptrs: Vec::new(),
                 in_bufs: Vec::new(),
@@ -1198,10 +1200,10 @@ impl Plugin {
                 range_of: params::by_id(&ranges),
                 ranges,
                 param_queue: Vec::new(),
-                auto: Vec::with_capacity(params::MAX_AUTO),
+                auto: Vec::new(),
                 processed: false,
-                pvals: Vec::with_capacity(params::MAX_AUTO + 64),
-                param_out: Vec::with_capacity(64),
+                pvals: Vec::new(),
+                param_out: Vec::new(),
                 controls: [None; 16],
                 capture: false,
                 notes_out: Vec::new(),
@@ -1331,7 +1333,8 @@ impl Plugin {
             if name.is_empty() { format!("Output {}", i + 1) } else { name.into() }
         }).collect();
         let (aux_in, aux_out): (usize, usize) = (self.aux_ins.iter().sum(), self.aux_outs.iter().sum());
-        self.scratch = vec![0.0; (self.ins + self.outs + aux_in + aux_out) * self.max_frames as usize];
+        self.scratch = Vec::new();
+        self.scratch_stride = 0;
         self.in_ptrs = Vec::with_capacity(self.ins + aux_in);
         self.out_ptrs = Vec::with_capacity(self.outs + aux_out);
         self.in_bufs = Vec::with_capacity(ins.len());
@@ -1825,10 +1828,10 @@ impl Plugin {
     /// channels by its first two (spec: audio/multi-output.md).
     /// `frames` is the whole block's length (`left.len()` of `process_extra`).
     fn take_extra(&self, extra: &mut [f32], frames: usize, at: usize, n: usize) {
-        if extra.is_empty() || frames == 0 {
+        if extra.is_empty() || frames == 0 || self.scratch_stride < n {
             return;
         }
-        let max = self.max_frames as usize;
+        let max = self.scratch_stride;
         let mut ch = self.ins + self.outs + self.aux_ins.iter().sum::<usize>();
         for (k, &channels) in self.aux_outs.iter().enumerate() {
             let Some(pair) = extra.get_mut(2 * k * frames..2 * (k + 1) * frames) else { break };
@@ -2115,9 +2118,20 @@ impl Plugin {
         // Channels as the plugin's main ports have them: the host's two sides, a mono input their average, others
         // scratch (zeroed inputs, unheard outputs).
         let frames = n as usize;
-        let max = self.max_frames as usize;
+        let aux_in_total: usize = self.aux_ins.iter().sum();
+        let aux_out_total: usize = self.aux_outs.iter().sum();
+        let total_ch = self.ins + self.outs + aux_in_total + aux_out_total;
+        let needs_scratch = self.outs > 2
+            || aux_out_total > 0
+            || (input.is_some() && (self.ins == 1 || self.ins > 2 || aux_in_total > 0));
+        if needs_scratch && (self.scratch_stride < frames || self.scratch.len() < total_ch * self.scratch_stride) {
+            let stride = frames.next_power_of_two().max(64).min(self.max_frames as usize).max(frames);
+            self.scratch_stride = stride;
+            self.scratch.resize(total_ch * stride, 0.0);
+        }
+        let max = self.scratch_stride;
         let base = self.scratch.as_mut_ptr();
-        // SAFETY: scratch holds `max_frames` frames for every input and output channel.
+        // SAFETY: when `needs_scratch` is true, scratch holds `max >= frames` floats for every channel.
         let spare = |k: usize| unsafe {
             let s = base.add(k * max);
             std::ptr::write_bytes(s, 0, frames);
@@ -2125,7 +2139,7 @@ impl Plugin {
         };
         // The other ports' channels come after the main ports' in scratch: the inputs', then the outputs'.
         let aux_in_at = self.ins + self.outs;
-        let aux_out_at = aux_in_at + self.aux_ins.iter().sum::<usize>();
+        let aux_out_at = aux_in_at + aux_in_total;
         self.out_ptrs.clear();
         for c in 0..self.outs {
             self.out_ptrs.push(match c {
@@ -2134,7 +2148,7 @@ impl Plugin {
                 _ => spare(self.ins + c),
             });
         }
-        self.out_ptrs.extend((0..self.aux_outs.iter().sum::<usize>()).map(|c| spare(aux_out_at + c)));
+        self.out_ptrs.extend((0..aux_out_total).map(|c| spare(aux_out_at + c)));
         self.in_ptrs.clear();
         let has_in = input.is_some() && (self.has_main_input || !self.aux_ins.is_empty());
         if let Some((l, r)) = input.filter(|_| self.ins > 0) {
@@ -2222,12 +2236,13 @@ impl Plugin {
             if self.outs == 1 {
                 right.copy_from_slice(left);
             }
-            // Sound on an extra output port counts too (a drum's own output).
-            let extra = (aux_out_at..aux_out_at + self.aux_outs.iter().sum::<usize>())
-                .any(|c| self.scratch[c * max..c * max + frames].iter().any(|v| v.abs() > QUIET));
-            let loud = extra || (self.outs != 0 && left.iter().chain(right.iter()).any(|v| v.abs() > QUIET));
+            // Sound on an extra output port counts too (a drum's own output); only scan when CLAP asks for it.
             self.sounding = status == CLAP_PROCESS_CONTINUE || status == CLAP_PROCESS_TAIL
-                || (status == CLAP_PROCESS_CONTINUE_IF_NOT_QUIET && loud);
+                || (status == CLAP_PROCESS_CONTINUE_IF_NOT_QUIET
+                    && ((self.outs != 0 && left.iter().chain(right.iter()).any(|v| v.abs() > QUIET))
+                        || (aux_out_total > 0
+                            && (aux_out_at..aux_out_at + aux_out_total)
+                                .any(|c| self.scratch[c * max..c * max + frames].iter().any(|v| v.abs() > QUIET)))));
             self.take_note_ends(before, Some(u32::try_from(at).unwrap_or(u32::MAX)));
         } else {
             // A failed process call has no usable output. Leave the events from earlier, successful chunks alone.
@@ -2701,14 +2716,25 @@ impl os_engine::Instrument for Plugin {
     fn process_extra(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
         self.render(rate, left, right, extra);
     }
+
+    fn process_checked(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) -> bool {
+        self.render_checked(rate, left, right, extra)
+    }
 }
 
 impl Plugin {
     /// An instrument's block (`Instrument::process_extra`): `extra` receives the output ports after the main one.
     fn render(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
-        left.fill(0.0);
-        right.fill(0.0);
-        extra.fill(0.0);
+        if !self.render_checked(rate, left, right, extra) {
+            left.fill(0.0);
+            right.fill(0.0);
+            extra.fill(0.0);
+        }
+    }
+
+    /// Like `render`, returning `false` without touching `left`, `right`, or `extra` when the plugin is asleep or not
+    /// ready to process (caller skips silence scans and extra-bus routing).
+    fn render_checked(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) -> bool {
         if self.rate != rate {
             // Activation is a main-thread call: ask the UI to do it and stay silent until then.
             if debug() && self.wanted_rate.load(Ordering::Acquire) != rate {
@@ -2716,7 +2742,7 @@ impl Plugin {
             }
             self.wanted_rate.store(rate, Ordering::Release);
             self.host_data.attention.raise();
-            return;
+            return false;
         }
         if !self.processing {
             self.processing = unsafe { (*self.plugin).start_processing.is_none_or(|s| s(self.plugin)) };
@@ -2724,13 +2750,18 @@ impl Plugin {
                 eprintln!("[os-clap] {} start_processing: {}", self.desc.name, self.processing);
             }
             if !self.processing {
-                return;
+                return false;
             }
         }
         if self.asleep() {
             self.song = None;
             self.steady += left.len() as i64;
-            return;
+            return false;
+        }
+        left.fill(0.0);
+        right.fill(0.0);
+        if !extra.is_empty() {
+            extra.fill(0.0);
         }
         self.queue.sort_by_key(|e| e.time);
         let song = self.song.take();
@@ -2757,6 +2788,7 @@ impl Plugin {
                 (self.dbg_frames, self.dbg_peak) = (0, 0.0);
             }
         }
+        true
     }
 }
 

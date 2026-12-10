@@ -25,8 +25,17 @@
 //! stream.
 
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
-use std::sync::Once;
+use std::sync::{Condvar, Mutex, Once};
 use std::time::{Duration, Instant};
+
+static WATCH_WAKE: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+
+fn wake_watchdog() {
+    if let Ok(mut seq) = WATCH_WAKE.0.lock() {
+        *seq = seq.wrapping_add(1);
+        WATCH_WAKE.1.notify_all();
+    }
+}
 
 /// The priority asked for (rtkit allows up to its `MaxRealtimePriority`, 20 by default).
 const PRIORITY: i32 = 20;
@@ -130,6 +139,7 @@ pub fn promote(tid: i32) -> Result<(), String> {
         })?;
     }
     COUNT.fetch_add(1, Ordering::AcqRel);
+    wake_watchdog();
     Ok(())
 }
 
@@ -253,22 +263,40 @@ fn watch() {
     let normal = libc::sched_param { sched_priority: 0 };
     let fresh = |tid: i32| Watched { tid, waits: 0, cpu: 0, rt: false, calm_since: None, calm_for: CALM_FIRST, refused: false };
     let mut seen: [Watched; 64] = [fresh(0); 64];
+    let mut seq = 0u64;
+    let mut sleep_for = WATCH_EVERY;
     loop {
-        std::thread::sleep(WATCH_EVERY);
+        if let Ok(guard) = WATCH_WAKE.0.lock() {
+            if *guard == seq {
+                let (g, _) = WATCH_WAKE.1.wait_timeout(guard, sleep_for).unwrap_or_else(|e| e.into_inner());
+                seq = *g;
+            } else {
+                seq = *guard;
+            }
+        } else {
+            std::thread::sleep(sleep_for);
+        }
         let now = Instant::now();
+        let mut any_rt = false;
+        let mut next_wake = Duration::from_secs(60);
         for (slot, w) in PROMOTED.iter().zip(seen.iter_mut()) {
             let t = slot.load(Ordering::Acquire);
-            let Some((waits, cpu)) = (t != 0).then(|| waits_and_cpu(t)).flatten() else { continue };
-            if w.tid != t {
-                *w = Watched { waits, cpu, ..fresh(t) };
+            if t == 0 {
+                continue;
             }
-            let run = if w.waits != waits {
-                (w.waits, w.cpu) = (waits, cpu);
-                0
-            } else {
-                cpu.saturating_sub(w.cpu)
-            };
-            if is_realtime(t) {
+            let rt_now = is_realtime(t);
+            if rt_now {
+                any_rt = true;
+                let Some((waits, cpu)) = waits_and_cpu(t) else { continue };
+                if w.tid != t {
+                    *w = Watched { waits, cpu, ..fresh(t) };
+                }
+                let run = if w.waits != waits {
+                    (w.waits, w.cpu) = (waits, cpu);
+                    0
+                } else {
+                    cpu.saturating_sub(w.cpu)
+                };
                 (w.rt, w.calm_since, w.refused) = (true, None, false);
                 if run >= WATCH_LIMIT_NS {
                     demote(t, &normal);
@@ -277,6 +305,13 @@ fn watch() {
                 }
                 continue;
             }
+            if ended(t) {
+                continue;
+            }
+            if w.tid != t {
+                let (waits, cpu) = waits_and_cpu(t).unwrap_or((0, 0));
+                *w = Watched { waits, cpu, ..fresh(t) };
+            }
             if w.rt {
                 // Demoted since the last look (the SIGXCPU handler).
                 (w.rt, w.calm_since) = (false, Some(now));
@@ -284,24 +319,44 @@ fn watch() {
             // Listed and never real-time: refused (or rtkit is still answering, and the next look finds it real-time).
             let Some(since) = w.calm_since else {
                 (w.calm_since, w.refused) = (Some(now), true);
+                next_wake = next_wake.min(w.calm_for);
                 continue;
             };
-            if run > CALM_RUN_NS {
-                w.calm_since = Some(now);
-            } else if now.duration_since(since) >= w.calm_for {
-                match promote(t) {
-                    Ok(()) if w.refused => {
-                        crate::dropout_log::write("a thread rtkit refused: real-time priority now");
-                        (w.rt, w.calm_since, w.refused) = (true, None, false);
+            let elapsed = now.duration_since(since);
+            if elapsed >= w.calm_for {
+                let Some((waits, cpu)) = waits_and_cpu(t) else { continue };
+                let run = if w.waits != waits {
+                    (w.waits, w.cpu) = (waits, cpu);
+                    0
+                } else {
+                    cpu.saturating_sub(w.cpu)
+                };
+                if run > CALM_RUN_NS {
+                    w.calm_since = Some(now);
+                    next_wake = next_wake.min(w.calm_for);
+                } else {
+                    match promote(t) {
+                        Ok(()) if w.refused => {
+                            crate::dropout_log::write("a thread rtkit refused: real-time priority now");
+                            (w.rt, w.calm_since, w.refused) = (true, None, false);
+                            any_rt = true;
+                        }
+                        Ok(()) => {
+                            crate::dropout_log::write(&format!("a real-time thread calm for {} s: real-time priority again", w.calm_for.as_secs()));
+                            (w.rt, w.calm_since, w.calm_for) = (true, None, (w.calm_for * 2).min(CALM_MAX));
+                            any_rt = true;
+                        }
+                        Err(e) => {
+                            (w.calm_since, w.calm_for) = (Some(now), after_refusal(w.calm_for, &e));
+                            next_wake = next_wake.min(w.calm_for);
+                        }
                     }
-                    Ok(()) => {
-                        crate::dropout_log::write(&format!("a real-time thread calm for {} s: real-time priority again", w.calm_for.as_secs()));
-                        (w.rt, w.calm_since, w.calm_for) = (true, None, (w.calm_for * 2).min(CALM_MAX));
-                    }
-                    Err(e) => (w.calm_since, w.calm_for) = (Some(now), after_refusal(w.calm_for, &e)),
                 }
+            } else {
+                next_wake = next_wake.min(w.calm_for - elapsed);
             }
         }
+        sleep_for = if any_rt { WATCH_EVERY } else { next_wake.max(Duration::from_millis(250)) };
     }
 }
 

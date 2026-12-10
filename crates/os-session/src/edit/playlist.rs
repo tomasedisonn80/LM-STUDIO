@@ -1173,26 +1173,35 @@ impl Samples {
         if self.wait {
             return None;
         }
-        // The decode is shared with the sampler playing the file (decoded once, while the project loaded).
+        // If the decode is already held in RAM, summarise it directly; otherwise stream peaks from uncompressed WAV
+        // files without decoding the entire file into RAM (important for Keep-on-disk long audio clips).
         let file = crate::plugins::resolve_sample(st, path);
-        let w = os_engine::sample::load_shared(std::path::Path::new(&file)).ok().map(|s| {
-            let per = 64usize;
-            let peaks = s
-                .left
-                .chunks(per)
-                .zip(s.right.chunks(per))
-                .map(|(l, r)| {
-                    // The chunk's own range (a DC sample is one value, not a band from zero; §9a signed waveforms).
-                    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-                    for (a, b) in l.iter().zip(r) {
-                        let v = (a + b) * 0.5;
-                        lo = lo.min(v);
-                        hi = hi.max(v);
-                    }
-                    (lo, hi)
-                })
-                .collect();
-            Rc::new(Wave::new(s.rate, s.frames(), per, peaks))
+        let p = std::path::Path::new(&file);
+        let per = 64usize;
+        let w = if !os_engine::sample::held(p) {
+            os_engine::sample::wav_peaks(p, per).map(|(rate, frames, peaks)| Rc::new(Wave::new(rate, frames, per, peaks)))
+        } else {
+            None
+        }
+        .or_else(|| {
+            os_engine::sample::load_shared(p).ok().map(|s| {
+                let peaks = s
+                    .left
+                    .chunks(per)
+                    .zip(s.right.chunks(per))
+                    .map(|(l, r)| {
+                        // The chunk's own range (a DC sample is one value, not a band from zero; §9a signed waveforms).
+                        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+                        for (a, b) in l.iter().zip(r) {
+                            let v = (a + b) * 0.5;
+                            lo = lo.min(v);
+                            hi = hi.max(v);
+                        }
+                        (lo, hi)
+                    })
+                    .collect();
+                Rc::new(Wave::new(s.rate, s.frames(), per, peaks))
+            })
         });
         self.waves.borrow_mut().insert(path.to_string(), w.clone());
         w

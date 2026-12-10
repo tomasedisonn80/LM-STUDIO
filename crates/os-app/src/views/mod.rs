@@ -174,8 +174,8 @@ pub fn browser_w(s: &State) -> f32 {
 /// docked plugin windows.
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let (w, h) = ui.c.size();
-    // A maximized Playlist or Piano roll paints all of its rect (`framed`): the workspace under it needs no clear.
-    let cover = s.docked().filter(|w| matches!(w, Win::Playlist | Win::PianoRoll)).map(|w| s.win_rect(w));
+    // A maximized Playlist, Piano roll or Mixer paints all of its rect: the workspace under it needs no clear.
+    let cover = s.docked().filter(|w| matches!(w, Win::Playlist | Win::PianoRoll | Win::Mixer)).map(|w| s.win_rect(w));
     ui.c.set_cover(cover);
     ui.c.clear(ui.t.workspace);
     ui.c.set_cover(None);

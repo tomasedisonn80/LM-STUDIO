@@ -213,13 +213,19 @@ int os_host_guarded_call(os_host_guarded_fn f, void *ctx, os_host_fault *fault, 
     fr.module = module;
     fr.sig = 0;
     fr.sig_code = 0;
-    if (sigsetjmp(fr.env, 1) == 0) {
+    if (sigsetjmp(fr.env, 0) == 0) {
         current = &fr;
         f(ctx);
         current = fr.prev;
         return 1;
     }
-    /* The handler already took this frame off the chain. */
+    /* The handler already took this frame off the chain; unblock the fault signal the kernel masked on entry. */
+    if (fr.sig != 0) {
+        sigset_t set;
+        sigemptyset(&set);
+        sigaddset(&set, fr.sig);
+        pthread_sigmask(SIG_UNBLOCK, &set, NULL);
+    }
     fault->code = code_of(fr.sig, fr.sig_code);
     fault->message[0] = 0;
     return 0;

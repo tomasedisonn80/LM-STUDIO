@@ -182,7 +182,7 @@ impl Default for Monitor {
             im: Vec::new(),
             power: Vec::new(),
             twiddle: Vec::new(),
-            input: vec![0.0; MAX_FFT],
+            input: Vec::new(),
         }
     }
 }
@@ -256,7 +256,7 @@ impl Monitor {
         now: Instant,
         rate: u32,
         peaks: impl FnOnce() -> (f32, f32),
-        tap: impl FnOnce(&mut [f32]) -> u64,
+        mut tap: impl FnMut(&mut [f32]) -> u64,
     ) -> bool {
         let period = Duration::from_secs_f32(1.0 / self.cfg.v[k::REFRESH].max(1.0));
         let dt = match self.last_step {
@@ -271,10 +271,21 @@ impl Monitor {
             self.rate = rate;
         }
 
-        let total = tap(&mut self.input);
-        if total != self.last_total {
-            self.last_total = total;
-            self.last_audio = Some(now);
+        if self.input.is_empty() {
+            // Probe sample counter without allocating the 64 KB tap buffer while completely idle.
+            let total = tap(&mut []);
+            if total != self.last_total {
+                self.input.resize(MAX_FFT, 0.0);
+                let total = tap(&mut self.input);
+                self.last_total = total;
+                self.last_audio = Some(now);
+            }
+        } else {
+            let total = tap(&mut self.input);
+            if total != self.last_total {
+                self.last_total = total;
+                self.last_audio = Some(now);
+            }
         }
         // No new samples for a short while (a tick between two audio blocks is normal): keep the last picture.
         // Only after `Silence after` with nothing new does the display decay to rest.
@@ -370,7 +381,6 @@ impl Monitor {
     }
 
     fn spectrum(&mut self, live: bool, dt: f32) {
-        self.build();
         let floor = self.cfg.v[k::DB_FLOOR];
         let fall = self.cfg.v[k::FALL] * dt;
         let decay = |b: &mut f32| {
@@ -379,12 +389,25 @@ impl Monitor {
                 *b = SILENT_DB;
             }
         };
-        if !live || self.ranges.is_empty() {
+        if !live {
+            self.bars_db.iter_mut().for_each(decay);
+            return;
+        }
+        self.build();
+        if self.ranges.is_empty() {
             self.bars_db.iter_mut().for_each(decay);
             return;
         }
         let fft = self.window.len();
+        if self.input.len() < fft {
+            self.bars_db.iter_mut().for_each(decay);
+            return;
+        }
         let s = &self.input[self.input.len() - fft..];
+        if s.iter().all(|&x| x.abs() <= 1e-10) {
+            self.bars_db.iter_mut().for_each(decay);
+            return;
+        }
         real_power(s, &self.window, &self.twiddle, &mut self.re, &mut self.im, &mut self.power);
         // A full-scale sine reads 0 dB: amplitude = 2 |X| / sum(window) = 2 |X| / (N / 2).
         let norm = 4.0 / fft as f32;

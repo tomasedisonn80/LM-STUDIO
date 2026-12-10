@@ -37,7 +37,7 @@ pub fn start(st: &crate::settings_file::SettingsStore) {
     }
     // The workers render for the device as the feeder thread does, so they run at its priority.
     let init: parallel::ThreadInit = Arc::new(crate::transport::raise_priority);
-    parallel::set_global(Some(Pool::new(workers, Some(init))));
+    parallel::set_global(Some(Pool::new_lazy(workers, Some(init))));
 }
 
 #[cfg(test)]

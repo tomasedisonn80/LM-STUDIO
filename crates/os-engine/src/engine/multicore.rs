@@ -22,7 +22,10 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::{instrument_job, mix_track, pdc, render_voice, render_voice_into, InstClip, InstCx, InstLane, InstTuning, Lane, MixTrack, Voice};
+use super::{
+    add_to_bus, advance_silent_track, instrument_job, mix_track, pdc, render_voice, render_voice_into, track_needs_mix, InstClip, InstCx, InstLane,
+    InstTuning, Lane, MixTrack, Voice,
+};
 use crate::parallel::{Graph, Pool};
 use crate::TransportInfo;
 
@@ -62,12 +65,10 @@ impl Outbox {
     }
 
     /// Adds what goes to `dest` into `into`, in the order it was put.
-    fn deliver(&self, dest: Dest, into: &mut [f32]) {
+    fn deliver(&self, dest: Dest, into: &mut Vec<f32>) {
         for (d, b) in self.items.iter().zip(&self.bufs) {
             if *d == dest {
-                for (x, s) in into.iter_mut().zip(b) {
-                    *x += *s;
-                }
+                add_to_bus(into, b);
             }
         }
     }
@@ -105,6 +106,15 @@ pub(super) struct Keys {
 impl Keys {
     pub fn of(v: &mut [Option<Vec<f32>>]) -> Keys {
         Keys { ptr: v.as_mut_ptr(), len: v.len() }
+    }
+
+    /// Whether any slot listens to track `t`'s output.
+    ///
+    /// # Safety
+    /// Only checks `Option::is_some` on `key_out`, whose presence does not change during a tick.
+    #[inline]
+    pub unsafe fn has(self, t: usize) -> bool {
+        t < self.len && unsafe { (*self.ptr.add(t)).is_some() }
     }
 
     /// Track `s`'s output, when a slot listens to it.
@@ -187,6 +197,10 @@ pub(super) struct Multicore {
     feeds: Vec<u32>,
     pairs: Vec<(u32, u32)>,
     edges: Vec<(u32, u32)>,
+    /// Reusable per-tick sparse-active mixer state (avoids scheduling silent trivial tracks into the graph).
+    active: Vec<bool>,
+    active_order: Vec<usize>,
+    order_pos: Vec<u32>,
     /// Ticks the mixer ran on the pool.
     pub ran: u64,
     /// The generators: per channel what its instrument put out, the channels whose instrument runs this tick, each
@@ -202,6 +216,91 @@ pub(super) struct Multicore {
     shared_inst: Vec<(usize, u32)>,
     /// Ticks the generators ran on the pool.
     pub gen_ran: u64,
+    /// Per-phase adaptive cost gates (active only when `follow == true`): avoid waking worker threads
+    /// for light ticks whose serial cost is smaller than thread wake/sync overhead.
+    gen_gate: PhaseGate,
+    mix_gate: PhaseGate,
+}
+
+#[derive(Clone, Copy, Default)]
+struct PhaseGate {
+    parallel: bool,
+    ema_ns: u64,
+    ticks: u32,
+    trial_left: u8,
+    trial_ns: u64,
+    cooldown: u16,
+}
+
+impl PhaseGate {
+    /// Skip cold-start warm-up ticks before measuring serial duration so cache/allocation transients don't falsely open parallel mode.
+    const WARMUP_TICKS: u32 = 8;
+    /// Minimum serial phase duration (ns) before parallelizing on worker threads pays back wakeup/sync cost.
+    const PARALLEL_MIN_NS: u64 = 550_000;
+    /// Hysteresis threshold (ns) below which a re-probe closes parallel dispatch for that phase.
+    const CLOSE_NS: u64 = 300_000;
+    const PROBE_SERIAL_EVERY: u32 = 64;
+    const REPROBE_PAR_EVERY: u32 = 128;
+    const TRIAL_TICKS: u8 = 4;
+    const RETRY_COOLDOWN: u16 = 512;
+
+    #[inline]
+    fn want_parallel(&mut self) -> bool {
+        self.ticks = self.ticks.wrapping_add(1);
+        if self.cooldown > 0 {
+            self.cooldown -= 1;
+            return false;
+        }
+        if self.parallel {
+            self.trial_left > 0 || self.ticks % Self::REPROBE_PAR_EVERY != 0
+        } else {
+            false
+        }
+    }
+
+    #[inline]
+    fn should_time_parallel(&self) -> bool {
+        self.parallel && self.trial_left > 0
+    }
+
+    #[inline]
+    fn record_parallel(&mut self, ns: u64) {
+        if self.trial_left == 0 {
+            return;
+        }
+        self.trial_ns = self.trial_ns.saturating_add(ns);
+        self.trial_left -= 1;
+        if self.trial_left == 0 {
+            let par_avg = self.trial_ns / u64::from(Self::TRIAL_TICKS);
+            // Keep parallel only if it actually cuts wall time by at least 35% compared to serial.
+            if par_avg.saturating_mul(20) > self.ema_ns.saturating_mul(13) {
+                self.parallel = false;
+                self.cooldown = Self::RETRY_COOLDOWN;
+            }
+        }
+    }
+
+    #[inline]
+    fn should_time_serial(&self) -> bool {
+        if self.ticks <= Self::WARMUP_TICKS || self.cooldown > 0 {
+            return false;
+        }
+        (self.parallel && self.ticks % Self::REPROBE_PAR_EVERY == 0)
+            || (!self.parallel && (self.ticks == Self::WARMUP_TICKS + 1 || self.ticks % Self::PROBE_SERIAL_EVERY == 0))
+    }
+
+    #[inline]
+    fn record_serial(&mut self, ns: u64) {
+        self.ema_ns = if self.ema_ns == 0 { ns } else { (self.ema_ns + ns) / 2 };
+        if !self.parallel && self.ema_ns >= Self::PARALLEL_MIN_NS {
+            self.parallel = true;
+            self.trial_left = Self::TRIAL_TICKS;
+            self.trial_ns = 0;
+        } else if self.parallel && self.ema_ns < Self::CLOSE_NS {
+            self.parallel = false;
+            self.trial_left = 0;
+        }
+    }
 }
 
 /// Whether an engine playing live uses the workers now, when the program uses them only when needed (spec:
@@ -286,6 +385,9 @@ impl Multicore {
             feeds: Vec::new(),
             pairs: Vec::new(),
             edges: Vec::new(),
+            active: Vec::new(),
+            active_order: Vec::new(),
+            order_pos: Vec::new(),
             ran: 0,
             inst_out: Vec::new(),
             gen_jobs: Vec::new(),
@@ -297,6 +399,8 @@ impl Multicore {
             gen_edges: Vec::new(),
             shared_inst: Vec::new(),
             gen_ran: 0,
+            gen_gate: PhaseGate::default(),
+            mix_gate: PhaseGate::default(),
         };
         m.set_pool(pool, true);
         m
@@ -319,6 +423,8 @@ impl Multicore {
     /// The gate of the engine this one takes over from (an edit swaps engines while playing).
     pub fn keep_gate(&mut self, old: &Multicore) {
         self.gate = old.gate;
+        self.gen_gate = old.gen_gate;
+        self.mix_gate = old.mix_gate;
     }
 
     /// The gate as it stands, for playback that restarts (`Engine::load_gate`).
@@ -387,8 +493,10 @@ impl Multicore {
         }
         self.route_generator_midi(cx, &mut p);
         let voices = p.voices.as_ref().map_or(0, |v| v.0.len());
-        let pool = self.generator_pool().filter(|_| self.gen_jobs.len() + voices.min(2) > 1);
-        if let Some(pool) = pool {
+        let multi = self.gen_jobs.len() + voices.min(2) > 1;
+        let pool = self.generator_pool().filter(|_| multi);
+        let allow_par = !self.follow || (pool.is_some() && self.gen_gate.want_parallel());
+        if let Some(pool) = pool.as_ref().filter(|_| allow_par).cloned() {
             // The voices in a few jobs, after the instruments (which take longer).
             let lanes = pool.workers() + 1;
             let chunk = voices.div_ceil(2 * lanes).max(1);
@@ -412,15 +520,26 @@ impl Multicore {
                 self.keep.clear();
                 self.keep.resize(v.len(), true);
             }
+            let time_par = self.follow && self.gen_gate.should_time_parallel();
+            let t0 = time_par.then(Instant::now);
             match self.generators_on(&pool, cx, p, chunk) {
                 Ok(()) => {
+                    if let Some(t0) = t0 {
+                        self.gen_gate.record_parallel(t0.elapsed().as_nanos() as u64);
+                    }
                     self.gen_ran += 1;
                     return;
                 }
                 Err(p) => return self.generators_serial(cx, p),
             }
         }
-        self.generators_serial(cx, p)
+        if self.follow && pool.is_some() && self.gen_gate.should_time_serial() {
+            let t0 = Instant::now();
+            self.generators_serial(cx, p);
+            self.gen_gate.record_serial(t0.elapsed().as_nanos() as u64);
+        } else {
+            self.generators_serial(cx, p);
+        }
     }
 
     // MIDI Out runs before the receiving generators, regardless of rack order or worker scheduling. The remaining
@@ -521,10 +640,7 @@ impl Multicore {
         // The voices into their tracks, in voice order, then the ones that ended go.
         if let Some((v, _)) = p.voices {
             for (i, voice) in v.iter().enumerate() {
-                let into = &mut p.bus[cx.channels[voice.channel].insert];
-                for (x, s) in into.iter_mut().zip(&self.voice_buf[i]) {
-                    *x += *s;
-                }
+                add_to_bus(&mut p.bus[cx.channels[voice.channel].insert], &self.voice_buf[i]);
             }
             let mut i = 0;
             v.retain(|_| {
@@ -537,20 +653,96 @@ impl Multicore {
 
     /// The tick's mixer: every track in processing order, on one thread or on the pool; whether a slot's delay changed.
     pub fn mix(&mut self, parts: MixParts, cx: &MixCx) -> bool {
-        if self.outbox.len() < parts.tracks.len() {
-            self.outbox.resize_with(parts.tracks.len(), Outbox::default);
+        let n = parts.tracks.len();
+        if self.outbox.len() < n {
+            self.outbox.resize_with(n, Outbox::default);
         }
-        if let Some(pool) = self.mixer_pool() {
-            self.plan(parts.order, parts.tracks);
-            if self.graph.wide() {
-                match self.mix_on(&pool, parts, cx) {
-                    Ok(moved) => return moved,
-                    // The pool is busy with another engine: this tick renders here.
-                    Err(parts) => return self.mix_serial(parts, cx),
+        // Sparse-active filter: advance completely silent trivial tracks in O(1) and schedule only active tracks
+        // and their transitive send / aux-output targets.
+        self.active.clear();
+        self.active.resize(n, false);
+        self.order_pos.clear();
+        self.order_pos.resize(n, u32::MAX);
+        for (idx, &t) in parts.order.iter().enumerate() {
+            if t < n {
+                self.order_pos[t] = idx as u32;
+            }
+        }
+        let mut back_edge = false;
+        let cap_len = parts.capture.as_ref().map_or(0, |c| c.len());
+        for (idx, &t) in parts.order.iter().enumerate() {
+            if !self.active[t] && track_needs_mix(t, &parts.tracks[t], &parts.bus[t], t < cap_len, cx) {
+                self.active[t] = true;
+            }
+            if self.active[t] {
+                let tr = &parts.tracks[t];
+                for r in &tr.routes {
+                    if r.dest < n && r.dest != t {
+                        if self.order_pos[r.dest] < idx as u32 && !self.active[r.dest] {
+                            back_edge = true;
+                        }
+                        self.active[r.dest] = true;
+                    }
+                }
+                for fx in &tr.effects {
+                    for o in &fx.aux_outputs {
+                        if o.dest < n && o.dest != t {
+                            if self.order_pos[o.dest] < idx as u32 && !self.active[o.dest] {
+                                back_edge = true;
+                            }
+                            self.active[o.dest] = true;
+                        }
+                    }
                 }
             }
         }
-        self.mix_serial(parts, cx)
+        self.active_order.clear();
+        if back_edge {
+            self.active_order.extend_from_slice(parts.order);
+        } else {
+            for &t in parts.order {
+                if self.active[t] {
+                    self.active_order.push(t);
+                } else {
+                    advance_silent_track(&mut parts.tracks[t], &mut self.outbox[t], cx.frames, cx.limit);
+                }
+            }
+        }
+        if self.active_order.is_empty() {
+            return false;
+        }
+        let active_order = std::mem::take(&mut self.active_order);
+        let parts = MixParts { order: &active_order, ..parts };
+        let pool = self.mixer_pool().filter(|_| active_order.len() > 1);
+        let allow_par = !self.follow || (pool.is_some() && self.mix_gate.want_parallel());
+        let moved = if let Some(pool) = pool.as_ref().filter(|_| allow_par).cloned() {
+            self.plan(&active_order, parts.tracks);
+            if self.graph.wide() {
+                let time_par = self.follow && self.mix_gate.should_time_parallel();
+                let t0 = time_par.then(Instant::now);
+                match self.mix_on(&pool, parts, cx) {
+                    Ok(moved) => {
+                        if let Some(t0) = t0 {
+                            self.mix_gate.record_parallel(t0.elapsed().as_nanos() as u64);
+                        }
+                        moved
+                    }
+                    // The pool is busy with another engine: this tick renders here.
+                    Err(parts) => self.mix_serial(parts, cx),
+                }
+            } else {
+                self.mix_serial(parts, cx)
+            }
+        } else if self.follow && pool.is_some() && self.mix_gate.should_time_serial() {
+            let t0 = Instant::now();
+            let moved = self.mix_serial(parts, cx);
+            self.mix_gate.record_serial(t0.elapsed().as_nanos() as u64);
+            moved
+        } else {
+            self.mix_serial(parts, cx)
+        };
+        self.active_order = active_order;
+        moved
     }
 
     /// One track after the other; what each puts out reaches its destinations right after it.
@@ -578,9 +770,7 @@ impl Multicore {
                 match *d {
                     // A send to itself adds nothing: the track's audio is out of the bus while it runs.
                     Dest::Track(d) if d != t => {
-                        for (x, s) in bus[d].iter_mut().zip(b) {
-                            *x += *s;
-                        }
+                        add_to_bus(&mut bus[d], b);
                     }
                     Dest::Track(_) => {}
                     Dest::Pair(pr) => {
@@ -594,15 +784,17 @@ impl Multicore {
         moved
     }
 
-    /// Works the graph out again when the routing or a sidechain input changed.
+    /// Works the graph out again when the active set, routing, or a sidechain input changed.
     fn plan(&mut self, order: &[usize], tracks: &[MixTrack]) {
         let n = tracks.len();
         let none = u32::MAX;
         let sig = &mut self.sig_now;
         sig.clear();
         sig.push(n as u32);
+        sig.push(order.len() as u32);
         sig.extend(order.iter().map(|&t| t as u32));
-        for m in tracks {
+        for &t in order {
+            let m = &tracks[t];
             sig.push(u32::from(m.threaded));
             sig.push(m.routes.len() as u32);
             sig.extend(m.routes.iter().map(|r| r.dest as u32));
@@ -617,7 +809,7 @@ impl Multicore {
         }
         std::mem::swap(&mut self.sig, &mut self.sig_now);
         self.pos.clear();
-        self.pos.resize(n, 0);
+        self.pos.resize(n, none);
         for (j, &t) in order.iter().enumerate() {
             self.pos[t] = j as u32;
         }
@@ -625,16 +817,18 @@ impl Multicore {
         // Feeds: the sends into each track from tracks before it. Edges: those, and sidechain inputs either way.
         self.pairs.clear();
         self.edges.clear();
-        for (s, m) in tracks.iter().enumerate() {
+        for &s in order {
+            let m = &tracks[s];
+            let ps = pos[s];
             for r in &m.routes {
-                if r.dest != s && r.dest < n && pos[r.dest] > pos[s] {
-                    self.pairs.push((pos[r.dest], pos[s]));
-                    self.edges.push((pos[s], pos[r.dest]));
+                if r.dest != s && r.dest < n && pos[r.dest] != none && pos[r.dest] > ps {
+                    self.pairs.push((pos[r.dest], ps));
+                    self.edges.push((ps, pos[r.dest]));
                 }
             }
             for f in &m.effects {
-                for k in [f.key, f.main].into_iter().chain(f.aux_inputs.iter().map(|input| input.source)).flatten().filter(|&k| k != s && k < n) {
-                    self.edges.push((pos[k].min(pos[s]), pos[k].max(pos[s])));
+                for k in [f.key, f.main].into_iter().chain(f.aux_inputs.iter().map(|input| input.source)).flatten().filter(|&k| k != s && k < n && pos[k] != none) {
+                    self.edges.push((pos[k].min(ps), pos[k].max(ps)));
                 }
             }
         }
@@ -691,9 +885,7 @@ impl Multicore {
             for (d, b) in out.items.iter().zip(&out.bufs) {
                 match *d {
                     Dest::Track(d) if d != t && self.pos[d] < j as u32 => {
-                        for (x, s) in bus[d].iter_mut().zip(b) {
-                            *x += *s;
-                        }
+                        add_to_bus(&mut bus[d], b);
                     }
                     Dest::Track(_) => {}
                     Dest::Pair(pr) => {

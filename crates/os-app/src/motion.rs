@@ -132,6 +132,42 @@ const SNAP_ARRIVED: f32 = 0.25;
 const SNAP_REST: f64 = 0.5;
 
 #[derive(Default)]
+struct Fx(u64);
+
+impl Hasher for Fx {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        for &b in bytes {
+            h = (h.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+        self.0 = h;
+    }
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(u64::from(i));
+    }
+    #[inline]
+    fn write_u16(&mut self, i: u16) {
+        self.write_u64(u64::from(i));
+    }
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
+}
+
+type FxMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Fx>>;
+
+#[derive(Default)]
 pub struct Motion {
     /// The window being painted: None for the main one, or a detached one.
     win: Option<Win>,
@@ -147,7 +183,7 @@ pub struct Motion {
     /// Pictures of what closed, fading over the frame.
     ghosts: Vec<Ghost>,
     /// What controls last drew, by what they are. Kept while they rest, so that a jump after any time still glides.
-    drawn: HashMap<u64, Drawn>,
+    drawn: FxMap<u64, Drawn>,
     /// Something is being dragged with the mouse: controls follow closely.
     dragging: bool,
     /// Where a drag would drop, and where it just would have, glowing.
@@ -164,7 +200,7 @@ pub struct Motion {
     /// Deleted clips rippling away.
     ripples: Vec<Ripple>,
     /// Clips on their way to where the magnet put them, by what they are known by (a whole selection can be).
-    clip_glides: HashMap<u64, ClipGlide>,
+    clip_glides: FxMap<u64, ClipGlide>,
 }
 
 /// A deleted clip rippling away. It is kept as a clip, so that it scrolls and zooms with the view.
@@ -370,7 +406,7 @@ pub struct MenuDraw {
 
 /// A key for what `v` is (a menu's entries and where it opened, a clip's source).
 pub fn key(v: impl Hash) -> u64 {
-    let mut h = std::hash::DefaultHasher::new();
+    let mut h = Fx::default();
     v.hash(&mut h);
     h.finish()
 }
@@ -881,6 +917,9 @@ impl Motion {
 
     /// The fade `key` moves on by `step` (its value and the time since the last paint give the new value).
     fn hover_step(&mut self, key: u64, on: bool, area: Rect, step: impl Fn(f64, f64) -> f64) -> f64 {
+        if !on && self.hovers.is_empty() {
+            return 0.0;
+        }
         let now = anim::now();
         let win = self.win;
         let pos = self.hovers.iter().position(|h| h.key == key && h.win == win);

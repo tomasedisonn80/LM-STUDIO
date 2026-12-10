@@ -2255,6 +2255,9 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
 /// New peaks from the audio thread: meters rise, fall and hold by elapsed time (`meters::step`). True while any meter
 /// is still moving.
 pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
+    if peaks.is_empty() && s.mixer.meter_at.is_none() && !s.mixer.waveforms {
+        return false;
+    }
     let now = std::time::Instant::now();
     // Long gaps (the app was idle) count as one frame, so a meter does not vanish in a single step.
     let dt = s.mixer.meter_at.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
@@ -2297,7 +2300,15 @@ impl App {
         }
         s.session.transport.select_current_mixer(s.mixer.current_source.min(last));
         self.mixer_requests();
-        self.sync_containers();
+        let rev = self.state.session.project.rev();
+        if !self.state.session.plugins.containers.is_empty() || self.containers_sync_rev != Some(rev) {
+            self.sync_containers();
+            if self.state.session.plugins.containers.is_empty() {
+                self.containers_sync_rev = Some(self.state.session.project.rev());
+            } else {
+                self.containers_sync_rev = None;
+            }
+        }
     }
 
     fn mixer_requests(&mut self) {

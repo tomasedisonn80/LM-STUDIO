@@ -10,7 +10,7 @@
 //!
 // spec: ui/project-loading.md
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
@@ -22,6 +22,7 @@ pub const HOST_BUDGET: std::time::Duration = std::time::Duration::from_millis(12
 
 enum SampleRead {
     Ready(Arc<Sample>),
+    OnDisk,
     Missing,
     Unreadable(String),
 }
@@ -48,30 +49,41 @@ pub struct Loading {
     /// Decodes kept alive until the instances took them (`os_engine::sample::load_shared` hands out live ones).
     held: Vec<Arc<Sample>>,
     unreadable_samples: Vec<String>,
-    queue: Arc<Mutex<Vec<PathBuf>>>,
+    queue: Arc<Mutex<Vec<(PathBuf, bool)>>>,
 }
 
 impl Loading {
     /// Starts decoding the sample files of `project`'s sampler channels on worker threads.
     pub fn start(st: &crate::settings_file::SettingsStore, project: &os_model::Project) -> Loading {
         let samplers: Vec<&os_model::Channel> = project.channels.iter().filter(|c| c.kind.is_sampler()).collect();
-        // The paths Lemon Sampler opens (`plugins::sampler_state`), each once.
-        let files: BTreeSet<String> = samplers
-            .iter()
-            .map(|c| crate::plugins::resolve_sample(st, c.sample_path.as_deref().unwrap_or("")))
-            .filter(|p| !p.is_empty())
-            .collect();
-        let queue = Arc::new(Mutex::new(files.iter().rev().map(PathBuf::from).collect::<Vec<_>>()));
+        // The paths Lemon Sampler opens (`plugins::sampler_state`), each once, tracking whether every channel using
+        // that path keeps it on disk (so streamable uncompressed files are not eagerly decoded into RAM).
+        let mut by_file: BTreeMap<String, bool> = BTreeMap::new();
+        for c in &samplers {
+            let p = crate::plugins::resolve_sample(st, c.sample_path.as_deref().unwrap_or(""));
+            if p.is_empty() {
+                continue;
+            }
+            let keep = c.sound.sampler_flags.unwrap_or(os_model::ChannelSound::DEFAULT_FLAGS) & os_model::ChannelSound::KEEP_ON_DISK != 0
+                && !matches!(c.sound.stretch_mode(), os_model::stretch_mode::STRETCH | os_model::stretch_mode::STRETCH_PRO);
+            by_file.entry(p).and_modify(|all| *all &= keep).or_insert(keep);
+        }
+        let files_len = by_file.len();
+        let queue = Arc::new(Mutex::new(by_file.into_iter().rev().map(|(p, k)| (PathBuf::from(p), k)).collect::<Vec<_>>()));
         let (tx, rx) = channel();
-        let workers = workers(st, files.len());
+        let workers = workers(st, files_len);
         for _ in 0..workers {
             let (queue, tx) = (queue.clone(), tx.clone());
             std::thread::spawn(move || loop {
-                let Some(path) = queue.lock().ok().and_then(|mut q| q.pop()) else { break };
-                let sample = match os_engine::sample::load_shared(&path) {
-                    Ok(sample) => SampleRead::Ready(sample),
-                    Err(error) if path.is_file() => SampleRead::Unreadable(error.to_string()),
-                    Err(_) => SampleRead::Missing,
+                let Some((path, keep_on_disk)) = queue.lock().ok().and_then(|mut q| q.pop()) else { break };
+                let sample = if keep_on_disk && lemon_sampler::stream::Layout::of(&path).is_some() {
+                    SampleRead::OnDisk
+                } else {
+                    match os_engine::sample::load_shared(&path) {
+                        Ok(sample) => SampleRead::Ready(sample),
+                        Err(error) if path.is_file() => SampleRead::Unreadable(error.to_string()),
+                        Err(_) => SampleRead::Missing,
+                    }
                 };
                 let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 if tx.send((name, sample)).is_err() {
@@ -84,7 +96,7 @@ impl Loading {
             + project.mixer.iter().map(|m| m.slots.iter().flatten().count()).sum::<usize>();
         lemon_sampler::set_deferred_builds(true);
         Loading {
-            files: files.len(),
+            files: files_len,
             decoded: 0,
             rows: samplers.len(),
             hosted: 0,
@@ -120,7 +132,7 @@ impl Loading {
             match s {
                 SampleRead::Ready(sample) => self.held.push(sample),
                 SampleRead::Unreadable(error) => self.unreadable_samples.push(error),
-                SampleRead::Missing => {}
+                SampleRead::OnDisk | SampleRead::Missing => {}
             }
         }
         self.decoded >= self.files

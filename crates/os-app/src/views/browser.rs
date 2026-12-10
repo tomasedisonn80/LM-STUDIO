@@ -996,7 +996,9 @@ const SEARCH_ROW: f32 = 27.0;
 
 /// Largest useful scroll offset.
 pub fn max_scroll(s: &State) -> f32 {
-    (rows(s).len() as f32 * ROW_H - list_h(s)).max(0.0)
+    let r = rows(s);
+    let lh = (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0);
+    (r.len() as f32 * ROW_H - lh).max(0.0)
 }
 
 /// A hovered row whose label does not fit scrolls it slowly to its end and back (spec §9): the row, when the hover

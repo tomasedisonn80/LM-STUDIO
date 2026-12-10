@@ -137,6 +137,7 @@ struct Band {
 
 impl Band {
     /// `y = x b0 + (((x1 b1 - y2 a2) + x2 b2) - y1 a1)`, summed in exactly this order (spec: "Equaliser").
+    #[cfg(not(target_arch = "x86_64"))]
     #[inline]
     fn run(&mut self, side: usize, x: f32) -> f32 {
         let [b0, b1, b2, a1, a2] = self.coef;
@@ -145,6 +146,53 @@ impl Band {
         let y = x * b0 + (((s[0] * b1 - s[3] * a2) + s[1] * b2) - s[2] * a1);
         *s = [x, s[0], y, s[2]];
         y as f32
+    }
+
+    /// Processes interleaved stereo frames `[L0, R0, ...]` in place with identical IEEE-754 operation order to `run`.
+    #[inline]
+    fn run_stereo(&mut self, buf: &mut [f32]) {
+        #[cfg(target_arch = "x86_64")]
+        // SAFETY: SSE2 is guaranteed on x86_64; every chunk has 2 `f32`s (8 bytes) for `_mm_loadl_epi64`/`_mm_storel_epi64`.
+        unsafe {
+            use std::arch::x86_64::*;
+            let [b0, b1, b2, a1, a2] = self.coef;
+            let vb0 = _mm_set1_pd(b0);
+            let vb1 = _mm_set1_pd(b1);
+            let vb2 = _mm_set1_pd(b2);
+            let va1 = _mm_set1_pd(a1);
+            let va2 = _mm_set1_pd(a2);
+            let mut x1 = _mm_set_pd(self.state[1][0], self.state[0][0]);
+            let mut x2 = _mm_set_pd(self.state[1][1], self.state[0][1]);
+            let mut y1 = _mm_set_pd(self.state[1][2], self.state[0][2]);
+            let mut y2 = _mm_set_pd(self.state[1][3], self.state[0][3]);
+            for f in buf.chunks_exact_mut(2) {
+                let x = _mm_cvtps_pd(_mm_castsi128_ps(_mm_loadl_epi64(f.as_ptr() as *const __m128i)));
+                let t0 = _mm_sub_pd(_mm_mul_pd(x1, vb1), _mm_mul_pd(y2, va2));
+                let t1 = _mm_add_pd(t0, _mm_mul_pd(x2, vb2));
+                let t2 = _mm_sub_pd(t1, _mm_mul_pd(y1, va1));
+                let y = _mm_add_pd(_mm_mul_pd(x, vb0), t2);
+                x2 = x1;
+                x1 = x;
+                y2 = y1;
+                y1 = y;
+                _mm_storel_epi64(f.as_mut_ptr() as *mut __m128i, _mm_castps_si128(_mm_cvtpd_ps(y)));
+            }
+            let mut tx1 = [0.0f64; 2];
+            let mut tx2 = [0.0f64; 2];
+            let mut ty1 = [0.0f64; 2];
+            let mut ty2 = [0.0f64; 2];
+            _mm_storeu_pd(tx1.as_mut_ptr(), x1);
+            _mm_storeu_pd(tx2.as_mut_ptr(), x2);
+            _mm_storeu_pd(ty1.as_mut_ptr(), y1);
+            _mm_storeu_pd(ty2.as_mut_ptr(), y2);
+            self.state[0] = [tx1[0], tx2[0], ty1[0], ty2[0]];
+            self.state[1] = [tx1[1], tx2[1], ty1[1], ty2[1]];
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        for f in buf.chunks_exact_mut(2) {
+            f[0] = self.run(0, f[0]);
+            f[1] = self.run(1, f[1]);
+        }
     }
 }
 
@@ -171,7 +219,9 @@ impl TrackEq { // This code is a part of L e m o n S t u d i o.
     pub fn new(settings: [[i32; 3]; 3], rate: u32) -> Self {
         let band = |k: usize| {
             let s = settings[k];
-            Band { settings: s, kind: k, coef: design(k, s, rate), state: [[0.0; 4]; 2], running: s[0] != 0, dirty: false, count: None }
+            let running = s[0] != 0;
+            let coef = if running { design(k, s, rate) } else { [1.0, 0.0, 0.0, 0.0, 0.0] };
+            Band { settings: s, kind: k, coef, state: [[0.0; 4]; 2], running, dirty: !running, count: None }
         };
         TrackEq { bands: [band(0), band(1), band(2)], rate }
     }
@@ -224,10 +274,7 @@ impl TrackEq { // This code is a part of L e m o n S t u d i o.
                 band.coef = design(band.kind, band.settings, rate);
                 band.dirty = false;
             }
-            for f in buf.chunks_exact_mut(2) {
-                f[0] = band.run(0, f[0]);
-                f[1] = band.run(1, f[1]);
-            }
+            band.run_stereo(buf);
             for v in band.state.iter_mut().flatten() {
                 if v.abs() < 1.0 / 16_777_216.0 {
                     *v = 0.0;

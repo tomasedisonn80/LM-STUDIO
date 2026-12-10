@@ -306,44 +306,16 @@ impl Chorus {
 
     /// One read of side `s`'s line at `p` (1/4096 of a sample): a straight line between two samples, the difference a
     /// single, the products and the sum in doubles.
-    #[inline]
+    #[cfg(not(target_arch = "x86_64"))]
+    #[inline(always)]
     fn read(line: &[f32; LINE], p: u32) -> f32 {
         let j = ((p >> 12) & MASK) as usize;
         let f = p & MASK;
-        let a = line[j];
-        let d = line[(j + 1) & MASK as usize] - a;
+        // SAFETY: `MASK = LINE - 1 = 4095`.
+        let a = unsafe { *line.get_unchecked(j) };
+        let b = unsafe { *line.get_unchecked((j + 1) & MASK as usize) };
+        let d = b - a;
         (f64::from(a) + f64::from(d) * f64::from(f) * (1.0 / 4096.0)) as f32
-    }
-
-    /// One sample of both sides (spec "Per sample").
-    #[inline]
-    fn sample(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let w = &self.w;
-        let t = tables();
-        let x = [(f64::from(l) * 0.7) as f32, (f64::from(r) * 0.7) as f32];
-        let mut off = [[0u32; 3]; 2];
-        for k in 0..3 {
-            let table = &t[w.shape[k]];
-            let i = self.phase[k] >> 12;
-            off[0][k] = table[(i & MASK) as usize].wrapping_mul(w.depth) >> 9;
-            off[1][k] = table[(i.wrapping_add(w.stereo) & MASK) as usize].wrapping_mul(w.depth) >> 9;
-            self.phase[k] = self.phase[k].wrapping_add(w.step[k]);
-        }
-        let base = ((self.at as u32) << 12).wrapping_sub(w.delay);
-        let mut out = [0.0f32; 2];
-        for s in 0..2 {
-            let low = (x[s] + self.before[s]) * w.gain + w.pole * self.low[s];
-            self.low[s] = low;
-            self.before[s] = x[s];
-            let line = &mut self.line[s];
-            line[self.at] = if w.low_band { low } else { x[s] - low };
-            let [a, b, c] = off[s].map(|o| Chorus::read(line, base.wrapping_sub(o)));
-            let sum = a + b + c;
-            let wet = (f64::from(sum) * 0.6) as f32;
-            out[s] = if w.wet_only { wet } else { wet + x[s] };
-        }
-        self.at = (self.at + 1) & MASK as usize;
-        (out[0], out[1])
     }
 
     /// The end of a block: a crossover value under 1e-11 in magnitude is set to 0.
@@ -355,21 +327,191 @@ impl Chorus {
         }
     }
 
-    /// One block in place.
-    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            (*l, *r) = self.sample(*l, *r);
+    #[inline(always)]
+    fn process_pairs(&mut self, n: usize, mut get: impl FnMut(usize) -> (f32, f32), mut put: impl FnMut(usize, f32, f32)) {
+        if n == 0 {
+            return;
         }
-        self.end_block();
+        let t = tables();
+        let w = self.w;
+        let t0 = &t[w.shape[0]];
+        let t1 = &t[w.shape[1]];
+        let t2 = &t[w.shape[2]];
+        let (mut ph0, mut ph1, mut ph2) = (self.phase[0], self.phase[1], self.phase[2]);
+        let (st0, st1, st2) = (w.step[0], w.step[1], w.step[2]);
+        let (depth, stereo, delay) = (w.depth, w.stereo, w.delay);
+        let (low_band, wet_only) = (w.low_band, w.wet_only);
+        let mut at = self.at;
+        let [line_l, line_r] = &mut self.line;
+
+        #[cfg(target_arch = "x86_64")]
+        {
+            use std::arch::x86_64::*;
+            // SAFETY: SSE2 is baseline on x86_64; all table/line indices are masked by `MASK = 4095 < 4096`.
+            unsafe {
+                let scale07 = _mm_set1_pd(0.7);
+                let scale06 = _mm_set1_pd(0.6);
+                let inv4096 = _mm_set1_pd(1.0 / 4096.0);
+                let gain_ps = _mm_set1_ps(w.gain);
+                let pole_ps = _mm_set1_ps(w.pole);
+                let mut low_ps = _mm_set_ps(0.0, 0.0, self.low[1], self.low[0]);
+                let mut before_ps = _mm_set_ps(0.0, 0.0, self.before[1], self.before[0]);
+                let ll_ptr = line_l.as_mut_ptr();
+                let lr_ptr = line_r.as_mut_ptr();
+                let t0p = t0.as_ptr();
+                let t1p = t1.as_ptr();
+                let t2p = t2.as_ptr();
+
+                #[inline(always)]
+                unsafe fn read_pair(ll: *const f32, lr: *const f32, pl: u32, pr: u32, inv4096: __m128d) -> __m128 {
+                    unsafe {
+                        let jl = ((pl >> 12) & MASK) as usize;
+                        let jr = ((pr >> 12) & MASK) as usize;
+                        let a_ps = _mm_unpacklo_ps(_mm_load_ss(ll.add(jl)), _mm_load_ss(lr.add(jr)));
+                        let b_ps = _mm_unpacklo_ps(
+                            _mm_load_ss(ll.add((jl + 1) & MASK as usize)),
+                            _mm_load_ss(lr.add((jr + 1) & MASK as usize)),
+                        );
+                        let d_pd = _mm_cvtps_pd(_mm_sub_ps(b_ps, a_ps));
+                        let a_pd = _mm_cvtps_pd(a_ps);
+                        let f_pd = _mm_cvtepi32_pd(_mm_set_epi32(0, 0, (pr & MASK) as i32, (pl & MASK) as i32));
+                        _mm_cvtpd_ps(_mm_add_pd(a_pd, _mm_mul_pd(_mm_mul_pd(d_pd, f_pd), inv4096)))
+                    }
+                }
+
+                for i in 0..n {
+                    let (il, ir) = get(i);
+                    let x_ps = _mm_cvtpd_ps(_mm_mul_pd(_mm_set_pd(f64::from(ir), f64::from(il)), scale07));
+
+                    let i0 = ph0 >> 12;
+                    let i1 = ph1 >> 12;
+                    let i2 = ph2 >> 12;
+                    let ol0 = (*t0p.add((i0 & MASK) as usize)).wrapping_mul(depth) >> 9;
+                    let or0 = (*t0p.add((i0.wrapping_add(stereo) & MASK) as usize)).wrapping_mul(depth) >> 9;
+                    let ol1 = (*t1p.add((i1 & MASK) as usize)).wrapping_mul(depth) >> 9;
+                    let or1 = (*t1p.add((i1.wrapping_add(stereo) & MASK) as usize)).wrapping_mul(depth) >> 9;
+                    let ol2 = (*t2p.add((i2 & MASK) as usize)).wrapping_mul(depth) >> 9;
+                    let or2 = (*t2p.add((i2.wrapping_add(stereo) & MASK) as usize)).wrapping_mul(depth) >> 9;
+                    ph0 = ph0.wrapping_add(st0);
+                    ph1 = ph1.wrapping_add(st1);
+                    ph2 = ph2.wrapping_add(st2);
+
+                    let base = ((at as u32) << 12).wrapping_sub(delay);
+
+                    let l_ps = _mm_add_ps(_mm_mul_ps(_mm_add_ps(x_ps, before_ps), gain_ps), _mm_mul_ps(pole_ps, low_ps));
+                    low_ps = l_ps;
+                    before_ps = x_ps;
+                    let feed_ps = if low_band { l_ps } else { _mm_sub_ps(x_ps, l_ps) };
+                    _mm_store_ss(ll_ptr.add(at), feed_ps);
+                    _mm_store_ss(lr_ptr.add(at), _mm_shuffle_ps::<0x55>(feed_ps, feed_ps));
+
+                    let r0 = read_pair(ll_ptr, lr_ptr, base.wrapping_sub(ol0), base.wrapping_sub(or0), inv4096);
+                    let r1 = read_pair(ll_ptr, lr_ptr, base.wrapping_sub(ol1), base.wrapping_sub(or1), inv4096);
+                    let r2 = read_pair(ll_ptr, lr_ptr, base.wrapping_sub(ol2), base.wrapping_sub(or2), inv4096);
+                    let sum_ps = _mm_add_ps(_mm_add_ps(r0, r1), r2);
+                    let wet_ps = _mm_cvtpd_ps(_mm_mul_pd(_mm_cvtps_pd(sum_ps), scale06));
+                    let out_ps = if wet_only { wet_ps } else { _mm_add_ps(wet_ps, x_ps) };
+
+                    put(i, _mm_cvtss_f32(out_ps), _mm_cvtss_f32(_mm_shuffle_ps::<0x55>(out_ps, out_ps)));
+                    at = (at + 1) & MASK as usize;
+                }
+
+                let mut tmp = [0.0f32; 4];
+                _mm_storeu_ps(tmp.as_mut_ptr(), low_ps);
+                self.low = [tmp[0], tmp[1]];
+                _mm_storeu_ps(tmp.as_mut_ptr(), before_ps);
+                self.before = [tmp[0], tmp[1]];
+            }
+            self.phase = [ph0, ph1, ph2];
+            self.at = at;
+            self.end_block();
+            return;
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        {
+            let mut low = self.low;
+            let mut before = self.before;
+            for i in 0..n {
+                let (il, ir) = get(i);
+                let xl = (f64::from(il) * 0.7) as f32;
+                let xr = (f64::from(ir) * 0.7) as f32;
+
+                let i0 = ph0 >> 12;
+                let i1 = ph1 >> 12;
+                let i2 = ph2 >> 12;
+                let ol0 = t0[(i0 & MASK) as usize].wrapping_mul(depth) >> 9;
+                let or0 = t0[(i0.wrapping_add(stereo) & MASK) as usize].wrapping_mul(depth) >> 9;
+                let ol1 = t1[(i1 & MASK) as usize].wrapping_mul(depth) >> 9;
+                let or1 = t1[(i1.wrapping_add(stereo) & MASK) as usize].wrapping_mul(depth) >> 9;
+                let ol2 = t2[(i2 & MASK) as usize].wrapping_mul(depth) >> 9;
+                let or2 = t2[(i2.wrapping_add(stereo) & MASK) as usize].wrapping_mul(depth) >> 9;
+                ph0 = ph0.wrapping_add(st0);
+                ph1 = ph1.wrapping_add(st1);
+                ph2 = ph2.wrapping_add(st2);
+
+                let base = ((at as u32) << 12).wrapping_sub(delay);
+
+                let ll = (xl + before[0]) * w.gain + w.pole * low[0];
+                low[0] = ll;
+                before[0] = xl;
+                line_l[at] = if low_band { ll } else { xl - ll };
+                let sum_l = Chorus::read(line_l, base.wrapping_sub(ol0))
+                    + Chorus::read(line_l, base.wrapping_sub(ol1))
+                    + Chorus::read(line_l, base.wrapping_sub(ol2));
+                let wet_l = (f64::from(sum_l) * 0.6) as f32;
+                let out_l = if wet_only { wet_l } else { wet_l + xl };
+
+                let lr = (xr + before[1]) * w.gain + w.pole * low[1];
+                low[1] = lr;
+                before[1] = xr;
+                line_r[at] = if low_band { lr } else { xr - lr };
+                let sum_r = Chorus::read(line_r, base.wrapping_sub(or0))
+                    + Chorus::read(line_r, base.wrapping_sub(or1))
+                    + Chorus::read(line_r, base.wrapping_sub(or2));
+                let wet_r = (f64::from(sum_r) * 0.6) as f32;
+                let out_r = if wet_only { wet_r } else { wet_r + xr };
+
+                put(i, out_l, out_r);
+                at = (at + 1) & MASK as usize;
+            }
+            self.phase = [ph0, ph1, ph2];
+            self.low = low;
+            self.before = before;
+            self.at = at;
+            self.end_block();
+        }
+    }
+
+    /// One block in place (planar).
+    pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        let n = left.len().min(right.len());
+        let lp = left.as_mut_ptr();
+        let rp = right.as_mut_ptr();
+        // SAFETY: `i < n <= left.len().min(right.len())`.
+        self.process_pairs(
+            n,
+            |i| unsafe { (*lp.add(i), *rp.add(i)) },
+            |i, ol, or| unsafe {
+                *lp.add(i) = ol;
+                *rp.add(i) = or;
+            },
+        );
     }
 }
 
 impl Effect for Chorus {
     fn process(&mut self, buf: &mut [f32]) {
-        for f in buf.chunks_exact_mut(2) {
-            (f[0], f[1]) = self.sample(f[0], f[1]);
-        }
-        self.end_block();
+        let n = buf.len() / 2;
+        let bp = buf.as_mut_ptr();
+        // SAFETY: `2 * i + 1 < buf.len()` for all `i < n`.
+        self.process_pairs(
+            n,
+            |i| unsafe { (*bp.add(2 * i), *bp.add(2 * i + 1)) },
+            |i, ol, or| unsafe {
+                *bp.add(2 * i) = ol;
+                *bp.add(2 * i + 1) = or;
+            },
+        );
     }
 
     /// A slot switched on during the song: FL enables the plugin again, which clears it and draws new phases.

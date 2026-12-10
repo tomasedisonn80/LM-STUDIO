@@ -327,29 +327,36 @@ impl Line {
     fn new(len: usize) -> Line {
         Line { buf: vec![0.0; len.max(1)], pos: 0 }
     }
+    #[inline(always)]
     fn out(&self) -> f32 {
-        self.buf[self.pos]
+        // SAFETY: `self.pos < self.buf.len()` is preserved by `new` and `push`.
+        unsafe { *self.buf.get_unchecked(self.pos) }
     }
+    #[inline(always)]
     fn push(&mut self, v: f32) {
-        self.buf[self.pos] = v;
-        self.pos += 1;
-        if self.pos == self.buf.len() {
-            self.pos = 0;
-        }
+        let len = self.buf.len();
+        // SAFETY: `self.pos < len`.
+        unsafe { *self.buf.get_unchecked_mut(self.pos) = v };
+        let next = self.pos + 1;
+        self.pos = if next == len { 0 } else { next };
     }
+    #[inline(always)]
     fn delay(&mut self, x: f32) -> f32 {
         let y = self.out();
         self.push(x);
         y
     }
+    #[inline(always)]
     fn allpass(&mut self, x: f32, f: f32, b: f32) -> f32 {
         let y = self.out() - f * x;
         self.push(b * y + x);
         y
     }
-    fn tap(&self, k: usize) -> f32 {
-        let n = self.buf.len();
-        self.buf[(self.pos + n - k % n) % n]
+    #[inline(always)]
+    fn tap_mod(&self, k: usize) -> f32 {
+        let idx = if self.pos >= k { self.pos - k } else { self.pos + self.buf.len() - k };
+        // SAFETY: `k < self.buf.len()` and `self.pos < self.buf.len()`, so `idx < self.buf.len()`.
+        unsafe { *self.buf.get_unchecked(idx) }
     }
 }
 
@@ -362,11 +369,12 @@ struct Half {
 
 #[derive(Debug, Clone)]
 pub struct Plate {
-    geom: Geometry,
+    taps_l: [(usize, usize); 7],
+    taps_r: [(usize, usize); 7],
     lines: Vec<Line>,
     pre: Vec<f32>,
     pre_w: usize,
-    predelay: usize,
+    pre_off: usize,
     high_cut: f32,
     low_cut: f32,
     damping: f32,
@@ -425,15 +433,26 @@ impl Plate {
         bass = bass.min(1.0);
         let t = s((500.0 * PI * f64::from(q)).tan());
         let shelf = (t - bass) / (t + bass);
+        let lines: Vec<Line> = geom.lengths.iter().map(|&n| Line::new(n)).collect();
+        let mut taps_l = [(0usize, 0usize); 7];
+        let mut taps_r = [(0usize, 0usize); 7];
+        for i in 0..7 {
+            let (li, lk) = geom.taps_l[i];
+            taps_l[i] = (li, lk % lines[li].buf.len());
+            let (ri, rk) = geom.taps_r[i];
+            taps_r[i] = (ri, rk % lines[ri].buf.len());
+        }
+        let pre_len = predelay + 2;
         Plate {
-            lines: geom.lengths.iter().map(|&n| Line::new(n)).collect(),
+            taps_l,
+            taps_r,
+            lines,
             diffuser: diff(len(0) + len(1), 0.07),
             t0: diff(len(4) + len(8), 0.35),
             t1: diff(len(6) + len(10), 0.51),
-            geom,
-            pre: vec![0.0; predelay + 2],
+            pre: vec![0.0; pre_len],
             pre_w: 0,
-            predelay,
+            pre_off: predelay % pre_len,
             high_cut: lowpass(k[1], ir),
             low_cut,
             damping: lowpass(k[6], ir),
@@ -449,6 +468,7 @@ impl Plate {
         }
     }
 
+    #[inline(always)]
     fn half(h: &mut Half, x: f32, pre: f32, shelf: f32, gain: f32, damping: f32) -> f32 {
         let s = (x - h.s) * shelf + h.x;
         h.x = x;
@@ -458,61 +478,105 @@ impl Plate {
         y
     }
 
-    #[inline]
-    fn tick(&mut self, m: f32) -> (f32, f32) {
-        let n = self.pre.len();
-        let pre = self.pre[(self.pre_w + n - self.predelay % n) % n];
+    /// The reverb of the effects bus, added to the dry bus at the wet level.
+    pub fn run(&mut self, fx: &mut Bus, dry: &mut Bus, n: usize) {
+        let pre_len = self.pre.len();
+        let pre_off = self.pre_off;
         let (shelf, gain, damping, decay) = (self.shelf, self.shelf_gain, self.damping, self.decay);
-        let l = &mut self.lines;
-        let x = l[11].out() * decay;
-        let y = Self::half(&mut self.half_a, x, pre, shelf, gain, damping);
-        let y = l[4].allpass(y, self.t0, self.t0);
-        let y = l[5].delay(y) * decay;
-        let y = l[6].allpass(y, self.t1, self.t1);
-        l[7].push(y);
-        let x = l[7].tap(0) * decay;
-        let y = Self::half(&mut self.half_b, x, pre, shelf, gain, damping);
-        let y = l[8].allpass(y, self.t0, self.t0);
-        let y = l[9].delay(y) * decay;
-        let y = l[10].allpass(y, self.t1, self.t1);
-        l[11].push(y);
-
+        let (t0, t1, df) = (self.t0, self.t1, self.diffuser);
+        let (high_cut, low_cut) = (self.high_cut, self.low_cut);
+        let wet = f64::from(self.wet);
         let k = 1.0 - decay;
         let c06 = k * 0.6 + decay;
         let c025 = k * 0.25 + decay;
         let c07 = k * 0.7 + decay;
         let c02 = k * 0.2 + decay;
         let c05 = k * 0.5 + decay;
-        let g = &self.geom;
-        let tl = |i: usize| l[g.taps_l[i].0].tap(g.taps_l[i].1);
-        let tr = |i: usize| l[g.taps_r[i].0].tap(g.taps_r[i].1);
-        let left = (((tl(0) - c025 * tl(1)) - c07 * tl(2)) - c02 * tl(3)) + c06 * tl(4) + tl(5) + c05 * tl(6);
-        let right = ((((c025 * tr(0) + tr(1)) - c07 * tr(2)) - c02 * tr(3)) - c06 * tr(4)) + tr(5) + c05 * tr(6);
-
-        let x = ((m + 1e-30) - self.lp) * self.high_cut + self.lp;
-        self.lp = x;
-        let a = (x - self.lc_a) * self.low_cut + self.lc_x;
-        self.lc_x = x;
-        self.lc_a = a;
-        let mut x = if self.low_cut != 0.0 { (x - a) * 0.5 + 1e-30 } else { x };
-        let df = self.diffuser;
-        for i in 0..4 {
-            x = l[i].allpass(x, df, df);
-        }
-        self.pre[self.pre_w] = x;
-        self.pre_w = (self.pre_w + 1) % n;
-        (left, right)
-    }
-
-    /// The reverb of the effects bus, added to the dry bus at the wet level.
-    pub fn run(&mut self, fx: &mut Bus, dry: &mut Bus, n: usize) {
+        let taps_l = self.taps_l;
+        let taps_r = self.taps_r;
+        let mut pre_w = self.pre_w;
+        let mut pre_r = if pre_w >= pre_off { pre_w - pre_off } else { pre_w + pre_len - pre_off };
+        let mut lp = self.lp;
+        let mut lc_x = self.lc_x;
+        let mut lc_a = self.lc_a;
+        let mut half_a = self.half_a;
+        let mut half_b = self.half_b;
+        let l = &mut self.lines[..12];
+        let pre_buf = &mut self.pre;
+        let (fx_l, fx_r) = {
+            let (a, b) = fx.split_at_mut(1);
+            (&mut a[0][..n], &mut b[0][..n])
+        };
+        let (dry_l, dry_r) = {
+            let (a, b) = dry.split_at_mut(1);
+            (&mut a[0][..n], &mut b[0][..n])
+        };
         for j in 0..n {
-            let (l, r) = self.tick(fx[0][j] + fx[1][j]);
-            fx[0][j] = l;
-            fx[1][j] = r;
-            dry[0][j] = s(f64::from(l) * f64::from(self.wet) + f64::from(dry[0][j]));
-            dry[1][j] = s(f64::from(r) * f64::from(self.wet) + f64::from(dry[1][j]));
+            // SAFETY: `pre_r < pre_len` and `pre_w < pre_len` are maintained on every step.
+            let pre = unsafe { *pre_buf.get_unchecked(pre_r) };
+            let x = l[11].out() * decay;
+            let y = Self::half(&mut half_a, x, pre, shelf, gain, damping);
+            let y = l[4].allpass(y, t0, t0);
+            let y = l[5].delay(y) * decay;
+            let y = l[6].allpass(y, t1, t1);
+            l[7].push(y);
+            let x = l[7].out() * decay;
+            let y = Self::half(&mut half_b, x, pre, shelf, gain, damping);
+            let y = l[8].allpass(y, t0, t0);
+            let y = l[9].delay(y) * decay;
+            let y = l[10].allpass(y, t1, t1);
+            l[11].push(y);
+
+            let tl0 = l[taps_l[0].0].tap_mod(taps_l[0].1);
+            let tl1 = l[taps_l[1].0].tap_mod(taps_l[1].1);
+            let tl2 = l[taps_l[2].0].tap_mod(taps_l[2].1);
+            let tl3 = l[taps_l[3].0].tap_mod(taps_l[3].1);
+            let tl4 = l[taps_l[4].0].tap_mod(taps_l[4].1);
+            let tl5 = l[taps_l[5].0].tap_mod(taps_l[5].1);
+            let tl6 = l[taps_l[6].0].tap_mod(taps_l[6].1);
+            let left = (((tl0 - c025 * tl1) - c07 * tl2) - c02 * tl3) + c06 * tl4 + tl5 + c05 * tl6;
+
+            let tr0 = l[taps_r[0].0].tap_mod(taps_r[0].1);
+            let tr1 = l[taps_r[1].0].tap_mod(taps_r[1].1);
+            let tr2 = l[taps_r[2].0].tap_mod(taps_r[2].1);
+            let tr3 = l[taps_r[3].0].tap_mod(taps_r[3].1);
+            let tr4 = l[taps_r[4].0].tap_mod(taps_r[4].1);
+            let tr5 = l[taps_r[5].0].tap_mod(taps_r[5].1);
+            let tr6 = l[taps_r[6].0].tap_mod(taps_r[6].1);
+            let right = ((((c025 * tr0 + tr1) - c07 * tr2) - c02 * tr3) - c06 * tr4) + tr5 + c05 * tr6;
+
+            let m = fx_l[j] + fx_r[j];
+            let x = ((m + 1e-30) - lp) * high_cut + lp;
+            lp = x;
+            let a = (x - lc_a) * low_cut + lc_x;
+            lc_x = x;
+            lc_a = a;
+            let mut x = if low_cut != 0.0 { (x - a) * 0.5 + 1e-30 } else { x };
+            x = l[0].allpass(x, df, df);
+            x = l[1].allpass(x, df, df);
+            x = l[2].allpass(x, df, df);
+            x = l[3].allpass(x, df, df);
+            unsafe { *pre_buf.get_unchecked_mut(pre_w) = x };
+            pre_w += 1;
+            if pre_w == pre_len {
+                pre_w = 0;
+            }
+            pre_r += 1;
+            if pre_r == pre_len {
+                pre_r = 0;
+            }
+
+            fx_l[j] = left;
+            fx_r[j] = right;
+            dry_l[j] = s(f64::from(left) * wet + f64::from(dry_l[j]));
+            dry_r[j] = s(f64::from(right) * wet + f64::from(dry_r[j]));
         }
+        self.pre_w = pre_w;
+        self.lp = lp;
+        self.lc_x = lc_x;
+        self.lc_a = lc_a;
+        self.half_a = half_a;
+        self.half_b = half_b;
     }
 }
 
@@ -544,6 +608,7 @@ pub struct Section {
     counter: i64,
     pub started_send: bool,
     eqbuf: Vec<f32>,
+    delay_in: Bus,
 }
 
 impl Section {
@@ -586,6 +651,7 @@ impl Section {
             counter: 0,
             started_send: false,
             eqbuf: Vec::new(),
+            delay_in: [Vec::new(), Vec::new()],
         }
     }
 
@@ -645,13 +711,19 @@ impl Section {
         }
         let mut after_serial = false;
         for (_, d) in self.delays.iter_mut() {
-            let input = (awake || after_serial).then_some(&*fx);
-            let input: Option<Bus> = input.map(|b| [b[0][..m].to_vec(), b[1][..m].to_vec()]);
+            let has_in = awake || after_serial;
+            if has_in {
+                for ch in 0..2 {
+                    self.delay_in[ch].clear();
+                    self.delay_in[ch].extend_from_slice(&fx[ch][..m]);
+                }
+            }
+            let input = has_in.then_some(&self.delay_in);
             if d.serial {
-                d.run(input.as_ref(), fx, m);
+                d.run(input, fx, m);
                 after_serial = true;
             } else {
-                d.run(input.as_ref(), dry, m);
+                d.run(input, dry, m);
             }
         }
         if let Some(p) = &mut self.plate {

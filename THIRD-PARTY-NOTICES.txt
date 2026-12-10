@@ -878,6 +878,7 @@ offers a choice, the text below is of the licence Lemon Studio takes it under.
 Crates that only run while building (build scripts and their libraries) are
 listed too.
 The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
+The patched nih_plug crate is built from vendor/nih-plug.
 
   ab_glyph 0.2.32 (Apache-2.0)
   ab_glyph_rasterizer 0.1.10 (Apache-2.0)

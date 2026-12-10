@@ -26,7 +26,9 @@ use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{JoinHandle, Thread};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
 thread_local! {
     static AUDIO: Cell<bool> = const { Cell::new(false) };
@@ -126,6 +128,8 @@ pub struct Graph {
     next: Vec<u32>,
     /// Some two jobs can run at once (else running the jobs in order on one thread is as fast).
     wide: bool,
+    /// Maximum number of jobs at any single dependency level (caps how many workers Pool::run wakes).
+    max_parallel: usize,
     /// Per job: runs on the rendering thread only (lane 0).
     pinned: Vec<bool>,
     /// A run: predecessors still to finish per job, the queue of jobs ready (job + 1; 0 = being written), its read and
@@ -175,7 +179,8 @@ impl Graph {
         for &l in &self.level {
             self.per[l as usize] += 1;
         }
-        self.wide = self.per.iter().any(|&c| c > 1);
+        self.max_parallel = self.per.iter().copied().max().unwrap_or(0) as usize;
+        self.wide = self.max_parallel > 1;
         self.pinned.clear();
         self.pinned.resize(n, false);
         while self.pending.len() < n {
@@ -231,7 +236,7 @@ impl Graph {
 
     fn push(&self, j: usize) {
         let (tail, ready) = if self.pinned[j] { (&self.tail0, &self.ready0) } else { (&self.tail, &self.ready) };
-        let i = tail.fetch_add(1, Ordering::AcqRel);
+        let i = tail.fetch_add(1, Ordering::SeqCst);
         ready[i].store(j as u32 + 1, Ordering::Release);
     }
 }
@@ -247,6 +252,7 @@ struct Batch {
 /// One worker's place: asleep (parked) or not, and its thread to wake.
 struct Sleeper {
     asleep: AtomicBool,
+    work_asleep: AtomicBool,
     thread: OnceLock<Thread>,
 }
 
@@ -259,50 +265,66 @@ struct Shared {
     taken: AtomicBool,
     stop: AtomicBool,
     batch: UnsafeCell<Batch>,
+    /// Calling thread handle for lane 0 wakeups during a run (valid only while `taken` is true and workers are inside).
+    main_thread: UnsafeCell<Option<Thread>>,
+    main_asleep: AtomicBool,
+    /// Count of threads currently parked inside `work()`.
+    work_waiters: AtomicUsize,
+    /// Number of workers permitted to join the current run (`1..=sleepers.len()`).
+    active_workers: AtomicUsize,
     sleepers: Box<[Sleeper]>,
     /// The first panic of a run's jobs, raised again on the rendering thread.
     panic: Mutex<Option<Box<dyn Any + Send>>>,
-    /// How long a worker spins after a run before it parks.
-    spin: Duration,
 }
 
-// SAFETY: `batch` is written only by the thread that holds `taken`, between runs (no worker is inside then); workers
-// read it during the run it belongs to (see `Pool::run`).
+// SAFETY: `batch` and `main_thread` are written only by the thread that holds `taken`, between runs (no worker is
+// inside then); workers read them during the run they belong to (see `Pool::run`).
 unsafe impl Sync for Shared {}
 unsafe impl Send for Shared {}
+
+struct LazySpawn {
+    workers: usize,
+    init: Option<ThreadInit>,
+}
 
 /// Worker threads for rendering on several cores. Shared by engines: one runs on it at a time, another meanwhile renders
 /// on its own thread (the results are the same either way).
 pub struct Pool {
     shared: Arc<Shared>,
-    handles: Vec<JoinHandle<()>>,
+    workers_cap: usize,
+    started: AtomicBool,
+    lazy: Mutex<Option<LazySpawn>>,
+    handles: Mutex<Vec<JoinHandle<()>>>,
 }
 
 /// A worker's start: the program's own setup for rendering threads (priority, platform registration).
 pub type ThreadInit = Arc<dyn Fn() + Send + Sync>;
 
-/// A thread with no job ready sleeps once it has waited this long (a job taking long: a plugin's first block), and for
-/// this long at a time. The kernel's cap on a real-time thread and the program's watchdog count from a thread's last
-/// sleep: spinning here, every thread waiting for one slow job looks like a runaway, and all of them lose their priority.
-const WAIT_BEFORE_REST: Duration = Duration::from_millis(2);
-const REST: Duration = Duration::from_micros(50);
+/// Park timeout while waiting on a long-running dependency job: periodic voluntary context switches satisfy real-time
+/// watchdogs while burning ~0% CPU until woken by `wake_work`.
+const WORK_PARK_TIMEOUT: Duration = Duration::from_millis(15);
 
-/// How long workers spin after a run before parking: the next tick of a stream filling its buffer comes within it.
-const SPIN: Duration = Duration::from_micros(200);
+/// Spin iterations a worker performs after a run before parking (~10-20 us without calling `clock_gettime`).
+const WORKER_SPIN_ITERS: u32 = 1024;
 
 impl Pool {
-    /// A pool of `workers` threads, each started with `init`.
-    pub fn new(workers: usize, init: Option<ThreadInit>) -> Arc<Pool> {
-        let shared = Arc::new(Shared {
+    fn make_shared(workers: usize) -> Arc<Shared> {
+        Arc::new(Shared {
             generation: AtomicU64::new(0),
             inside: AtomicUsize::new(0),
             taken: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             batch: UnsafeCell::new(Batch { graph: std::ptr::null(), ctx: std::ptr::null(), call: nothing }),
-            sleepers: (0..workers).map(|_| Sleeper { asleep: AtomicBool::new(false), thread: OnceLock::new() }).collect(),
+            main_thread: UnsafeCell::new(None),
+            main_asleep: AtomicBool::new(false),
+            work_waiters: AtomicUsize::new(0),
+            active_workers: AtomicUsize::new(0),
+            sleepers: (0..workers).map(|_| Sleeper { asleep: AtomicBool::new(false), work_asleep: AtomicBool::new(false), thread: OnceLock::new() }).collect(),
             panic: Mutex::new(None),
-            spin: SPIN,
-        });
+        })
+    }
+
+    fn spawn_workers(shared: &Arc<Shared>, workers: usize, init: Option<ThreadInit>) -> Vec<JoinHandle<()>> {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {
             let w = handles.len();
@@ -318,12 +340,51 @@ impl Pool {
                 handles.push(h);
             }
         }
-        Arc::new(Pool { shared, handles })
+        handles
+    }
+
+    /// A pool of `workers` threads, each started with `init`.
+    pub fn new(workers: usize, init: Option<ThreadInit>) -> Arc<Pool> {
+        let shared = Self::make_shared(workers);
+        let handles = Self::spawn_workers(&shared, workers, init);
+        let workers_cap = handles.len();
+        Arc::new(Pool {
+            shared,
+            workers_cap,
+            started: AtomicBool::new(true),
+            lazy: Mutex::new(None),
+            handles: Mutex::new(handles),
+        })
+    }
+
+    /// A pool of up to `workers` threads whose OS threads (and `init`) are spawned lazily on the first `run()`.
+    /// Idle sessions and single-threaded workloads incur zero background threads or real-time setup overhead.
+    pub fn new_lazy(workers: usize, init: Option<ThreadInit>) -> Arc<Pool> {
+        let shared = Self::make_shared(workers);
+        Arc::new(Pool {
+            shared,
+            workers_cap: workers,
+            started: AtomicBool::new(workers == 0),
+            lazy: Mutex::new((workers > 0).then_some(LazySpawn { workers, init })),
+            handles: Mutex::new(Vec::new()),
+        })
+    }
+
+    #[cold]
+    fn ensure_started(&self) {
+        let Ok(mut lazy) = self.lazy.lock() else { return };
+        if let Some(cfg) = lazy.take() {
+            let spawned = Self::spawn_workers(&self.shared, cfg.workers, cfg.init);
+            if let Ok(mut h) = self.handles.lock() {
+                *h = spawned;
+            }
+            self.started.store(true, Ordering::Release);
+        }
     }
 
     /// The pool's worker threads.
     pub fn workers(&self) -> usize {
-        self.handles.len()
+        self.workers_cap
     }
 
     /// Runs every job of `graph` as `job(j, lane)` (lane 0: the calling thread, 1.. the workers), each once its
@@ -337,15 +398,23 @@ impl Pool {
         if sh.taken.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
             return false;
         }
+        if !self.started.load(Ordering::Acquire) {
+            self.ensure_started();
+        }
         unsafe fn call<F: Fn(usize, usize)>(ctx: *const (), j: usize, lane: usize) {
             unsafe { (*(ctx as *const F))(j, lane) }
         }
         graph.reset();
         let batch = Batch { graph, ctx: job as *const F as *const (), call: call::<F> };
-        // SAFETY: no worker is inside a run (the last run waited for them), so none reads the batch now.
-        unsafe { *sh.batch.get() = batch };
+        // SAFETY: no worker is inside a run (the last run waited for them), so none reads batch or main_thread now.
+        unsafe {
+            *sh.batch.get() = batch;
+            *sh.main_thread.get() = Some(std::thread::current());
+        }
+        let active = graph.max_parallel.saturating_sub(1).max(1).min(sh.sleepers.len());
+        sh.active_workers.store(active, Ordering::Relaxed);
         sh.generation.fetch_add(1, Ordering::SeqCst);
-        for s in sh.sleepers.iter() {
+        for s in &sh.sleepers[..active] {
             if s.asleep.load(Ordering::SeqCst) {
                 if let Some(t) = s.thread.get() {
                     t.unpark();
@@ -354,8 +423,18 @@ impl Pool {
         }
         work(sh, graph, batch, 0);
         sh.generation.fetch_add(1, Ordering::SeqCst);
+        wake_work(sh);
+        let mut spins = 0u32;
         while sh.inside.load(Ordering::SeqCst) != 0 {
-            std::hint::spin_loop();
+            spins += 1;
+            if spins < 256 {
+                std::hint::spin_loop();
+            } else {
+                std::thread::yield_now();
+            }
+        }
+        unsafe {
+            *sh.main_thread.get() = None;
         }
         sh.taken.store(false, Ordering::Release);
         if let Some(p) = sh.panic.lock().ok().and_then(|mut p| p.take()) {
@@ -368,25 +447,51 @@ impl Pool {
 impl Drop for Pool {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::SeqCst);
+        if let Ok(mut lazy) = self.lazy.lock() {
+            *lazy = None;
+        }
         for s in self.shared.sleepers.iter() {
             if let Some(t) = s.thread.get() {
                 t.unpark();
             }
         }
-        for h in self.handles.drain(..) {
-            let _ = h.join();
+        if let Ok(mut handles) = self.handles.lock() {
+            for h in handles.drain(..) {
+                let _ = h.join();
+            }
         }
     }
 }
 
 unsafe fn nothing(_: *const (), _: usize, _: usize) {}
 
+#[inline]
+fn wake_work(sh: &Shared) {
+    if sh.work_waiters.load(Ordering::SeqCst) == 0 {
+        return;
+    }
+    if sh.main_asleep.load(Ordering::SeqCst) {
+        // SAFETY: `main_thread` is live while any worker is inside a run or on lane 0 itself.
+        if let Some(t) = unsafe { (*sh.main_thread.get()).as_ref() } {
+            t.unpark();
+        }
+    }
+    let active = sh.active_workers.load(Ordering::Relaxed).min(sh.sleepers.len());
+    for s in &sh.sleepers[..active] {
+        if s.work_asleep.load(Ordering::SeqCst) {
+            if let Some(t) = s.thread.get() {
+                t.unpark();
+            }
+        }
+    }
+}
+
 /// Takes ready jobs of the run and runs them until every job has finished. The rendering thread (lane 0) takes the
 /// pinned ones first; the workers never do.
 fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
     let n = graph.n;
     let mut idle = 0u32;
-    let mut waiting: Option<Instant> = None;
+    let asleep_flag = if lane == 0 { &sh.main_asleep } else { &sh.sleepers[lane - 1].work_asleep };
     while graph.done.load(Ordering::Acquire) < n {
         if lane == 0 {
             let h = graph.head0.load(Ordering::Relaxed);
@@ -400,20 +505,27 @@ fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
                 };
                 run_job(sh, graph, batch, j, lane);
                 idle = 0;
-                waiting = None;
                 continue;
             }
         }
         let h = graph.head.load(Ordering::Relaxed);
         if h >= graph.tail.load(Ordering::Acquire) {
-            // Nothing ready: the jobs running now free the next ones.
+            // Nothing ready: spin briefly for fast handoffs, then park until woken by a successor or completion.
             idle += 1;
-            if idle < 4096 {
+            if idle < 1024 {
                 std::hint::spin_loop();
-            } else if waiting.get_or_insert_with(Instant::now).elapsed() < WAIT_BEFORE_REST {
-                std::thread::yield_now();
             } else {
-                std::thread::sleep(REST);
+                asleep_flag.store(true, Ordering::SeqCst);
+                sh.work_waiters.fetch_add(1, Ordering::SeqCst);
+                let still_empty = graph.done.load(Ordering::SeqCst) < n
+                    && graph.head.load(Ordering::SeqCst) >= graph.tail.load(Ordering::SeqCst)
+                    && (lane != 0 || graph.head0.load(Ordering::SeqCst) >= graph.tail0.load(Ordering::SeqCst));
+                if still_empty {
+                    std::thread::park_timeout(WORK_PARK_TIMEOUT);
+                }
+                asleep_flag.store(false, Ordering::SeqCst);
+                sh.work_waiters.fetch_sub(1, Ordering::SeqCst);
+                idle = 0;
             }
             continue;
         }
@@ -429,7 +541,6 @@ fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
         };
         run_job(sh, graph, batch, j, lane);
         idle = 0;
-        waiting = None;
     }
 }
 
@@ -441,40 +552,45 @@ fn run_job(sh: &Shared, graph: &Graph, batch: Batch, j: usize, lane: usize) {
             slot.get_or_insert(p);
         }
     }
+    let mut pushed = false;
     for &s in graph.successors(j) {
         if graph.pending[s as usize].fetch_sub(1, Ordering::AcqRel) == 1 {
             graph.push(s as usize);
+            pushed = true;
         }
     }
-    graph.done.fetch_add(1, Ordering::AcqRel);
+    let done = graph.done.fetch_add(1, Ordering::SeqCst) + 1;
+    if pushed || done == graph.n {
+        wake_work(sh);
+    }
 }
 
 fn worker(sh: &Shared, w: usize) {
     let me = &sh.sleepers[w];
     let mut seen = 0u64;
     loop {
-        // Wait for a run other than the last one: spin a while, then park.
-        let started = Instant::now();
+        // Wait for a run other than the last one: spin briefly, then park.
         let mut spins = 0u32;
         let g = loop {
             if sh.stop.load(Ordering::Acquire) {
                 return;
             }
             let g = sh.generation.load(Ordering::SeqCst);
-            if g & 1 == 1 && g != seen {
+            if g & 1 == 1 && g != seen && w < sh.active_workers.load(Ordering::Relaxed) {
                 break g;
             }
             spins += 1;
-            if spins % 64 != 0 || started.elapsed() < sh.spin {
+            if spins < WORKER_SPIN_ITERS {
                 std::hint::spin_loop();
                 continue;
             }
             me.asleep.store(true, Ordering::SeqCst);
             let g = sh.generation.load(Ordering::SeqCst);
-            if !(g & 1 == 1 && g != seen) && !sh.stop.load(Ordering::SeqCst) {
+            if !(g & 1 == 1 && g != seen && w < sh.active_workers.load(Ordering::Relaxed)) && !sh.stop.load(Ordering::SeqCst) {
                 std::thread::park();
             }
             me.asleep.store(false, Ordering::SeqCst);
+            spins = 0;
         };
         seen = g;
         sh.inside.fetch_add(1, Ordering::SeqCst);

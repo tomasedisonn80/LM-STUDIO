@@ -24,7 +24,8 @@ pub(crate) use timing::{TakeTick, TakeTiming, TICK_RING};
 
 /// One producer, one consumer ring: the device's callback pushes, the writer thread pops; neither locks.
 pub struct Ring<T = f32> {
-    buf: Box<[UnsafeCell<T>]>,
+    buf: OnceLock<Box<[UnsafeCell<T>]>>,
+    len: usize,
     /// Items written and read so far (the slot is the count modulo the length).
     head: AtomicUsize,
     tail: AtomicUsize,
@@ -36,7 +37,18 @@ unsafe impl<T: Copy + Send> Sync for Ring<T> {}
 
 impl<T: Copy + Default> Ring<T> {
     pub(crate) fn new(len: usize) -> Self {
-        Self { buf: (0..len.max(1)).map(|_| UnsafeCell::new(T::default())).collect(), head: AtomicUsize::new(0), tail: AtomicUsize::new(0) }
+        let r = Self::new_lazy(len);
+        r.ensure();
+        r
+    }
+
+    /// A ring whose backing buffer is allocated on `ensure()` (off the audio thread) rather than at construction.
+    pub(crate) fn new_lazy(len: usize) -> Self {
+        Self { buf: OnceLock::new(), len: len.max(1), head: AtomicUsize::new(0), tail: AtomicUsize::new(0) }
+    }
+
+    pub(crate) fn ensure(&self) {
+        let _ = self.buf.get_or_init(|| (0..self.len).map(|_| UnsafeCell::new(T::default())).collect());
     }
 
     /// The total items accepted by the ring, including those already read. Producer only.
@@ -51,12 +63,13 @@ impl<T: Copy + Default> Ring<T> {
 
     /// Pushes `n` items, the `k`-th being `at(k)`, as far as there is room; returns how many went in. Producer only.
     pub(crate) fn push_with(&self, n: usize, mut at: impl FnMut(usize) -> T) -> usize {
+        let Some(buf) = self.buf.get() else { return 0 };
         let head = self.head.load(Ordering::Relaxed);
-        let free = self.buf.len() - (head - self.tail.load(Ordering::Acquire));
+        let free = buf.len() - (head - self.tail.load(Ordering::Acquire));
         let n = n.min(free);
         for k in 0..n {
             // Safety: the slot is free (the consumer has read past it) and only this producer writes.
-            unsafe { *self.buf[(head + k) % self.buf.len()].get() = at(k) };
+            unsafe { *buf[(head + k) % buf.len()].get() = at(k) };
         }
         self.head.store(head + n, Ordering::Release);
         n
@@ -68,8 +81,9 @@ impl<T: Copy + Default> Ring<T> {
         if tail == self.head.load(Ordering::Acquire) {
             return None;
         }
+        let buf = self.buf.get()?;
         // Safety: the producer published this slot and cannot reuse it before the tail moves.
-        let item = unsafe { *self.buf[tail % self.buf.len()].get() };
+        let item = unsafe { *buf[tail % buf.len()].get() };
         if !ready(item) {
             return None;
         }
@@ -81,8 +95,12 @@ impl<T: Copy + Default> Ring<T> {
     pub(crate) fn pop_into(&self, out: &mut Vec<T>) {
         let tail = self.tail.load(Ordering::Relaxed);
         let head = self.head.load(Ordering::Acquire);
+        if tail == head {
+            return;
+        }
+        let Some(buf) = self.buf.get() else { return };
         // Safety: slots between tail and head were written and published by the producer.
-        out.extend((tail..head).map(|i| unsafe { *self.buf[i % self.buf.len()].get() }));
+        out.extend((tail..head).map(|i| unsafe { *buf[i % buf.len()].get() }));
         self.tail.store(head, Ordering::Release);
     }
 
@@ -176,7 +194,7 @@ pub fn capture() -> &'static Capture {
 impl Capture {
     fn new(capacity: usize) -> Self {
         Self {
-            ring: Ring::new(capacity),
+            ring: Ring::new_lazy(capacity),
             origin: AtomicUsize::new(0),
             loss: CaptureLoss::new(),
             consumer: Mutex::new(()),
@@ -194,6 +212,7 @@ impl Capture {
         self.stop();
         let _consumer = self.consumer.lock().unwrap_or_else(|e| e.into_inner());
         self.wait_for_writer();
+        self.ring.ensure();
         self.ring.clear();
         self.origin.store(self.ring.written(), Ordering::Relaxed);
         self.loss.clear();

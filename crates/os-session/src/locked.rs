@@ -7,13 +7,28 @@
 //! The edits move to commands one area at a time; when the last module's allowance goes, `get_mut` goes too
 //! (specs `roadmap/control-plane.md`, part 2, steps 3 and 14).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use os_model::Project;
 
-pub struct Locked(Project, Option<&'static std::panic::Location<'static>>);
+static NEXT_REV: AtomicU64 = AtomicU64::new(1);
+
+#[inline]
+fn next_rev() -> u64 {
+    NEXT_REV.fetch_add(1, Ordering::Relaxed)
+}
+
+pub struct Locked(Project, Option<&'static std::panic::Location<'static>>, u64);
 
 impl Locked {
     pub fn new(project: Project) -> Self {
-        Locked(project, None)
+        Locked(project, None, next_rev())
+    }
+
+    /// Monotonic revision bumped whenever the project is created, restored, or mutated through `Locked`.
+    #[inline]
+    pub fn rev(&self) -> u64 {
+        self.2
     }
 
     /// The project to change in place, past the commands. Marks it written, from where (`take_written`).
@@ -21,6 +36,7 @@ impl Locked {
     #[track_caller]
     pub fn get_mut(&mut self) -> &mut Project {
         self.1.get_or_insert(std::panic::Location::caller());
+        self.2 = next_rev();
         &mut self.0
     }
 
@@ -31,6 +47,7 @@ impl Locked {
         let changed = f(&mut self.0);
         if changed {
             self.1.get_or_insert(std::panic::Location::caller());
+            self.2 = next_rev();
         }
         changed
     }
@@ -43,7 +60,7 @@ impl Locked {
     /// The lock on `project` put back as it was, written at `at` (`written_at`): for what changes the project only to
     /// take it back (a dry run, a saved copy).
     pub fn restored(project: Project, at: Option<&'static std::panic::Location<'static>>) -> Self {
-        Locked(project, at)
+        Locked(project, at, next_rev())
     }
 
     /// The mark put back as it was (`written_at`) after a change that was taken back.
@@ -73,7 +90,7 @@ impl std::fmt::Debug for Locked {
 
 impl Default for Locked {
     fn default() -> Self {
-        Locked(Project::default(), None)
+        Locked(Project::default(), None, next_rev())
     }
 }
 

@@ -62,12 +62,16 @@ pub fn new_tracks(s: &crate::session::Session) -> impl Iterator<Item = u16> + '_
 
 /// The audio tracks linked to mixer track `m`, top to bottom.
 pub fn audio_tracks_of(s: &crate::session::Session, m: u16) -> Vec<u16> {
-    (0..TRACKS).filter(|&t| audio_mixer(s, t) == Some(m)).collect()
+    let Some(a) = s.project.arrangement() else { return Vec::new() };
+    let lim = a.tracks.len().min(usize::from(TRACKS));
+    a.tracks[..lim].iter().enumerate().filter_map(|(i, tr)| (tr.link.audio_mixer() == Some(m)).then_some(i as u16)).collect()
 }
 
 /// The instrument track of channel `ch` (its index), the first when there are several.
 pub fn instrument_track_of(s: &crate::session::Session, ch: u16) -> Option<u16> {
-    (0..TRACKS).find(|&t| link(s, t).instrument_channel() == Some(ch))
+    let a = s.project.arrangement()?;
+    let lim = a.tracks.len().min(usize::from(TRACKS));
+    a.tracks[..lim].iter().position(|tr| tr.link.instrument_channel() == Some(ch)).map(|i| i as u16)
 }
 
 /// Mixer tracks Assign to new Audio track(s) can take: inserts not yet linked (the master is left out).

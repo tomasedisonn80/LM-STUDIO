@@ -120,7 +120,285 @@ pub fn load_bounded(path: &Path, max_frames: usize) -> Result<Sample, SampleErro
     load_inner(path, DecodeLimit::Frames(max_frames))
 }
 
+#[derive(Clone, Copy)]
+enum WavFmt {
+    U8,
+    I16,
+    I24,
+    I32,
+    F32,
+    F64,
+}
+
+impl WavFmt {
+    #[inline]
+    fn bytes(self) -> usize {
+        match self {
+            WavFmt::U8 => 1,
+            WavFmt::I16 => 2,
+            WavFmt::I24 => 3,
+            WavFmt::I32 | WavFmt::F32 => 4,
+            WavFmt::F64 => 8,
+        }
+    }
+
+    #[inline]
+    fn sample(self, b: &[u8]) -> f32 {
+        match self {
+            WavFmt::U8 => (f32::from(b[0]) - 128.0) * (1.0 / 128.0),
+            WavFmt::I16 => f32::from(i16::from_le_bytes([b[0], b[1]])) * (1.0 / 32768.0),
+            WavFmt::I24 => (i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f32 * (1.0 / 8_388_608.0),
+            WavFmt::I32 => (f64::from(i32::from_le_bytes([b[0], b[1], b[2], b[3]])) * (1.0 / 2_147_483_648.0)) as f32,
+            WavFmt::F32 => f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            WavFmt::F64 => f64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]) as f32,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct WavPcm {
+    fmt: WavFmt,
+    channels: usize,
+    rate: u32,
+    block: usize,
+    frames: usize,
+}
+
+/// Parses an uncompressed PCM / IEEE-float RIFF WAVE header directly without allocating the audio body.
+fn parse_wav_header(f: &mut std::fs::File) -> Option<WavPcm> {
+    let file_len = f.metadata().ok()?.len();
+    let mut head = [0u8; 12];
+    f.read_exact(&mut head).ok()?;
+    if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+        return None;
+    }
+    let word = |d: &[u8], i: usize| u16::from_le_bytes([d[i], d[i + 1]]);
+    let long = |d: &[u8], i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+    let mut fmt_info: Option<(WavFmt, usize, u32, usize)> = None;
+    let mut chunk = [0u8; 8];
+    let mut fmt_buf = [0u8; 64];
+    while f.read_exact(&mut chunk).is_ok() {
+        let len = u64::from(long(&chunk, 4));
+        match &chunk[0..4] {
+            b"fmt " => {
+                if len < 16 || len > 1 << 16 {
+                    return None;
+                }
+                let read_len = (len as usize).min(fmt_buf.len());
+                f.read_exact(&mut fmt_buf[..read_len]).ok()?;
+                let skip = (len + (len & 1)) - read_len as u64;
+                if skip > 0 {
+                    f.seek(SeekFrom::Current(skip as i64)).ok()?;
+                }
+                let d = &fmt_buf[..read_len];
+                let (ch, rate, align, bits) = (usize::from(word(d, 2)), long(d, 4), usize::from(word(d, 12)), word(d, 14));
+                if ch == 0 || rate == 0 {
+                    return None;
+                }
+                let (tag, valid) = match word(d, 0) {
+                    0xFFFE if read_len >= 26 => (word(d, 24), word(d, 18)),
+                    0xFFFE => return None,
+                    t => (t, bits),
+                };
+                let fmt = match (tag, bits) {
+                    (1, 8) => WavFmt::U8,
+                    (1, 16) => WavFmt::I16,
+                    (1, 24) => WavFmt::I24,
+                    (1, 32) => WavFmt::I32,
+                    (3, 32) => WavFmt::F32,
+                    (3, 64) => WavFmt::F64,
+                    _ => return None,
+                };
+                let block = fmt.bytes() * ch;
+                if valid != bits || align != block {
+                    return None;
+                }
+                fmt_info = Some((fmt, ch, rate, block));
+            }
+            b"data" => {
+                let (fmt, channels, rate, block) = fmt_info?;
+                let data_offset = f.stream_position().ok()?;
+                let avail = file_len.saturating_sub(data_offset);
+                let data_bytes = len.min(avail) as usize;
+                let frames = data_bytes / block;
+                if frames == 0 {
+                    return None;
+                }
+                return Some(WavPcm { fmt, channels, rate, block, frames });
+            }
+            _ => {
+                f.seek(SeekFrom::Current((len + (len & 1)) as i64)).ok()?;
+            }
+        }
+    }
+    None
+}
+
+/// Decodes uncompressed PCM/float WAV files in 64 KB chunks directly into exact-capacity stereo `Vec<f32>` buffers,
+/// avoiding both `std::fs::read` (full-file RAM copy) and Symphonia's packet/demux overhead.
+fn try_load_wav(path: &Path, limit: DecodeLimit) -> Result<Option<Sample>, SampleError> {
+    let mut f = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
+    let Some(w) = parse_wav_header(&mut f) else { return Ok(None) };
+    let target_frames = match limit {
+        DecodeLimit::Unbounded => w.frames,
+        DecodeLimit::Frames(max) => {
+            if w.frames > max {
+                return Err(SampleError::Decode { path: path.to_owned(), message: "The audio exceeds the decoded frame limit".into() });
+            }
+            w.frames
+        }
+        DecodeLimit::Prefix(dur) => w.frames.min((dur.as_secs_f64() * f64::from(w.rate)).ceil() as usize),
+    };
+    let mut left = Vec::with_capacity(target_frames);
+    let mut right = Vec::with_capacity(target_frames);
+    let chunk_frames = (65536 / w.block).max(1).min(target_frames.max(1));
+    let mut raw = vec![0u8; chunk_frames * w.block];
+    let mut rem = target_frames;
+    let bps = w.fmt.bytes();
+    while rem > 0 {
+        let take = rem.min(chunk_frames);
+        let bytes = &mut raw[..take * w.block];
+        if f.read_exact(bytes).is_err() {
+            break;
+        }
+        match (w.fmt, w.channels) {
+            (WavFmt::I16, 2) => {
+                for fr in bytes.chunks_exact(4) {
+                    left.push(f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0));
+                    right.push(f32::from(i16::from_le_bytes([fr[2], fr[3]])) * (1.0 / 32768.0));
+                }
+            }
+            (WavFmt::I16, 1) => {
+                for fr in bytes.chunks_exact(2) {
+                    let v = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
+                    left.push(v);
+                    right.push(v);
+                }
+            }
+            (WavFmt::I24, 2) => {
+                for fr in bytes.chunks_exact(6) {
+                    left.push((i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * (1.0 / 8_388_608.0));
+                    right.push((i32::from_le_bytes([0, fr[3], fr[4], fr[5]]) >> 8) as f32 * (1.0 / 8_388_608.0));
+                }
+            }
+            (WavFmt::I24, 1) => {
+                for fr in bytes.chunks_exact(3) {
+                    let v = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * (1.0 / 8_388_608.0);
+                    left.push(v);
+                    right.push(v);
+                }
+            }
+            (WavFmt::F32, 2) => {
+                for fr in bytes.chunks_exact(8) {
+                    left.push(f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]));
+                    right.push(f32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]));
+                }
+            }
+            (WavFmt::F32, 1) => {
+                for fr in bytes.chunks_exact(4) {
+                    let v = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                    left.push(v);
+                    right.push(v);
+                }
+            }
+            (_, ch) => {
+                for fr in bytes.chunks_exact(w.block) {
+                    let l = w.fmt.sample(&fr[..bps]);
+                    let r = if ch > 1 { w.fmt.sample(&fr[bps..2 * bps]) } else { l };
+                    left.push(l);
+                    right.push(r);
+                }
+            }
+        }
+        rem -= take;
+    }
+    if left.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Sample { rate: w.rate, left, right }))
+}
+
+/// Streams waveform min/max peaks (per `per` frames of mono mix `(l + r) * 0.5`) directly from an uncompressed PCM
+/// WAV file in 64 KB chunks without loading the full sample into RAM. Returns `None` for non-PCM or unreadable files.
+pub fn wav_peaks(path: &Path, per: usize) -> Option<(u32, usize, Vec<(f32, f32)>)> {
+    if per == 0 {
+        return None;
+    }
+    let mut f = std::fs::File::open(path).ok()?;
+    let w = parse_wav_header(&mut f)?;
+    let total_chunks = w.frames.div_ceil(per);
+    let mut peaks = Vec::with_capacity(total_chunks);
+    // Align read buffer to a whole number of `per`-frame peak buckets.
+    let buckets_per_read = (65536 / (w.block * per)).max(1);
+    let chunk_frames = buckets_per_read * per;
+    let mut raw = vec![0u8; chunk_frames * w.block];
+    let bps = w.fmt.bytes();
+    let mut rem = w.frames;
+    while rem > 0 {
+        let take = rem.min(chunk_frames);
+        let bytes = &mut raw[..take * w.block];
+        if f.read_exact(bytes).is_err() {
+            return None;
+        }
+        let mut frame_off = 0;
+        while frame_off < take {
+            let bucket = (take - frame_off).min(per);
+            let slice = &bytes[frame_off * w.block..(frame_off + bucket) * w.block];
+            let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+            match (w.fmt, w.channels) {
+                (WavFmt::I16, 2) => {
+                    for fr in slice.chunks_exact(4) {
+                        let l = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
+                        let r = f32::from(i16::from_le_bytes([fr[2], fr[3]])) * (1.0 / 32768.0);
+                        let v = (l + r) * 0.5;
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                }
+                (WavFmt::I16, 1) => {
+                    for fr in slice.chunks_exact(2) {
+                        let v = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                }
+                (WavFmt::F32, 2) => {
+                    for fr in slice.chunks_exact(8) {
+                        let l = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                        let r = f32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]);
+                        let v = (l + r) * 0.5;
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                }
+                (WavFmt::F32, 1) => {
+                    for fr in slice.chunks_exact(4) {
+                        let v = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                }
+                (_, ch) => {
+                    for fr in slice.chunks_exact(w.block) {
+                        let l = w.fmt.sample(&fr[..bps]);
+                        let v = if ch > 1 { (l + w.fmt.sample(&fr[bps..2 * bps])) * 0.5 } else { l };
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                }
+            }
+            peaks.push((lo, hi));
+            frame_off += bucket;
+        }
+        rem -= take;
+    }
+    Some((w.rate, w.frames, peaks))
+}
+
 fn load_inner(path: &Path, limit: DecodeLimit) -> Result<Sample, SampleError> {
+    if let Some(s) = try_load_wav(path, limit)? {
+        return Ok(s);
+    }
     let bytes = std::fs::read(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
     let decode_err = |message: String| SampleError::Decode { path: path.to_owned(), message };
     if let Some(vw) = vorbis_in_wav(&bytes) {
@@ -185,6 +463,10 @@ pub fn length(path: &Path) -> Option<(u64, u32)> {
 /// The length the file's headers give, without decoding it.
 fn header_length(path: &Path) -> Option<(u64, u32)> {
     let mut file = std::fs::File::open(path).ok()?;
+    if let Some(w) = parse_wav_header(&mut file) {
+        return Some((w.frames as u64, w.rate));
+    }
+    file.rewind().ok()?;
     // A WavPack file that starts with a block without audio: that block's format is not the stream's.
     let mut head = [0u8; 24];
     if file.read_exact(&mut head).is_ok() && &head[..4] == b"wvpk" && head[20..24] == [0; 4] {
@@ -446,6 +728,9 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>, limit: DecodeLimit) -> Result<Sampl
 /// Decode the beginning of a file directly from disk for a time-limited preview.
 /// Formats with special header or padding handling use the regular decoder.
 fn load_prefix(path: &Path, limit: Duration) -> Option<Sample> {
+    if let Ok(Some(s)) = try_load_wav(path, DecodeLimit::Prefix(limit)) {
+        return Some(s);
+    }
     let ext = path.extension()?.to_str()?;
     if !["wav", "flac", "ogg", "aif", "aiff"].iter().any(|name| ext.eq_ignore_ascii_case(name)) {
         return None;

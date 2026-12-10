@@ -49,6 +49,7 @@ struct Shell {
     window: Option<Rc<Window>>,
     surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     canvas: Option<Canvas>,
+    canvas_size: (u32, u32),
     mods: ModifiersState,
     last_click: Instant,
     /// While a scroll-bar right-drag runs: the physical cursor position it is held at, and the
@@ -527,8 +528,8 @@ impl Shell {
     /// Ticks the app, asks for a frame when one is due and sets the next wake-up: from `about_to_wait`, or from a
     /// watchdog wake while a modal loop holds up winit's (`held`, see `stall`).
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
-        // Animate while playing; otherwise repaint a few times a second (peaks, clock).
-        let ms = if self.app.animating() { 16 } else { 100 };
+        // Animate while playing; otherwise match the CPU panel's idle cadence (input/MIDI/audio events wake immediately).
+        let ms = if self.app.animating() { 16 } else { 250 };
         let now = Instant::now();
         let mut wake = now + Duration::from_millis(ms);
         // Unsaved changes were answered (or there were none): the window closes.
@@ -1111,8 +1112,10 @@ impl ApplicationHandler for Shell {
                 let ch = size.height.saturating_sub(inset.1 + inset.3).max(1);
                 let off = (inset.0 as usize, inset.1 as usize);
                 let stride = size.width as usize;
+                let direct = cfg!(target_endian = "little");
                 if self.canvas.is_none() {
-                    match Canvas::new(cw, ch, scale) {
+                    let (init_w, init_h) = if direct { (1, 1) } else { (cw, ch) };
+                    match Canvas::new(init_w, init_h, scale) {
                         Ok(c) => self.canvas = Some(c),
                         Err(e) => {
                             eprintln!("lemonstudio: {e}");
@@ -1122,8 +1125,17 @@ impl ApplicationHandler for Shell {
                     }
                 }
                 let canvas = self.canvas.as_mut().expect("canvas");
-                if canvas.pixmap.width() != cw || canvas.pixmap.height() != ch || canvas.scale != scale {
-                    canvas.resize(cw, ch, scale);
+                let resized = if direct {
+                    self.canvas_size != (cw, ch) || canvas.scale != scale
+                } else {
+                    canvas.pixmap.width() != cw || canvas.pixmap.height() != ch || canvas.scale != scale
+                };
+                if resized {
+                    if direct {
+                        self.canvas_size = (cw, ch);
+                    } else {
+                        canvas.resize(cw, ch, scale);
+                    }
                     self.app.invalidate();
                     // Main GUI scaling changed: docked plugin windows follow (spec: ui/ui-scaling.md §3).
                     self.app.state.editor_host.set_scale(&mut self.app.state.session.plugins, scale);
@@ -1134,80 +1146,144 @@ impl ApplicationHandler for Shell {
                     self.frame = frame_interval(monitor.as_ref().and_then(|m| m.refresh_rate_millihertz()));
                     self.frame_monitor = monitor;
                 }
-                // Paint changed regions, or refresh a clean canvas on an external redraw request.
-                let damage = self.app.take_window_damage();
+                let mut damage = self.app.take_window_damage();
                 let t_paint = Instant::now();
-                if damage.is_some() {
-                    self.frame_start = t_paint;
-                }
-                if let Some(d) = &damage {
-                    self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
-                    self.app.paint_region(canvas, d.as_deref());
-                    #[cfg(plugin_windows)]
-                    self.app.sync_lift(canvas);
-                }
-                // A scrolled playlist moved its pixels instead of repainting them: the buffer moves them too.
-                let moved = self.app.take_moved();
-                let t_present = Instant::now();
-                if let Some(surface) = self.surface.as_mut() {
-                    if surface.resize(w, h).is_ok() {
-                        if let Ok(mut buf) = surface.buffer_mut() {
-                            // The buffer holds the last frame only when its age is 1. Wayland hands out two or
-                            // more buffers in turn (age 2 and up): such a buffer lacks what was painted since
-                            // it was last shown, so it gets the whole canvas.
-                            let age = buf.age();
-                            // A docked plugin window moved: what it uncovered needs the whole canvas.
-                            #[cfg(plugin_windows)]
-                            let exposed = crate::frames::take_exposed();
-                            #[cfg(not(plugin_windows))]
-                            let exposed = false;
-                            match &damage {
-                                Some(Some(rects)) if age == 1 && !exposed => {
-                                    let mut present = Vec::with_capacity(rects.len() + moved.len());
-                                    let mut show = |(x, y, w, h): (usize, usize, usize, usize)| {
-                                        if let (Some(width), Some(height)) = (NonZeroU32::new(w as u32), NonZeroU32::new(h as u32)) {
-                                            present.push(softbuffer::Rect { x: (x + off.0) as u32, y: (y + off.1) as u32, width, height });
-                                        }
-                                    };
-                                    // The buffer holds the canvas as it was before this paint: moving the same pixels
-                                    // keeps them equal, then the damage is copied over.
-                                    let mut areas = Vec::with_capacity(moved.len());
-                                    let (ox, oy) = (off.0 as i32, off.1 as i32);
-                                    let at = |(x0, y0, x1, y1): (i32, i32, i32, i32)| (x0 + ox, y0 + oy, x1 + ox, y1 + oy);
-                                    for m in &moved {
-                                        let (x0, y0, x1, y1) = os_ui::shift_area(m.area, canvas.scale, (cw, ch));
-                                        let keep: Vec<_> = m.keep.iter().map(|k| at(os_ui::keep_area(*k, canvas.scale, (cw, ch)))).collect();
-                                        os_ui::shift_pixels(&mut buf[..], stride, at((x0, y0, x1, y1)), m.dx, m.dy, &keep);
-                                        let a = (x0 as usize, y0 as usize, (x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
-                                        areas.push(a);
-                                        show(a);
-                                    }
-                                    let inside_moved = |p: (usize, usize, usize, usize)| {
-                                        areas.iter().any(|a| a.0 <= p.0 && a.1 <= p.1 && p.0 + p.2 <= a.0 + a.2 && p.1 + p.3 <= a.1 + a.3)
-                                    };
-                                    for r in rects {
-                                        let px = canvas.device_rect(*r);
-                                        canvas.copy_region_to_xrgb_at(&mut buf, stride, px, off);
-                                        if !inside_moved(px) {
-                                            show(px);
-                                        }
-                                    }
-                                    let _ = if present.is_empty() { buf.present() } else { buf.present_with_damage(&present) };
+                let mut t_present = t_paint;
+                let mut moved = Vec::new();
+                let mut log_px = 0usize;
+                if direct {
+                    if let Some(surface) = self.surface.as_mut() {
+                        if surface.resize(w, h).is_ok() {
+                            if let Ok(mut buf) = surface.buffer_mut() {
+                                let age = buf.age();
+                                #[cfg(plugin_windows)]
+                                let exposed = crate::frames::take_exposed();
+                                #[cfg(not(plugin_windows))]
+                                let exposed = false;
+                                if age != 1 || exposed {
+                                    damage = Some(None);
                                 }
-                                // Nothing painted (the OS asked for a redraw): the buffer already
-                                // holds the last frame unless it was discarded.
-                                // Linux: an uncovered part of the main window shows nothing until presented again.
-                                None => {
-                                    if age != 1 || (cfg!(target_os = "linux") && exposed) {
-                                        canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
+                                if damage.is_some() {
+                                    self.frame_start = t_paint;
+                                }
+                                let mut present = Vec::new();
+                                if let Some(d) = &damage {
+                                    let (dpx, pres) = canvas.paint_into_xrgb(&mut buf, stride, off, cw, ch, scale, |canvas| {
+                                        self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
+                                        self.app.paint_region(canvas, d.as_deref());
+                                        #[cfg(plugin_windows)]
+                                        self.app.sync_lift(canvas);
+                                        moved = self.app.take_moved();
+                                        let mut px_total = 0usize;
+                                        let mut rects_out = Vec::new();
+                                        if let Some(rects) = d.as_deref() {
+                                            rects_out.reserve(rects.len() + moved.len());
+                                            let mut areas = Vec::with_capacity(moved.len());
+                                            let mut push_rect = |(x, y, w, h): (usize, usize, usize, usize)| {
+                                                if let (Some(width), Some(height)) = (NonZeroU32::new(w as u32), NonZeroU32::new(h as u32)) {
+                                                    rects_out.push(softbuffer::Rect { x: (x + off.0) as u32, y: (y + off.1) as u32, width, height });
+                                                }
+                                            };
+                                            for m in &moved {
+                                                let (x0, y0, x1, y1) = os_ui::shift_area(m.area, canvas.scale, (cw, ch));
+                                                let a = (x0 as usize, y0 as usize, (x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
+                                                areas.push(a);
+                                                push_rect(a);
+                                            }
+                                            let inside_moved = |p: (usize, usize, usize, usize)| {
+                                                areas.iter().any(|a| a.0 <= p.0 && a.1 <= p.1 && p.0 + p.2 <= a.0 + a.2 && p.1 + p.3 <= a.1 + a.3)
+                                            };
+                                            for r in rects {
+                                                let px = canvas.device_rect(*r);
+                                                px_total += px.2 * px.3;
+                                                if !inside_moved(px) {
+                                                    push_rect(px);
+                                                }
+                                            }
+                                        }
+                                        (px_total, rects_out)
+                                    });
+                                    log_px = dpx;
+                                    present = pres;
+                                    if d.is_none() {
                                         draw_border(&mut buf, stride, size.height as usize, inset);
                                     }
-                                    let _ = buf.present();
                                 }
-                                _ => {
-                                    canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
-                                    draw_border(&mut buf, stride, size.height as usize, inset);
-                                    let _ = buf.present();
+                                t_present = Instant::now();
+                                let _ = match &damage {
+                                    Some(Some(_)) if !present.is_empty() => buf.present_with_damage(&present),
+                                    _ => buf.present(),
+                                };
+                            }
+                        }
+                    }
+                } else {
+                    // Big-endian fallback: paint into Canvas's RGBA pixmap and copy to softbuffer.
+                    if damage.is_some() {
+                        self.frame_start = t_paint;
+                    }
+                    if let Some(d) = &damage {
+                        self.app.canvas_off = (self.inset.0 as i32, self.inset.1 as i32);
+                        self.app.paint_region(canvas, d.as_deref());
+                        #[cfg(plugin_windows)]
+                        self.app.sync_lift(canvas);
+                        if let Some(rs) = d.as_deref() {
+                            log_px = rs.iter().map(|r| canvas.device_rect(*r)).map(|(_, _, w, h)| w * h).sum();
+                        }
+                    }
+                    moved = self.app.take_moved();
+                    t_present = Instant::now();
+                    if let Some(surface) = self.surface.as_mut() {
+                        if surface.resize(w, h).is_ok() {
+                            if let Ok(mut buf) = surface.buffer_mut() {
+                                let age = buf.age();
+                                #[cfg(plugin_windows)]
+                                let exposed = crate::frames::take_exposed();
+                                #[cfg(not(plugin_windows))]
+                                let exposed = false;
+                                match &damage {
+                                    Some(Some(rects)) if age == 1 && !exposed => {
+                                        let mut present = Vec::with_capacity(rects.len() + moved.len());
+                                        let mut show = |(x, y, w, h): (usize, usize, usize, usize)| {
+                                            if let (Some(width), Some(height)) = (NonZeroU32::new(w as u32), NonZeroU32::new(h as u32)) {
+                                                present.push(softbuffer::Rect { x: (x + off.0) as u32, y: (y + off.1) as u32, width, height });
+                                            }
+                                        };
+                                        let mut areas = Vec::with_capacity(moved.len());
+                                        let (ox, oy) = (off.0 as i32, off.1 as i32);
+                                        let at = |(x0, y0, x1, y1): (i32, i32, i32, i32)| (x0 + ox, y0 + oy, x1 + ox, y1 + oy);
+                                        for m in &moved {
+                                            let (x0, y0, x1, y1) = os_ui::shift_area(m.area, canvas.scale, (cw, ch));
+                                            let keep: Vec<_> = m.keep.iter().map(|k| at(os_ui::keep_area(*k, canvas.scale, (cw, ch)))).collect();
+                                            os_ui::shift_pixels(&mut buf[..], stride, at((x0, y0, x1, y1)), m.dx, m.dy, &keep);
+                                            let a = (x0 as usize, y0 as usize, (x1 - x0).max(0) as usize, (y1 - y0).max(0) as usize);
+                                            areas.push(a);
+                                            show(a);
+                                        }
+                                        let inside_moved = |p: (usize, usize, usize, usize)| {
+                                            areas.iter().any(|a| a.0 <= p.0 && a.1 <= p.1 && p.0 + p.2 <= a.0 + a.2 && p.1 + p.3 <= a.1 + a.3)
+                                        };
+                                        for r in rects {
+                                            let px = canvas.device_rect(*r);
+                                            canvas.copy_region_to_xrgb_at(&mut buf, stride, px, off);
+                                            if !inside_moved(px) {
+                                                show(px);
+                                            }
+                                        }
+                                        let _ = if present.is_empty() { buf.present() } else { buf.present_with_damage(&present) };
+                                    }
+                                    None => {
+                                        if age != 1 || (cfg!(target_os = "linux") && exposed) {
+                                            canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
+                                            draw_border(&mut buf, stride, size.height as usize, inset);
+                                        }
+                                        let _ = buf.present();
+                                    }
+                                    _ => {
+                                        canvas.copy_region_to_xrgb_at(&mut buf, stride, (0, 0, cw as usize, ch as usize), off);
+                                        draw_border(&mut buf, stride, size.height as usize, inset);
+                                        let _ = buf.present();
+                                    }
                                 }
                             }
                         }
@@ -1221,9 +1297,8 @@ impl ApplicationHandler for Shell {
                         None => "none".to_string(),
                         Some(None) => format!("full {}", u64::from(cw) * u64::from(ch)),
                         Some(Some(rs)) => {
-                            let px: usize = rs.iter().map(|r| canvas.device_rect(*r)).map(|(_, _, w, h)| w * h).sum();
                             let blit = if moved.is_empty() { String::new() } else { format!(" blit{}", moved.len()) };
-                            format!("rects{} {px}{blit}", rs.len())
+                            format!("rects{} {log_px}{blit}", rs.len())
                         }
                     };
                     let ms = |a: Instant, b: Instant| b.duration_since(a).as_secs_f64() * 1000.0;
@@ -1800,8 +1875,44 @@ fn name_audio_streams() {
     }
 }
 
+/// Linux (glibc): keep per-thread malloc arenas compact, release freed heap pages promptly, and disable speculative
+/// kernel read-ahead (`MADV_RANDOM`) on our own binary's read-only/executable mappings so unused built-in plugins and
+/// export codecs are not prefaulted into `RssFile`.
+#[cfg(target_os = "linux")]
+fn tune_allocator() {
+    #[cfg(target_env = "gnu")]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+        libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
+    }
+    if let (Ok(exe), Ok(maps)) = (std::fs::read_link("/proc/self/exe"), std::fs::read_to_string("/proc/self/maps")) {
+        let exe_s = exe.to_string_lossy();
+        for line in maps.lines() {
+            if !line.ends_with(exe_s.as_ref()) {
+                continue;
+            }
+            let mut parts = line.split_whitespace();
+            let (Some(range), Some(perms)) = (parts.next(), parts.next()) else { continue };
+            if perms != "r-xp" && perms != "r--p" {
+                continue;
+            }
+            let Some((a, b)) = range.split_once('-') else { continue };
+            let (Ok(start), Ok(end)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) else { continue };
+            if end > start {
+                // SAFETY: `start..end` is our own process's read-only/executable file mapping from `/proc/self/maps`.
+                unsafe {
+                    libc::madvise(start as *mut libc::c_void, end - start, libc::MADV_RANDOM);
+                }
+            }
+        }
+    }
+}
+
 /// The program: what `lemonstudio` runs.
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    tune_allocator();
     #[cfg(target_os = "linux")]
     name_audio_streams();
     #[cfg(windows)]
@@ -1967,6 +2078,7 @@ pub fn run() {
         window: None,
         surface: None,
         canvas: None,
+        canvas_size: (0, 0),
         mods: ModifiersState::default(),
         last_click: Instant::now() - Duration::from_secs(10),
         lock: None,

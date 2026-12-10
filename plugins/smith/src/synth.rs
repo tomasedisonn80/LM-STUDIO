@@ -875,10 +875,7 @@ impl Note {
         // The first table.
         let len = table_len(top, quality);
         let plan = plan_for(len);
-        let mut ifft = match spare.iffts.iter().position(|f| f.len() == len) {
-            Some(i) => spare.iffts.swap_remove(i),
-            None => Ifft::new(plan.clone()),
-        };
+        let mut ifft = spare.take_ifft(plan.clone());
         let mut spec = spare.specs.pop().unwrap_or_default();
         spec.clear();
         spec.resize(top + 1, [0.0f32; 2]);
@@ -887,6 +884,12 @@ impl Note {
         ifft.finish();
         let mut ta = spare.tables.pop().unwrap_or_default();
         guarded(&ifft, &mut ta);
+        let note_ifft = if ctx.offline {
+            spare.put_ifft(ifft);
+            None
+        } else {
+            Some(ifft)
+        };
 
         // The unison.
         let phs = (f64::from(st.ints[U_PHS]) / 128.0 * value(A_U_PHASE)).clamp(0.0, 1.0);
@@ -926,13 +929,10 @@ impl Note {
             shaped: false,
             running: false,
             plan,
-            ifft: Some(ifft),
+            ifft: note_ifft,
             spec,
             ta,
-            tb: spare.tables.pop().map(|mut t| {
-                t.clear();
-                t
-            }).unwrap_or_default(),
+            tb: Vec::new(),
             sa: 1.0,
             sb: 1.0,
             sn: 1.0,
@@ -956,7 +956,19 @@ impl Note {
             patch,
         };
         note.set_rates(ctx, false);
-        note.first_frame(ctx);
+        note.first_frame(ctx, spare);
+        if !note.building {
+            if let Some(ifft) = note.ifft.take() {
+                spare.put_ifft(ifft);
+            }
+            if !note.two && !note.tb.is_empty() {
+                let mut tb = std::mem::take(&mut note.tb);
+                tb.clear();
+                if spare.tables.len() < 4 {
+                    spare.tables.push(tb);
+                }
+            }
+        }
         note
     }
 
@@ -1002,12 +1014,12 @@ impl Note {
             }
         }
         if self.alt_on {
-            let f = (-span / tau).exp() as f32;
+            let f = exact_exp(-span / tau) as f32;
             rates.iter_mut().for_each(|v| *v = f);
         } else {
-            self.step = (-low * span).exp();
+            self.step = exact_exp(-low * span);
             for v in rates.iter_mut() {
-                *v = (-f64::from(*v) * span).exp() as f32;
+                *v = exact_exp(-f64::from(*v) * span) as f32;
             }
         }
         self.fac = rates;
@@ -1015,20 +1027,39 @@ impl Note {
     }
 
     /// The frames from the note's start: the first fades to the lines at its end, which a note needs to play at all.
-    fn first_frame(&mut self, ctx: &Ctx) {
+    fn first_frame(&mut self, ctx: &Ctx, spare: &mut Spare) {
         if !self.running {
             return;
         }
         self.sb = self.step;
         if self.shaped {
             self.make_lines(ctx);
-            let ifft = self.ifft.as_mut().expect("a note's first table has been made");
-            ifft.finish();
-            guarded(ifft, &mut self.tb);
-            self.two = true;
-            self.building = false;
+            self.finish_spec_into_tb(spare);
         }
         self.next_table(ctx);
+    }
+
+    /// Finishes the spectrum currently in `self.spec[..=self.top_now]` into `self.tb`, borrowing a shared `Ifft`
+    /// from `spare` when `self.ifft` is `None` (offline mode).
+    fn finish_spec_into_tb(&mut self, spare: &mut Spare) {
+        if self.tb.capacity() == 0 {
+            if let Some(mut t) = spare.tables.pop() {
+                t.clear();
+                self.tb = t;
+            }
+        }
+        if let Some(ifft) = &mut self.ifft {
+            ifft.finish();
+            guarded(ifft, &mut self.tb);
+        } else {
+            let mut ifft = spare.take_ifft(self.plan.clone());
+            ifft.load(&self.spec[..=self.top_now]);
+            ifft.finish();
+            guarded(&ifft, &mut self.tb);
+            spare.put_ifft(ifft);
+        }
+        self.two = true;
+        self.building = false;
     }
 
     /// One step of the lines, loaded for making into a table.
@@ -1037,8 +1068,10 @@ impl Note {
         let nyquist = if self.folds { usize::MAX } else { (0.5 * ctx.rate / (self.f0 * self.widest())) as usize };
         let top = self.top;
         self.top_now = fill_spec(&mut self.spec, &self.a, top, nyquist, self.r);
-        let ifft = self.ifft.get_or_insert_with(|| Ifft::new(self.plan.clone()));
-        ifft.load(&self.spec[..=self.top_now]);
+        if !ctx.offline {
+            let ifft = self.ifft.get_or_insert_with(|| Ifft::new(self.plan.clone()));
+            ifft.load(&self.spec[..=self.top_now]);
+        }
         self.building = true;
         self.passes_done = 0;
     }
@@ -1052,26 +1085,21 @@ impl Note {
     }
 
     /// `tb` takes the table that has been made, if one has.
-    fn take_table(&mut self) {
+    fn take_table(&mut self, spare: &mut Spare) {
         if self.building {
-            if let Some(ifft) = &mut self.ifft {
-                ifft.finish();
-                guarded(ifft, &mut self.tb);
-                self.two = true;
-            }
-            self.building = false;
+            self.finish_spec_into_tb(spare);
         }
         self.sb = self.sn;
     }
 
     /// A frame ends: the next fades from where this one ended.
-    fn knot(&mut self, ctx: &Ctx) {
+    fn knot(&mut self, ctx: &Ctx, spare: &mut Spare) {
         if self.two {
             std::mem::swap(&mut self.ta, &mut self.tb);
             self.two = false;
         }
         self.sa = self.sb;
-        self.take_table();
+        self.take_table(spare);
         self.frame_at = 0;
         if self.release_due {
             self.release_due = false;
@@ -1091,7 +1119,7 @@ impl Note {
     /// The lines take up the release's rates. A new frame starts now from where the level is, and fades to the table made
     /// next under the old rates: only after it do the new rates sound. With no time for the table, the note takes them up
     /// at the frame's end.
-    fn take_release(&mut self, ctx: &Ctx, credit: &mut f64) {
+    fn take_release(&mut self, ctx: &Ctx, credit: &mut f64, spare: &mut Spare) {
         let cost = self.table_cost();
         if *credit < cost {
             self.release_due = true;
@@ -1108,7 +1136,7 @@ impl Note {
         } else {
             self.sa += (self.sb - self.sa) * w;
         }
-        self.take_table();
+        self.take_table(spare);
         self.frame_at = 0;
         self.set_rates(ctx, true);
         self.next_table(ctx);
@@ -1161,7 +1189,7 @@ impl Note {
     }
 
     /// The control block's work.
-    fn control(&mut self, ctx: &Ctx, credit: &mut f64) {
+    fn control(&mut self, ctx: &Ctx, credit: &mut f64, spare: &mut Spare) {
         let live = &ctx.patch.st;
         let dt = if self.first { 0.0 } else { 1.0 };
         // Mod X and Y.
@@ -1183,7 +1211,7 @@ impl Note {
         // Link timbre release to volume decay.
         if live.link_release && !self.timbre_released && self.arts[A_VOLUME].env_on && self.arts[A_VOLUME].env.passed_decay {
             self.timbre_released = true;
-            self.take_release(ctx, credit);
+            self.take_release(ctx, credit, spare);
         }
         // Pitch. The key and velocity maps move it four times as far as the X and Y maps, the envelope and the LFO.
         let fixed = f64::from(self.arts[A_PITCH].fixed);
@@ -1339,7 +1367,7 @@ impl Note {
         }
     }
 
-    fn release(&mut self, ctx: &Ctx, credit: &mut f64) {
+    fn release(&mut self, ctx: &Ctx, credit: &mut f64, spare: &mut Spare) {
         if self.released {
             return;
         }
@@ -1351,7 +1379,7 @@ impl Note {
         }
         if !self.timbre_released {
             self.timbre_released = true;
-            self.take_release(ctx, credit);
+            self.take_release(ctx, credit, spare);
         }
     }
 }
@@ -1386,10 +1414,7 @@ fn start_place(r: i32, lines: usize, level: impl Fn(usize) -> f64, spare: &mut S
         let v = (0.5 * level(k)) as f32;
         spec[k] = [v * h[k][0], v * h[k][1]];
     }
-    let mut ifft = match spare.iffts.iter().position(|f| f.len() == size) {
-        Some(i) => spare.iffts.swap_remove(i),
-        None => Ifft::new(plan_for(size)),
-    };
+    let mut ifft = spare.take_ifft(plan_for(size));
     ifft.load(&spec);
     ifft.finish();
     let mut wave = spare.tables.pop().unwrap_or_default();
@@ -1404,7 +1429,7 @@ fn start_place(r: i32, lines: usize, level: impl Fn(usize) -> f64, spare: &mut S
     }
     spare.tables.push(wave);
     spare.specs.push(spec);
-    spare.iffts.push(ifft);
+    spare.put_ifft(ifft);
     best.1 as f64 / size as f64
 }
 
@@ -1416,12 +1441,12 @@ fn mod_index(knobs: [f64; 2], l: Levels) -> [usize; 2] {
     ]
 }
 
-/// The FFT plan of a length (the start search's from 2^7, `table_len`'s 2^12 to 2^18), all made when the first instance is:
-/// a note starts on the audio thread.
+/// The FFT plan of a length (the start search's from 2^7, `table_len`'s 2^12 to 2^18), initialized lazily per size
+/// so unused lengths never allocate megabytes of twiddle tables.
 fn plan_for(len: usize) -> Arc<Plan> {
-    static T: OnceLock<Vec<Arc<Plan>>> = OnceLock::new();
-    let plans = T.get_or_init(|| (7..=18).map(|b| Plan::new(1 << b)).collect());
-    plans[(len.trailing_zeros() as usize).clamp(7, 18) - 7].clone()
+    static T: [OnceLock<Arc<Plan>>; 12] = [const { OnceLock::new() }; 12];
+    let b = (len.trailing_zeros() as usize).clamp(7, 18);
+    T[b - 7].get_or_init(|| Plan::new(1 << b)).clone()
 }
 
 /// What finished notes leave for the next ones, so a note start rarely asks the system for memory.
@@ -1434,15 +1459,40 @@ struct Spare {
 }
 
 impl Spare {
+    fn take_ifft(&mut self, plan: Arc<Plan>) -> Ifft {
+        match self.iffts.pop() {
+            Some(mut ifft) => {
+                ifft.rebind(plan);
+                ifft
+            }
+            None => Ifft::new(plan),
+        }
+    }
+
+    fn put_ifft(&mut self, ifft: Ifft) {
+        if self.iffts.len() < 2 {
+            self.iffts.push(ifft);
+        } else if let Some((idx, slot)) = self.iffts.iter().enumerate().min_by_key(|(_, f)| f.capacity()) {
+            if ifft.capacity() > slot.capacity() {
+                self.iffts[idx] = ifft;
+            }
+        }
+    }
+
     fn keep(&mut self, note: Note) {
         self.lines.extend([note.a, note.fac, note.gb]);
-        self.lines.truncate(12);
-        self.tables.extend([note.ta, note.tb]);
-        self.tables.truncate(8);
-        self.specs.push(note.spec);
-        self.specs.truncate(4);
-        self.iffts.extend(note.ifft);
-        self.iffts.truncate(4);
+        self.lines.truncate(3);
+        for t in [note.ta, note.tb] {
+            if t.capacity() > 0 && self.tables.len() < 4 {
+                self.tables.push(t);
+            }
+        }
+        if note.spec.capacity() > 0 && self.specs.len() < 2 {
+            self.specs.push(note.spec);
+        }
+        if let Some(ifft) = note.ifft {
+            self.put_ifft(ifft);
+        }
     }
 }
 
@@ -1654,7 +1704,7 @@ impl Smith {
         }
         if self.patch.st.one_voice {
             for other in self.notes.iter_mut().filter(|o| o.key == note.key && !o.released) {
-                other.release(&ctx, &mut self.start_credit);
+                other.release(&ctx, &mut self.start_credit, &mut self.spare);
             }
         }
         self.previous = Some(n.levels.pitch);
@@ -1673,7 +1723,7 @@ impl Smith {
         let mut none = f64::INFINITY;
         let credit = if self.offline { &mut none } else { &mut self.start_credit };
         for n in self.notes.iter_mut().filter(|n| n.id == id) {
-            n.release(&ctx, credit);
+            n.release(&ctx, credit, &mut self.spare);
         }
     }
 
@@ -1683,7 +1733,7 @@ impl Smith {
         let mut none = f64::INFINITY;
         let credit = if self.offline { &mut none } else { &mut self.start_credit };
         for n in self.notes.iter_mut() {
-            n.release(&ctx, credit);
+            n.release(&ctx, credit, &mut self.spare);
         }
     }
 
@@ -1771,14 +1821,14 @@ impl Smith {
                 nr[..n].fill(0.0);
                 while done < n && !note.finished {
                     if note.block_left == 0 {
-                        note.control(&ctx, credit);
+                        note.control(&ctx, credit, &mut self.spare);
                         note.block_left = ctx.big_b;
                         if note.finished {
                             break;
                         }
                     }
                     if note.running && note.frame_at >= note.frame {
-                        note.knot(&ctx);
+                        note.knot(&ctx, &mut self.spare);
                     }
                     let mut m = note.block_left.min(n - done);
                     if note.running {

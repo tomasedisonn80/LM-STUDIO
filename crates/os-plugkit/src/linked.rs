@@ -12,7 +12,71 @@
 //!
 // spec: plugins/plugin-formats.md (built-in plugins)
 
-/// Defines `pub static LINKED_CLAP_ENTRY: clap_plugin_entry` for one plugin type.
+/// Static metadata and entry pointer of a built-in CLAP plugin linked into Lemon Studio.
+/// Reading this struct avoids invoking the plugin's factory or initializing its `PluginDescriptor` until an instance is created.
+#[derive(Clone, Copy)]
+pub struct LinkedPlugin {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub vendor: &'static str,
+    pub version: &'static str,
+    pub features: &'static [&'static str],
+    pub entry: *const std::ffi::c_void,
+}
+
+// SAFETY: `entry` points to an immutable `'static` `clap_plugin_entry` table.
+unsafe impl Send for LinkedPlugin {}
+// SAFETY: `entry` points to an immutable `'static` `clap_plugin_entry` table.
+unsafe impl Sync for LinkedPlugin {}
+
+/// Compile-time string form of a nih-plug `ClapFeature` (matches `ClapFeature::as_str`).
+pub const fn feature_str(f: ::nih_plug::prelude::ClapFeature) -> &'static str {
+    use ::nih_plug::prelude::ClapFeature;
+    match f {
+        ClapFeature::Instrument => "instrument",
+        ClapFeature::AudioEffect => "audio-effect",
+        ClapFeature::NoteDetector => "note-detector",
+        ClapFeature::NoteEffect => "note-effect",
+        ClapFeature::Analyzer => "analyzer",
+        ClapFeature::Synthesizer => "synthesizer",
+        ClapFeature::Sampler => "sampler",
+        ClapFeature::Drum => "drum",
+        ClapFeature::DrumMachine => "drum-machine",
+        ClapFeature::Filter => "filter",
+        ClapFeature::Phaser => "phaser",
+        ClapFeature::Equalizer => "equalizer",
+        ClapFeature::Deesser => "de-esser",
+        ClapFeature::PhaseVocoder => "phase-vocoder",
+        ClapFeature::Granular => "granular",
+        ClapFeature::FrequencyShifter => "frequency-shifter",
+        ClapFeature::PitchShifter => "pitch-shifter",
+        ClapFeature::Distortion => "distortion",
+        ClapFeature::TransientShaper => "transient-shaper",
+        ClapFeature::Compressor => "compressor",
+        ClapFeature::Expander => "expander",
+        ClapFeature::Gate => "gate",
+        ClapFeature::Limiter => "limiter",
+        ClapFeature::Flanger => "flanger",
+        ClapFeature::Chorus => "chorus",
+        ClapFeature::Delay => "delay",
+        ClapFeature::Reverb => "reverb",
+        ClapFeature::Tremolo => "tremolo",
+        ClapFeature::Glitch => "glitch",
+        ClapFeature::Utility => "utility",
+        ClapFeature::PitchCorrection => "pitch-correction",
+        ClapFeature::Restoration => "restoration",
+        ClapFeature::MultiEffects => "multi-effects",
+        ClapFeature::Mixing => "mixing",
+        ClapFeature::Mastering => "mastering",
+        ClapFeature::Mono => "mono",
+        ClapFeature::Stereo => "stereo",
+        ClapFeature::Surround => "surround",
+        ClapFeature::Ambisonic => "ambisonic",
+        ClapFeature::Custom(s) => s,
+    }
+}
+
+/// Defines `pub static LINKED_CLAP_ENTRY: clap_plugin_entry` and `pub static LINKED_PLUGIN: LinkedPlugin` for one plugin type.
 #[macro_export]
 macro_rules! linked_clap_entry {
     ($plugin_ty:ty) => {
@@ -71,6 +135,18 @@ macro_rules! linked_clap_entry {
                     ::std::ptr::null()
                 }
             }
+
+            const FEATURE_COUNT: usize = <$plugin_ty as ::nih_plug::prelude::ClapPlugin>::CLAP_FEATURES.len();
+            pub const FEATURES: [&'static str; FEATURE_COUNT] = {
+                let src = <$plugin_ty as ::nih_plug::prelude::ClapPlugin>::CLAP_FEATURES;
+                let mut out = [""; FEATURE_COUNT];
+                let mut i = 0;
+                while i < FEATURE_COUNT {
+                    out[i] = $crate::linked::feature_str(src[i]);
+                    i += 1;
+                }
+                out
+            };
         }
 
         /// The plugin's CLAP entry table for hosting it inside the same program (no exported symbol).
@@ -79,6 +155,16 @@ macro_rules! linked_clap_entry {
             init: Some(self::linked_clap::init),
             deinit: Some(self::linked_clap::deinit),
             get_factory: Some(self::linked_clap::get_factory),
+        };
+
+        /// Static metadata and entry pointer for lazy built-in plugin listing without faulting unused plugin code.
+        pub static LINKED_PLUGIN: $crate::linked::LinkedPlugin = $crate::linked::LinkedPlugin {
+            id: <$plugin_ty as ::nih_plug::prelude::ClapPlugin>::CLAP_ID,
+            name: <$plugin_ty as ::nih_plug::prelude::Plugin>::NAME,
+            vendor: <$plugin_ty as ::nih_plug::prelude::Plugin>::VENDOR,
+            version: <$plugin_ty as ::nih_plug::prelude::Plugin>::VERSION,
+            features: &self::linked_clap::FEATURES,
+            entry: &LINKED_CLAP_ENTRY as *const _ as *const ::std::ffi::c_void,
         };
     };
 }

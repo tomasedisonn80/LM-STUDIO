@@ -102,9 +102,13 @@ fn shared_build(raw: &Arc<Sample>, source: &fx::Source, key: &FxKey) -> SharedBu
     if let Some(b) = find_built(&BUILT.lock().unwrap_or_else(|e| e.into_inner()), raw, source, key) {
         return b;
     }
-    let b = fx::build(raw, source, key);
-    let sample = if b.sample == **raw { raw.clone() } else { Arc::new(b.sample) };
-    let mine = SharedBuilt { sample, looped: b.looped, per_file_frame: b.per_file_frame };
+    let mine = if let Some(looped) = fx::as_is(source, key, raw.rate, raw.frames()) {
+        SharedBuilt { sample: raw.clone(), looped, per_file_frame: 1.0 }
+    } else {
+        let b = fx::build(raw, source, key);
+        let sample = if b.sample == **raw { raw.clone() } else { Arc::new(b.sample) };
+        SharedBuilt { sample, looped: b.looped, per_file_frame: b.per_file_frame }
+    };
     let mut list = BUILT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(theirs) = find_built(&list, raw, source, key) {
         return theirs;
@@ -337,9 +341,6 @@ pub struct LiveResampling(Arc<AtomicU16>);
 
 impl LiveResampling {
     pub fn set_points(&self, points: u16) {
-        if matches!(Quality::from_points(points), Quality::Table | Quality::Sinc(_)) {
-            os_dsp::resample::prepare_tables();
-        }
         self.0.store(points, Ordering::Relaxed);
     }
 
@@ -349,6 +350,9 @@ impl LiveResampling {
 
     /// Supplies this session's setting while the linked CLAP factory constructs its sampler.
     pub fn instantiate<R>(&self, create: impl FnOnce() -> R) -> R {
+        if matches!(self.quality(), Quality::Table | Quality::Sinc(_)) {
+            os_dsp::resample::prepare_tables();
+        }
         struct Restore(Option<LiveResampling>);
         impl Drop for Restore {
             fn drop(&mut self) {

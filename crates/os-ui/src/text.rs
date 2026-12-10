@@ -21,6 +21,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use os_theme::Color;
+#[cfg(test)]
 use tiny_skia::Pixmap;
 
 /// Font objects the text engines hold (GDI fonts, loaded faces): the CPU panel's Misc reading.
@@ -98,11 +99,33 @@ impl Font {
 /// Device-pixel clip: (x0, y0, x1, y1), end-exclusive.
 pub type ClipPx = (i32, i32, i32, i32);
 
+/// Target pixel surface for text drawing (either an RGBA `Pixmap` or a little-endian BGRA window buffer).
+pub struct Surface<'a> {
+    pub data: &'a mut [u8],
+    #[allow(dead_code)]
+    pub w: i32,
+    #[allow(dead_code)]
+    pub h: i32,
+    pub stride: usize,
+    pub off_x: usize,
+    pub off_y: usize,
+    pub bgra: bool,
+}
+
+impl<'a> Surface<'a> {
+    #[cfg(test)]
+    pub fn from_pixmap(pix: &'a mut Pixmap) -> Self {
+        let (w, h) = (pix.width() as i32, pix.height() as i32);
+        let stride = pix.width() as usize;
+        Surface { data: pix.data_mut(), w, h, stride, off_x: 0, off_y: 0, bgra: false }
+    }
+}
+
 pub struct TextEngine {
     /// GDI (Windows), unless the portable engine was asked for.
     #[cfg(windows)]
     gdi: Option<gdi::Gdi>,
-    portable: portable::Fd,
+    portable: Option<portable::Fd>,
     /// Linux and macOS: the outline engine with the Barlow family (`text_sw.rs`), unless Cuprum was asked for.
     #[cfg(unix)]
     sw: Option<sw::Sw>,
@@ -115,15 +138,25 @@ impl TextEngine {
             Ok("portable") => None,
             _ => Some(gdi::Gdi::new()?),
         };
+        #[cfg(unix)]
+        let sw = match std::env::var("OPENSTUDIO_TEXT").as_deref() {
+            Ok("cuprum") => None,
+            _ => Some(sw::Sw::new()?),
+        };
+        let need_portable = {
+            #[cfg(windows)]
+            { gdi.is_none() }
+            #[cfg(unix)]
+            { sw.is_none() }
+            #[cfg(not(any(windows, unix)))]
+            { true }
+        };
         Ok(TextEngine {
             #[cfg(windows)]
             gdi,
-            portable: portable::Fd::new()?,
+            portable: if need_portable { Some(portable::Fd::new()?) } else { None },
             #[cfg(unix)]
-            sw: match std::env::var("OPENSTUDIO_TEXT").as_deref() {
-                Ok("cuprum") => None,
-                _ => Some(sw::Sw::new()?),
-            },
+            sw,
         })
     }
 
@@ -137,7 +170,7 @@ impl TextEngine {
         if let Some(e) = &mut self.sw {
             return e.extent(f, scale, s);
         }
-        self.portable.extent(f, scale, s)
+        self.portable.as_mut().expect("portable text engine").extent(f, scale, s)
     }
 
     /// Cell height and ascent (device pixels).
@@ -150,25 +183,25 @@ impl TextEngine {
         if let Some(e) = &mut self.sw {
             return e.metrics(f, scale);
         }
-        self.portable.metrics(f, scale)
+        self.portable.as_mut().expect("portable text engine").metrics(f, scale)
     }
 
     /// Draw `s` with its cell's top-left at device (x, y). `vertical` rotates it 90° counter-clockwise
     /// about that point (the string then reads upward from y, glyph tops facing left at x).
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+    pub fn draw(&mut self, surf: &mut Surface<'_>, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
         if s.is_empty() || c.a == 0 {
             return;
         }
         #[cfg(windows)]
         if let Some(g) = &mut self.gdi {
-            return g.draw(pix, clip, f, scale, x, y, c, s, vertical);
+            return g.draw(surf, clip, f, scale, x, y, c, s, vertical);
         }
         #[cfg(unix)]
         if let Some(e) = &mut self.sw {
-            return e.draw(pix, clip, f, scale, x, y, c, s, vertical);
+            return e.draw(surf, clip, f, scale, x, y, c, s, vertical);
         }
-        self.portable.draw(pix, clip, f, scale, x, y, c, s, vertical);
+        self.portable.as_mut().expect("portable text engine").draw(surf, clip, f, scale, x, y, c, s, vertical);
     }
 }
 
@@ -181,9 +214,10 @@ mod gdi {
     use windows_sys::Win32::Foundation::SIZE;
     use windows_sys::Win32::Graphics::Gdi::*;
 
-    use super::{ClipPx, Face, Font, CUPRUM};
+    use super::{ClipPx, Face, Font, Surface, CUPRUM};
     use crate::cache::{Fx, Id, Lru};
     use os_theme::Color;
+    #[cfg(test)]
     use tiny_skia::Pixmap;
 
     /// A drawn string: the pixels it produced over the pixels it was drawn on. ClearType blends each pixel with the
@@ -194,6 +228,7 @@ mod gdi {
         f: Font,
         scale: u32,
         vertical: bool,
+        bgra: bool,
         c: Color,
         /// Text origin relative to the region, and the region size (device px).
         at: (i32, i32, i32, i32),
@@ -516,33 +551,36 @@ mod gdi {
         }
 
         #[allow(clippy::too_many_arguments)]
-        pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+        pub fn draw(&mut self, surf: &mut Surface<'_>, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
             let (tw, th) = self.extent(f, scale, s);
             // Glyphs may overhang their cell (italics, 'j', ClearType fringes).
             let pad = (f32::from(f.size) * scale * 0.35).ceil() as i32 + 2;
             let (rx0, ry0, rx1, ry1) =
                 if vertical { (x - pad, y - tw - pad, x + th + pad, y + pad) } else { (x - pad, y - pad, x + tw + pad, y + th + pad) };
-            let (pw, ph) = (pix.width() as i32, pix.height() as i32);
+            let (pw, ph) = (surf.w, surf.h);
             let (x0, y0) = (rx0.max(clip.0).max(0), ry0.max(clip.1).max(0));
             let (x1, y1) = (rx1.min(clip.2).min(pw), ry1.min(clip.3).min(ph));
             if x0 >= x1 || y0 >= y1 {
                 return;
             }
             let (w, h) = (x1 - x0, y1 - y0);
-            let data = pix.data_mut();
-            let pstride = pw as usize * 4;
+            let data = &mut *surf.data;
+            let pstride = surf.stride * 4;
+            let ox = surf.off_x;
+            let oy = surf.off_y;
+            let bgra = surf.bgra;
             let row_bytes = w as usize * 4;
             // The pixels under the region, then a lookup of the same string drawn over the same pixels.
             let mut bg = std::mem::take(&mut self.bg);
             bg.clear();
             for row in 0..h as usize {
-                bg.extend_from_slice(&data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes]);
+                bg.extend_from_slice(&data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes]);
             }
             let at = (x - x0, y - y0, w, h);
             let mut hs = Fx::default();
             f.hash(&mut hs);
             hs.write_u32(scale.to_bits());
-            hs.write_u8(u8::from(vertical));
+            hs.write_u8(u8::from(vertical) | (u8::from(bgra) << 1));
             hs.write_u32(u32::from_le_bytes([c.r, c.g, c.b, c.a]));
             for v in [at.0, at.1, at.2, at.3] {
                 hs.write_i32(v);
@@ -555,12 +593,13 @@ mod gdi {
                 && d.f == f
                 && d.scale == scale.to_bits()
                 && d.vertical == vertical
+                && d.bgra == bgra
                 && d.c == c
                 && *d.s == *s
                 && d.bg == bg
             {
                 for row in 0..h as usize {
-                    data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes].copy_from_slice(&d.out[row * row_bytes..][..row_bytes]);
+                    data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes].copy_from_slice(&d.out[row * row_bytes..][..row_bytes]);
                 }
                 self.bg = bg;
                 return;
@@ -573,13 +612,22 @@ mod gdi {
             // SAFETY: the DIB holds cap.0 × cap.1 BGRA pixels and w ≤ cap.0, h ≤ cap.1.
             let dib = unsafe { std::slice::from_raw_parts_mut(self.bits, stride * self.cap.1 as usize) };
             for row in 0..h as usize {
-                let src = &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
+                let src = &data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..w as usize * 4];
                 let dst = &mut dib[row * stride..][..w as usize * 4];
-                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-                    d[0] = s[2];
-                    d[1] = s[1];
-                    d[2] = s[0];
-                    d[3] = 0;
+                if bgra {
+                    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                        d[0] = s[0];
+                        d[1] = s[1];
+                        d[2] = s[2];
+                        d[3] = 0;
+                    }
+                } else {
+                    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                        d[0] = s[2];
+                        d[1] = s[1];
+                        d[2] = s[0];
+                        d[3] = 0;
+                    }
                 }
             }
             // SAFETY: valid dc.
@@ -621,28 +669,44 @@ mod gdi {
             unsafe { GdiFlush() };
             let a = u32::from(c.a);
             for row in 0..h as usize {
-                let dst = &mut data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
+                let dst = &mut data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..w as usize * 4];
                 let src = &dib[row * stride..][..w as usize * 4];
-                for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-                    if a == 255 {
-                        d[0] = s[2];
-                        d[1] = s[1];
-                        d[2] = s[0];
-                    } else {
-                        let mix = |n: u8, o: u8| ((u32::from(n) * a + u32::from(o) * (255 - a)) / 255) as u8;
-                        d[0] = mix(s[2], d[0]);
-                        d[1] = mix(s[1], d[1]);
-                        d[2] = mix(s[0], d[2]);
+                if bgra {
+                    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                        if a == 255 {
+                            d[0] = s[0];
+                            d[1] = s[1];
+                            d[2] = s[2];
+                        } else {
+                            let mix = |n: u8, o: u8| ((u32::from(n) * a + u32::from(o) * (255 - a)) / 255) as u8;
+                            d[0] = mix(s[0], d[0]);
+                            d[1] = mix(s[1], d[1]);
+                            d[2] = mix(s[2], d[2]);
+                        }
+                        d[3] = 255;
                     }
-                    d[3] = 255;
+                } else {
+                    for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                        if a == 255 {
+                            d[0] = s[2];
+                            d[1] = s[1];
+                            d[2] = s[0];
+                        } else {
+                            let mix = |n: u8, o: u8| ((u32::from(n) * a + u32::from(o) * (255 - a)) / 255) as u8;
+                            d[0] = mix(s[2], d[0]);
+                            d[1] = mix(s[1], d[1]);
+                            d[2] = mix(s[0], d[2]);
+                        }
+                        d[3] = 255;
+                    }
                 }
             }
             let mut out = Vec::with_capacity(bg.len());
             for row in 0..h as usize {
-                out.extend_from_slice(&data[(y0 as usize + row) * pstride + x0 as usize * 4..][..row_bytes]);
+                out.extend_from_slice(&data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes]);
             }
             let bytes = bg.len() * 2 + s.len() + 96;
-            let d = Drawn { s: s.into(), f, scale: scale.to_bits(), vertical, c, at, bg: bg.clone(), out };
+            let d = Drawn { s: s.into(), f, scale: scale.to_bits(), vertical, bgra, c, at, bg: bg.clone(), out };
             self.drawn.insert(key, d, bytes);
             self.bg = bg;
         }
@@ -656,7 +720,8 @@ mod gdi {
         fn inked(g: &mut Gdi, f: Font, s: &str) -> usize {
             let mut pix = Pixmap::new(400, 60).unwrap();
             pix.fill(tiny_skia::Color::BLACK);
-            g.draw(&mut pix, (0, 0, 400, 60), f, 1.0, 4, 10, Color::rgb(0xffffff), s, false);
+            let mut surf = Surface::from_pixmap(&mut pix);
+            g.draw(&mut surf, (0, 0, 400, 60), f, 1.0, 4, 10, Color::rgb(0xffffff), s, false);
             pix.pixels().iter().filter(|p| p.red() > 40 || p.green() > 40 || p.blue() > 40).count()
         }
 
@@ -692,7 +757,8 @@ mod gdi {
             assert_eq!(mixed, g.extent(f, 1.0, "ab").0 + g.extent(f, 1.0, "三角").0);
             // Vertical text and emoji draw without panicking.
             let mut pix = Pixmap::new(60, 200).unwrap();
-            g.draw(&mut pix, (0, 0, 60, 200), f, 1.0, 2, 190, Color::rgb(0xffffff), "Рута 三角 🎵", true);
+            let mut surf = Surface::from_pixmap(&mut pix);
+            g.draw(&mut surf, (0, 0, 60, 200), f, 1.0, 2, 190, Color::rgb(0xffffff), "Рута 三角 🎵", true);
         }
     }
 
@@ -739,8 +805,9 @@ mod fallback;
 mod portable {
     use std::collections::HashMap;
 
-    use super::{ClipPx, Face, Font, CUPRUM};
+    use super::{ClipPx, Face, Font, Surface, CUPRUM};
     use os_theme::Color;
+    #[cfg(test)]
     use tiny_skia::Pixmap;
 
     /// Vertical metrics in em: (ascent, descent) as GDI takes them (the OS/2 table's win ascent / descent).
@@ -893,16 +960,19 @@ mod portable {
         }
 
         #[allow(clippy::too_many_arguments)]
-        pub fn draw(&mut self, pix: &mut Pixmap, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
+        pub fn draw(&mut self, surf: &mut Surface<'_>, clip: ClipPx, f: Font, scale: f32, x: i32, y: i32, c: Color, s: &str, vertical: bool) {
             let asc = self.metrics(f, scale).1;
-            let pw = pix.width() as i32;
+            let stride = surf.stride as i32;
+            let ox = surf.off_x as i32;
+            let oy = surf.off_y as i32;
+            let c = if surf.bgra { Color { r: c.b, g: c.g, b: c.r, a: c.a } } else { c };
             let mut pen = 0.0f32;
+            let data = &mut *surf.data;
             for ch in s.chars() {
                 let g = self.glyph(ch, f, scale);
                 // Glyph box relative to the cell's top-left (whole pixels).
                 let gx0 = pen.round() as i32 + g.xmin;
                 let gy0 = asc - g.ymin - g.h as i32;
-                let data = pix.data_mut();
                 for j in 0..g.h {
                     for i in 0..g.w {
                         let a = u32::from(g.cov[j * g.w + i]) * u32::from(c.a) / 255;
@@ -914,7 +984,7 @@ mod portable {
                         if dx < clip.0 || dy < clip.1 || dx >= clip.2 || dy >= clip.3 {
                             continue;
                         }
-                        let kk = ((dy * pw + dx) * 4) as usize;
+                        let kk = (((oy + dy) * stride + (ox + dx)) * 4) as usize;
                         for (n, v) in [c.r, c.g, c.b].into_iter().enumerate() {
                             let d = u32::from(data[kk + n]);
                             data[kk + n] = ((u32::from(v) * a + d * (255 - a)) / 255) as u8;
@@ -951,8 +1021,9 @@ mod portable {
             // Drawing stays inside the pixmap whatever the style.
             let mut pix = Pixmap::new(64, 32).unwrap();
             for f in [f, f.bold(), f.italic(), f.bold().italic()] {
-                fd.draw(&mut pix, (0, 0, 64, 32), f, 1.0, 60, 20, Color::rgb(0xffffff), "Wg", false);
-                fd.draw(&mut pix, (0, 0, 64, 32), f, 1.0, 2, 30, Color::rgb(0xffffff), "Wg", true);
+                let mut surf = Surface::from_pixmap(&mut pix);
+                fd.draw(&mut surf, (0, 0, 64, 32), f, 1.0, 60, 20, Color::rgb(0xffffff), "Wg", false);
+                fd.draw(&mut surf, (0, 0, 64, 32), f, 1.0, 2, 30, Color::rgb(0xffffff), "Wg", true);
             }
         }
     }

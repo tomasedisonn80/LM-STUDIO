@@ -22,7 +22,7 @@ const DEFAULT_MINUTES: u32 = 5;
 /// A sample at or below this is silence: a dump leaves it out at both ends.
 const SILENT: f32 = 1e-5;
 
-/// What the device's callback hands over: about 20 s of stereo at 48 kHz, drained on every tick of the app.
+/// What the device's callback hands over: ~1.36 s of stereo at 48 kHz, drained on every tick of the app.
 struct Feed {
     ring: Ring,
     on: AtomicBool,
@@ -30,13 +30,13 @@ struct Feed {
 
 fn feed() -> &'static Feed {
     static F: OnceLock<Feed> = OnceLock::new();
-    F.get_or_init(|| Feed { ring: Ring::new(1 << 21), on: AtomicBool::new(false) })
+    F.get_or_init(|| Feed { ring: Ring::new_lazy(1 << 17), on: AtomicBool::new(false) })
 }
 
 /// Eagerly allocates the lock-free ring buffer off the audio callback thread so the first device callback never runs
 /// `OnceLock::get_or_init` on the hard real-time thread.
 pub fn init() {
-    let _ = feed();
+    feed().ring.ensure();
 }
 
 /// The device's block as it plays it (`width` channels interleaved; the first pair is kept), while the logger is on.
@@ -96,10 +96,12 @@ impl Log {
         let mut incoming = std::mem::take(&mut self.incoming);
         incoming.clear();
         f.ring.pop_into(&mut incoming);
-        // At the rate of the device that played them, the one last opened (`device::rate` would ask the system for the
-        // settings' device on every tick while none is open, which takes milliseconds).
-        let rate = crate::device::last().map_or(self.rate, |i| i.rate);
-        self.keep(&incoming, rate, minutes(st));
+        if !incoming.is_empty() {
+            // At the rate of the device that played them, the one last opened (`device::rate` would ask the system for the
+            // settings' device on every tick while none is open, which takes milliseconds).
+            let rate = crate::device::last().map_or(self.rate, |i| i.rate);
+            self.keep(&incoming, rate, minutes(st));
+        }
         self.incoming = incoming;
         HELD.store(self.kept.capacity() * std::mem::size_of::<f32>(), Ordering::Relaxed);
     }

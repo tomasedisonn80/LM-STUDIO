@@ -6,7 +6,7 @@
 //! each only suggests its function (no artwork is copied from any other program). Where Tabler has nothing that fits,
 //! Lemon Studio draws its own on the same grid (`KICK`).
 
-use os_ui::{Canvas, Color, Glyph, Rect};
+use os_ui::{Canvas, Color, Rect};
 
 use os_ui::tabler::{self as tb, TablerIcon};
 
@@ -101,9 +101,11 @@ pub fn logo(cv: &mut Canvas, cx: f32, cy: f32, r: f32, c: Color) {
     use crate::logo::{PATHS, VIEW_H, VIEW_W};
     let k = 2.0 * r / VIEW_W.max(VIEW_H);
     let (ox, oy) = (cx - VIEW_W * k / 2.0, cy - VIEW_H * k / 2.0);
-    let mut g = Glyph::new();
-    for d in PATHS {
-        g.commands(d, ox, oy, k, None);
-    }
-    cv.glyph(c, &g);
+    let bounds = Rect::new(ox, oy, VIEW_W * k, VIEW_H * k);
+    let id = 0x4c4f_474f_0000_0000u64 ^ u64::from(r.to_bits());
+    cv.cached_glyph(id, ox, oy, bounds, c, |g, gx, gy| {
+        for d in PATHS {
+            g.commands(d, gx, gy, k, None);
+        }
+    });
 }

@@ -87,8 +87,10 @@ impl Recorder {
 }
 
 /// A single-producer single-consumer ring of stereo frames (the audio thread writes, one other thread reads).
+/// Backing memory is allocated lazily on first use so unarmed Tesla instances hold zero ring memory.
 pub struct Ring {
-    buf: Box<[std::cell::UnsafeCell<[f32; 2]>]>,
+    len: usize,
+    buf: std::sync::OnceLock<Box<[std::cell::UnsafeCell<[f32; 2]>]>>,
     head: AtomicUsize,
     tail: AtomicUsize,
 }
@@ -99,24 +101,33 @@ unsafe impl Send for Ring {}
 
 impl Ring {
     pub fn new(frames: usize) -> Ring {
-        let n = frames.next_power_of_two().max(2);
-        Ring { buf: (0..n).map(|_| std::cell::UnsafeCell::new([0.0; 2])).collect(), head: AtomicUsize::new(0), tail: AtomicUsize::new(0) }
+        let len = frames.next_power_of_two().max(2);
+        Ring { len, buf: std::sync::OnceLock::new(), head: AtomicUsize::new(0), tail: AtomicUsize::new(0) }
+    }
+
+    pub fn ensure(&self) {
+        let _ = self.buf.get_or_init(|| (0..self.len).map(|_| std::cell::UnsafeCell::new([0.0; 2])).collect());
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.head.load(Ordering::Acquire) == self.tail.load(Ordering::Relaxed)
     }
 
     pub fn capacity(&self) -> usize {
-        self.buf.len() - 1
+        self.len - 1
     }
 
     /// Writes a frame; false when the ring is full (the frame is lost).
     pub fn push(&self, f: [f32; 2]) -> bool {
+        let buf = self.buf.get_or_init(|| (0..self.len).map(|_| std::cell::UnsafeCell::new([0.0; 2])).collect());
         let h = self.head.load(Ordering::Relaxed);
         let t = self.tail.load(Ordering::Acquire);
-        let next = (h + 1) & (self.buf.len() - 1);
+        let next = (h + 1) & (self.len - 1);
         if next == t {
             return false;
         }
         // SAFETY: only the producer writes slot `h`, which the consumer doesn't read until `head` moves past it.
-        unsafe { *self.buf[h].get() = f };
+        unsafe { *buf[h].get() = f };
         self.head.store(next, Ordering::Release);
         true
     }
@@ -125,13 +136,18 @@ impl Ring {
     pub fn drain(&self, l: &mut Vec<f32>, r: &mut Vec<f32>) -> usize {
         let h = self.head.load(Ordering::Acquire);
         let mut t = self.tail.load(Ordering::Relaxed);
+        if t == h {
+            return 0;
+        }
+        let Some(buf) = self.buf.get() else { return 0 };
         let mut n = 0;
+        let mask = self.len - 1;
         while t != h {
             // SAFETY: slots between tail and head were published by the producer.
-            let f = unsafe { *self.buf[t].get() };
+            let f = unsafe { *buf[t].get() };
             l.push(f[0]);
             r.push(f[1]);
-            t = (t + 1) & (self.buf.len() - 1);
+            t = (t + 1) & mask;
             n += 1;
         }
         self.tail.store(t, Ordering::Release);

@@ -703,13 +703,27 @@ impl Voice {
         }
         // Amounts of phase modulation and ring cells: destination d, source o.
         let mut seed = NOISE_SEED.load(Ordering::Relaxed);
-        let ps: Vec<usize> = (0..OPERATORS).filter(|&o| self.ops[o].used && self.ops[o].per_sample).collect();
+        let mut ps_buf = [0usize; OPERATORS];
+        let mut ps_len = 0usize;
+        for o in 0..OPERATORS {
+            if self.ops[o].used && self.ops[o].per_sample {
+                ps_buf[ps_len] = o;
+                ps_len += 1;
+            }
+        }
+        let ps = &ps_buf[..ps_len];
         if !ps.is_empty() {
             let mut amt = [[0f32; 6]; 6];
             let mut rg = [[0f32; 6]; 6];
             let mut has_pm = [false; 6];
             let mut has_ring = [false; 6];
-            for &o in &ps {
+            let mut table_ptrs = [std::ptr::null::<f32>(); 6];
+            for &o in ps {
+                if self.ops[o].pluck.is_none() {
+                    let t = self.ops[o].table.as_deref().map(Vec::as_slice).or(p.tables[o].as_ref().map(|t| t.t.as_slice())).unwrap();
+                    assert!(t.len() > N);
+                    table_ptrs[o] = t.as_ptr();
+                }
                 for d in 0..OPERATORS {
                     let gc = p.g[d][o];
                     if gc != 0.0 {
@@ -723,8 +737,9 @@ impl Voice {
                     }
                 }
             }
+            const MASK: usize = N - 1;
             for j in 0..n {
-                for &o in &ps {
+                for &o in ps {
                     let op = &st.modules[o].op;
                     let (y, depth_before) = {
                         let r = &mut self.ops[o];
@@ -734,11 +749,14 @@ impl Voice {
                         let mut y = if let Some(pl) = &mut r.pluck {
                             pluck_sample(pl, r.inc_cycles)
                         } else {
-                            let t = r.table.as_ref().map(|t| t.as_slice()).or(p.tables[o].as_ref().map(|t| t.t.as_slice())).unwrap();
                             let k = round(pos - 0.5);
-                            let i = k.rem_euclid(N as i64) as usize;
-                            let a = f64::from(t[i]);
-                            a + (f64::from(t[i + 1]) - a) * (pos - k as f64)
+                            let i = (k as usize) & MASK;
+                            // SAFETY: `table_ptrs[o]` points to an immutable `Arc<Vec<f32>>` or `p.tables[o]` of len > N, and `i + 1 <= N`.
+                            let (a, b) = unsafe {
+                                let tp = table_ptrs[o];
+                                (f64::from(*tp.add(i)), f64::from(*tp.add(i + 1)))
+                            };
+                            a + (b - a) * (pos - k as f64)
                         };
                         if r.noise_scale != 0.0 || (op.noise != 0 && r.pluck.is_none()) {
                             seed = lcg(seed);

@@ -72,26 +72,39 @@ enum Cmd {
 /// The output thread's handle.
 pub struct MidiOut {
     tx: Option<Sender<Cmd>>,
+    watch: Option<Watch>,
     last: Config,
 }
 
 impl MidiOut {
-    /// Starts the output thread, which follows `watch`.
+    /// Prepares the output handle, deferring OS thread creation until a MIDI output device is configured.
     pub fn start(watch: Watch) -> MidiOut {
-        let (tx, rx) = channel();
-        let ok = std::thread::Builder::new().name("midi-out".into()).spawn(move || run(rx, watch)).is_ok();
-        MidiOut { tx: ok.then_some(tx), last: Config::default() }
+        MidiOut { tx: None, watch: Some(watch), last: Config::default() }
     }
 
     /// No thread: tests and screenshots.
     pub fn none() -> MidiOut {
-        MidiOut { tx: None, last: Config::default() }
+        MidiOut { tx: None, watch: None, last: Config::default() }
+    }
+
+    fn ensure_started(&mut self) {
+        if self.tx.is_some() {
+            return;
+        }
+        let Some(watch) = self.watch.take() else { return };
+        let (tx, rx) = channel();
+        if std::thread::Builder::new().name("midi-out".into()).spawn(move || run(rx, watch)).is_ok() {
+            self.tx = Some(tx);
+        }
     }
 
     /// The settings changed (sent only when they differ from the last).
     pub fn configure(&mut self, c: Config) {
         if c != self.last {
             self.last = c.clone();
+            if self.tx.is_none() && (!c.sync.is_empty() || !c.ports.is_empty() || c.script.is_some()) {
+                self.ensure_started();
+            }
             if let Some(tx) = &self.tx {
                 let _ = tx.send(Cmd::Config(c));
             }
@@ -173,8 +186,15 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
     // Messages due later (a positive offset delays them all).
     let mut due: Vec<(Instant, Vec<u8>)> = Vec::new();
     loop {
-        let wait = if open.is_empty() { Duration::from_millis(250) } else { Duration::from_millis(1) };
-        match rx.recv_timeout(wait) {
+        let msg = if open.is_empty() {
+            match rx.recv() {
+                Ok(cmd) => Ok(cmd),
+                Err(_) => return,
+            }
+        } else {
+            rx.recv_timeout(Duration::from_millis(1))
+        };
+        match msg {
             Ok(Cmd::Config(c)) => {
                 let sync_of = |n: &str| c.sync.iter().find(|(m, _)| m == n).map(|s| s.1);
                 let port_of = |n: &str| c.ports.iter().find(|(m, _)| m == n).map(|p| p.1);

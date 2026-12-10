@@ -113,8 +113,8 @@ pub struct Shared {
     pub editor_open: AtomicBool,
 }
 
-/// The ring holds this many seconds at 192 kHz (the drain thread empties it every 10 ms).
-const RING_SECONDS: usize = 8;
+/// The ring holds ~2.7 s at 48 kHz (~0.68 s at 192 kHz), drained every 10 ms while armed, and allocates lazily.
+const RING_FRAMES: usize = 1 << 17;
 
 impl Default for Shared {
     fn default() -> Self {
@@ -145,7 +145,7 @@ impl Default for Shared {
             ignore_host_sel: AtomicBool::new(false),
             ignore_own_sel: AtomicBool::new(false),
             capturing: AtomicBool::new(false),
-            ring: Ring::new(192_000 * RING_SECONDS),
+            ring: Ring::new(RING_FRAMES),
             take: Mutex::new(Take::default()),
             take_ver: AtomicU64::new(0),
             loaded: AtomicU64::new(0),
@@ -348,9 +348,16 @@ pub fn joined(s: &Sample, t: &Take, append: bool) -> Sample {
 
 fn drain_loop(shared: Weak<Shared>) {
     loop {
-        std::thread::sleep(std::time::Duration::from_millis(10));
         let Some(s) = shared.upgrade() else { return };
-        s.drain();
+        let active = s.armed.load(Ordering::Acquire) || !s.ring.is_empty() || s.take.lock().is_ok_and(|t| t.active);
+        if active {
+            s.drain();
+            drop(s);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        } else {
+            drop(s);
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
     }
 }
 
@@ -520,6 +527,13 @@ impl Tesla {
     pub fn shared(&self) -> &Arc<Shared> {
         &self.params.shared
     }
+
+    fn ensure_drain(&mut self) {
+        if !self.drain_started {
+            let weak = Arc::downgrade(self.shared());
+            self.drain_started = std::thread::Builder::new().name("tesla-take".into()).spawn(move || drain_loop(weak)).is_ok();
+        }
+    }
 }
 
 impl Plugin for Tesla {
@@ -547,9 +561,8 @@ impl Plugin for Tesla {
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
         self.shared().host_rate.store(config.sample_rate.round() as u32, Ordering::Relaxed);
-        if !self.drain_started {
-            let weak = Arc::downgrade(self.shared());
-            self.drain_started = std::thread::Builder::new().name("tesla-take".into()).spawn(move || drain_loop(weak)).is_ok();
+        if self.shared().armed.load(Ordering::Acquire) {
+            self.ensure_drain();
         }
         true
     }
@@ -637,10 +650,13 @@ impl Plugin for Tesla {
         }
         s.level.store(peak.to_bits(), Ordering::Relaxed);
         if armed {
+            if !self.drain_started {
+                self.ensure_drain();
+            }
             let when = s.when.load(Ordering::Relaxed);
             let ring = &s.ring;
             let (li, ri) = (&*l, &*r);
-            let b = p.rec.block(when, host_playing, host_rate, li, ri, |i| {
+            let b = self.player.rec.block(when, host_playing, host_rate, li, ri, |i| {
                 ring.push([li[i], ri[i]]);
             });
             s.capturing.store(b.kept > 0, Ordering::Relaxed);
@@ -654,6 +670,7 @@ impl Plugin for Tesla {
         }
 
         // Playback (or scrubbing) into the track.
+        let p = &mut self.player;
         let audition = s.audition.try_lock().ok();
         let document = p.sample.clone();
         let audition = audition.as_deref().and_then(Option::as_ref);

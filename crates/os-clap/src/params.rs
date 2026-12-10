@@ -121,7 +121,7 @@ impl Plugin {
         for i in 0..self.auto.len() {
             let point = self.auto[i];
             if point.offset < n {
-                if self.pvals.len() < self.pvals.capacity() {
+                if self.pvals.len() < MAX_AUTO + 64 {
                     self.pvals.push(value_event(point.offset, point.id, point.value));
                 }
             } else {

@@ -18,35 +18,79 @@ use super::{lock_busy, rec, Engine, Fx, OutputJump, SongJump};
 /// A plain delay line of whole stereo frames, empty at the start; one of length 0 is none (spec: "Pads").
 #[derive(Debug, Default, Clone)]
 pub(super) struct Pad {
+    len: usize,
     line: Vec<[f32; 2]>,
     at: usize,
+    /// Frames remaining until the delay line is guaranteed all-zero.
+    hot: usize,
 }
 
 impl Pad {
+    #[inline]
     pub fn len(&self) -> usize {
-        self.line.len()
+        self.len
+    }
+
+    /// True when the pad holds only silence (nothing delayed waiting to come out).
+    #[inline]
+    pub fn is_quiet(&self) -> bool {
+        self.hot == 0
     }
 
     /// A pad whose length changes starts empty; one that keeps its length keeps what it holds.
     pub fn set_len(&mut self, n: usize) {
-        if n != self.line.len() {
-            self.line = vec![[0.0; 2]; n];
+        if n != self.len {
+            self.len = n;
+            self.line = Vec::new();
             self.at = 0;
+            self.hot = 0;
         }
     }
 
     pub fn clear(&mut self) {
-        self.line.fill([0.0; 2]);
+        if self.hot > 0 {
+            self.line.fill([0.0; 2]);
+            self.hot = 0;
+        }
         self.at = 0;
+    }
+
+    #[inline]
+    fn ensure(&mut self) {
+        if self.line.len() != self.len {
+            self.line = vec![[0.0; 2]; self.len];
+            self.at = 0;
+        }
     }
 
     /// Advances the delay with interleaved stereo without returning its output. A full buffer of new frames
     /// replaces any audio the pad held.
     pub fn feed(&mut self, buf: &[f32]) {
-        let n = self.line.len();
+        let n = self.len;
         if n == 0 {
             return;
         }
+        let any_in = buf.iter().any(|&x| x != 0.0);
+        if !any_in {
+            if self.hot == 0 {
+                return;
+            }
+            let frames = buf.len() / 2;
+            if frames >= n {
+                self.clear();
+                return;
+            }
+            for _ in 0..frames {
+                self.line[self.at] = [0.0; 2];
+                self.at += 1;
+                if self.at == n {
+                    self.at = 0;
+                }
+            }
+            self.hot = self.hot.saturating_sub(frames);
+            return;
+        }
+        self.ensure();
         let skip = (buf.len() / 2).saturating_sub(n);
         self.at = (self.at + skip) % n;
         for f in buf[2 * skip..].chunks_exact(2) {
@@ -56,14 +100,20 @@ impl Pad {
                 self.at = 0;
             }
         }
+        self.hot = n;
     }
 
     /// Delays interleaved stereo `buf` in place by the pad's length.
     pub fn run(&mut self, buf: &mut [f32]) {
-        let n = self.line.len();
+        let n = self.len;
         if n == 0 {
             return;
         }
+        let any_in = buf.iter().any(|&x| x != 0.0);
+        if !any_in && self.hot == 0 {
+            return;
+        }
+        self.ensure();
         for f in buf.chunks_exact_mut(2) {
             let d = &mut self.line[self.at];
             let out = *d;
@@ -75,6 +125,7 @@ impl Pad {
                 self.at = 0;
             }
         }
+        self.hot = if any_in { n } else { self.hot.saturating_sub(buf.len() / 2) };
     }
 }
 

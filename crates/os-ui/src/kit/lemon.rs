@@ -88,8 +88,7 @@ pub fn panel(c: &mut Canvas, r: Rect, radius: f32, fill: Color) {
 
 /// A rounded panel with a 1 px outline.
 pub fn outlined(c: &mut Canvas, r: Rect, radius: f32, line: Color, fill: Color) {
-    c.fill_rrect(r, radius, line);
-    c.fill_rrect(r.inset(1.0), (radius - 1.0).max(0.0), fill);
+    c.fill_rrect_outlined(r, radius, line, r.inset(1.0), (radius - 1.0).max(0.0), fill);
 }
 
 /// A display well (hint bar, monitors, time / tempo displays, number fields): darker rounded field.
@@ -191,47 +190,71 @@ pub fn focus_frame(c: &mut Canvas, t: &Palette, r: Rect, width: f32) {
 #[allow(clippy::too_many_arguments)]
 pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, bipolar: bool, look: KnobLook, st: State) {
     let v = value.clamp(0.0, 1.0);
-    let start = 0.75 * PI;
-    let sweep = 1.5 * PI;
-    let a = start + sweep * v;
-    let (a0, a1) = if bipolar { (start + sweep / 2.0, a) } else { (start, a) };
-    let span = (a1 - a0).abs();
+    let qv = (v * 1024.0).round() as u32;
     let off = st.disabled;
     let value_col = if off { t.brand_grey(brand::DARK_HIGHLIGHT) } else { t.brand_lit(brand::MAIN) };
     let track = t.toolbar_line.shade(-0.1);
-    // Ring radius, ring width, disc radius.
-    let (ring, w, disc) = match look {
-        KnobLook::Mixer { halo, .. } => {
-            c.fill_circle(cx, cy, halo, t.mixer_strip_dark);
-            (halo - 2.0, (halo * 0.18).clamp(2.0, 3.0), r)
-        }
-        KnobLook::Row => (r - 0.8, 1.6, r - 2.6),
-        _ => {
-            let w = (r * 0.16).clamp(1.6, 2.6);
-            (r - w / 2.0, w, r - w - 1.5)
-        }
-    };
-    let show_arc = !matches!(look, KnobLook::Mixer { arc: false, .. });
-    c.arc(cx, cy, ring, start, sweep, w, track);
-    if show_arc && span > 0.01 {
-        c.arc(cx, cy, ring, a0.min(a1), span, w, value_col);
-    }
-    let base = if st.hover && !off { Color::rgb(0x505050) } else { Color::rgb(0x454545) };
-    c.fill_rect_gradient(Rect::new(cx - disc, cy - disc, 2.0 * disc, 2.0 * disc), base.shade(0.06), base.shade(-0.18), disc);
     let pc = if off { t.text_faint } else if st.hover { Color::rgb(0xffffff) } else { t.glyph };
-    let (p0, p1) = (disc * 0.25, (disc - 1.5).max(1.0));
-    c.line(cx + p0 * a.cos(), cy + p0 * a.sin(), cx + p1 * a.cos(), cy + p1 * a.sin(), (disc * 0.22).clamp(1.4, 2.2), pc);
+    let (ext_r, mut id) = match look {
+        KnobLook::Mixer { halo, arc } => {
+            let mut h = super::mix_u64(21, u64::from(halo.to_bits()));
+            h = super::mix_u64(h, u64::from(arc));
+            h = super::mix_col(h, t.mixer_strip_dark);
+            (halo.max(r) + 2.0, h)
+        }
+        KnobLook::Row => (r + 2.0, 22),
+        _ => (r + 2.0, 23),
+    };
+    id = super::mix_u64(id, u64::from(r.to_bits()));
+    id = super::mix_u64(id, u64::from(qv));
+    id = super::mix_u64(id, (u64::from(bipolar) << 2) | (u64::from(st.hover) << 1) | u64::from(off));
+    id = super::mix_col(id, value_col);
+    id = super::mix_col(id, track);
+    id = super::mix_col(id, pc);
+    let ext = Rect::new(-ext_r, -ext_r, 2.0 * ext_r, 2.0 * ext_r);
+    c.cached_sprite(id, cx, cy, ext, |c, cx, cy| {
+        let start = 0.75 * PI;
+        let sweep = 1.5 * PI;
+        let a = start + sweep * v;
+        let (a0, a1) = if bipolar { (start + sweep / 2.0, a) } else { (start, a) };
+        let span = (a1 - a0).abs();
+        // Ring radius, ring width, disc radius.
+        let (ring, w, disc) = match look {
+            KnobLook::Mixer { halo, .. } => {
+                c.fill_circle(cx, cy, halo, t.mixer_strip_dark);
+                (halo - 2.0, (halo * 0.18).clamp(2.0, 3.0), r)
+            }
+            KnobLook::Row => (r - 0.8, 1.6, r - 2.6),
+            _ => {
+                let w = (r * 0.16).clamp(1.6, 2.6);
+                (r - w / 2.0, w, r - w - 1.5)
+            }
+        };
+        let show_arc = !matches!(look, KnobLook::Mixer { arc: false, .. });
+        c.arc(cx, cy, ring, start, sweep, w, track);
+        if show_arc && span > 0.01 {
+            c.arc(cx, cy, ring, a0.min(a1), span, w, value_col);
+        }
+        let base = if st.hover && !off { Color::rgb(0x505050) } else { Color::rgb(0x454545) };
+        c.fill_rect_gradient(Rect::new(cx - disc, cy - disc, 2.0 * disc, 2.0 * disc), base.shade(0.06), base.shade(-0.18), disc);
+        let (p0, p1) = (disc * 0.25, (disc - 1.5).max(1.0));
+        c.line(cx + p0 * a.cos(), cy + p0 * a.sin(), cx + p1 * a.cos(), cy + p1 * a.sin(), (disc * 0.22).clamp(1.4, 2.2), pc);
+    });
 }
 
 /// Fader cap centred at (cx, cy) (same 14 x 23 footprint as Classic): rounded, with a centre line that turns
 /// lemon when the track is selected.
 pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: bool, st: State) {
-    let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
-    c.fill_rrect(h.outset(1.0), 5.0, Color::rgb(0x161616));
     let base = if st.hover || st.pressed { Color::rgb(0x6a6a6a) } else { Color::rgb(0x5c5c5c) };
-    c.fill_rect_gradient(h, base.shade(0.08), base.shade(-0.25), 4.0);
     let line = if selected { t.brand_sel(brand::MAIN) } else { Color::rgb(0xdedede) };
-    c.fill_rrect(Rect::new(h.x + 2.0, cy - 1.0, h.w - 4.0, 2.0), 1.0, line);
+    let id = super::mix_col(super::mix_col(24, base), line);
+    let ext = Rect::new(-9.0, -13.0, 18.0, 27.0);
+    c.cached_sprite(id, cx, cy, ext, |c, cx, cy| {
+        let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
+        c.fill_rrect(h.outset(1.0), 5.0, Color::rgb(0x161616));
+        c.fill_rect_gradient(h, base.shade(0.08), base.shade(-0.25), 4.0);
+        c.fill_rrect(Rect::new(h.x + 2.0, cy - 1.0, h.w - 4.0, 2.0), 1.0, line);
+    });
 }
 
 // ---------------------------------------------------------------- scrolling

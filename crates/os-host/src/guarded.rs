@@ -184,6 +184,24 @@ impl<P: Plugin> Instrument for Guarded<P> {
             }
         }
     }
+    fn process_checked(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) -> bool {
+        let t0 = Instant::now();
+        let res = self.run(None, |p| {
+            let produced = p.process_checked(rate, left, right, extra);
+            Some((produced, p.voices()))
+        });
+        self.meter.add(t0.elapsed());
+        match res {
+            Some((produced, n)) => {
+                self.meter.set_voices(n);
+                produced
+            }
+            None => {
+                self.meter.set_voices(0);
+                false
+            }
+        }
+    }
     fn active(&self) -> bool {
         self.look(false, |p| p.active())
     }

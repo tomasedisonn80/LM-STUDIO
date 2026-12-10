@@ -127,70 +127,171 @@ pub fn colorref(v: i64) -> Color {
 impl FlTheme {
     /// Parse a `.flstheme` file. Unknown keys are ignored; malformed numbers are skipped.
     pub fn parse(text: &str) -> FlTheme {
-        let mut kv = std::collections::HashMap::new();
+        let mut hue = 0.0f32;
+        let mut saturation = 0.0f32;
+        let mut lightness = 0.0f32;
+        let mut contrast = 0.0f32;
+        let mut text_val = 0.0f32;
+        let mut text_color = None;
+        let mut selected = None;
+        let mut highlight = None;
+        let mut mute = None;
+        let mut option = None;
+        let mut step_even = None;
+        let mut step_odd = None;
+        let mut override_clips = false;
+        let mut meter_slots = [None; 6];
+        let mut wave_spc = [None; 6];
+        let mut wave_clr = [None; 6];
+        let mut note_slots = [None; 16];
+        let mut pr_grid = (colorref(5129268), false, 100.0f32);
+        let mut pl_grid = (colorref(5129268), false, 100.0f32);
+        let mut ee_grid = (colorref(5129268), false, 100.0f32);
+        let mut back_mode = 2i32;
+        let mut back_color = None;
+        let mut back_picture = "";
+        let mut colors = None;
+
         for line in text.trim_start_matches('\u{feff}').lines() {
-            if let Some((k, v)) = line.split_once('=') {
-                kv.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            let Some((k, v)) = line.split_once('=') else { continue };
+            let k = k.trim();
+            let v = v.trim();
+            if k.eq_ignore_ascii_case("hue") {
+                if let Ok(n) = v.parse::<f64>() { hue = n as f32; }
+            } else if k.eq_ignore_ascii_case("saturation") {
+                if let Ok(n) = v.parse::<f64>() { saturation = n as f32; }
+            } else if k.eq_ignore_ascii_case("lightness") {
+                if let Ok(n) = v.parse::<f64>() { lightness = n as f32; }
+            } else if k.eq_ignore_ascii_case("contrast") {
+                if let Ok(n) = v.parse::<f64>() { contrast = n as f32; }
+            } else if k.eq_ignore_ascii_case("text") {
+                if let Ok(n) = v.parse::<f64>() { text_val = n as f32; }
+            } else if k.eq_ignore_ascii_case("textcolor") {
+                text_color = v.parse::<i64>().ok().map(rgb_value);
+            } else if k.eq_ignore_ascii_case("selected") {
+                selected = v.parse::<i64>().ok().map(rgb_value);
+            } else if k.eq_ignore_ascii_case("highlight") {
+                highlight = v.parse::<i64>().ok().map(colorref);
+            } else if k.eq_ignore_ascii_case("mute") {
+                mute = v.parse::<i64>().ok().map(colorref);
+            } else if k.eq_ignore_ascii_case("option") {
+                option = v.parse::<i64>().ok().map(colorref);
+            } else if k.eq_ignore_ascii_case("stepeven") {
+                step_even = v.parse::<i64>().ok().map(colorref);
+            } else if k.eq_ignore_ascii_case("stepodd") {
+                step_odd = v.parse::<i64>().ok().map(colorref);
+            } else if k.eq_ignore_ascii_case("overrideclips") {
+                override_clips = v.parse::<f64>().is_ok_and(|n| n != 0.0);
+            } else if k.eq_ignore_ascii_case("backmode") {
+                back_mode = v.parse::<f64>().map_or(2, |n| n as i32);
+            } else if k.eq_ignore_ascii_case("backcolor") {
+                back_color = v.parse::<i64>().ok().map(colorref);
+            } else if k.eq_ignore_ascii_case("backpicfilename") {
+                back_picture = v;
+            } else if k.eq_ignore_ascii_case(COLORS_KEY) {
+                colors = crate::Design::parse(v);
+            } else if k.eq_ignore_ascii_case("prgridback") {
+                pr_grid.0 = v.parse::<i64>().ok().map_or(colorref(5129268), colorref);
+            } else if k.eq_ignore_ascii_case("prgridcustom") {
+                pr_grid.1 = v.parse::<f64>().is_ok_and(|n| n != 0.0);
+            } else if k.eq_ignore_ascii_case("prgridcontrast") {
+                pr_grid.2 = v.parse::<f64>().map_or(100.0, |n| n as f32);
+            } else if k.eq_ignore_ascii_case("plgridback") {
+                pl_grid.0 = v.parse::<i64>().ok().map_or(colorref(5129268), colorref);
+            } else if k.eq_ignore_ascii_case("plgridcustom") {
+                pl_grid.1 = v.parse::<f64>().is_ok_and(|n| n != 0.0);
+            } else if k.eq_ignore_ascii_case("plgridcontrast") {
+                pl_grid.2 = v.parse::<f64>().map_or(100.0, |n| n as f32);
+            } else if k.eq_ignore_ascii_case("eegridback") {
+                ee_grid.0 = v.parse::<i64>().ok().map_or(colorref(5129268), colorref);
+            } else if k.eq_ignore_ascii_case("eegridcustom") {
+                ee_grid.1 = v.parse::<f64>().is_ok_and(|n| n != 0.0);
+            } else if k.eq_ignore_ascii_case("eegridcontrast") {
+                ee_grid.2 = v.parse::<f64>().map_or(100.0, |n| n as f32);
+            } else if k.len() == 6 && k[..5].eq_ignore_ascii_case("meter") {
+                if let Some(i) = k.as_bytes()[5].checked_sub(b'0').filter(|&i| i < 6) {
+                    meter_slots[usize::from(i)] = v.parse::<i64>().ok().map(colorref);
+                }
+            } else if k.len() == 8 && k[..7].eq_ignore_ascii_case("wavespc") {
+                if let Some(i) = k.as_bytes()[7].checked_sub(b'0').filter(|&i| i < 6) {
+                    wave_spc[usize::from(i)] = v.parse::<f64>().ok().map(|n| n as f32);
+                }
+            } else if k.len() == 8 && k[..7].eq_ignore_ascii_case("waveclr") {
+                if let Some(i) = k.as_bytes()[7].checked_sub(b'0').filter(|&i| i < 6) {
+                    wave_clr[usize::from(i)] = v.parse::<i64>().ok().map(colorref);
+                }
+            } else if k.len() >= 10 && k.len() <= 11 && k[..9].eq_ignore_ascii_case("notecolor") {
+                if let Ok(i) = k[9..].parse::<usize>() && i < 16 {
+                    note_slots[i] = v.parse::<i64>().ok().map(colorref);
+                }
             }
         }
-        let num = |k: &str| kv.get(k).and_then(|v| v.parse::<f64>().ok());
-        let col = |k: &str| kv.get(k).and_then(|v| v.parse::<i64>().ok()).map(colorref);
-        let rgbc = |k: &str| kv.get(k).and_then(|v| v.parse::<i64>().ok()).map(rgb_value);
-        let grid = |p: &str| {
-            (
-                col(&format!("{p}gridback")).unwrap_or(colorref(5129268)),
-                num(&format!("{p}gridcustom")).unwrap_or(0.0) != 0.0,
-                num(&format!("{p}gridcontrast")).unwrap_or(100.0) as f32,
-            )
-        };
-        let list = |p: &str, n: usize| (0..n).map_while(|i| col(&format!("{p}{i}"))).collect::<Vec<_>>();
-        let mut waves: Vec<(f32, Color)> =
-            (0..6).filter_map(|i| Some((num(&format!("wavespc{i}"))? as f32, col(&format!("waveclr{i}"))?))).collect();
+        let meters: Vec<Color> = meter_slots.into_iter().map_while(|c| c).collect();
+        let note_colors: Vec<Color> = note_slots.into_iter().map_while(|c| c).collect();
+        let mut waves: Vec<(f32, Color)> = (0..6).filter_map(|i| Some((wave_spc[i]?, wave_clr[i]?))).collect();
         waves.sort_by(|a, b| a.0.total_cmp(&b.0));
         FlTheme {
-            surface: Surface {
-                hue: num("hue").unwrap_or(0.0) as f32,
-                saturation: num("saturation").unwrap_or(0.0) as f32,
-                lightness: num("lightness").unwrap_or(0.0) as f32,
-                contrast: num("contrast").unwrap_or(0.0) as f32,
-            },
-            text: num("text").unwrap_or(0.0) as f32,
-            text_color: rgbc("textcolor"),
-            selected: rgbc("selected"),
-            highlight: col("highlight"),
-            mute: col("mute"),
-            option: col("option"),
-            step_even: col("stepeven"),
-            step_odd: col("stepodd"),
-            override_clips: num("overrideclips").unwrap_or(0.0) != 0.0,
-            meters: list("meter", 6),
+            surface: Surface { hue, saturation, lightness, contrast },
+            text: text_val,
+            text_color,
+            selected,
+            highlight,
+            mute,
+            option,
+            step_even,
+            step_odd,
+            override_clips,
+            meters,
             waves,
-            note_colors: list("notecolor", 16),
-            pr_grid: grid("pr"),
-            pl_grid: grid("pl"),
-            ee_grid: grid("ee"),
-            back_mode: num("backmode").unwrap_or(2.0) as i32,
-            back_color: col("backcolor"),
-            back_picture: kv.get("backpicfilename").cloned().unwrap_or_default(),
-            colors: kv.get(&COLORS_KEY.to_ascii_lowercase()).and_then(|v| crate::Design::parse(v)),
+            note_colors,
+            pr_grid,
+            pl_grid,
+            ee_grid,
+            back_mode,
+            back_color,
+            back_picture: back_picture.to_string(),
+            colors,
         }
+    }
+
+    /// Shared reference to the stock Dark theme's key colours.
+    pub fn dark_ref() -> &'static FlTheme {
+        static DARK_THEME: std::sync::OnceLock<FlTheme> = std::sync::OnceLock::new();
+        DARK_THEME.get_or_init(|| FlTheme::parse(DARK_TEXT))
     }
 
     /// The stock Dark theme's key colours (what Lemon Studio's default palette was measured with).
     pub fn dark() -> FlTheme {
-        FlTheme::parse(DARK_TEXT)
+        Self::dark_ref().clone()
     }
 
     /// Whether this is the stock Dark theme, whatever its clip note colours option: the colours a skin has of its own
     /// (no theme).
     pub fn is_stock(&self) -> bool {
-        self.same_colours(&FlTheme::dark())
+        self.same_colours(Self::dark_ref())
     }
 
     /// Whether the two themes differ at most in their clip note colours option.
     pub fn same_colours(&self, other: &FlTheme) -> bool {
-        let plain = |t: &FlTheme| FlTheme { override_clips: false, ..t.clone() };
-        plain(self) == plain(other)
+        self.surface == other.surface
+            && self.text == other.text
+            && self.text_color == other.text_color
+            && self.selected == other.selected
+            && self.highlight == other.highlight
+            && self.mute == other.mute
+            && self.option == other.option
+            && self.step_even == other.step_even
+            && self.step_odd == other.step_odd
+            && self.meters == other.meters
+            && self.waves == other.waves
+            && self.note_colors == other.note_colors
+            && self.pr_grid == other.pr_grid
+            && self.pl_grid == other.pl_grid
+            && self.ee_grid == other.ee_grid
+            && self.back_mode == other.back_mode
+            && self.back_color == other.back_color
+            && self.back_picture == other.back_picture
+            && self.colors == other.colors
     }
 }
 
@@ -321,16 +422,68 @@ pub struct Xform {
     pub retint: Option<crate::design::Retint>,
 }
 
+struct XformCache {
+    xf: Xform,
+    valid: bool,
+    /// Direct-mapped `(tag, color)` slots; `tag = (role << 24) | (r << 16) | (g << 8) | b` (never 0 since role in 1..=5).
+    slots: [(u32, Color); 512],
+}
+
+impl XformCache {
+    fn new() -> Self {
+        Self { xf: Xform::default(), valid: false, slots: [(0, Color::rgb(0)); 512] }
+    }
+}
+
+thread_local! {
+    static XFORM_CACHE: std::cell::RefCell<XformCache> = std::cell::RefCell::new(XformCache::new());
+}
+
 impl Xform {
+    #[inline]
+    fn cached(&self, role: u8, c: Color, compute: impl FnOnce(&Self, Color) -> Color) -> Color {
+        if self.design.is_none()
+            && self.retint.is_none()
+            && self.surf.is_none()
+            && self.accent.is_none()
+            && self.highlight.is_none()
+            && self.text.is_none()
+            && self.mute.is_none()
+        {
+            return c;
+        }
+        let tag = (u32::from(role) << 24) | (u32::from(c.r) << 16) | (u32::from(c.g) << 8) | u32::from(c.b);
+        let idx = ((tag.wrapping_mul(0x9e37_79b1)) >> 23) as usize;
+        let out = XFORM_CACHE.with(|cell| {
+            let mut cache = cell.borrow_mut();
+            if !cache.valid || cache.xf != *self {
+                cache.xf = self.clone();
+                cache.valid = true;
+                cache.slots.fill((0, Color::rgb(0)));
+            }
+            let entry = &mut cache.slots[idx];
+            if entry.0 == tag {
+                entry.1
+            } else {
+                let mapped = compute(self, Color::rgb(tag & 0x00ff_ffff));
+                *entry = (tag, mapped);
+                mapped
+            }
+        });
+        out.with_alpha(c.a)
+    }
+
     pub fn surface(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.surface(c);
-            return self.retint.as_ref().map_or(c, |r| r.surface(c));
-        }
-        match self.surf {
-            Some(s) => s.apply(DARK.invert(c)),
-            None => c,
-        }
+        self.cached(1, c, |s, c| {
+            if let Some(d) = &s.design {
+                let c = d.surface(c);
+                return s.retint.as_ref().map_or(c, |r| r.surface(c));
+            }
+            match s.surf {
+                Some(sf) => sf.apply(DARK.invert(c)),
+                None => c,
+            }
+        })
     }
     fn key(k: Option<(Color, Color)>, c: Color) -> Color {
         match k {
@@ -339,32 +492,40 @@ impl Xform {
         }
     }
     pub fn accent(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.accent_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.accent(c));
-        }
-        Self::key(self.accent, c)
+        self.cached(2, c, |s, c| {
+            if let Some(d) = &s.design {
+                let c = d.accent_of(c);
+                return s.retint.as_ref().map_or(c, |r| r.accent(c));
+            }
+            Self::key(s.accent, c)
+        })
     }
     pub fn highlight(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.highlight_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.highlight(c));
-        }
-        Self::key(self.highlight, c)
+        self.cached(3, c, |s, c| {
+            if let Some(d) = &s.design {
+                let c = d.highlight_of(c);
+                return s.retint.as_ref().map_or(c, |r| r.highlight(c));
+            }
+            Self::key(s.highlight, c)
+        })
     }
     pub fn text(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.text_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.text(c));
-        }
-        Self::key(self.text, c)
+        self.cached(4, c, |s, c| {
+            if let Some(d) = &s.design {
+                let c = d.text_of(c);
+                return s.retint.as_ref().map_or(c, |r| r.text(c));
+            }
+            Self::key(s.text, c)
+        })
     }
     pub fn mute(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.mute_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.mute(c));
-        }
-        Self::key(self.mute, c)
+        self.cached(5, c, |s, c| {
+            if let Some(d) = &s.design {
+                let c = d.mute_of(c);
+                return s.retint.as_ref().map_or(c, |r| r.mute(c));
+            }
+            Self::key(s.mute, c)
+        })
     }
 }
 
@@ -384,7 +545,7 @@ pub fn readable(c: Color, bg: Color, gap: f32) -> Color {
 
 /// The default palette re-coloured by `th`. `Palette::default()` is returned for the stock Dark theme.
 pub fn palette(th: &FlTheme) -> Palette {
-    let dark = FlTheme::dark();
+    let dark = FlTheme::dark_ref();
     let base = Palette::default();
     let mut out = base.clone();
     let surface = th.surface;

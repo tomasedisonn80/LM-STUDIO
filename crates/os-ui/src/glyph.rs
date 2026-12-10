@@ -153,12 +153,45 @@ impl Glyph {
 /// A path from data made of absolute `M x y`, `L x y`, `Q x1 y1 x y`, `C x1 y1 x2 y2 x y` and `Z` commands (space
 /// separated), mapped by `(x, y) -> (ox + x * k, oy + y * k)`. Reading stops at the first command it does not know.
 pub fn path_data(d: &str, ox: f32, oy: f32, k: f32) -> Option<tiny_skia::Path> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    // Cache unit-scale (ox=0, oy=0, k=1) parsed paths keyed by (content hash, len) with exact-string verification.
+    // Avoids thousands of `f32::from_str` calls across repeated icons and the 40-path logo.
+    thread_local! {
+        static UNIT_PATHS: RefCell<HashMap<(u64, usize), (Box<str>, Option<tiny_skia::Path>)>> = RefCell::new(HashMap::new());
+    }
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for &b in d.as_bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let key = (h, d.len());
+    let unit = UNIT_PATHS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        if let Some((stored, path)) = map.get(&key) {
+            if &**stored == d {
+                return path.clone();
+            }
+        }
+        let parsed = parse_unit_path(d);
+        if map.len() < 512 {
+            map.insert(key, (d.into(), parsed.clone()));
+        }
+        parsed
+    })?;
+    if ox == 0.0 && oy == 0.0 && k == 1.0 {
+        return Some(unit);
+    }
+    unit.transform(Transform::from_row(k, 0.0, 0.0, k, ox, oy))
+}
+
+fn parse_unit_path(d: &str) -> Option<tiny_skia::Path> {
     let mut pb = PathBuilder::new();
     let mut it = d.split_ascii_whitespace();
     let pt = |it: &mut std::str::SplitAsciiWhitespace| -> Option<(f32, f32)> {
         let x: f32 = it.next()?.parse().ok()?;
         let y: f32 = it.next()?.parse().ok()?;
-        Some((ox + x * k, oy + y * k))
+        Some((x, y))
     };
     while let Some(c) = it.next() {
         match c {
