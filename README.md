@@ -18,7 +18,7 @@
 
 <p>
   <a href="https://getlemonstudio.app/"><b>Website</b></a> ·
-  <a href="https://github.com/tomasedisonn80/LM-STUDIO/releases/tag/codex-dex-beta-938ef040"><b>Download</b></a> ·
+  <a href="https://github.com/tomasedisonn80/LM-STUDIO/releases/tag/codex-dex-beta-be811efc"><b>Download</b></a> ·
   <a href="https://getlemonstudio.app/wiki/"><b>Wiki</b></a> ·
   <a href="https://discord.gg/yC2uCuGs3M"><b>Discord</b></a>
 </p>
@@ -134,16 +134,16 @@ The CI workflow covers Windows, Linux and macOS.
 
 ### Download
 
-Install Lemon Studio 0.0.1 beta manually. These packages were built from `codex-dex` commit `938ef040`.
+Install Lemon Studio 0.0.1 beta manually. These packages were built from `codex-dex` commit `be811efc`.
 
 | Platform | Download |
 |---|---|
-| Windows x64 | [LemonStudio.exe](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio.exe) |
-| macOS Apple silicon | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio-0.0.1-macos-aarch64.zip) |
-| macOS Intel | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio-0.0.1-macos-x86_64.zip) |
-| Linux x64 | [LemonStudio.AppImage](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/LemonStudio.AppImage) |
+| Windows x64 | [LemonStudio.exe](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-be811efc/LemonStudio.exe) |
+| macOS Apple silicon | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-be811efc/LemonStudio-0.0.1-macos-aarch64.zip) |
+| macOS Intel | [App ZIP](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-be811efc/LemonStudio-0.0.1-macos-x86_64.zip) |
+| Linux x64 | [LemonStudio.AppImage](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-be811efc/LemonStudio.AppImage) |
 
-[SHA-256 checksums](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-938ef040/SHA256SUMS)
+[SHA-256 checksums](https://github.com/tomasedisonn80/LM-STUDIO/releases/download/codex-dex-beta-be811efc/SHA256SUMS)
 
 For upstream nightly builds, see the [Lemon Studio download page](https://getlemonstudio.app/download/)
 and [upstream releases](https://github.com/ItsAlphaNeon/Lemon-Studio/releases). Those builds are separate from this beta.
