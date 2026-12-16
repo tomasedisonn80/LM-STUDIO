@@ -301,7 +301,7 @@ mod gdi {
         metrics: HashMap<(Font, u32), (i32, i32)>,
         /// Text extents by (font, scale, string) hash: views measure the same labels every frame.
         extents: HashMap<u64, (i32, i32), BuildHasherDefault<Id>>,
-        drawn: Lru<Drawn>,
+        drawn: Lru<std::rc::Rc<Drawn>>,
         /// Background pixels of the region being drawn (reused buffer).
         bg: Vec<u8>,
     }
@@ -337,7 +337,7 @@ mod gdi {
                 avg: HashMap::new(),
                 metrics: HashMap::new(),
                 extents: HashMap::default(),
-                drawn: Lru::new(32 << 20),
+                drawn: Lru::new(8 << 20),
                 bg: Vec::new(),
             };
             g.ensure(256, 64)?;
@@ -730,7 +730,7 @@ mod gdi {
             }
             let bytes = bg.len() * 2 + s.len() + 96;
             let d = Drawn { s: s.into(), f, scale: scale.to_bits(), vertical, bgra, c, at, bg: bg.clone(), out };
-            self.drawn.insert(key, d, bytes);
+            self.drawn.insert(key, std::rc::Rc::new(d), bytes);
             self.bg = bg;
         }
     }

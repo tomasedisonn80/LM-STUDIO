@@ -1116,6 +1116,7 @@ struct WavPcm {
     rate: u32,
     block: usize,
     frames: usize,
+    #[cfg_attr(not(unix), allow(dead_code))]
     data_offset: usize,
 }
 
