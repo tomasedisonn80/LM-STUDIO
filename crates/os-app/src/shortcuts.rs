@@ -202,6 +202,9 @@ impl App {
             self.state.message = Some("Shortcuts applied".into());
         }
         self.state.settings.open = true;
+        if self.state.settings.tab == crate::views::settings::PLUGINS {
+            self.state.plugdb.ensure_table(&self.state.session.plugins);
+        }
         self.invalidate();
     }
 

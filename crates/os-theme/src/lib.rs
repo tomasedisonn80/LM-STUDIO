@@ -55,12 +55,24 @@ impl Color {
     }
 
     /// Linear mix toward `other` by `t` (0 = self, 1 = other).
+    #[inline]
     pub fn mix(self, other: Color, t: f32) -> Color {
-        let l = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round().clamp(0.0, 255.0) as u8;
-        Color { r: l(self.r, other.r), g: l(self.g, other.g), b: l(self.b, other.b), a: l(self.a, other.a) }
+        #[inline(always)]
+        fn l(a: u8, b: u8, t: f32) -> u8 {
+            let v = f32::from(a) + (f32::from(b) - f32::from(a)) * t;
+            if v <= 0.0 {
+                0
+            } else if v >= 255.0 {
+                255
+            } else {
+                (f64::from(v) + 0.5) as u8
+            }
+        }
+        Color { r: l(self.r, other.r, t), g: l(self.g, other.g, t), b: l(self.b, other.b, t), a: l(self.a, other.a, t) }
     }
 
     /// Lighten (positive) or darken (negative) by mixing with white or black.
+    #[inline]
     pub fn shade(self, amount: f32) -> Color {
         if amount >= 0.0 {
             self.mix(Color::rgb(0xffffff).with_alpha(self.a), amount)
@@ -371,18 +383,23 @@ tokens! {
 /// `t.led(..)` (enable LEDs). Under the default theme each returns the literal unchanged; under an imported theme
 /// it follows the same mapping as the named tokens of that role (spec: ui/flstheme.md §4).
 impl Palette {
+    #[inline]
     pub fn s(&self, hex: u32) -> Color {
         self.xf.surface(Color::rgb(hex))
     }
+    #[inline]
     pub fn a(&self, hex: u32) -> Color {
         self.xf.accent(Color::rgb(hex))
     }
+    #[inline]
     pub fn h(&self, hex: u32) -> Color {
         self.xf.highlight(Color::rgb(hex))
     }
+    #[inline]
     pub fn tx(&self, hex: u32) -> Color {
         self.xf.text(Color::rgb(hex))
     }
+    #[inline]
     pub fn led(&self, hex: u32) -> Color {
         self.xf.mute(Color::rgb(hex))
     }
@@ -394,18 +411,23 @@ impl Palette {
 /// brand text to its text (`brand_ink`); under the skin's own colours each is returned as given (spec:
 /// ui/theme-presets.md "Skins").
 impl Palette {
+    #[inline]
     pub fn brand_lit(&self, c: Color) -> Color {
         self.xf.retint.as_ref().map_or(c, |r| r.highlight(c))
     }
+    #[inline]
     pub fn brand_sel(&self, c: Color) -> Color {
         self.xf.retint.as_ref().map_or(c, |r| r.accent(c))
     }
+    #[inline]
     pub fn brand_led(&self, c: Color) -> Color {
         self.xf.retint.as_ref().map_or(c, |r| r.mute(c))
     }
+    #[inline]
     pub fn brand_grey(&self, c: Color) -> Color {
         self.xf.retint.as_ref().map_or(c, |r| r.surface(c))
     }
+    #[inline]
     pub fn brand_ink(&self, c: Color) -> Color {
         self.xf.retint.as_ref().map_or(c, |r| r.text(c))
     }

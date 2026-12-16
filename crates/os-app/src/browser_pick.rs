@@ -116,7 +116,7 @@ pub fn set_sort(s: &mut State, k: u8) {
         }
     }
     // The folders are listed again in the new order.
-    s.browser_dirs.borrow_mut().clear();
+    s.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
 /// What a click on a row does to the selection.

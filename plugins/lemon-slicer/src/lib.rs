@@ -255,7 +255,13 @@ fn slice_file(path: &str, mut st: State, require_markers: bool) -> Result<(State
         if require_markers {
             return Err("Choose a WAV loop with slice cue markers".into());
         }
-        st.slices = slicing::auto(&s.left, &s.right, s.rate, slicing::AUTO_DB[1]);
+        st.slices = if let Some((l, r)) = s.as_stereo_f32() {
+            slicing::auto(l, r, s.rate, slicing::AUTO_DB[1])
+        } else {
+            let (l, r) = s.to_stereo_f32();
+            s.advise_dontneed();
+            slicing::auto(&l, &r, s.rate, slicing::AUTO_DB[1])
+        };
     }
     Ok((st, s))
 }

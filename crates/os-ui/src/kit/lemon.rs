@@ -167,16 +167,30 @@ pub fn pill(c: &mut Canvas, t: &Palette, r: Rect, label: &str, font: Font, st: S
 /// Enable switch in place of the round LED (same centre and radius): a rounded square, lemon when on.
 pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
     let h = radius - 0.5;
-    let r = Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h);
     let rad = (radius * 0.45).max(2.0);
     let rim = if st.hover { t.brand_grey(brand::DARK_HIGHLIGHT).shade(0.15) } else { t.toolbar_line.shade(-0.2) };
-    c.fill_rrect(r, rad, rim);
-    let inner = r.inset(1.0);
-    if st.on {
-        c.fill_rect_gradient(inner, t.brand_led(brand::HIGHLIGHT), t.brand_led(brand::MAIN), rad - 1.0);
+    let (hi, lo) = if st.on {
+        (t.brand_led(brand::HIGHLIGHT), t.brand_led(brand::MAIN))
     } else {
-        c.fill_rrect(inner, rad - 1.0, t.brand_led(brand::COLORED_DARK).mix(t.toolbar_line, 0.35));
-    }
+        let off = t.brand_led(brand::COLORED_DARK).mix(t.toolbar_line, 0.35);
+        (off, off)
+    };
+    let mut id = super::mix_u64(25, u64::from(radius.to_bits()));
+    id = super::mix_u64(id, u64::from(st.on));
+    id = super::mix_col(id, rim);
+    id = super::mix_col(id, hi);
+    id = super::mix_col(id, lo);
+    let ext = Rect::new(-h - 1.0, -h - 1.0, 2.0 * (h + 1.0), 2.0 * (h + 1.0));
+    c.cached_sprite(id, cx, cy, ext, |c, cx, cy| {
+        let r = Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h);
+        c.fill_rrect(r, rad, rim);
+        let inner = r.inset(1.0);
+        if st.on {
+            c.fill_rect_gradient(inner, hi, lo, rad - 1.0);
+        } else {
+            c.fill_rrect(inner, rad - 1.0, hi);
+        }
+    });
 }
 
 /// Selection frame: a rounded lemon outline.

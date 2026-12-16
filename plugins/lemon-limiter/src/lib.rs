@@ -48,7 +48,7 @@ pub struct History {
 impl Default for Shared {
     fn default() -> Self {
         Shared {
-            history: Mutex::new(History { cols: vec![Column::default(); HISTORY], pos: 0, written: 0 }),
+            history: Mutex::new(History { cols: Vec::new(), pos: 0, written: 0 }),
             rate: AtomicU32::new(44100),
             editor_open: AtomicBool::new(false),
             column_len: AtomicU32::new(352),
@@ -61,6 +61,9 @@ impl History {
     /// The newest `n` columns, oldest first.
     pub fn latest(&self, n: usize) -> Vec<Column> {
         let len = self.cols.len();
+        if len == 0 {
+            return Vec::new();
+        }
         let n = n.min(len).min(self.written as usize);
         (0..n).map(|i| self.cols[(self.pos + len - n + i) % len]).collect()
     }
@@ -69,7 +72,7 @@ impl History {
 pub struct LemonLimiter {
     params: Arc<LimiterParams>,
     shared: Arc<Shared>,
-    dsp: Dynamics,
+    dsp: Option<Dynamics>,
     raw_seen: u64,
     flags: u8,
     sidechain: u8,
@@ -83,7 +86,7 @@ impl Default for LemonLimiter {
         LemonLimiter {
             params: Arc::new(LimiterParams::default()),
             shared: Arc::new(Shared::default()),
-            dsp: Dynamics::new(44100.0, DEFAULTS, 0),
+            dsp: None,
             raw_seen: u64::MAX,
             flags: 0,
             sidechain: 0,
@@ -119,19 +122,24 @@ impl LemonLimiter {
     }
 
     fn publish(&mut self) {
-        if self.dsp.columns.is_empty() {
+        let Some(dsp) = &mut self.dsp else { return };
+        if dsp.columns.is_empty() {
             return;
         }
         if let Ok(mut h) = self.shared.history.try_lock() {
+            if h.cols.is_empty() {
+                h.cols = vec![Column::default(); HISTORY];
+                h.pos = 0;
+            }
             let n = h.cols.len();
-            for c in self.dsp.columns.drain(..) {
+            for c in dsp.columns.drain(..) {
                 let p = h.pos;
                 h.cols[p] = c;
                 h.pos = (p + 1) % n;
                 h.written += 1;
             }
         }
-        self.dsp.columns.clear();
+        dsp.columns.clear();
     }
 }
 
@@ -168,32 +176,44 @@ impl Plugin for LemonLimiter {
     }
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
+        let rate = f64::from(config.sample_rate.max(1.0));
         self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         self.read_raw();
         let p = self.values();
-        self.dsp = Dynamics::new(f64::from(config.sample_rate), p, self.flags);
-        self.latency = self.dsp.latency() as u32;
+        if let Some(dsp) = &mut self.dsp {
+            dsp.set_rate(rate);
+            dsp.set_params(&p);
+            dsp.set_flags(self.flags);
+            self.latency = dsp.latency() as u32;
+        } else {
+            self.latency = os_engine::effects::dynamics::time_samples(p[LIM_ATT], rate).round_ties_even().max(0.0) as u32;
+        }
         ctx.set_latency_samples(self.latency);
         true
     }
 
     fn reset(&mut self) {
-        self.dsp.reset();
+        if let Some(dsp) = &mut self.dsp {
+            dsp.reset();
+        }
     }
 
     fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         self.read_raw();
         let p = self.values();
-        self.dsp.set_params(&p);
-        self.dsp.set_flags(self.flags);
-        let lat = self.dsp.latency() as u32;
+        let flags = self.flags;
+        let rate = f64::from(self.shared.rate.load(Ordering::Relaxed).max(1));
+        let dsp = self.dsp.get_or_insert_with(|| Dynamics::new(rate, p, flags));
+        dsp.set_params(&p);
+        dsp.set_flags(flags);
+        let lat = dsp.latency() as u32;
         if lat != self.latency {
             self.latency = lat;
             ctx.set_latency_samples(lat);
         }
         let meter = self.shared.editor_open.load(Ordering::Relaxed);
-        self.dsp.set_meter(if meter { self.shared.column_len.load(Ordering::Relaxed).max(1) as usize } else { 0 });
+        dsp.set_meter(if meter { self.shared.column_len.load(Ordering::Relaxed).max(1) as usize } else { 0 });
 
         let out = buffer.as_slice();
         if out.len() < 2 {
@@ -206,12 +226,13 @@ impl Plugin for LemonLimiter {
             .filter(|s| s.len() >= 2)
             .map(|s| (&*s[0], &*s[1]));
         let (left, right) = out.split_at_mut(1);
-        self.dsp.process(left[0], right[0], key);
+        dsp.process(left[0], right[0], key);
+        let asleep = dsp.asleep();
         if meter {
             self.publish();
         }
         // Asleep: the host may stop calling until sound comes in again (spec §7).
-        if self.dsp.asleep() { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
+        if asleep { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
     }
 }
 

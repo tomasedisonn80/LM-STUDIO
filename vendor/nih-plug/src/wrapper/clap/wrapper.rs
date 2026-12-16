@@ -64,7 +64,7 @@ use crossbeam::atomic::AtomicCell;
 use crossbeam::channel::{self, SendTimeoutError};
 use crossbeam::queue::ArrayQueue;
 use parking_lot::Mutex;
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{c_void, CStr};
@@ -73,7 +73,7 @@ use std::num::NonZeroU32;
 use std::os::raw::c_char;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
@@ -100,6 +100,135 @@ use crate::wrapper::util::{
 /// more than this many parameters at a time will cause changes to get lost.
 const OUTPUT_EVENT_QUEUE_CAPACITY: usize = 256;
 
+/// Immutable CLAP parameter metadata shared across all instances of a plugin type whose parameter
+/// layout matches. Replaces five per-instance `HashMap`s and cloned string IDs/group names.
+struct SharedParamMeta {
+    /// Parameter ID hashes in declaration order.
+    param_hashes: Box<[u32]>,
+    /// Sorted `(hash, index)` pairs for O(log N) lookup by CLAP parameter ID.
+    hash_to_idx: Box<[(u32, u32)]>,
+    /// Parameter string IDs in declaration order.
+    param_ids: Box<[Box<str>]>,
+    /// Parameter group names in declaration order.
+    param_groups: Box<[Box<str>]>,
+    /// Parameter indices sorted lexicographically by `param_ids[idx]` for O(log N) string lookup.
+    id_order: Box<[u32]>,
+    /// Sorted `(hash, poly_modulation_id)` pairs (empty when a plugin has no poly modulation).
+    poly_mod_ids: Box<[(u32, u32)]>,
+}
+
+impl SharedParamMeta {
+    #[inline]
+    fn index_by_hash(&self, hash: u32) -> Option<usize> {
+        self.hash_to_idx
+            .binary_search_by_key(&hash, |&(h, _)| h)
+            .ok()
+            .map(|pos| self.hash_to_idx[pos].1 as usize)
+    }
+
+    #[inline]
+    fn index_by_id(&self, id: &str) -> Option<usize> {
+        self.id_order
+            .binary_search_by(|&idx| self.param_ids[idx as usize].as_ref().cmp(id))
+            .ok()
+            .map(|pos| self.id_order[pos] as usize)
+    }
+
+    #[inline]
+    fn poly_mod_id(&self, hash: u32) -> Option<u32> {
+        if self.poly_mod_ids.is_empty() {
+            return None;
+        }
+        self.poly_mod_ids
+            .binary_search_by_key(&hash, |&(h, _)| h)
+            .ok()
+            .map(|pos| self.poly_mod_ids[pos].1)
+    }
+}
+
+static SHARED_DESCRIPTORS: LazyLock<Mutex<HashMap<TypeId, Weak<PluginDescriptor>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static SHARED_PARAM_META: LazyLock<Mutex<HashMap<TypeId, Weak<SharedParamMeta>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn shared_plugin_descriptor<P: ClapPlugin>() -> Arc<PluginDescriptor> {
+    let key = TypeId::of::<P>();
+    let mut map = SHARED_DESCRIPTORS.lock();
+    if let Some(arc) = map.get(&key).and_then(Weak::upgrade) {
+        return arc;
+    }
+    let arc = Arc::new(PluginDescriptor::for_plugin::<P>());
+    map.insert(key, Arc::downgrade(&arc));
+    arc
+}
+
+fn shared_param_meta<P: ClapPlugin>(
+    entries: &[(String, u32, ParamPtr, String)],
+) -> Arc<SharedParamMeta> {
+    let key = TypeId::of::<P>();
+    {
+        let map = SHARED_PARAM_META.lock();
+        if let Some(arc) = map.get(&key).and_then(Weak::upgrade) {
+            if arc.param_hashes.len() == entries.len()
+                && arc
+                    .param_hashes
+                    .iter()
+                    .copied()
+                    .eq(entries.iter().map(|(_, h, _, _)| *h))
+            {
+                return arc;
+            }
+        }
+    }
+
+    let param_hashes: Box<[u32]> = entries.iter().map(|(_, h, _, _)| *h).collect();
+    let mut hash_to_idx: Vec<(u32, u32)> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, (_, h, _, _))| (*h, i as u32))
+        .collect();
+    hash_to_idx.sort_unstable_by_key(|&(h, _)| h);
+
+    let param_ids: Box<[Box<str>]> = entries
+        .iter()
+        .map(|(id, _, _, _)| id.as_str().into())
+        .collect();
+    let param_groups: Box<[Box<str>]> = entries
+        .iter()
+        .map(|(_, _, _, group)| group.as_str().into())
+        .collect();
+
+    let mut id_order: Vec<u32> = (0..entries.len() as u32).collect();
+    id_order.sort_unstable_by(|&a, &b| param_ids[a as usize].cmp(&param_ids[b as usize]));
+
+    let mut poly_mod_ids: Vec<(u32, u32)> = entries
+        .iter()
+        .filter_map(|(_, h, ptr, _)| unsafe { ptr.poly_modulation_id().map(|id| (*h, id)) })
+        .collect();
+    poly_mod_ids.sort_unstable_by_key(|&(h, _)| h);
+
+    let arc = Arc::new(SharedParamMeta {
+        param_hashes,
+        hash_to_idx: hash_to_idx.into_boxed_slice(),
+        param_ids,
+        param_groups,
+        id_order: id_order.into_boxed_slice(),
+        poly_mod_ids: poly_mod_ids.into_boxed_slice(),
+    });
+    SHARED_PARAM_META.lock().insert(key, Arc::downgrade(&arc));
+    arc
+}
+
+#[inline]
+fn param_ptr_addr(param: ParamPtr) -> usize {
+    match param {
+        ParamPtr::FloatParam(p) => p as usize,
+        ParamPtr::IntParam(p) => p as usize,
+        ParamPtr::BoolParam(p) => p as usize,
+        ParamPtr::EnumParam(p) => p as usize,
+    }
+}
+
 pub struct Wrapper<P: ClapPlugin> {
     /// A reference to this object, upgraded to an `Arc<Self>` for the GUI context.
     this: AtomicRefCell<Weak<Self>>,
@@ -112,13 +241,15 @@ pub struct Wrapper<P: ClapPlugin> {
     /// `ParamPtr`s are guaranteed to live at least as long as this object and we can interact with
     /// the `Params` object without having to acquire a lock on `plugin`.
     params: Arc<dyn Params>,
-    /// The plugin's editor, if it has one. This object does not do anything on its own, but we need
-    /// to instantiate this in advance so we don't need to lock the entire [`Plugin`] object when
-    /// creating an editor. Wrapped in an `AtomicRefCell` because it needs to be initialized late.
-    editor: AtomicRefCell<Option<Mutex<Box<dyn Editor>>>>,
+    /// The plugin's editor, if it has one. Lazily created when the host queries `CLAP_EXT_GUI` so
+    /// headless renders and closed-editor plugin instances never allocate editor state.
+    editor: OnceLock<Option<Mutex<Box<dyn Editor>>>>,
     /// A handle for the currently active editor instance. The plugin should implement `Drop` on
     /// this handle for its closing behavior.
     editor_handle: Mutex<Option<Box<dyn Any + Send>>>,
+    /// Fast lock-free mirror of `editor_handle.is_some()` so automated parameter updates never
+    /// schedule unused GUI callbacks when no editor window is open.
+    editor_open: AtomicBool,
     /// The DPI scaling factor as passed to the [IPlugViewContentScaleSupport::set_scale_factor()]
     /// function. Defaults to 1.0, and will be kept there on macOS. When reporting and handling size
     /// the sizes communicated to and from the DAW should be scaled by this factor since NIH-plug's
@@ -166,88 +297,42 @@ pub struct Wrapper<P: ClapPlugin> {
     // We'll query all of the host's extensions upfront
     host_callback: ClapPtr<clap_host>,
 
-    clap_plugin_audio_ports_config: clap_plugin_audio_ports_config,
-
     // The main `clap_plugin` vtable. A pointer to this `Wrapper<P>` instance is stored in the
     // `plugin_data` field. This pointer is set after creating the `Arc<Wrapper<P>>`.
     pub clap_plugin: AtomicRefCell<clap_plugin>,
-    /// Needs to be boxed because the plugin object is supposed to contain a static reference to
-    /// this.
-    _plugin_descriptor: Box<PluginDescriptor>,
+    /// Shared immutable plugin descriptor kept alive for `clap_plugin.desc`.
+    _plugin_descriptor: Arc<PluginDescriptor>,
 
-    clap_plugin_audio_ports: clap_plugin_audio_ports,
-
-    clap_plugin_gui: clap_plugin_gui,
     host_gui: AtomicRefCell<Option<ClapPtr<clap_host_gui>>>,
-
-    clap_plugin_latency: clap_plugin_latency,
     host_latency: AtomicRefCell<Option<ClapPtr<clap_host_latency>>>,
-
-    clap_plugin_note_ports: clap_plugin_note_ports,
-
-    clap_plugin_params: clap_plugin_params,
     host_params: AtomicRefCell<Option<ClapPtr<clap_host_params>>>,
-    // These fields are exactly the same as their VST3 wrapper counterparts.
-    //
-    /// The keys from `param_map` in a stable order.
-    param_hashes: Vec<u32>,
-    // TODO: Merge the three `*_by_hash` hashmaps at some point
-    /// A mapping from parameter ID hashes (obtained from the string parameter IDs) to pointers to
-    /// parameters belonging to the plugin. These addresses will remain stable as long as the
-    /// `params` object does not get deallocated.
-    param_by_hash: HashMap<u32, ParamPtr>,
-    /// Mappings from parameter hashes to string parameter IDs. Used for notifying the plugin's
-    /// editor about parameter changes.
-    param_id_by_hash: HashMap<u32, String>,
-    /// The group name of a parameter, indexed by the parameter's hash. Nested groups are delimited
-    /// by slashes, and they're only used to allow the DAW to display parameters in a tree
-    /// structure.
-    param_group_by_hash: HashMap<u32, String>,
-    /// Mappings from string parameter identifiers to parameter hashes. Useful for debug logging
-    /// and when storing and restoring plugin state.
-    param_id_to_hash: HashMap<String, u32>,
-    /// The inverse mapping from [`param_by_hash`][Self::param_by_hash]. This is needed to be able
-    /// to have an ergonomic parameter setting API that uses references to the parameters instead of
-    /// having to add a setter function to the parameter (or even worse, have it be completely
-    /// untyped).
-    pub param_ptr_to_hash: HashMap<ParamPtr, u32>,
-    /// For all polyphonically modulatable parameters, mappings from the parameter hash's hash to
-    /// the parameter's poly modulation ID. These IDs are then passed to the plugin, so it can
-    /// quickly refer to parameter by matching on constant IDs.
-    poly_mod_ids_by_hash: HashMap<u32, u32>,
-    /// A queue of parameter changes and gestures that should be output in either the next process
-    /// call or in the next parameter flush.
-    ///
-    /// XXX: There's no guarantee that a single parameter doesn't occur twice in this queue, but
-    ///      even if it does then that should still not be a problem because the host also reads it
-    ///      in the same order, right?
-    output_parameter_events: ArrayQueue<OutputParamEvent>,
+
+    /// Immutable parameter hashes, string IDs, group names, and poly modulation IDs shared across
+    /// all instances of `P`.
+    param_meta: Arc<SharedParamMeta>,
+    /// Per-instance parameter pointers in `param_meta` declaration order.
+    param_ptrs: Box<[ParamPtr]>,
+    /// Lazily constructed inverse lookup `(raw_ptr_addr, param_idx)` sorted by address, built only
+    /// when a plugin's GUI modifies parameters through `GuiContext`.
+    param_ptr_to_idx: OnceLock<Box<[(usize, u32)]>>,
+    /// A lazily allocated queue of parameter changes and gestures that should be output in either
+    /// the next process call or in the next parameter flush.
+    output_parameter_events: OnceLock<ArrayQueue<OutputParamEvent>>,
 
     host_thread_check: AtomicRefCell<Option<ClapPtr<clap_host_thread_check>>>,
 
-    clap_plugin_remote_controls: clap_plugin_remote_controls,
     /// The plugin's remote control pages, if it defines any. Filled when initializing the plugin.
     remote_control_pages: Vec<clap_remote_controls_page>,
 
-    clap_plugin_render: clap_plugin_render,
-
-    clap_plugin_state: clap_plugin_state,
-
-    clap_plugin_tail: clap_plugin_tail,
-
-    clap_plugin_voice_info: clap_plugin_voice_info,
     host_voice_info: AtomicRefCell<Option<ClapPtr<clap_host_voice_info>>>,
     /// If `P::CLAP_POLY_MODULATION_CONFIG` is set, then the plugin can configure the current number
     /// of active voices using a context method called from the initialization or processing
     /// context. This defaults to the maximum number of voices.
     current_voice_capacity: AtomicU32,
 
-    /// A queue of tasks that still need to be performed. Because CLAP lets the plugin request a
-    /// host callback directly, we don't need to use the OsEventLoop we use in our other plugin
-    /// implementations. Instead, we'll post tasks to this queue, ask the host to call
-    /// [`on_main_thread()`][Self::on_main_thread()] on the main thread, and then continue to pop
-    /// tasks off this queue there until it is empty.
-    tasks: ArrayQueue<Task<P>>,
+    /// Lazily allocated queue of tasks to execute on the host's main thread via
+    /// [`on_main_thread()`][Self::on_main_thread()].
+    tasks: OnceLock<ArrayQueue<Task<P>>>,
     /// The ID of the main thread. In practice this is the ID of the thread that created this
     /// object. If the host supports the thread check extension (and
     /// [`host_thread_check`][Self::host_thread_check] thus contains a value), then that extension
@@ -324,7 +409,8 @@ impl<P: ClapPlugin> EventLoop<Task<P>, Wrapper<P>> for Wrapper<P> {
             self.execute(task, true);
             true
         } else {
-            let success = self.tasks.push(task).is_ok();
+            let tasks = permit_alloc(|| self.tasks.get_or_init(|| ArrayQueue::new(TASK_QUEUE_CAPACITY)));
+            let success = tasks.push(task).is_ok();
             if success {
                 // CLAP lets us use the host's event loop instead of having to implement our own
                 let host = &self.host_callback;
@@ -364,15 +450,17 @@ impl<P: ClapPlugin> MainThreadExecutor<Task<P>> for Wrapper<P> {
             Task::PluginTask(task) => (self.task_executor.lock())(task),
             Task::ParameterValuesChanged => {
                 if self.editor_handle.lock().is_some() {
-                    if let Some(editor) = self.editor.borrow().as_ref() {
+                    if let Some(editor) = self.editor.get().and_then(|o| o.as_ref()) {
                         editor.lock().param_values_changed();
                     }
                 }
             }
             Task::ParameterValueChanged(param_hash, normalized_value) => {
                 if self.editor_handle.lock().is_some() {
-                    if let Some(editor) = self.editor.borrow().as_ref() {
-                        let param_id = &self.param_id_by_hash[&param_hash];
+                    if let (Some(editor), Some(param_id)) = (
+                        self.editor.get().and_then(|o| o.as_ref()),
+                        self.param_id_by_hash(param_hash),
+                    ) {
                         editor
                             .lock()
                             .param_value_changed(param_id, normalized_value);
@@ -381,8 +469,10 @@ impl<P: ClapPlugin> MainThreadExecutor<Task<P>> for Wrapper<P> {
             }
             Task::ParameterModulationChanged(param_hash, modulation_offset) => {
                 if self.editor_handle.lock().is_some() {
-                    if let Some(editor) = self.editor.borrow().as_ref() {
-                        let param_id = &self.param_id_by_hash[&param_hash];
+                    if let (Some(editor), Some(param_id)) = (
+                        self.editor.get().and_then(|o| o.as_ref()),
+                        self.param_id_by_hash(param_hash),
+                    ) {
                         editor
                             .lock()
                             .param_modulation_changed(param_id, modulation_offset);
@@ -424,6 +514,66 @@ impl<P: ClapPlugin> MainThreadExecutor<Task<P>> for Wrapper<P> {
 }
 
 impl<P: ClapPlugin> Wrapper<P> {
+    const EXT_AUDIO_PORTS_CONFIG: clap_plugin_audio_ports_config = clap_plugin_audio_ports_config {
+        count: Some(Self::ext_audio_ports_config_count),
+        get: Some(Self::ext_audio_ports_config_get),
+        select: Some(Self::ext_audio_ports_config_select),
+    };
+    const EXT_AUDIO_PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
+        count: Some(Self::ext_audio_ports_count),
+        get: Some(Self::ext_audio_ports_get),
+    };
+    const EXT_GUI: clap_plugin_gui = clap_plugin_gui {
+        is_api_supported: Some(Self::ext_gui_is_api_supported),
+        get_preferred_api: Some(Self::ext_gui_get_preferred_api),
+        create: Some(Self::ext_gui_create),
+        destroy: Some(Self::ext_gui_destroy),
+        set_scale: Some(Self::ext_gui_set_scale),
+        get_size: Some(Self::ext_gui_get_size),
+        can_resize: Some(Self::ext_gui_can_resize),
+        get_resize_hints: Some(Self::ext_gui_get_resize_hints),
+        adjust_size: Some(Self::ext_gui_adjust_size),
+        set_size: Some(Self::ext_gui_set_size),
+        set_parent: Some(Self::ext_gui_set_parent),
+        set_transient: Some(Self::ext_gui_set_transient),
+        suggest_title: Some(Self::ext_gui_suggest_title),
+        show: Some(Self::ext_gui_show),
+        hide: Some(Self::ext_gui_hide),
+    };
+    const EXT_LATENCY: clap_plugin_latency = clap_plugin_latency {
+        get: Some(Self::ext_latency_get),
+    };
+    const EXT_NOTE_PORTS: clap_plugin_note_ports = clap_plugin_note_ports {
+        count: Some(Self::ext_note_ports_count),
+        get: Some(Self::ext_note_ports_get),
+    };
+    const EXT_PARAMS: clap_plugin_params = clap_plugin_params {
+        count: Some(Self::ext_params_count),
+        get_info: Some(Self::ext_params_get_info),
+        get_value: Some(Self::ext_params_get_value),
+        value_to_text: Some(Self::ext_params_value_to_text),
+        text_to_value: Some(Self::ext_params_text_to_value),
+        flush: Some(Self::ext_params_flush),
+    };
+    const EXT_REMOTE_CONTROLS: clap_plugin_remote_controls = clap_plugin_remote_controls {
+        count: Some(Self::ext_remote_controls_count),
+        get: Some(Self::ext_remote_controls_get),
+    };
+    const EXT_RENDER: clap_plugin_render = clap_plugin_render {
+        has_hard_realtime_requirement: Some(Self::ext_render_has_hard_realtime_requirement),
+        set: Some(Self::ext_render_set),
+    };
+    const EXT_STATE: clap_plugin_state = clap_plugin_state {
+        save: Some(Self::ext_state_save),
+        load: Some(Self::ext_state_load),
+    };
+    const EXT_TAIL: clap_plugin_tail = clap_plugin_tail {
+        get: Some(Self::ext_tail_get),
+    };
+    const EXT_VOICE_INFO: clap_plugin_voice_info = clap_plugin_voice_info {
+        get: Some(Self::ext_voice_info_get),
+    };
+
     /// # Safety
     ///
     /// `host_callback` needs to outlive the returned object.
@@ -435,8 +585,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         // on `Self::updated_state_sender`
         let (updated_state_sender, updated_state_receiver) = channel::bounded(0);
 
-        let plugin_descriptor: Box<PluginDescriptor> =
-            Box::new(PluginDescriptor::for_plugin::<P>());
+        let plugin_descriptor = shared_plugin_descriptor::<P>();
 
         // We're not allowed to query any extensions until the init function has been called, so we
         // need a bunch of AtomicRefCells instead
@@ -457,42 +606,17 @@ impl<P: ClapPlugin> Wrapper<P> {
                 (id, hash, ptr, group)
             })
             .collect();
-        let param_hashes = param_id_hashes_ptrs_groups
+        let param_meta = shared_param_meta::<P>(&param_id_hashes_ptrs_groups);
+        let param_ptrs: Box<[ParamPtr]> = param_id_hashes_ptrs_groups
             .iter()
-            .map(|(_, hash, _, _)| *hash)
-            .collect();
-        let param_by_hash = param_id_hashes_ptrs_groups
-            .iter()
-            .map(|(_, hash, ptr, _)| (*hash, *ptr))
-            .collect();
-        let param_id_by_hash = param_id_hashes_ptrs_groups
-            .iter()
-            .map(|(id, hash, _, _)| (*hash, id.clone()))
-            .collect();
-        let param_group_by_hash = param_id_hashes_ptrs_groups
-            .iter()
-            .map(|(_, hash, _, group)| (*hash, group.clone()))
-            .collect();
-        let param_id_to_hash = param_id_hashes_ptrs_groups
-            .iter()
-            .map(|(id, hash, _, _)| (id.clone(), *hash))
-            .collect();
-        let param_ptr_to_hash = param_id_hashes_ptrs_groups
-            .iter()
-            .map(|(_, hash, ptr, _)| (*ptr, *hash))
-            .collect();
-        let poly_mod_ids_by_hash: HashMap<u32, u32> = param_id_hashes_ptrs_groups
-            .iter()
-            .filter_map(|(_, hash, ptr, _)| unsafe {
-                ptr.poly_modulation_id().map(|id| (*hash, id))
-            })
+            .map(|(_, _, ptr, _)| *ptr)
             .collect();
 
         if cfg!(debug_assertions) {
             let param_map = params.param_map();
             let param_ids: HashSet<_> = param_id_hashes_ptrs_groups
                 .iter()
-                .map(|(id, _, _, _)| id.clone())
+                .map(|(id, _, _, _)| id.as_str())
                 .collect();
             nih_debug_assert_eq!(
                 param_map.len(),
@@ -501,9 +625,9 @@ impl<P: ClapPlugin> Wrapper<P> {
                  6 character parameter IDs to avoid collisions."
             );
 
-            let poly_mod_ids: HashSet<u32> = poly_mod_ids_by_hash.values().copied().collect();
+            let poly_mod_ids: HashSet<u32> = param_meta.poly_mod_ids.iter().map(|&(_, id)| id).collect();
             nih_debug_assert_eq!(
-                poly_mod_ids_by_hash.len(),
+                param_meta.poly_mod_ids.len(),
                 poly_mod_ids.len(),
                 "The plugin has duplicate poly modulation IDs. Polyphonic modulation will not be \
                  routed to the correct parameter."
@@ -529,7 +653,8 @@ impl<P: ClapPlugin> Wrapper<P> {
         RemoteControlPages::define_remote_control_pages(
             &plugin,
             &mut remote_control_pages,
-            &param_ptr_to_hash,
+            &param_ptrs,
+            &param_meta.param_hashes,
         );
 
         let wrapper = Self {
@@ -538,9 +663,9 @@ impl<P: ClapPlugin> Wrapper<P> {
             plugin: Mutex::new(plugin),
             task_executor,
             params,
-            // Initialized later as it needs a reference to the wrapper for the async executor
-            editor: AtomicRefCell::new(None),
+            editor: OnceLock::new(),
             editor_handle: Mutex::new(None),
+            editor_open: AtomicBool::new(false),
             editor_scaling_factor: AtomicF32::new(1.0),
 
             is_processing: AtomicBool::new(false),
@@ -565,10 +690,6 @@ impl<P: ClapPlugin> Wrapper<P> {
             host_callback,
 
             clap_plugin: AtomicRefCell::new(clap_plugin {
-                // This needs to live on the heap because the plugin object contains a direct
-                // reference to the manifest as a value. We could share this between instances of
-                // the plugin using an `Arc`, but this doesn't consume a lot of memory so it's not a
-                // huge deal.
                 desc: plugin_descriptor.clap_plugin_descriptor(),
                 // This pointer will be set to point at our wrapper instance later
                 plugin_data: std::ptr::null_mut(),
@@ -585,89 +706,18 @@ impl<P: ClapPlugin> Wrapper<P> {
             }),
             _plugin_descriptor: plugin_descriptor,
 
-            clap_plugin_audio_ports_config: clap_plugin_audio_ports_config {
-                count: Some(Self::ext_audio_ports_config_count),
-                get: Some(Self::ext_audio_ports_config_get),
-                select: Some(Self::ext_audio_ports_config_select),
-            },
-
-            clap_plugin_audio_ports: clap_plugin_audio_ports {
-                count: Some(Self::ext_audio_ports_count),
-                get: Some(Self::ext_audio_ports_get),
-            },
-
-            clap_plugin_gui: clap_plugin_gui {
-                is_api_supported: Some(Self::ext_gui_is_api_supported),
-                get_preferred_api: Some(Self::ext_gui_get_preferred_api),
-                create: Some(Self::ext_gui_create),
-                destroy: Some(Self::ext_gui_destroy),
-                set_scale: Some(Self::ext_gui_set_scale),
-                get_size: Some(Self::ext_gui_get_size),
-                can_resize: Some(Self::ext_gui_can_resize),
-                get_resize_hints: Some(Self::ext_gui_get_resize_hints),
-                adjust_size: Some(Self::ext_gui_adjust_size),
-                set_size: Some(Self::ext_gui_set_size),
-                set_parent: Some(Self::ext_gui_set_parent),
-                set_transient: Some(Self::ext_gui_set_transient),
-                suggest_title: Some(Self::ext_gui_suggest_title),
-                show: Some(Self::ext_gui_show),
-                hide: Some(Self::ext_gui_hide),
-            },
             host_gui: AtomicRefCell::new(None),
-
-            clap_plugin_latency: clap_plugin_latency {
-                get: Some(Self::ext_latency_get),
-            },
             host_latency: AtomicRefCell::new(None),
-
-            clap_plugin_note_ports: clap_plugin_note_ports {
-                count: Some(Self::ext_note_ports_count),
-                get: Some(Self::ext_note_ports_get),
-            },
-
-            clap_plugin_params: clap_plugin_params {
-                count: Some(Self::ext_params_count),
-                get_info: Some(Self::ext_params_get_info),
-                get_value: Some(Self::ext_params_get_value),
-                value_to_text: Some(Self::ext_params_value_to_text),
-                text_to_value: Some(Self::ext_params_text_to_value),
-                flush: Some(Self::ext_params_flush),
-            },
             host_params: AtomicRefCell::new(None),
-            param_hashes,
-            param_by_hash,
-            param_id_by_hash,
-            param_group_by_hash,
-            param_id_to_hash,
-            param_ptr_to_hash,
-            poly_mod_ids_by_hash,
-            output_parameter_events: ArrayQueue::new(OUTPUT_EVENT_QUEUE_CAPACITY),
+            param_meta,
+            param_ptrs,
+            param_ptr_to_idx: OnceLock::new(),
+            output_parameter_events: OnceLock::new(),
 
             host_thread_check: AtomicRefCell::new(None),
 
-            clap_plugin_remote_controls: clap_plugin_remote_controls {
-                count: Some(Self::ext_remote_controls_count),
-                get: Some(Self::ext_remote_controls_get),
-            },
             remote_control_pages,
 
-            clap_plugin_render: clap_plugin_render {
-                has_hard_realtime_requirement: Some(Self::ext_render_has_hard_realtime_requirement),
-                set: Some(Self::ext_render_set),
-            },
-
-            clap_plugin_state: clap_plugin_state {
-                save: Some(Self::ext_state_save),
-                load: Some(Self::ext_state_load),
-            },
-
-            clap_plugin_tail: clap_plugin_tail {
-                get: Some(Self::ext_tail_get),
-            },
-
-            clap_plugin_voice_info: clap_plugin_voice_info {
-                get: Some(Self::ext_voice_info_get),
-            },
             host_voice_info: AtomicRefCell::new(None),
             current_voice_capacity: AtomicU32::new(
                 P::CLAP_POLY_MODULATION_CONFIG
@@ -681,7 +731,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                     .unwrap_or(1),
             ),
 
-            tasks: ArrayQueue::new(TASK_QUEUE_CAPACITY),
+            tasks: OnceLock::new(),
             main_thread_id: thread::current().id(),
             // Initialized later as it needs a reference to the wrapper for the executor
             background_thread: AtomicRefCell::new(None),
@@ -696,35 +746,104 @@ impl<P: ClapPlugin> Wrapper<P> {
         // from the vtable functions
         wrapper.clap_plugin.borrow_mut().plugin_data = Arc::as_ptr(&wrapper) as *mut _;
 
-        // The editor also needs to be initialized later so the Async executor can work.
-        *wrapper.editor.borrow_mut() = wrapper
-            .plugin
-            .lock()
-            .editor(AsyncExecutor {
-                execute_background: Arc::new({
-                    let wrapper = wrapper.clone();
-
-                    move |task| {
-                        let task_posted = wrapper.schedule_background(Task::PluginTask(task));
-                        nih_debug_assert!(task_posted, "The task queue is full, dropping task...");
-                    }
-                }),
-                execute_gui: Arc::new({
-                    let wrapper = wrapper.clone();
-
-                    move |task| {
-                        let task_posted = wrapper.schedule_gui(Task::PluginTask(task));
-                        nih_debug_assert!(task_posted, "The task queue is full, dropping task...");
-                    }
-                }),
-            })
-            .map(Mutex::new);
-
         // Same with the background thread
         *wrapper.background_thread.borrow_mut() =
             Some(BackgroundThread::get_or_create(Arc::downgrade(&wrapper)));
 
         wrapper
+    }
+
+    /// Lazily constructs the plugin's editor object on first GUI extension query.
+    fn ensure_editor(&self) -> Option<&Mutex<Box<dyn Editor>>> {
+        self.editor
+            .get_or_init(|| {
+                let weak_bg = self.this.borrow().clone();
+                let weak_gui = self.this.borrow().clone();
+                self.plugin
+                    .lock()
+                    .editor(AsyncExecutor {
+                        execute_background: Arc::new(move |task| {
+                            if let Some(wrapper) = weak_bg.upgrade() {
+                                let task_posted =
+                                    wrapper.schedule_background(Task::PluginTask(task));
+                                nih_debug_assert!(
+                                    task_posted,
+                                    "The task queue is full, dropping task..."
+                                );
+                            }
+                        }),
+                        execute_gui: Arc::new(move |task| {
+                            if let Some(wrapper) = weak_gui.upgrade() {
+                                let task_posted = wrapper.schedule_gui(Task::PluginTask(task));
+                                nih_debug_assert!(
+                                    task_posted,
+                                    "The task queue is full, dropping task..."
+                                );
+                            }
+                        }),
+                    })
+                    .map(Mutex::new)
+            })
+            .as_ref()
+    }
+
+    #[inline]
+    fn param_by_hash(&self, hash: u32) -> Option<ParamPtr> {
+        self.param_meta
+            .index_by_hash(hash)
+            .map(|idx| self.param_ptrs[idx])
+    }
+
+    #[inline]
+    fn param_id_by_hash(&self, hash: u32) -> Option<&str> {
+        self.param_meta
+            .index_by_hash(hash)
+            .map(|idx| self.param_meta.param_ids[idx].as_ref())
+    }
+
+    #[inline]
+    fn param_by_id(&self, id: &str) -> Option<ParamPtr> {
+        self.param_meta
+            .index_by_id(id)
+            .map(|idx| self.param_ptrs[idx])
+    }
+
+    #[inline]
+    fn params_iter(&self) -> impl Iterator<Item = (&str, ParamPtr)> + '_ {
+        self.param_meta
+            .param_ids
+            .iter()
+            .zip(self.param_ptrs.iter().copied())
+            .map(|(id, ptr)| (id.as_ref(), ptr))
+    }
+
+    fn param_index_from_ptr(&self, param: ParamPtr) -> Option<usize> {
+        let map = self.param_ptr_to_idx.get_or_init(|| {
+            let mut entries: Vec<(usize, u32)> = self
+                .param_ptrs
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| (param_ptr_addr(p), i as u32))
+                .collect();
+            entries.sort_unstable_by_key(|&(addr, _)| addr);
+            entries.into_boxed_slice()
+        });
+        let target = param_ptr_addr(param);
+        let mut pos = map.partition_point(|&(addr, _)| addr < target);
+        while pos < map.len() && map[pos].0 == target {
+            let idx = map[pos].1 as usize;
+            if self.param_ptrs[idx] == param {
+                return Some(idx);
+            }
+            pos += 1;
+        }
+        None
+    }
+
+    /// Get a parameter's CLAP hash based on a `ParamPtr`.
+    pub fn param_hash_from_ptr(&self, param: ParamPtr) -> Option<u32> {
+        self.param_index_from_ptr(param)
+            .map(|idx| self.param_meta.param_hashes[idx])
     }
 
     fn make_gui_context(self: Arc<Self>) -> Arc<WrapperGuiContext<P>> {
@@ -759,10 +878,8 @@ impl<P: ClapPlugin> Wrapper<P> {
     /// gesture checks.
     #[allow(unused)]
     pub fn param_id_from_ptr(&self, param: ParamPtr) -> Option<&str> {
-        self.param_ptr_to_hash
-            .get(&param)
-            .and_then(|hash| self.param_id_by_hash.get(hash))
-            .map(|s| s.as_str())
+        self.param_index_from_ptr(param)
+            .map(|idx| self.param_meta.param_ids[idx].as_ref())
     }
 
     /// Queue a parameter output event to be sent to the host at the end of the audio processing
@@ -773,7 +890,10 @@ impl<P: ClapPlugin> Wrapper<P> {
     /// Returns `false` if the parameter value queue was full and the update will not be sent to the
     /// host (it will still be set on the plugin either way).
     pub fn queue_parameter_event(&self, event: OutputParamEvent) -> bool {
-        let result = self.output_parameter_events.push(event).is_ok();
+        let queue = self
+            .output_parameter_events
+            .get_or_init(|| ArrayQueue::new(OUTPUT_EVENT_QUEUE_CAPACITY));
+        let result = queue.push(event).is_ok();
 
         // Requesting a flush is fine even during audio processing. This avoids a race condition.
         match &*self.host_params.borrow() {
@@ -792,7 +912,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     pub fn request_resize(&self) -> bool {
         match (
             self.host_gui.borrow().as_ref(),
-            self.editor.borrow().as_ref(),
+            self.editor.get().and_then(|o| o.as_ref()),
         ) {
             (Some(host_gui), Some(editor)) => {
                 let (unscaled_width, unscaled_height) = editor.lock().size();
@@ -828,7 +948,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         update_type: ClapParamUpdate,
         sample_rate: Option<f32>,
     ) -> bool {
-        match self.param_by_hash.get(&hash) {
+        match self.param_by_hash(hash) {
             Some(param_ptr) => {
                 match update_type {
                     ClapParamUpdate::PlainValueSet(clap_plain_value) => {
@@ -840,14 +960,16 @@ impl<P: ClapPlugin> Wrapper<P> {
                                 unsafe { param_ptr.update_smoother(sample_rate, false) };
                             }
 
-                            // The GUI needs to be informed about the changed parameter value. This
-                            // triggers an `Editor::param_value_changed()` call on the GUI thread.
-                            let task_posted = self
-                                .schedule_gui(Task::ParameterValueChanged(hash, normalized_value));
-                            nih_debug_assert!(
-                                task_posted,
-                                "The task queue is full, dropping task..."
-                            );
+                            // Only notify the GUI thread if an editor window is actually open.
+                            if self.editor_open.load(Ordering::Relaxed) {
+                                let task_posted = self.schedule_gui(
+                                    Task::ParameterValueChanged(hash, normalized_value),
+                                );
+                                nih_debug_assert!(
+                                    task_posted,
+                                    "The task queue is full, dropping task..."
+                                );
+                            }
                         }
 
                         true
@@ -861,14 +983,15 @@ impl<P: ClapPlugin> Wrapper<P> {
                                 unsafe { param_ptr.update_smoother(sample_rate, false) };
                             }
 
-                            let task_posted = self.schedule_gui(Task::ParameterModulationChanged(
-                                hash,
-                                normalized_delta,
-                            ));
-                            nih_debug_assert!(
-                                task_posted,
-                                "The task queue is full, dropping task..."
-                            );
+                            if self.editor_open.load(Ordering::Relaxed) {
+                                let task_posted = self.schedule_gui(
+                                    Task::ParameterModulationChanged(hash, normalized_delta),
+                                );
+                                nih_debug_assert!(
+                                    task_posted,
+                                    "The task queue is full, dropping task..."
+                                );
+                            }
                         }
 
                         true
@@ -991,68 +1114,70 @@ impl<P: ClapPlugin> Wrapper<P> {
         // We'll always write these events to the first sample, so even when we add note output we
         // shouldn't have to think about interleaving events here
         let sample_rate = self.current_buffer_config.load().map(|c| c.sample_rate);
-        while let Some(change) = self.output_parameter_events.pop() {
-            let push_successful = match change {
-                OutputParamEvent::BeginGesture { param_hash } => {
-                    let event = clap_event_param_gesture {
-                        header: clap_event_header {
-                            size: mem::size_of::<clap_event_param_gesture>() as u32,
-                            time: current_sample_idx as u32,
-                            space_id: CLAP_CORE_EVENT_SPACE_ID,
-                            type_: CLAP_EVENT_PARAM_GESTURE_BEGIN,
-                            flags: CLAP_EVENT_IS_LIVE,
-                        },
-                        param_id: param_hash,
-                    };
+        if let Some(queue) = self.output_parameter_events.get() {
+            while let Some(change) = queue.pop() {
+                let push_successful = match change {
+                    OutputParamEvent::BeginGesture { param_hash } => {
+                        let event = clap_event_param_gesture {
+                            header: clap_event_header {
+                                size: mem::size_of::<clap_event_param_gesture>() as u32,
+                                time: current_sample_idx as u32,
+                                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                                type_: CLAP_EVENT_PARAM_GESTURE_BEGIN,
+                                flags: CLAP_EVENT_IS_LIVE,
+                            },
+                            param_id: param_hash,
+                        };
 
-                    clap_call! { out=>try_push(out, &event.header) }
-                }
-                OutputParamEvent::SetValue {
-                    param_hash,
-                    clap_plain_value,
-                } => {
-                    self.update_plain_value_by_hash(
+                        clap_call! { out=>try_push(out, &event.header) }
+                    }
+                    OutputParamEvent::SetValue {
                         param_hash,
-                        ClapParamUpdate::PlainValueSet(clap_plain_value),
-                        sample_rate,
-                    );
+                        clap_plain_value,
+                    } => {
+                        self.update_plain_value_by_hash(
+                            param_hash,
+                            ClapParamUpdate::PlainValueSet(clap_plain_value),
+                            sample_rate,
+                        );
 
-                    let event = clap_event_param_value {
-                        header: clap_event_header {
-                            size: mem::size_of::<clap_event_param_value>() as u32,
-                            time: current_sample_idx as u32,
-                            space_id: CLAP_CORE_EVENT_SPACE_ID,
-                            type_: CLAP_EVENT_PARAM_VALUE,
-                            flags: CLAP_EVENT_IS_LIVE,
-                        },
-                        param_id: param_hash,
-                        cookie: std::ptr::null_mut(),
-                        port_index: -1,
-                        note_id: -1,
-                        channel: -1,
-                        key: -1,
-                        value: clap_plain_value,
-                    };
+                        let event = clap_event_param_value {
+                            header: clap_event_header {
+                                size: mem::size_of::<clap_event_param_value>() as u32,
+                                time: current_sample_idx as u32,
+                                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                                type_: CLAP_EVENT_PARAM_VALUE,
+                                flags: CLAP_EVENT_IS_LIVE,
+                            },
+                            param_id: param_hash,
+                            cookie: std::ptr::null_mut(),
+                            port_index: -1,
+                            note_id: -1,
+                            channel: -1,
+                            key: -1,
+                            value: clap_plain_value,
+                        };
 
-                    clap_call! { out=>try_push(out, &event.header) }
-                }
-                OutputParamEvent::EndGesture { param_hash } => {
-                    let event = clap_event_param_gesture {
-                        header: clap_event_header {
-                            size: mem::size_of::<clap_event_param_gesture>() as u32,
-                            time: current_sample_idx as u32,
-                            space_id: CLAP_CORE_EVENT_SPACE_ID,
-                            type_: CLAP_EVENT_PARAM_GESTURE_END,
-                            flags: CLAP_EVENT_IS_LIVE,
-                        },
-                        param_id: param_hash,
-                    };
+                        clap_call! { out=>try_push(out, &event.header) }
+                    }
+                    OutputParamEvent::EndGesture { param_hash } => {
+                        let event = clap_event_param_gesture {
+                            header: clap_event_header {
+                                size: mem::size_of::<clap_event_param_gesture>() as u32,
+                                time: current_sample_idx as u32,
+                                space_id: CLAP_CORE_EVENT_SPACE_ID,
+                                type_: CLAP_EVENT_PARAM_GESTURE_END,
+                                flags: CLAP_EVENT_IS_LIVE,
+                            },
+                            param_id: param_hash,
+                        };
 
-                    clap_call! { out=>try_push(out, &event.header) }
-                }
-            };
+                        clap_call! { out=>try_push(out, &event.header) }
+                    }
+                };
 
-            nih_debug_assert!(push_successful);
+                nih_debug_assert!(push_successful);
+            }
         }
 
         // Also send all note events generated by the plugin
@@ -1424,16 +1549,16 @@ impl<P: ClapPlugin> Wrapper<P> {
                 // informed that the parameter has been monophonically automated. This allows the
                 // plugin to update all of its polyphonic modulation values, since polyphonic
                 // modulation acts as an offset to the monophonic value.
-                if let Some(poly_modulation_id) = self.poly_mod_ids_by_hash.get(&event.param_id) {
+                if let Some(poly_modulation_id) = self.param_meta.poly_mod_id(event.param_id) {
                     // The modulation offset needs to be normalized to account for modulated
                     // integer or enum parameters
-                    let param_ptr = self.param_by_hash[&event.param_id];
+                    let param_ptr = self.param_by_hash(event.param_id).unwrap();
                     let normalized_value =
                         event.value as f32 / param_ptr.step_count().unwrap_or(1) as f32;
 
                     input_events.push_back(NoteEvent::MonoAutomation {
                         timing,
-                        poly_modulation_id: *poly_modulation_id,
+                        poly_modulation_id,
                         normalized_value,
                     });
                 }
@@ -1442,11 +1567,11 @@ impl<P: ClapPlugin> Wrapper<P> {
                 let event = &*(event as *const clap_event_param_mod);
 
                 if event.note_id != -1 && P::MIDI_INPUT >= MidiConfig::Basic {
-                    match self.poly_mod_ids_by_hash.get(&event.param_id) {
+                    match self.param_meta.poly_mod_id(event.param_id) {
                         Some(poly_modulation_id) => {
                             // The modulation offset needs to be normalized to account for modulated
                             // integer or enum parameters
-                            let param_ptr = self.param_by_hash[&event.param_id];
+                            let param_ptr = self.param_by_hash(event.param_id).unwrap();
                             let normalized_offset =
                                 event.amount as f32 / param_ptr.step_count().unwrap_or(1) as f32;
 
@@ -1456,7 +1581,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                             input_events.push_back(NoteEvent::PolyModulation {
                                 timing,
                                 voice_id: event.note_id,
-                                poly_modulation_id: *poly_modulation_id,
+                                poly_modulation_id,
                                 normalized_offset,
                             });
 
@@ -1681,10 +1806,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     /// the JSON in the relevant plugin API methods instead.
     pub fn get_state_object(&self) -> PluginState {
         unsafe {
-            state::serialize_object::<P>(
-                self.params.clone(),
-                state::make_params_iter(&self.param_by_hash, &self.param_id_to_hash),
-            )
+            state::serialize_object::<P>(self.params.clone(), self.params_iter())
         }
     }
 
@@ -1793,7 +1915,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             state::deserialize_object::<P>(
                 state,
                 self.params.clone(),
-                state::make_params_getter(&self.param_by_hash, &self.param_id_to_hash),
+                |id| self.param_by_id(id),
                 self.current_buffer_config.load().as_ref(),
             )
         });
@@ -1885,7 +2007,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         };
 
         // Before initializing the plugin, make sure all smoothers are set the the default values
-        for param in wrapper.param_by_hash.values() {
+        for param in wrapper.param_ptrs.iter() {
             param.update_smoother(buffer_config.sample_rate, true);
         }
 
@@ -2005,8 +2127,9 @@ impl<P: ClapPlugin> Wrapper<P> {
                                         // as those events will be converted to note events
                                         !(next_event.note_id != -1
                                             && wrapper
-                                                .poly_mod_ids_by_hash
-                                                .contains_key(&next_event.param_id))
+                                                .param_meta
+                                                .poly_mod_id(next_event.param_id)
+                                                .is_some())
                                     }
                                     _ => false,
                                 }
@@ -2313,30 +2436,30 @@ impl<P: ClapPlugin> Wrapper<P> {
         let id = CStr::from_ptr(id);
 
         if id == CLAP_EXT_AUDIO_PORTS_CONFIG {
-            &wrapper.clap_plugin_audio_ports_config as *const _ as *const c_void
+            &Self::EXT_AUDIO_PORTS_CONFIG as *const _ as *const c_void
         } else if id == CLAP_EXT_AUDIO_PORTS {
-            &wrapper.clap_plugin_audio_ports as *const _ as *const c_void
-        } else if id == CLAP_EXT_GUI && wrapper.editor.borrow().is_some() {
+            &Self::EXT_AUDIO_PORTS as *const _ as *const c_void
+        } else if id == CLAP_EXT_GUI && wrapper.ensure_editor().is_some() {
             // Only report that we support this extension if the plugin has an editor
-            &wrapper.clap_plugin_gui as *const _ as *const c_void
+            &Self::EXT_GUI as *const _ as *const c_void
         } else if id == CLAP_EXT_LATENCY {
-            &wrapper.clap_plugin_latency as *const _ as *const c_void
+            &Self::EXT_LATENCY as *const _ as *const c_void
         } else if id == CLAP_EXT_NOTE_PORTS
             && (P::MIDI_INPUT >= MidiConfig::Basic || P::MIDI_OUTPUT >= MidiConfig::Basic)
         {
-            &wrapper.clap_plugin_note_ports as *const _ as *const c_void
+            &Self::EXT_NOTE_PORTS as *const _ as *const c_void
         } else if id == CLAP_EXT_PARAMS {
-            &wrapper.clap_plugin_params as *const _ as *const c_void
+            &Self::EXT_PARAMS as *const _ as *const c_void
         } else if id == CLAP_EXT_REMOTE_CONTROLS {
-            &wrapper.clap_plugin_remote_controls as *const _ as *const c_void
+            &Self::EXT_REMOTE_CONTROLS as *const _ as *const c_void
         } else if id == CLAP_EXT_RENDER {
-            &wrapper.clap_plugin_render as *const _ as *const c_void
+            &Self::EXT_RENDER as *const _ as *const c_void
         } else if id == CLAP_EXT_STATE {
-            &wrapper.clap_plugin_state as *const _ as *const c_void
+            &Self::EXT_STATE as *const _ as *const c_void
         } else if id == CLAP_EXT_TAIL {
-            &wrapper.clap_plugin_tail as *const _ as *const c_void
+            &Self::EXT_TAIL as *const _ as *const c_void
         } else if id == CLAP_EXT_VOICE_INFO && P::CLAP_POLY_MODULATION_CONFIG.is_some() {
-            &wrapper.clap_plugin_voice_info as *const _ as *const c_void
+            &Self::EXT_VOICE_INFO as *const _ as *const c_void
         } else {
             nih_trace!("Host tried to query unknown extension {:?}", id);
             std::ptr::null()
@@ -2349,8 +2472,10 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         // [Self::schedule_gui] posts a task to the queue and asks the host to call this function
         // on the main thread, so once that's done we can just handle all requests here
-        while let Some(task) = wrapper.tasks.pop() {
-            wrapper.execute(task, true);
+        if let Some(tasks) = wrapper.tasks.get() {
+            while let Some(task) = tasks.pop() {
+                wrapper.execute(task, true);
+            }
         }
     }
 
@@ -2659,6 +2784,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         let mut editor_handle = wrapper.editor_handle.lock();
         if editor_handle.is_some() {
             *editor_handle = None;
+            wrapper.editor_open.store(false, Ordering::Release);
         } else {
             nih_debug_assert_failure!("Tried destroying editor while the editor was not active");
         }
@@ -2675,9 +2801,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         }
 
         if wrapper
-            .editor
-            .borrow()
-            .as_ref()
+            .ensure_editor()
             .unwrap()
             .lock()
             .set_scale_factor(scale as f32)
@@ -2701,7 +2825,7 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         // For macOS the scaling factor is always 1
         let (unscaled_width, unscaled_height) =
-            wrapper.editor.borrow().as_ref().unwrap().lock().size();
+            wrapper.ensure_editor().unwrap().lock().size();
         let scaling_factor = wrapper.editor_scaling_factor.load(Ordering::Relaxed);
         (*width, *height) = (
             (unscaled_width as f32 * scaling_factor).round() as u32,
@@ -2744,7 +2868,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         let wrapper = &*((*plugin).plugin_data as *const Self);
 
         let (unscaled_width, unscaled_height) =
-            wrapper.editor.borrow().as_ref().unwrap().lock().size();
+            wrapper.ensure_editor().unwrap().lock().size();
         let scaling_factor = wrapper.editor_scaling_factor.load(Ordering::Relaxed);
         let (editor_width, editor_height) = (
             (unscaled_width as f32 * scaling_factor).round() as u32,
@@ -2782,13 +2906,12 @@ impl<P: ClapPlugin> Wrapper<P> {
                 // This extension is only exposed when we have an editor
                 *editor_handle = Some(
                     wrapper
-                        .editor
-                        .borrow()
-                        .as_ref()
+                        .ensure_editor()
                         .unwrap()
                         .lock()
                         .spawn(parent_handle, wrapper.clone().make_gui_context()),
                 );
+                wrapper.editor_open.store(true, Ordering::Release);
 
                 true
             } else {
@@ -2886,7 +3009,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         check_null_ptr!(0, plugin, (*plugin).plugin_data);
         let wrapper = &*((*plugin).plugin_data as *const Self);
 
-        wrapper.param_hashes.len() as u32
+        wrapper.param_meta.param_hashes.len() as u32
     }
 
     unsafe extern "C" fn ext_params_get_info(
@@ -2897,13 +3020,14 @@ impl<P: ClapPlugin> Wrapper<P> {
         check_null_ptr!(false, plugin, (*plugin).plugin_data, param_info);
         let wrapper = &*((*plugin).plugin_data as *const Self);
 
-        if param_index > Self::ext_params_count(plugin) {
+        let idx = param_index as usize;
+        if idx >= wrapper.param_meta.param_hashes.len() {
             return false;
         }
 
-        let param_hash = &wrapper.param_hashes[param_index as usize];
-        let param_group = &wrapper.param_group_by_hash[param_hash];
-        let param_ptr = &wrapper.param_by_hash[param_hash];
+        let param_hash = wrapper.param_meta.param_hashes[idx];
+        let param_group = &wrapper.param_meta.param_groups[idx];
+        let param_ptr = wrapper.param_ptrs[idx];
         let default_value = param_ptr.default_normalized_value();
         let step_count = param_ptr.step_count();
         let flags = param_ptr.flags();
@@ -2916,12 +3040,12 @@ impl<P: ClapPlugin> Wrapper<P> {
         // TODO: We don't use the cookies at this point. In theory this would be faster than the ID
         //       hashmap lookup, but for now we'll stay consistent with the VST3 implementation.
         let param_info = &mut *param_info;
-        param_info.id = *param_hash;
+        param_info.id = param_hash;
         // TODO: Somehow expose per note/channel/port modulation
         param_info.flags = 0;
         if automatable && !hidden {
             param_info.flags |= CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_MODULATABLE;
-            if wrapper.poly_mod_ids_by_hash.contains_key(param_hash) {
+            if wrapper.param_meta.poly_mod_id(param_hash).is_some() {
                 param_info.flags |= CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID;
             }
         }
@@ -2958,7 +3082,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         check_null_ptr!(false, plugin, (*plugin).plugin_data, value);
         let wrapper = &*((*plugin).plugin_data as *const Self);
 
-        match wrapper.param_by_hash.get(&param_id) {
+        match wrapper.param_by_hash(param_id) {
             Some(param_ptr) => {
                 *value = param_ptr.modulated_normalized_value() as f64
                     * param_ptr.step_count().unwrap_or(1) as f64;
@@ -2981,7 +3105,7 @@ impl<P: ClapPlugin> Wrapper<P> {
 
         let dest = std::slice::from_raw_parts_mut(display, size as usize);
 
-        match wrapper.param_by_hash.get(&param_id) {
+        match wrapper.param_by_hash(param_id) {
             Some(param_ptr) => {
                 strlcpy(
                     dest,
@@ -3012,7 +3136,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             Err(_) => return false,
         };
 
-        match wrapper.param_by_hash.get(&param_id) {
+        match wrapper.param_by_hash(param_id) {
             Some(param_ptr) => {
                 let normalized_value = match param_ptr.string_to_normalized_value(display) {
                     Some(v) => v as f64,
@@ -3102,10 +3226,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         check_null_ptr!(false, plugin, (*plugin).plugin_data, stream);
         let wrapper = &*((*plugin).plugin_data as *const Self);
 
-        let serialized = state::serialize_json::<P>(
-            wrapper.params.clone(),
-            state::make_params_iter(&wrapper.param_by_hash, &wrapper.param_id_to_hash),
-        );
+        let serialized = state::serialize_json::<P>(wrapper.params.clone(), wrapper.params_iter());
         match serialized {
             Ok(serialized) => {
                 // CLAP does not provide a way to tell how much data there is left in a stream, so

@@ -10,7 +10,8 @@
 //
 // spec: plugins/ogun.md ("Harmonics" to "Unison"), plugins/smith.md ("Rendering")
 
-use std::sync::{Arc, OnceLock};
+use std::cell::RefCell;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use citrus::filter::{FilterRun, Inputs, SvfTables};
 use citrus::fx::{Bus, Section, HOST_BLOCK};
@@ -19,7 +20,7 @@ use citrus::voice::Levels;
 use os_dsp::curve::{map_at, map_table, Curve, Lfo, Walk, SYNCED};
 use os_dsp::num::round;
 
-use crate::fft::{Cpx, Ifft, Plan};
+use crate::fft::{Ifft, Plan};
 use crate::seed_words::SEED_WORDS;
 use crate::state::*;
 
@@ -62,6 +63,32 @@ fn exact_exp(x: f64) -> f64 {
     let f = x - i * std::f64::consts::LN_2;
     let p = 1.0 + f * (1.0 + f * (1.0 / 2.0 + f * (1.0 / 6.0 + f * (1.0 / 24.0 + f * (1.0 / 120.0 + f * (1.0 / 720.0 + f * (1.0 / 5040.0 + f / 40320.0)))))));
     p * f64::from_bits(((i as i64 + 1023) as u64) << 52)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[inline]
+unsafe fn exact_exp_4x_avx2(x: std::arch::x86_64::__m256d) -> std::arch::x86_64::__m256d {
+    use std::arch::x86_64::*;
+    let lo = _mm256_set1_pd(-700.0);
+    let in_range = _mm256_cmp_pd::<_CMP_GE_OQ>(x, lo);
+    let xc = _mm256_max_pd(x, lo);
+    let i = _mm256_floor_pd(_mm256_fmadd_pd(xc, _mm256_set1_pd(std::f64::consts::LOG2_E), _mm256_set1_pd(0.5)));
+    let f = _mm256_fnmadd_pd(i, _mm256_set1_pd(std::f64::consts::LN_2), xc);
+    let mut p = _mm256_fmadd_pd(f, _mm256_set1_pd(1.0 / 40320.0), _mm256_set1_pd(1.0 / 5040.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0 / 720.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0 / 120.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0 / 24.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0 / 6.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0 / 2.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0));
+    p = _mm256_fmadd_pd(f, p, _mm256_set1_pd(1.0));
+    // Convert integer `i` (4×f64 in [-1010..1023]) to 4×i32 -> 4×i64, add 1023, shift left 52 bits.
+    let i32v = _mm256_cvttpd_epi32(i);
+    let i64v = _mm256_cvtepi32_epi64(i32v);
+    let exp_bits = _mm256_slli_epi64::<52>(_mm256_add_epi64(i64v, _mm256_set1_epi64x(1023)));
+    let y = _mm256_mul_pd(p, _mm256_castsi256_pd(exp_bits));
+    _mm256_and_pd(y, in_range)
 }
 
 /// `C(2 l)` by table: what a map's level does to a harmonic's gain or time.
@@ -236,6 +263,31 @@ fn seed_word(seed: i32) -> u32 {
     SEED_WORDS[(seed.clamp(1, SEED_WORDS.len() as i32) - 1) as usize]
 }
 
+/// Process-wide deduplicated seed patterns keyed by seed number, reclaimed automatically when unused.
+fn shared_seed(seed: i32) -> Arc<Vec<f32>> {
+    static CACHE: OnceLock<Mutex<Vec<(i32, Weak<Vec<f32>>)>>> = OnceLock::new();
+    let key = seed.clamp(1, SEED_WORDS.len() as i32);
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut guard) = cache.lock() {
+        guard.retain(|(_, w)| w.strong_count() > 0);
+        for (k, w) in guard.iter() {
+            if *k == key {
+                if let Some(arc) = w.upgrade() {
+                    return arc;
+                }
+            }
+        }
+        let mut g = Vec::new();
+        pattern(seed_word(key), MAX_TOP, &mut g);
+        let arc = Arc::new(g);
+        guard.push((key, Arc::downgrade(&arc)));
+        return arc;
+    }
+    let mut g = Vec::new();
+    pattern(seed_word(key), MAX_TOP, &mut g);
+    Arc::new(g)
+}
+
 /// The start word of the pattern a note makes for itself when seed 2 is "none".
 fn note_word(salt: u64, id: u64) -> u32 {
     let mut z = salt.wrapping_add(id).wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -256,17 +308,19 @@ pub fn pattern(word: u32, top: usize, out: &mut Vec<f32>) {
     }
 }
 
-/// Every line's phase up to line `n` of RICH 16, the same for all notes.
-fn phasors() -> &'static [Cpx] {
-    static T: OnceLock<Vec<Cpx>> = OnceLock::new();
+/// Every line's phase up to line `n` of RICH 16, split `(cos, sin)` for fused SIMD IFFT loading, the same for all notes.
+fn phasors_soa() -> &'static (Vec<f32>, Vec<f32>) {
+    static T: OnceLock<(Vec<f32>, Vec<f32>)> = OnceLock::new();
     T.get_or_init(|| {
         let mut s = Stream::new(3);
-        let mut v = vec![[1.0f32, 0.0f32]; MAX_LINE + 1];
-        for h in v.iter_mut().skip(1) {
+        let mut re = vec![1.0f32; MAX_LINE + 1];
+        let mut im = vec![0.0f32; MAX_LINE + 1];
+        for k in 1..=MAX_LINE {
             let a = s.next_value() * std::f64::consts::TAU;
-            *h = [a.cos() as f32, a.sin() as f32];
+            re[k] = a.cos() as f32;
+            im[k] = a.sin() as f32;
         }
-        v
+        (re, im)
     })
 }
 
@@ -391,19 +445,21 @@ impl Patch {
             .collect();
         let seeds = [SEED1, SEED2].map(|f| {
             let seed = st.ints[f];
-            (seed != 0).then(|| {
-                let mut g = Vec::new();
-                pattern(seed_word(seed), MAX_TOP, &mut g);
-                Arc::new(g)
-            })
+            (seed != 0).then(|| shared_seed(seed))
         });
         let fx = Arc::new(fx_state(&st));
         Patch { st, finals, lines, mods: Arc::new(mods), seeds, fx }
     }
 
+    /// Process-wide shared default patch.
+    pub fn default_patch_arc() -> Arc<Patch> {
+        static DEF: OnceLock<Arc<Patch>> = OnceLock::new();
+        DEF.get_or_init(|| Arc::new(Patch::new(State::default()))).clone()
+    }
+
     /// The default patch, as a new instance plays it.
     pub fn default_patch() -> Patch {
-        Patch::new(State::default())
+        (*Self::default_patch_arc()).clone()
     }
 
     /// A final map's level at line `k`, the map moved along by `shift` lines.
@@ -570,26 +626,711 @@ fn unison(st: &State, table_len: f64, phase: f64) -> Vec<UniVoice> {
     out
 }
 
-/// A table with its guard points: `t[0]` is the last point, `t[1 ..= len]` the wave, then the first three again.
-fn guarded(wave: &Ifft, t: &mut Vec<f32>) {
-    let len = wave.len();
-    t.resize(len + 4, 0.0);
-    wave.take(&mut t[1..=len]);
-    t[0] = t[len];
-    t[len + 1] = t[1];
-    t[len + 2] = t[2];
-    t[len + 3] = t[3];
+const SINC_PHASES: usize = 16;
+const GUARD_PRE: usize = 31;
+const GUARD_POST: usize = 33;
+const GUARD_TOTAL: usize = GUARD_PRE + GUARD_POST;
+/// Notes whose scale drops below -24 dB quantize new wave tables to scaled i16 (< -122 dB absolute noise floor).
+const COMPACT_THRESHOLD: f64 = 0.063;
+
+fn bessel_i0(x: f64) -> f64 {
+    let mut sum = 1.0;
+    let mut term = 1.0;
+    let hx2 = (0.5 * x) * (0.5 * x);
+    for k in 1..=28 {
+        term *= hx2 / ((k * k) as f64);
+        sum += term;
+        if term < 1e-17 * sum {
+            break;
+        }
+    }
+    sum
+}
+
+/// L1-resident 16-phase cubic-Hermite polyphase Kaiser-windowed sinc table for `CHUNKS * 8` taps.
+/// Layout: `phases[p][c] = [c0, c1, c2, c3]` where each `c_k` is an 8-float aligned vector; each chunk sits in
+/// 128 contiguous 64-byte-aligned bytes (`4 KB` for 16-tap, `8 KB` for 32-tap, `16 KB` for 64-tap).
+#[repr(align(64))]
+struct CubicSinc<const CHUNKS: usize> {
+    phases: [[[[f32; 8]; 4]; CHUNKS]; SINC_PHASES],
+}
+
+impl<const CHUNKS: usize> CubicSinc<CHUNKS> {
+    fn build(beta: f64) -> Box<Self> {
+        let taps = CHUNKS * 8;
+        let half = taps as f64 * 0.5;
+        let pre = (taps / 2 - 1) as f64;
+        let inv_i0 = 1.0 / bessel_i0(beta);
+        let eval_norm = |f: f64| -> Vec<f64> {
+            let mut row = vec![0.0f64; taps];
+            let mut sum = 0.0;
+            for (m, dst) in row.iter_mut().enumerate() {
+                let x = (m as f64 - pre) - f;
+                let s = if x.abs() < 1e-12 {
+                    1.0
+                } else {
+                    let px = std::f64::consts::PI * x;
+                    px.sin() / px
+                };
+                let u = x / half;
+                let w = if u.abs() >= 1.0 { 0.0 } else { bessel_i0(beta * (1.0 - u * u).sqrt()) * inv_i0 };
+                *dst = s * w;
+                sum += *dst;
+            }
+            let inv_sum = if sum != 0.0 { 1.0 / sum } else { 1.0 };
+            for v in &mut row {
+                *v *= inv_sum;
+            }
+            row
+        };
+        let eps = 1e-5;
+        let h = 1.0 / SINC_PHASES as f64;
+        let deriv = |f: f64, y: &[f64]| -> Vec<f64> {
+            if f <= 0.0 {
+                let y1 = eval_norm(eps);
+                let y2 = eval_norm(2.0 * eps);
+                (0..taps).map(|m| (-3.0 * y[m] + 4.0 * y1[m] - y2[m]) / (2.0 * eps) * h).collect()
+            } else if f >= 1.0 {
+                let ym1 = eval_norm(1.0 - eps);
+                let ym2 = eval_norm(1.0 - 2.0 * eps);
+                (0..taps).map(|m| (3.0 * y[m] - 4.0 * ym1[m] + ym2[m]) / (2.0 * eps) * h).collect()
+            } else {
+                let yp = eval_norm(f + eps);
+                let ym = eval_norm(f - eps);
+                (0..taps).map(|m| (yp[m] - ym[m]) / (2.0 * eps) * h).collect()
+            }
+        };
+        let mut tbl = Box::new(CubicSinc { phases: [[[[0.0f32; 8]; 4]; CHUNKS]; SINC_PHASES] });
+        for p in 0..SINC_PHASES {
+            let f0 = p as f64 * h;
+            let f1 = (p + 1) as f64 * h;
+            let y0 = eval_norm(f0);
+            let y1 = eval_norm(f1);
+            let d0 = deriv(f0, &y0);
+            let d1 = deriv(f1, &y1);
+            for c in 0..CHUNKS {
+                for l in 0..8 {
+                    let m = c * 8 + l;
+                    let c0 = y0[m];
+                    let c1 = d0[m];
+                    let c2 = 3.0 * (y1[m] - y0[m]) - 2.0 * d0[m] - d1[m];
+                    let c3 = 2.0 * (y0[m] - y1[m]) + d0[m] + d1[m];
+                    tbl.phases[p][c][0][l] = c0 as f32;
+                    tbl.phases[p][c][1][l] = c1 as f32;
+                    tbl.phases[p][c][2][l] = c2 as f32;
+                    tbl.phases[p][c][3][l] = c3 as f32;
+                }
+            }
+        }
+        tbl
+    }
+}
+
+/// 16-tap cubic-Hermite Kaiser sinc (`4 KB`, `< -120.8 dB` up to `0.20 * len`).
+fn sinc16_table() -> &'static CubicSinc<2> {
+    static T: OnceLock<Box<CubicSinc<2>>> = OnceLock::new();
+    T.get_or_init(|| CubicSinc::build(13.0))
+}
+
+/// 32-tap cubic-Hermite Kaiser sinc (`8 KB`, `< -126.0 dB` up to `0.35 * len`).
+fn sinc32_table() -> &'static CubicSinc<4> {
+    static T: OnceLock<Box<CubicSinc<4>>> = OnceLock::new();
+    T.get_or_init(|| CubicSinc::build(12.8))
+}
+
+/// 64-tap cubic-Hermite Kaiser sinc (`16 KB`, `< -130.4 dB` on RICH 14 drooping and `< -122 dB` up to `0.37 * len`).
+fn sinc64_table() -> &'static CubicSinc<8> {
+    static T: OnceLock<Box<CubicSinc<8>>> = OnceLock::new();
+    T.get_or_init(|| CubicSinc::build(12.2))
+}
+
+/// One period of a note's wave with `GUARD_PRE` cyclic samples before and `GUARD_POST` after.
+/// Quiet release tables (`scale < COMPACT_THRESHOLD`) are stored as peak-scaled `i16` (2× smaller, < -122 dB noise).
+enum WaveTable {
+    Empty,
+    F32(Vec<f32>),
+    I16 { data: Vec<i16>, scale: f32 },
+}
+
+impl Default for WaveTable {
+    fn default() -> Self {
+        WaveTable::Empty
+    }
+}
+
+impl WaveTable {
+    #[inline]
+    fn is_empty(&self) -> bool {
+        matches!(self, WaveTable::Empty)
+    }
+
+    #[inline]
+    fn scale(&self) -> f32 {
+        match self {
+            WaveTable::Empty | WaveTable::F32(_) => 1.0,
+            WaveTable::I16 { scale, .. } => *scale,
+        }
+    }
+
+    fn take_f32(&mut self) -> Option<Vec<f32>> {
+        match std::mem::take(self) {
+            WaveTable::F32(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    fn take_i16(&mut self) -> Option<Vec<i16>> {
+        match std::mem::take(self) {
+            WaveTable::I16 { data, .. } => Some(data),
+            _ => None,
+        }
+    }
+
+    /// Loads `wave` into this table with cyclic guard points, compacting to scaled `i16` when `compact` is set.
+    fn load_from_ifft(&mut self, wave: &Ifft, compact: bool, spare: &mut Spare) {
+        let len = wave.len();
+        let total = len + GUARD_TOTAL;
+        if !compact {
+            let mut v = match std::mem::take(self) {
+                WaveTable::F32(v) => v,
+                WaveTable::I16 { data, .. } => {
+                    spare.put_i16(data);
+                    spare.tables.pop().unwrap_or_default()
+                }
+                WaveTable::Empty => spare.tables.pop().unwrap_or_default(),
+            };
+            v.clear();
+            v.reserve(total);
+            // SAFETY: `f32` is Copy; `wave.take` writes `GUARD_PRE..GUARD_PRE + len`, then guard copies write both ends.
+            #[allow(clippy::uninit_vec)]
+            unsafe {
+                v.set_len(total);
+            }
+            wave.take(&mut v[GUARD_PRE..GUARD_PRE + len]);
+            let (pre, rest) = v.split_at_mut(GUARD_PRE);
+            pre.copy_from_slice(&rest[len - GUARD_PRE..len]);
+            let (body, post) = rest.split_at_mut(len);
+            post.copy_from_slice(&body[..GUARD_POST]);
+            *self = WaveTable::F32(v);
+        } else {
+            let peak = wave.peak_abs();
+            let mut data = match std::mem::take(self) {
+                WaveTable::I16 { data, .. } => data,
+                WaveTable::F32(v) => {
+                    spare.put_table(v);
+                    spare.i16_tables.pop().unwrap_or_default()
+                }
+                WaveTable::Empty => spare.i16_tables.pop().unwrap_or_default(),
+            };
+            data.clear();
+            data.reserve(total);
+            // SAFETY: `i16` is Copy; either `take_i16` + guard copies or `fill(0)` initializes all `total` entries.
+            #[allow(clippy::uninit_vec)]
+            unsafe {
+                data.set_len(total);
+            }
+            let scale = if peak > 0.0 {
+                let inv = 32767.0 / peak;
+                wave.take_i16(&mut data[GUARD_PRE..GUARD_PRE + len], inv);
+                let (pre, rest) = data.split_at_mut(GUARD_PRE);
+                pre.copy_from_slice(&rest[len - GUARD_PRE..len]);
+                let (body, post) = rest.split_at_mut(len);
+                post.copy_from_slice(&body[..GUARD_POST]);
+                peak / 32767.0
+            } else {
+                data.fill(0);
+                0.0
+            };
+            *self = WaveTable::I16 { data, scale };
+        }
+    }
+
+    /// Blends `self * ca + other * cb` in place (used once at note release).
+    fn blend_with(&mut self, other: &WaveTable, ca: f32, cb: f32, spare: &mut Spare) {
+        match (self, other) {
+            (WaveTable::F32(a), WaveTable::F32(b)) => {
+                for (x, &y) in a.iter_mut().zip(b) {
+                    *x = *x * ca + y * cb;
+                }
+            }
+            (this, other) => {
+                let len = match (&*this, other) {
+                    (WaveTable::F32(v), _) => v.len(),
+                    (WaveTable::I16 { data, .. }, _) => data.len(),
+                    _ => return,
+                };
+                let sa = this.scale() * ca;
+                let sb = other.scale() * cb;
+                let mut out = spare.tables.pop().unwrap_or_default();
+                out.resize(len, 0.0);
+                match (&*this, other) {
+                    (WaveTable::F32(a), WaveTable::I16 { data: b, .. }) => {
+                        for j in 0..len {
+                            out[j] = a[j] * sa + f32::from(b[j]) * sb;
+                        }
+                    }
+                    (WaveTable::I16 { data: a, .. }, WaveTable::F32(b)) => {
+                        for j in 0..len {
+                            out[j] = f32::from(a[j]) * sa + b[j] * sb;
+                        }
+                    }
+                    (WaveTable::I16 { data: a, .. }, WaveTable::I16 { data: b, .. }) => {
+                        for j in 0..len {
+                            out[j] = f32::from(a[j]) * sa + f32::from(b[j]) * sb;
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(old) = this.take_i16() {
+                    spare.put_i16(old);
+                } else if let Some(old) = this.take_f32() {
+                    spare.put_table(old);
+                }
+                *this = WaveTable::F32(out);
+            }
+        }
+    }
 }
 
 #[inline(always)]
-fn hermite(t: &[f32], i: usize, f: f32) -> f32 {
-    let w = &t[i..i + 4];
-    let c = (w[2] - w[0]) * 0.5;
-    let v = w[1] - w[2];
-    let u = c + v;
-    let a = u + v + (w[3] - w[1]) * 0.5;
-    let b = u + a;
-    ((a * f - b) * f + c) * f + w[1]
+fn sinc_cubic_scalar_wt<const CHUNKS: usize>(wt: &WaveTable, i: usize, f: f32, tbl: &CubicSinc<CHUNKS>) -> f32 {
+    let guard_off = GUARD_PRE - (CHUNKS * 4 - 1);
+    let sf = f * SINC_PHASES as f32;
+    let p = (sf as usize).min(SINC_PHASES - 1);
+    let u = sf - p as f32;
+    let ph = &tbl.phases[p];
+    let base = i + guard_off;
+    let mut acc = 0.0f32;
+    match wt {
+        WaveTable::F32(t) => {
+            for c in 0..CHUNKS {
+                let s = &t[base + c * 8..base + c * 8 + 8];
+                let [c0, c1, c2, c3] = &ph[c];
+                for l in 0..8 {
+                    let w = c0[l] + u * (c1[l] + u * (c2[l] + u * c3[l]));
+                    acc += s[l] * w;
+                }
+            }
+        }
+        WaveTable::I16 { data, .. } => {
+            for c in 0..CHUNKS {
+                let s = &data[base + c * 8..base + c * 8 + 8];
+                let [c0, c1, c2, c3] = &ph[c];
+                for l in 0..8 {
+                    let w = c0[l] + u * (c1[l] + u * (c2[l] + u * c3[l]));
+                    acc += f32::from(s[l]) * w;
+                }
+            }
+        }
+        WaveTable::Empty => {}
+    }
+    acc
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[inline]
+unsafe fn hsum256_ps(v: std::arch::x86_64::__m256) -> f32 {
+    use std::arch::x86_64::*;
+    let lo = _mm256_castps256_ps128(v);
+    let hi = _mm256_extractf128_ps::<1>(v);
+    let s = _mm_add_ps(lo, hi);
+    let sh = _mm_movehdup_ps(s);
+    let s2 = _mm_add_ps(s, sh);
+    let sh2 = _mm_movehl_ps(s2, s2);
+    _mm_cvtss_f32(_mm_add_ss(s2, sh2))
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[inline]
+unsafe fn load8_sample_avx2<const IS_F32: bool>(pf: *const f32, pi: *const i16, off: usize) -> std::arch::x86_64::__m256 {
+    use std::arch::x86_64::*;
+    unsafe {
+        if IS_F32 {
+            _mm256_loadu_ps(pf.add(off))
+        } else {
+            _mm256_cvtepi32_ps(_mm256_cvtepi16_epi32(_mm_loadu_si128(pi.add(off) as *const __m128i)))
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn mix_voice_fade_avx2_inner<const CHUNKS: usize, const A_F32: bool, const B_F32: bool>(
+    pa_f: *const f32,
+    pa_i: *const i16,
+    pb_f: *const f32,
+    pb_i: *const i16,
+    len_usize: usize,
+    u: &mut UniVoice,
+    l: &mut [f32],
+    r: &mut [f32],
+    ca: f32,
+    dca: f32,
+    cb: f32,
+    dcb: f32,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    use std::arch::x86_64::*;
+    let len = len_usize as f64;
+    let max_i = len_usize - 1;
+    let m = l.len();
+    let (mut pos, mut inc) = (u.pos, u.inc);
+    let dinc = u.dinc;
+    let (gl, gr) = (u.gl, u.gr);
+    let lp = l.as_mut_ptr();
+    let rp = r.as_mut_ptr();
+    unsafe {
+        for j in 0..m {
+            if pos >= len {
+                pos -= len;
+            }
+            let i = (pos as usize).min(max_i);
+            let f = (pos - i as f64) as f32;
+            let sf = f * SINC_PHASES as f32;
+            let p = (sf as usize).min(SINC_PHASES - 1);
+            let uv = _mm256_set1_ps(sf - p as f32);
+            let pp = tbl.phases.get_unchecked(p).as_ptr() as *const f32;
+
+            // Chunk 0 & 1 initialize dual accumulators to hide FMA latency with zero extra zeroes.
+            let w0 = _mm256_fmadd_ps(
+                uv,
+                _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(pp.add(24)), _mm256_load_ps(pp.add(16))), _mm256_load_ps(pp.add(8))),
+                _mm256_load_ps(pp),
+            );
+            let mut va0 = _mm256_mul_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, i), w0);
+            let mut vb0 = _mm256_mul_ps(load8_sample_avx2::<B_F32>(pb_f, pb_i, i), w0);
+
+            let w1 = _mm256_fmadd_ps(
+                uv,
+                _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(pp.add(56)), _mm256_load_ps(pp.add(48))), _mm256_load_ps(pp.add(40))),
+                _mm256_load_ps(pp.add(32)),
+            );
+            let mut va1 = _mm256_mul_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, i + 8), w1);
+            let mut vb1 = _mm256_mul_ps(load8_sample_avx2::<B_F32>(pb_f, pb_i, i + 8), w1);
+
+            let mut c = 2usize;
+            while c < CHUNKS {
+                let cp0 = pp.add(c * 32);
+                let wa = _mm256_fmadd_ps(
+                    uv,
+                    _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(cp0.add(24)), _mm256_load_ps(cp0.add(16))), _mm256_load_ps(cp0.add(8))),
+                    _mm256_load_ps(cp0),
+                );
+                let off0 = i + c * 8;
+                va0 = _mm256_fmadd_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, off0), wa, va0);
+                vb0 = _mm256_fmadd_ps(load8_sample_avx2::<B_F32>(pb_f, pb_i, off0), wa, vb0);
+
+                let cp1 = cp0.add(32);
+                let wb = _mm256_fmadd_ps(
+                    uv,
+                    _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(cp1.add(24)), _mm256_load_ps(cp1.add(16))), _mm256_load_ps(cp1.add(8))),
+                    _mm256_load_ps(cp1),
+                );
+                let off1 = off0 + 8;
+                va1 = _mm256_fmadd_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, off1), wb, va1);
+                vb1 = _mm256_fmadd_ps(load8_sample_avx2::<B_F32>(pb_f, pb_i, off1), wb, vb1);
+                c += 2;
+            }
+
+            let va = _mm256_add_ps(va0, va1);
+            let vb = _mm256_add_ps(vb0, vb1);
+            let at = j as f32;
+            let combined = _mm256_fmadd_ps(va, _mm256_set1_ps(ca + dca * at), _mm256_mul_ps(vb, _mm256_set1_ps(cb + dcb * at)));
+            let v = hsum256_ps(combined);
+            *lp.add(j) += v * gl;
+            *rp.add(j) += v * gr;
+            pos += inc;
+            if pos >= len {
+                pos -= len;
+            }
+            inc += dinc;
+        }
+    }
+    u.pos = pos;
+    u.inc = inc;
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn mix_voice_fade_avx2<const CHUNKS: usize>(
+    ta: &WaveTable,
+    tb: &WaveTable,
+    len_usize: usize,
+    u: &mut UniVoice,
+    l: &mut [f32],
+    r: &mut [f32],
+    ca: f32,
+    dca: f32,
+    cb: f32,
+    dcb: f32,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    let guard_off = GUARD_PRE - (CHUNKS * 4 - 1);
+    let sa = ta.scale();
+    let sb = tb.scale();
+    let (ca, dca, cb, dcb) = (ca * sa, dca * sa, cb * sb, dcb * sb);
+    unsafe {
+        match (ta, tb) {
+            (WaveTable::F32(a), WaveTable::F32(b)) => mix_voice_fade_avx2_inner::<CHUNKS, true, true>(
+                a.as_ptr().add(guard_off), std::ptr::null(), b.as_ptr().add(guard_off), std::ptr::null(),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            (WaveTable::F32(a), WaveTable::I16 { data: b, .. }) => mix_voice_fade_avx2_inner::<CHUNKS, true, false>(
+                a.as_ptr().add(guard_off), std::ptr::null(), std::ptr::null(), b.as_ptr().add(guard_off),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            (WaveTable::I16 { data: a, .. }, WaveTable::F32(b)) => mix_voice_fade_avx2_inner::<CHUNKS, false, true>(
+                std::ptr::null(), a.as_ptr().add(guard_off), b.as_ptr().add(guard_off), std::ptr::null(),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            (WaveTable::I16 { data: a, .. }, WaveTable::I16 { data: b, .. }) => mix_voice_fade_avx2_inner::<CHUNKS, false, false>(
+                std::ptr::null(), a.as_ptr().add(guard_off), std::ptr::null(), b.as_ptr().add(guard_off),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            _ => {}
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn mix_voice_single_avx2_inner<const CHUNKS: usize, const A_F32: bool>(
+    pa_f: *const f32,
+    pa_i: *const i16,
+    sa: f32,
+    len_usize: usize,
+    u: &mut UniVoice,
+    l: &mut [f32],
+    r: Option<&mut [f32]>,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    use std::arch::x86_64::*;
+    let len = len_usize as f64;
+    let max_i = len_usize - 1;
+    let m = l.len();
+    let (mut pos, mut inc) = (u.pos, u.inc);
+    let dinc = u.dinc;
+    let (gl, gr) = (u.gl * sa, u.gr * sa);
+    let lp = l.as_mut_ptr();
+    let rp = r.map_or(std::ptr::null_mut(), |s| s.as_mut_ptr());
+    unsafe {
+        for j in 0..m {
+            if pos >= len {
+                pos -= len;
+            }
+            let i = (pos as usize).min(max_i);
+            let f = (pos - i as f64) as f32;
+            let sf = f * SINC_PHASES as f32;
+            let p = (sf as usize).min(SINC_PHASES - 1);
+            let uv = _mm256_set1_ps(sf - p as f32);
+            let pp = tbl.phases.get_unchecked(p).as_ptr() as *const f32;
+
+            let w0 = _mm256_fmadd_ps(
+                uv,
+                _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(pp.add(24)), _mm256_load_ps(pp.add(16))), _mm256_load_ps(pp.add(8))),
+                _mm256_load_ps(pp),
+            );
+            let mut va0 = _mm256_mul_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, i), w0);
+
+            let w1 = _mm256_fmadd_ps(
+                uv,
+                _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(pp.add(56)), _mm256_load_ps(pp.add(48))), _mm256_load_ps(pp.add(40))),
+                _mm256_load_ps(pp.add(32)),
+            );
+            let mut va1 = _mm256_mul_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, i + 8), w1);
+
+            let mut c = 2usize;
+            while c < CHUNKS {
+                let cp0 = pp.add(c * 32);
+                let wa = _mm256_fmadd_ps(
+                    uv,
+                    _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(cp0.add(24)), _mm256_load_ps(cp0.add(16))), _mm256_load_ps(cp0.add(8))),
+                    _mm256_load_ps(cp0),
+                );
+                va0 = _mm256_fmadd_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, i + c * 8), wa, va0);
+
+                let cp1 = cp0.add(32);
+                let wb = _mm256_fmadd_ps(
+                    uv,
+                    _mm256_fmadd_ps(uv, _mm256_fmadd_ps(uv, _mm256_load_ps(cp1.add(24)), _mm256_load_ps(cp1.add(16))), _mm256_load_ps(cp1.add(8))),
+                    _mm256_load_ps(cp1),
+                );
+                va1 = _mm256_fmadd_ps(load8_sample_avx2::<A_F32>(pa_f, pa_i, i + c * 8 + 8), wb, va1);
+                c += 2;
+            }
+
+            let v = hsum256_ps(_mm256_add_ps(va0, va1));
+            if rp.is_null() {
+                *lp.add(j) += v * sa;
+            } else {
+                *lp.add(j) += v * gl;
+                *rp.add(j) += v * gr;
+            }
+            pos += inc;
+            if pos >= len {
+                pos -= len;
+            }
+            inc += dinc;
+        }
+    }
+    u.pos = pos;
+    u.inc = inc;
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn mix_voice_single_avx2<const CHUNKS: usize>(
+    ta: &WaveTable,
+    len_usize: usize,
+    u: &mut UniVoice,
+    l: &mut [f32],
+    r: Option<&mut [f32]>,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    let guard_off = GUARD_PRE - (CHUNKS * 4 - 1);
+    let sa = ta.scale();
+    unsafe {
+        match ta {
+            WaveTable::F32(a) => mix_voice_single_avx2_inner::<CHUNKS, true>(
+                a.as_ptr().add(guard_off), std::ptr::null(), sa, len_usize, u, l, r, tbl,
+            ),
+            WaveTable::I16 { data: a, .. } => mix_voice_single_avx2_inner::<CHUNKS, false>(
+                std::ptr::null(), a.as_ptr().add(guard_off), sa, len_usize, u, l, r, tbl,
+            ),
+            WaveTable::Empty => {}
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[inline]
+unsafe fn load8_sample_neon<const IS_F32: bool>(
+    pf: *const f32,
+    pi: *const i16,
+    off: usize,
+) -> (std::arch::aarch64::float32x4_t, std::arch::aarch64::float32x4_t) {
+    use std::arch::aarch64::*;
+    unsafe {
+        if IS_F32 {
+            (vld1q_f32(pf.add(off)), vld1q_f32(pf.add(off + 4)))
+        } else {
+            let s = vld1q_s16(pi.add(off));
+            (vcvtq_f32_s32(vmovl_s16(vget_low_s16(s))), vcvtq_f32_s32(vmovl_s16(vget_high_s16(s))))
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn mix_voice_fade_neon_inner<const CHUNKS: usize, const A_F32: bool, const B_F32: bool>(
+    pa_f: *const f32,
+    pa_i: *const i16,
+    pb_f: *const f32,
+    pb_i: *const i16,
+    len_usize: usize,
+    u: &mut UniVoice,
+    l: &mut [f32],
+    r: &mut [f32],
+    ca: f32,
+    dca: f32,
+    cb: f32,
+    dcb: f32,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    use std::arch::aarch64::*;
+    let len = len_usize as f64;
+    let max_i = len_usize - 1;
+    let m = l.len();
+    let (mut pos, mut inc) = (u.pos, u.inc);
+    let dinc = u.dinc;
+    let (gl, gr) = (u.gl, u.gr);
+    unsafe {
+        for j in 0..m {
+            if pos >= len {
+                pos -= len;
+            }
+            let i = (pos as usize).min(max_i);
+            let f = (pos - i as f64) as f32;
+            let sf = f * SINC_PHASES as f32;
+            let p = (sf as usize).min(SINC_PHASES - 1);
+            let uv = vdupq_n_f32(sf - p as f32);
+            let pp = tbl.phases.get_unchecked(p).as_ptr() as *const f32;
+            let mut va0 = vdupq_n_f32(0.0);
+            let mut va1 = vdupq_n_f32(0.0);
+            let mut vb0 = vdupq_n_f32(0.0);
+            let mut vb1 = vdupq_n_f32(0.0);
+            for c in 0..CHUNKS {
+                let cp = pp.add(c * 32);
+                let wl = vfmaq_f32(vld1q_f32(cp), uv, vfmaq_f32(vld1q_f32(cp.add(8)), uv, vfmaq_f32(vld1q_f32(cp.add(16)), uv, vld1q_f32(cp.add(24)))));
+                let wh = vfmaq_f32(vld1q_f32(cp.add(4)), uv, vfmaq_f32(vld1q_f32(cp.add(12)), uv, vfmaq_f32(vld1q_f32(cp.add(20)), uv, vld1q_f32(cp.add(28)))));
+                let (al, ah) = load8_sample_neon::<A_F32>(pa_f, pa_i, i + c * 8);
+                let (bl, bh) = load8_sample_neon::<B_F32>(pb_f, pb_i, i + c * 8);
+                va0 = vfmaq_f32(va0, al, wl);
+                va1 = vfmaq_f32(va1, ah, wh);
+                vb0 = vfmaq_f32(vb0, bl, wl);
+                vb1 = vfmaq_f32(vb1, bh, wh);
+            }
+            let va = vaddq_f32(va0, va1);
+            let vb = vaddq_f32(vb0, vb1);
+            let at = j as f32;
+            let v = vaddvq_f32(vfmaq_f32(vmulq_f32(vb, vdupq_n_f32(cb + dcb * at)), va, vdupq_n_f32(ca + dca * at)));
+            l[j] += v * gl;
+            r[j] += v * gr;
+            pos += inc;
+            if pos >= len {
+                pos -= len;
+            }
+            inc += dinc;
+        }
+    }
+    u.pos = pos;
+    u.inc = inc;
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn mix_voice_fade_neon<const CHUNKS: usize>(
+    ta: &WaveTable,
+    tb: &WaveTable,
+    len_usize: usize,
+    u: &mut UniVoice,
+    l: &mut [f32],
+    r: &mut [f32],
+    ca: f32,
+    dca: f32,
+    cb: f32,
+    dcb: f32,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    let guard_off = GUARD_PRE - (CHUNKS * 4 - 1);
+    let sa = ta.scale();
+    let sb = tb.scale();
+    let (ca, dca, cb, dcb) = (ca * sa, dca * sa, cb * sb, dcb * sb);
+    unsafe {
+        match (ta, tb) {
+            (WaveTable::F32(a), WaveTable::F32(b)) => mix_voice_fade_neon_inner::<CHUNKS, true, true>(
+                a.as_ptr().add(guard_off), std::ptr::null(), b.as_ptr().add(guard_off), std::ptr::null(),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            (WaveTable::F32(a), WaveTable::I16 { data: b, .. }) => mix_voice_fade_neon_inner::<CHUNKS, true, false>(
+                a.as_ptr().add(guard_off), std::ptr::null(), std::ptr::null(), b.as_ptr().add(guard_off),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            (WaveTable::I16 { data: a, .. }, WaveTable::F32(b)) => mix_voice_fade_neon_inner::<CHUNKS, false, true>(
+                std::ptr::null(), a.as_ptr().add(guard_off), b.as_ptr().add(guard_off), std::ptr::null(),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            (WaveTable::I16 { data: a, .. }, WaveTable::I16 { data: b, .. }) => mix_voice_fade_neon_inner::<CHUNKS, false, false>(
+                std::ptr::null(), a.as_ptr().add(guard_off), std::ptr::null(), b.as_ptr().add(guard_off),
+                len_usize, u, l, r, ca, dca, cb, dcb, tbl,
+            ),
+            _ => {}
+        }
+    }
 }
 
 /// A frame's length in samples: a note's level goes in a straight line from one frame's end to the next.
@@ -598,10 +1339,12 @@ fn frame_len(quality: i32, rate: f64) -> usize {
     (seconds * rate).round().max(1.0) as usize
 }
 
-/// A note's table length for `top` lines.
-fn table_len(top: usize, quality: i32) -> usize {
-    let over = [2.0, 4.0, 8.0, 8.0, 16.0][quality.clamp(0, 4) as usize];
-    (((top as f64 * over) as usize).max(4096).next_power_of_two()).min(1 << 18)
+/// A note's table length for `top` lines: sized tightly for periodic bandlimited reconstruction via adaptive
+/// 16/32/64-tap cubic-Hermite Kaiser-windowed sinc (`len >= 2.13 * top` for drooping high lines and
+/// `len >= 2.7 * min(top, lines_n)` for un-drooped lines, giving < -120 dB accuracy at compact table sizes).
+fn table_len(top: usize, lines_n: usize, _quality: i32) -> usize {
+    let need = (top * 213 / 100).max(top.min(lines_n) * 27 / 10).max(4096);
+    need.next_power_of_two().min(1 << 17)
 }
 
 /// A fixed pitch uses C5 as its root. Pitch expression still offsets the note from that root.
@@ -630,7 +1373,7 @@ struct Note {
     r: i32,
     top: usize,
     /// The lines of the table being made, with the fall they share kept out; each frame's factor per line; the line's value
-    /// (1 with no seed); and (alt decay) what the line settles at.
+    /// (1 with no seed; freed upon release); and (alt decay) what the line settles at.
     a: Vec<f32>,
     fac: Vec<f32>,
     gb: Vec<f32>,
@@ -650,16 +1393,15 @@ struct Note {
     // Tables.
     plan: Arc<Plan>,
     ifft: Option<Ifft>,
-    spec: Vec<Cpx>,
-    ta: Vec<f32>,
-    tb: Vec<f32>,
+    ta: WaveTable,
+    tb: WaveTable,
     /// Scales of `ta`, of `tb`, and of the table being made. A frame fades from `ta * sa` to `tb * sb`, or from `ta * sa`
     /// to `ta * sb` when `two` is false.
     sa: f64,
     sb: f64,
     sn: f64,
     two: bool,
-    /// `ifft` is making the table after `tb`.
+    /// `ifft` (or offline `self.a[..=self.top_now]`) is making the table after `tb`.
     building: bool,
     passes_done: usize,
     frame: usize,
@@ -678,8 +1420,86 @@ struct Note {
     /// The pitch of the fundamental last set.
     f0: f64,
     top_now: usize,
+    top_a: usize,
+    top_b: usize,
     /// Lines past Nyquist stay in, and fold back.
     folds: bool,
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn step_lines_avx2(a: &mut [f32], fac: &[f32], top: usize) -> f64 {
+    use std::arch::x86_64::*;
+    let ap = a.as_mut_ptr();
+    let fp = fac.as_ptr();
+    let mut k = 1usize;
+    let mut acc0 = _mm256_setzero_pd();
+    let mut acc1 = _mm256_setzero_pd();
+    unsafe {
+        while k + 8 <= top + 1 {
+            let av = _mm256_loadu_ps(ap.add(k));
+            let fv = _mm256_loadu_ps(fp.add(k));
+            let v = _mm256_mul_ps(av, fv);
+            _mm256_storeu_ps(ap.add(k), v);
+            let lo = _mm256_cvtps_pd(_mm256_castps256_ps128(v));
+            let hi = _mm256_cvtps_pd(_mm256_extractf128_ps::<1>(v));
+            acc0 = _mm256_fmadd_pd(lo, lo, acc0);
+            acc1 = _mm256_fmadd_pd(hi, hi, acc1);
+            k += 8;
+        }
+        let s = _mm256_add_pd(acc0, acc1);
+        let mut buf = [0.0f64; 4];
+        _mm256_storeu_pd(buf.as_mut_ptr(), s);
+        let mut sum = (buf[0] + buf[1]) + (buf[2] + buf[3]);
+        while k <= top {
+            let v = *ap.add(k) * *fp.add(k);
+            *ap.add(k) = v;
+            sum += f64::from(v) * f64::from(v);
+            k += 1;
+        }
+        sum
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn set_rates_exp_avx2(rates: &mut [f32], span: f64) {
+    use std::arch::x86_64::*;
+    let n = rates.len();
+    let rp = rates.as_mut_ptr();
+    let neg_span = _mm256_set1_pd(-span);
+    let mut i = 0usize;
+    unsafe {
+        while i + 4 <= n {
+            let v = _mm256_cvtps_pd(_mm_loadu_ps(rp.add(i)));
+            let y = exact_exp_4x_avx2(_mm256_mul_pd(v, neg_span));
+            _mm_storeu_ps(rp.add(i), _mm256_cvtpd_ps(y));
+            i += 4;
+        }
+    }
+    while i < n {
+        rates[i] = exact_exp(-f64::from(rates[i]) * span) as f32;
+        i += 1;
+    }
+}
+
+/// Trims trailing near-zero harmonics whose combined RMS energy is strictly < -134 dB below total table energy,
+/// unlocking sparse IFFT pruning and lower sinc tap counts on decaying notes without audible error.
+#[inline]
+fn trim_used(a: &[f32], top_now: usize, power: f64) -> usize {
+    let budget = power * 2.0 * 4e-14;
+    let mut tail = 0.0f64;
+    let mut used = top_now;
+    while used > 1 {
+        let v = f64::from(a[used]);
+        let sq = v * v;
+        if tail + sq > budget {
+            break;
+        }
+        tail += sq;
+        used -= 1;
+    }
+    used
 }
 
 impl Note {
@@ -734,17 +1554,23 @@ impl Note {
             }
             {
                 let second: &[f32] = patch.seeds[1].as_deref().map_or(&fresh[..], |v| &v[..]);
-                for k in 1..=calc {
-                    let at = if rotation == 0 { k } else { ((k as i64 - 1 - rotation).rem_euclid(wrap) + 1) as usize };
-                    let first = match &patch.seeds[0] {
-                        Some(v) if morph < 1.0 => curve.at(f64::from(v[at])),
-                        _ => 1.0,
-                    };
-                    let other = if morph > 0.0 { curve.at(f64::from(second[at])) } else { 0.0 };
-                    g[k] = ((1.0 - morph) * first + morph * other) as f32;
+                if rotation == 0 && morph == 0.0 && curve.h <= 0.0 {
+                    if let Some(v) = &patch.seeds[0] {
+                        g[1..=calc].copy_from_slice(&v[1..=calc]);
+                    }
+                } else {
+                    for k in 1..=calc {
+                        let at = if rotation == 0 { k } else { ((k as i64 - 1 - rotation).rem_euclid(wrap) + 1) as usize };
+                        let first = match &patch.seeds[0] {
+                            Some(v) if morph < 1.0 => curve.at(f64::from(v[at])),
+                            _ => 1.0,
+                        };
+                        let other = if morph > 0.0 { curve.at(f64::from(second[at])) } else { 0.0 };
+                        g[k] = ((1.0 - morph) * first + morph * other) as f32;
+                    }
                 }
             }
-            spare.lines.push(fresh);
+            spare.put_line(fresh);
         }
         // PRE below 1 plays as 1.
         let pre = (f64::from(st.ints[PRE]) * value(A_PRE)).max(1.0) / 1000.0;
@@ -767,23 +1593,80 @@ impl Note {
         let gains = map_gains();
         // The seed stage alone, for the level without auto loudness.
         let mut seed_power = 0.0f64;
-        for k in 1..=calc {
-            if !forced_flat && comb_gate(comb_forced, k) {
-                let l = patch.final_line(M_FORCED, k, shift);
-                g[k] += (1.0 - g[k]) * l;
+        let imp_flat = comb_impulse == 0 && st.finals[M_IMPULSE].is_flat();
+        if forced_flat && !alt && imp_flat && !weigh {
+            let imp_g = map_gain(gains, patch.lines[M_IMPULSE][0]);
+            #[cfg(target_arch = "x86_64")]
+            let k_start = if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+                // SAFETY: AVX2+FMA checked above; `g` and `a` have length `calc + 1`.
+                unsafe {
+                    use std::arch::x86_64::*;
+                    let one = _mm256_set1_pd(1.0);
+                    let pf = _mm256_set1_pd(pre_floor);
+                    let om_pf = _mm256_set1_pd(1.0 - pre_floor);
+                    let c_pre = _mm256_set1_pd(-LN100 * pre);
+                    let ig = _mm_set1_ps(imp_g);
+                    let gp = g.as_ptr();
+                    let ap = a.as_mut_ptr();
+                    let mut k = 1usize;
+                    let mut sp_acc = _mm256_setzero_pd();
+                    while k + 4 <= calc + 1 {
+                        let u = _mm256_cvtps_pd(_mm_loadu_ps(gp.add(k)));
+                        let ge1 = _mm256_cmp_pd::<_CMP_GE_OQ>(u, one);
+                        let denom = _mm256_fmadd_pd(om_pf, u, pf);
+                        let arg = _mm256_mul_pd(c_pre, _mm256_sub_pd(_mm256_div_pd(one, denom), one));
+                        let ev = _mm256_blendv_pd(exact_exp_4x_avx2(arg), one, ge1);
+                        let vf = _mm256_cvtpd_ps(ev);
+                        _mm_storeu_ps(ap.add(k), _mm_mul_ps(vf, ig));
+                        if k + 3 <= lines_n {
+                            let vd = _mm256_cvtps_pd(vf);
+                            sp_acc = _mm256_fmadd_pd(vd, vd, sp_acc);
+                        } else if k <= lines_n {
+                            let mut tmp = [0.0f32; 4];
+                            _mm_storeu_ps(tmp.as_mut_ptr(), vf);
+                            for j in 0..(lines_n + 1 - k) {
+                                seed_power += f64::from(tmp[j]) * f64::from(tmp[j]);
+                            }
+                        }
+                        k += 4;
+                    }
+                    let mut sb = [0.0f64; 4];
+                    _mm256_storeu_pd(sb.as_mut_ptr(), sp_acc);
+                    seed_power += (sb[0] + sb[1]) + (sb[2] + sb[3]);
+                    k
+                }
+            } else {
+                1
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let k_start = 1;
+            for k in k_start..=calc {
+                let u = f64::from(g[k]);
+                let v = if u >= 1.0 { 1.0 } else { exact_exp(-LN100 * pre * (1.0 / (pre_floor + (1.0 - pre_floor) * u) - 1.0)) as f32 };
+                if k <= lines_n {
+                    seed_power += f64::from(v) * f64::from(v);
+                }
+                a[k] = v * imp_g;
             }
-            let u = f64::from(g[k]);
-            let v = if u >= 1.0 { 1.0 } else { exact_exp(-LN100 * pre * (1.0 / (pre_floor + (1.0 - pre_floor) * u) - 1.0)) as f32 };
-            if k <= lines_n {
-                seed_power += f64::from(v) * f64::from(v);
+        } else {
+            for k in 1..=calc {
+                if !forced_flat && comb_gate(comb_forced, k) {
+                    let l = patch.final_line(M_FORCED, k, shift);
+                    g[k] += (1.0 - g[k]) * l;
+                }
+                let u = f64::from(g[k]);
+                let v = if u >= 1.0 { 1.0 } else { exact_exp(-LN100 * pre * (1.0 / (pre_floor + (1.0 - pre_floor) * u) - 1.0)) as f32 };
+                if k <= lines_n {
+                    seed_power += f64::from(v) * f64::from(v);
+                }
+                let w = if weigh { 1.0 / (k as f32).sqrt() } else { 1.0 };
+                if alt {
+                    let c = if comb_gate(comb_decay, k) { map_gain(gains, patch.final_line(M_DECAY, k, shift)) } else { 1.0 };
+                    settle[k] = v * w * c;
+                }
+                // A comb on the impulse map silences the lines it leaves out.
+                a[k] = if comb_gate(comb_impulse, k) { v * w * map_gain(gains, patch.final_line(M_IMPULSE, k, shift)) } else { 0.0 };
             }
-            let w = if weigh { 1.0 / (k as f32).sqrt() } else { 1.0 };
-            if alt {
-                let c = if comb_gate(comb_decay, k) { map_gain(gains, patch.final_line(M_DECAY, k, shift)) } else { 1.0 };
-                settle[k] = v * w * c;
-            }
-            // A comb on the impulse map silences the lines it leaves out.
-            a[k] = if comb_gate(comb_impulse, k) { v * w * map_gain(gains, patch.final_line(M_IMPULSE, k, shift)) } else { 0.0 };
         }
         let powers = |v: &[f32], last: usize| -> f64 { v.iter().take(last + 1).skip(1).map(|&y| f64::from(y) * f64::from(y)).sum::<f64>() * 0.5 };
         let scale = if st.auto_loudness {
@@ -873,17 +1756,15 @@ impl Note {
         }
 
         // The first table.
-        let len = table_len(top, quality);
+        let len = table_len(top, lines_n, quality);
         let plan = plan_for(len);
         let mut ifft = spare.take_ifft(plan.clone());
-        let mut spec = spare.specs.pop().unwrap_or_default();
-        spec.clear();
-        spec.resize(top + 1, [0.0f32; 2]);
-        let top_now = fill_spec(&mut spec, &a, top, nyquist, r);
-        ifft.load(&spec[..=top_now]);
+        let top_now = trim_used(&a, top.min(nyquist).max(1), power * 0.5);
+        let (h_re, h_im) = phasors_soa();
+        ifft.load_smith(&a, h_re, h_im, top_now, 1usize << (r - 1));
         ifft.finish();
-        let mut ta = spare.tables.pop().unwrap_or_default();
-        guarded(&ifft, &mut ta);
+        let mut ta = WaveTable::Empty;
+        ta.load_from_ifft(&ifft, false, spare);
         let note_ifft = if ctx.offline {
             spare.put_ifft(ifft);
             None
@@ -930,9 +1811,8 @@ impl Note {
             running: false,
             plan,
             ifft: note_ifft,
-            spec,
             ta,
-            tb: Vec::new(),
+            tb: WaveTable::Empty,
             sa: 1.0,
             sb: 1.0,
             sn: 1.0,
@@ -952,21 +1832,19 @@ impl Note {
             inputs: Inputs::default(),
             f0,
             top_now,
+            top_a: top_now,
+            top_b: top_now,
             folds,
             patch,
         };
-        note.set_rates(ctx, false);
+        note.set_rates(ctx, false, spare);
         note.first_frame(ctx, spare);
         if !note.building {
             if let Some(ifft) = note.ifft.take() {
                 spare.put_ifft(ifft);
             }
             if !note.two && !note.tb.is_empty() {
-                let mut tb = std::mem::take(&mut note.tb);
-                tb.clear();
-                if spare.tables.len() < 4 {
-                    spare.tables.push(tb);
-                }
+                spare.put_wave(std::mem::take(&mut note.tb));
             }
         }
         note
@@ -974,32 +1852,46 @@ impl Note {
 
     /// Works out what a frame does in this phase: what the lines share goes to the table's scale, the rest to the per-line
     /// factors.
-    fn set_rates(&mut self, ctx: &Ctx, release: bool) {
+    fn set_rates(&mut self, ctx: &Ctx, release: bool, spare: &mut Spare) {
         let tau = if release { self.tau_rel } else { self.tau_dec };
         let which = if release { M_RELEASE } else { M_DECAY };
         self.alt_on = !release && self.patch.st.alt_decay;
         self.step = 1.0;
         self.shaped = false;
         if !tau.is_finite() {
+            if release && !self.gb.is_empty() {
+                spare.put_line(std::mem::take(&mut self.gb));
+            }
             return;
         }
         self.running = true;
         let span = self.frame as f64 / ctx.rate;
         let top = self.top;
-        self.fac.clear();
-        self.fac.resize(top + 1, 1.0);
+        let mut rates = std::mem::take(&mut self.fac);
+        rates.clear();
+        rates.resize(top + 1, 1.0);
         let plain = tau * LN100;
         let eq_flat = self.patch.st.finals[which].points.iter().all(|p| p.level == 0.5);
-        let mut rates = std::mem::take(&mut self.fac);
         let peak = self.a.iter().fold(0.0f32, |m, &v| m.max(v));
         let floor = peak * 1e-4;
         let mut low = f64::INFINITY;
-        for k in 1..=top {
-            let c = if eq_flat { 1.0 } else { self.patch.time_factor(which, mirror_line(self.r, k), self.shift) };
-            let v = LN100 / line_time(plain, c, self.gb[k]);
-            rates[k] = v as f32;
-            if self.a[k] >= floor {
-                low = low.min(v);
+        if eq_flat {
+            let dt = plain - TIME_FLOOR;
+            for k in 1..=top {
+                let v = LN100 / (TIME_FLOOR + dt * f64::from(self.gb[k]));
+                rates[k] = v as f32;
+                if self.a[k] >= floor && v < low {
+                    low = v;
+                }
+            }
+        } else {
+            for k in 1..=top {
+                let c = self.patch.time_factor(which, mirror_line(self.r, k), self.shift);
+                let v = LN100 / line_time(plain, c, self.gb[k]);
+                rates[k] = v as f32;
+                if self.a[k] >= floor && v < low {
+                    low = v;
+                }
             }
         }
         if !low.is_finite() {
@@ -1016,14 +1908,34 @@ impl Note {
         if self.alt_on {
             let f = exact_exp(-span / tau) as f32;
             rates.iter_mut().for_each(|v| *v = f);
+            self.fac = rates;
         } else {
             self.step = exact_exp(-low * span);
-            for v in rates.iter_mut() {
-                *v = exact_exp(-f64::from(*v) * span) as f32;
+            if any {
+                #[cfg(target_arch = "x86_64")]
+                if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+                    // SAFETY: AVX2+FMA checked above.
+                    unsafe { set_rates_exp_avx2(&mut rates, span) };
+                } else {
+                    for v in rates.iter_mut() {
+                        *v = exact_exp(-f64::from(*v) * span) as f32;
+                    }
+                }
+                #[cfg(not(target_arch = "x86_64"))]
+                for v in rates.iter_mut() {
+                    *v = exact_exp(-f64::from(*v) * span) as f32;
+                }
+                self.fac = rates;
+            } else {
+                // Uniform decay: per-line factors are unused.
+                spare.put_line(rates);
             }
         }
-        self.fac = rates;
         self.shaped = any;
+        // Release is the final timbre phase: `gb` will never be read again.
+        if release && !self.gb.is_empty() {
+            spare.put_line(std::mem::take(&mut self.gb));
+        }
     }
 
     /// The frames from the note's start: the first fades to the lines at its end, which a note needs to play at all.
@@ -1033,54 +1945,52 @@ impl Note {
         }
         self.sb = self.step;
         if self.shaped {
-            self.make_lines(ctx);
+            self.make_lines(ctx, spare);
             self.finish_spec_into_tb(spare);
         }
-        self.next_table(ctx);
+        self.next_table(ctx, spare);
     }
 
-    /// Finishes the spectrum currently in `self.spec[..=self.top_now]` into `self.tb`, borrowing a shared `Ifft`
-    /// from `spare` when `self.ifft` is `None` (offline mode).
+    /// Finishes the table being built into `self.tb`, borrowing a shared `Ifft` from `spare`
+    /// when `self.ifft` is `None` (offline mode).
     fn finish_spec_into_tb(&mut self, spare: &mut Spare) {
-        if self.tb.capacity() == 0 {
-            if let Some(mut t) = spare.tables.pop() {
-                t.clear();
-                self.tb = t;
-            }
-        }
+        let compact = self.sn < COMPACT_THRESHOLD;
         if let Some(ifft) = &mut self.ifft {
             ifft.finish();
-            guarded(ifft, &mut self.tb);
+            self.tb.load_from_ifft(ifft, compact, spare);
         } else {
+            let (h_re, h_im) = phasors_soa();
             let mut ifft = spare.take_ifft(self.plan.clone());
-            ifft.load(&self.spec[..=self.top_now]);
+            ifft.load_smith(&self.a, h_re, h_im, self.top_now, 1usize << (self.r - 1));
             ifft.finish();
-            guarded(&ifft, &mut self.tb);
+            self.tb.load_from_ifft(&ifft, compact, spare);
             spare.put_ifft(ifft);
         }
+        self.top_b = self.top_now;
         self.two = true;
         self.building = false;
     }
 
     /// One step of the lines, loaded for making into a table.
-    fn make_lines(&mut self, ctx: &Ctx) {
+    fn make_lines(&mut self, ctx: &Ctx, spare: &mut Spare) {
         self.step_lines(1);
         let nyquist = if self.folds { usize::MAX } else { (0.5 * ctx.rate / (self.f0 * self.widest())) as usize };
         let top = self.top;
-        self.top_now = fill_spec(&mut self.spec, &self.a, top, nyquist, self.r);
+        self.top_now = trim_used(&self.a, top.min(nyquist).max(1), self.power);
         if !ctx.offline {
-            let ifft = self.ifft.get_or_insert_with(|| Ifft::new(self.plan.clone()));
-            ifft.load(&self.spec[..=self.top_now]);
+            let (h_re, h_im) = phasors_soa();
+            let ifft = self.ifft.get_or_insert_with(|| spare.take_ifft(self.plan.clone()));
+            ifft.load_smith(&self.a, h_re, h_im, self.top_now, 1usize << (self.r - 1));
         }
         self.building = true;
         self.passes_done = 0;
     }
 
     /// Starts the table for after `tb`, if the lines need one.
-    fn next_table(&mut self, ctx: &Ctx) {
+    fn next_table(&mut self, ctx: &Ctx, spare: &mut Spare) {
         self.sn = self.sb * self.step;
         if self.shaped {
-            self.make_lines(ctx);
+            self.make_lines(ctx, spare);
         }
     }
 
@@ -1096,6 +2006,7 @@ impl Note {
     fn knot(&mut self, ctx: &Ctx, spare: &mut Spare) {
         if self.two {
             std::mem::swap(&mut self.ta, &mut self.tb);
+            self.top_a = self.top_b;
             self.two = false;
         }
         self.sa = self.sb;
@@ -1103,9 +2014,9 @@ impl Note {
         self.frame_at = 0;
         if self.release_due {
             self.release_due = false;
-            self.set_rates(ctx, true);
+            self.set_rates(ctx, true, spare);
         }
-        self.next_table(ctx);
+        self.next_table(ctx, spare);
     }
 
     /// What finishing the table in the making takes, in lines.
@@ -1129,17 +2040,16 @@ impl Note {
         let w = self.frame_at as f64 / self.frame as f64;
         if self.two {
             let (ca, cb) = ((self.sa * (1.0 - w)) as f32, (self.sb * w) as f32);
-            for (x, &y) in self.ta.iter_mut().zip(&self.tb) {
-                *x = *x * ca + y * cb;
-            }
+            self.ta.blend_with(&self.tb, ca, cb, spare);
+            self.top_a = self.top_a.max(self.top_b);
             self.sa = 1.0;
         } else {
             self.sa += (self.sb - self.sa) * w;
         }
         self.take_table(spare);
         self.frame_at = 0;
-        self.set_rates(ctx, true);
-        self.next_table(ctx);
+        self.set_rates(ctx, true, spare);
+        self.next_table(ctx, spare);
     }
 
     /// Runs a share of the next table's work, finishing the table by the frame's end.
@@ -1169,11 +2079,28 @@ impl Note {
             for k in 1..=self.top {
                 sum += f64::from(self.a[k]) * f64::from(self.a[k]);
             }
+        } else if steps == 1 {
+            #[cfg(target_arch = "x86_64")]
+            if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+                // SAFETY: AVX2+FMA checked above; `self.a` and `self.fac` both have length `>= self.top + 1`.
+                sum = unsafe { step_lines_avx2(&mut self.a, &self.fac, self.top) };
+            } else {
+                for k in 1..=self.top {
+                    let v = self.a[k] * self.fac[k];
+                    self.a[k] = v;
+                    sum += f64::from(v) * f64::from(v);
+                }
+            }
+            #[cfg(not(target_arch = "x86_64"))]
+            for k in 1..=self.top {
+                let v = self.a[k] * self.fac[k];
+                self.a[k] = v;
+                sum += f64::from(v) * f64::from(v);
+            }
         } else {
             let p = steps as i32;
             for k in 1..=self.top {
-                let f = if p == 1 { self.fac[k] } else { self.fac[k].powi(p) };
-                let v = self.a[k] * f;
+                let v = self.a[k] * self.fac[k].powi(p);
                 self.a[k] = v;
                 sum += f64::from(v) * f64::from(v);
             }
@@ -1276,7 +2203,7 @@ impl Note {
     /// Sums `m` frames into `l` and `r` (which hold 0s), gain and filter applied.
     fn mix(&mut self, ctx: &Ctx, l: &mut [f32], r: &mut [f32]) {
         let m = l.len();
-        let len = self.plan.len as f64;
+        let len_usize = self.plan.len;
         let fade = self.two;
         let single = self.uni.len() == 1;
         // Where the frame is: the level goes in a straight line.
@@ -1288,55 +2215,13 @@ impl Note {
             (self.sb * w0) as f32,
             (self.sb * dw) as f32,
         );
-        let (ta, tb) = (&self.ta[..], &self.tb[..]);
-        for u in self.uni.iter_mut() {
-            let (mut pos, mut inc) = (u.pos, u.inc);
-            let dinc = u.dinc;
-            let (gl, gr) = (u.gl, u.gr);
-            if fade {
-                for j in 0..m {
-                    let i = pos as usize;
-                    let f = (pos - i as f64) as f32;
-                    let a = hermite(ta, i, f);
-                    let b = hermite(tb, i, f);
-                    let at = j as f32;
-                    let v = a * (ca + dca * at) + b * (cb + dcb * at);
-                    l[j] += v * gl;
-                    r[j] += v * gr;
-                    pos += inc;
-                    if pos >= len {
-                        pos -= len;
-                    }
-                    inc += dinc;
-                }
-            } else if single {
-                for x in l.iter_mut() {
-                    let i = pos as usize;
-                    let f = (pos - i as f64) as f32;
-                    *x += hermite(ta, i, f);
-                    pos += inc;
-                    if pos >= len {
-                        pos -= len;
-                    }
-                    inc += dinc;
-                }
-                r.copy_from_slice(l);
-            } else {
-                for j in 0..m {
-                    let i = pos as usize;
-                    let f = (pos - i as f64) as f32;
-                    let v = hermite(ta, i, f);
-                    l[j] += v * gl;
-                    r[j] += v * gr;
-                    pos += inc;
-                    if pos >= len {
-                        pos -= len;
-                    }
-                    inc += dinc;
-                }
-            }
-            u.pos = pos;
-            u.inc = inc;
+        let eff_top = if fade { self.top_a.max(self.top_b) } else { self.top_a };
+        if eff_top * 5 <= len_usize {
+            mix_voices(&self.ta, &self.tb, len_usize, &mut self.uni, l, r, fade, single, ca, dca, cb, dcb, sinc16_table());
+        } else if eff_top * 20 <= len_usize * 7 {
+            mix_voices(&self.ta, &self.tb, len_usize, &mut self.uni, l, r, fade, single, ca, dca, cb, dcb, sinc32_table());
+        } else {
+            mix_voices(&self.ta, &self.tb, len_usize, &mut self.uni, l, r, fade, single, ca, dca, cb, dcb, sinc64_table());
         }
         if self.running {
             self.frame_at += m;
@@ -1344,20 +2229,29 @@ impl Note {
         // The gain. One table takes its frame's line here. Declick: a one-pole filter that opens from shut.
         let (c0, dc) = if fade { (1.0, 0.0) } else { (ca + cb, dca + dcb) };
         let (mut g, dg) = (self.gain, self.dgain);
-        for j in 0..m {
-            let v = g as f32 * (c0 + dc * j as f32);
-            l[j] *= v;
-            r[j] *= v;
-            if self.declick < self.declick_len {
-                let open = self.declick as f32 / self.declick_len as f32;
-                let [hl, hr] = &mut self.declick_held;
-                *hl += open * (l[j] - *hl);
-                *hr += open * (r[j] - *hr);
-                l[j] = *hl;
-                r[j] = *hr;
-                self.declick += 1;
+        if self.declick >= self.declick_len {
+            for j in 0..m {
+                let v = g as f32 * (c0 + dc * j as f32);
+                l[j] *= v;
+                r[j] *= v;
+                g += dg;
             }
-            g += dg;
+        } else {
+            for j in 0..m {
+                let v = g as f32 * (c0 + dc * j as f32);
+                l[j] *= v;
+                r[j] *= v;
+                if self.declick < self.declick_len {
+                    let open = self.declick as f32 / self.declick_len as f32;
+                    let [hl, hr] = &mut self.declick_held;
+                    *hl += open * (l[j] - *hl);
+                    *hr += open * (r[j] - *hr);
+                    l[j] = *hl;
+                    r[j] = *hr;
+                    self.declick += 1;
+                }
+                g += dg;
+            }
         }
         self.gain = g;
         // The filter.
@@ -1384,42 +2278,132 @@ impl Note {
     }
 }
 
-/// Fills `spec` from the amplitudes, zero above `nyquist`; returns the top line in use. A line past `n` is an image of the
-/// line as far below the table's middle, with its phase turned back.
-fn fill_spec(spec: &mut [Cpx], a: &[f32], top: usize, nyquist: usize, r: i32) -> usize {
-    let h = phasors();
-    let used = top.min(nyquist).max(1);
-    let n = (1usize << (r - 1)) - 1;
-    for k in 1..=used.min(n) {
-        let v = 0.5 * a[k];
-        spec[k] = [v * h[k][0], v * h[k][1]];
+#[allow(clippy::too_many_arguments)]
+fn mix_voices<const CHUNKS: usize>(
+    ta: &WaveTable,
+    tb: &WaveTable,
+    len_usize: usize,
+    uni: &mut [UniVoice],
+    l: &mut [f32],
+    r: &mut [f32],
+    fade: bool,
+    single: bool,
+    ca: f32,
+    dca: f32,
+    cb: f32,
+    dcb: f32,
+    tbl: &CubicSinc<CHUNKS>,
+) {
+    let m = l.len();
+    let len = len_usize as f64;
+    let max_i = len_usize - 1;
+    #[cfg(target_arch = "x86_64")]
+    let avx2_fma = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+    for u in uni.iter_mut() {
+        #[cfg(target_arch = "x86_64")]
+        if avx2_fma {
+            if fade {
+                // SAFETY: AVX2+FMA checked above; `ta`/`tb` have `len_usize + GUARD_TOTAL` entries.
+                unsafe { mix_voice_fade_avx2(ta, tb, len_usize, u, l, r, ca, dca, cb, dcb, tbl) };
+            } else if single {
+                unsafe { mix_voice_single_avx2(ta, len_usize, u, l, None, tbl) };
+                r.copy_from_slice(l);
+            } else {
+                unsafe { mix_voice_single_avx2(ta, len_usize, u, l, Some(r), tbl) };
+            }
+            continue;
+        }
+        #[cfg(target_arch = "aarch64")]
+        if fade {
+            unsafe { mix_voice_fade_neon(ta, tb, len_usize, u, l, r, ca, dca, cb, dcb, tbl) };
+            continue;
+        }
+        let (mut pos, mut inc) = (u.pos, u.inc);
+        let dinc = u.dinc;
+        let (gl, gr) = (u.gl, u.gr);
+        let sa = ta.scale();
+        let sb = tb.scale();
+        if fade {
+            let (ca, dca, cb, dcb) = (ca * sa, dca * sa, cb * sb, dcb * sb);
+            for j in 0..m {
+                if pos >= len {
+                    pos -= len;
+                }
+                let i = (pos as usize).min(max_i);
+                let f = (pos - i as f64) as f32;
+                let a = sinc_cubic_scalar_wt(ta, i, f, tbl);
+                let b = sinc_cubic_scalar_wt(tb, i, f, tbl);
+                let at = j as f32;
+                let v = a * (ca + dca * at) + b * (cb + dcb * at);
+                l[j] += v * gl;
+                r[j] += v * gr;
+                pos += inc;
+                if pos >= len {
+                    pos -= len;
+                }
+                inc += dinc;
+            }
+        } else if single {
+            for x in l.iter_mut() {
+                if pos >= len {
+                    pos -= len;
+                }
+                let i = (pos as usize).min(max_i);
+                let f = (pos - i as f64) as f32;
+                *x += sinc_cubic_scalar_wt(ta, i, f, tbl) * sa;
+                pos += inc;
+                if pos >= len {
+                    pos -= len;
+                }
+                inc += dinc;
+            }
+            r.copy_from_slice(l);
+        } else {
+            let (gl, gr) = (gl * sa, gr * sa);
+            for j in 0..m {
+                if pos >= len {
+                    pos -= len;
+                }
+                let i = (pos as usize).min(max_i);
+                let f = (pos - i as f64) as f32;
+                let v = sinc_cubic_scalar_wt(ta, i, f, tbl);
+                l[j] += v * gl;
+                r[j] += v * gr;
+                pos += inc;
+                if pos >= len {
+                    pos -= len;
+                }
+                inc += dinc;
+            }
+        }
+        u.pos = pos;
+        u.inc = inc;
     }
-    for k in n + 1..=used {
-        let v = 0.5 * a[k];
-        let p = h[mirror_line(r, k)];
-        spec[k] = [v * p[0], -v * p[1]];
-    }
-    used
 }
 
 /// Where a note of RICH `r` starts in its wave, in cycles: the sample nearest zero of one period of its lines `1..=lines` at
 /// the levels `level(k)`, with no images, on a coarse grid.
 fn start_place(r: i32, lines: usize, level: impl Fn(usize) -> f64, spare: &mut Spare) -> f64 {
     let size = 1usize << if r <= 9 { r + 1 } else { r };
-    let h = phasors();
-    let mut spec = spare.specs.pop().unwrap_or_default();
-    spec.clear();
-    spec.resize(lines + 1, [0.0f32; 2]);
+    let (h_re, h_im) = phasors_soa();
+    let mut amps = spare.lines.pop().unwrap_or_default();
+    amps.clear();
+    amps.reserve(lines + 1);
+    amps.push(0.0);
     for k in 1..=lines {
-        let v = (0.5 * level(k)) as f32;
-        spec[k] = [v * h[k][0], v * h[k][1]];
+        amps.push(level(k) as f32);
     }
     let mut ifft = spare.take_ifft(plan_for(size));
-    ifft.load(&spec);
+    ifft.load_smith(&amps, h_re, h_im, lines, 1usize << (r - 1));
     ifft.finish();
     let mut wave = spare.tables.pop().unwrap_or_default();
     wave.clear();
-    wave.resize(size, 0.0);
+    wave.reserve(size);
+    // SAFETY: `ifft.take` writes all `size` floats.
+    #[allow(clippy::uninit_vec)]
+    unsafe {
+        wave.set_len(size);
+    }
     ifft.take(&mut wave);
     let mut best = (f32::INFINITY, 0usize);
     for (i, v) in wave.iter().enumerate() {
@@ -1427,8 +2411,8 @@ fn start_place(r: i32, lines: usize, level: impl Fn(usize) -> f64, spare: &mut S
             best = (v.abs(), i);
         }
     }
-    spare.tables.push(wave);
-    spare.specs.push(spec);
+    spare.put_table(wave);
+    spare.put_line(amps);
     spare.put_ifft(ifft);
     best.1 as f64 / size as f64
 }
@@ -1441,7 +2425,7 @@ fn mod_index(knobs: [f64; 2], l: Levels) -> [usize; 2] {
     ]
 }
 
-/// The FFT plan of a length (the start search's from 2^7, `table_len`'s 2^12 to 2^18), initialized lazily per size
+/// The FFT plan of a length (the start search's from 2^7, `table_len`'s 2^12 to 2^17), initialized lazily per size
 /// so unused lengths never allocate megabytes of twiddle tables.
 fn plan_for(len: usize) -> Arc<Plan> {
     static T: [OnceLock<Arc<Plan>>; 12] = [const { OnceLock::new() }; 12];
@@ -1449,12 +2433,12 @@ fn plan_for(len: usize) -> Arc<Plan> {
     T[b - 7].get_or_init(|| Plan::new(1 << b)).clone()
 }
 
-/// What finished notes leave for the next ones, so a note start rarely asks the system for memory.
+/// What finished notes leave for the next ones, shared per thread across all `Smith` instances with tight bounds.
 #[derive(Default)]
 struct Spare {
     lines: Vec<Vec<f32>>,
     tables: Vec<Vec<f32>>,
-    specs: Vec<Vec<Cpx>>,
+    i16_tables: Vec<Vec<i16>>,
     iffts: Vec<Ifft>,
 }
 
@@ -1470,30 +2454,56 @@ impl Spare {
     }
 
     fn put_ifft(&mut self, ifft: Ifft) {
-        if self.iffts.len() < 2 {
+        if self.iffts.is_empty() {
             self.iffts.push(ifft);
-        } else if let Some((idx, slot)) = self.iffts.iter().enumerate().min_by_key(|(_, f)| f.capacity()) {
-            if ifft.capacity() > slot.capacity() {
-                self.iffts[idx] = ifft;
-            }
+        } else if ifft.capacity() > self.iffts[0].capacity() {
+            self.iffts[0] = ifft;
+        }
+    }
+
+    fn put_line(&mut self, v: Vec<f32>) {
+        if v.capacity() > 0 && self.lines.len() < 3 {
+            self.lines.push(v);
+        }
+    }
+
+    fn put_table(&mut self, v: Vec<f32>) {
+        if v.capacity() > 0 && self.tables.len() < 2 {
+            self.tables.push(v);
+        }
+    }
+
+    fn put_i16(&mut self, v: Vec<i16>) {
+        if v.capacity() > 0 && self.i16_tables.len() < 2 {
+            self.i16_tables.push(v);
+        }
+    }
+
+    fn put_wave(&mut self, w: WaveTable) {
+        match w {
+            WaveTable::F32(v) => self.put_table(v),
+            WaveTable::I16 { data, .. } => self.put_i16(data),
+            WaveTable::Empty => {}
         }
     }
 
     fn keep(&mut self, note: Note) {
-        self.lines.extend([note.a, note.fac, note.gb]);
-        self.lines.truncate(3);
-        for t in [note.ta, note.tb] {
-            if t.capacity() > 0 && self.tables.len() < 4 {
-                self.tables.push(t);
-            }
+        for v in [note.a, note.fac, note.gb] {
+            self.put_line(v);
         }
-        if note.spec.capacity() > 0 && self.specs.len() < 2 {
-            self.specs.push(note.spec);
-        }
+        self.put_wave(note.ta);
+        self.put_wave(note.tb);
         if let Some(ifft) = note.ifft {
             self.put_ifft(ifft);
         }
     }
+}
+
+thread_local! {
+    static SMITH_SPARE: RefCell<Spare> = RefCell::new(Spare::default());
+    static SMITH_AUDIO_SCRATCH: RefCell<(Bus, Bus, Vec<f32>, Vec<f32>)> = const {
+        RefCell::new(([Vec::new(), Vec::new()], [Vec::new(), Vec::new()], Vec::new(), Vec::new()))
+    };
 }
 
 /// A note-on waiting for its turn to start.
@@ -1525,20 +2535,15 @@ pub struct Smith {
     seconds: f64,
     kf: f32,
     ramp_a: f32,
-    svf: SvfTables,
-    section: Section,
+    svf: Arc<SvfTables>,
+    section: Option<Section>,
     fx_used: bool,
     notes: Vec<Note>,
     next_id: u64,
     previous: Option<f32>,
     salt: u64,
-    spare: Spare,
     waiting: Vec<Waiting>,
     start_credit: f64,
-    dry: Bus,
-    fx: Bus,
-    nl: Vec<f32>,
-    nr: Vec<f32>,
 }
 
 /// Whether the effects run at all.
@@ -1549,8 +2554,7 @@ fn fx_used(f: &cs::State) -> bool {
 impl Smith {
     pub fn new(rate: u32) -> Smith {
         let rate = rate.max(1);
-        let patch = Arc::new(Patch::default_patch());
-        let section = Section::new(&patch.fx, rate, 0, 120.0);
+        let patch = Patch::default_patch_arc();
         let used = fx_used(&patch.fx);
         let mut s = Smith {
             rate: f64::from(rate),
@@ -1561,22 +2565,17 @@ impl Smith {
             seconds: 96.0 / 44100.0,
             kf: 1.0,
             ramp_a: 0.01,
-            svf: SvfTables::new(1.0),
-            section,
+            svf: SvfTables::shared(1.0),
+            section: None,
             fx_used: used,
             notes: Vec::new(),
             next_id: 1,
             previous: None,
             salt: 0x5EED,
-            spare: Spare::default(),
             waiting: Vec::new(),
             start_credit: MAX_TOP as f64,
-            dry: [vec![0.0; HOST_BLOCK], vec![0.0; HOST_BLOCK]],
-            fx: [vec![0.0; HOST_BLOCK], vec![0.0; HOST_BLOCK]],
-            nl: vec![0.0; HOST_BLOCK],
-            nr: vec![0.0; HOST_BLOCK],
         };
-        let _ = (phasors(), plan_for(1 << 12), map_gains(), droops());
+        let _ = (phasors_soa(), plan_for(1 << 12), map_gains(), droops(), sinc16_table(), sinc32_table(), sinc64_table());
         s.setup_rate();
         s
     }
@@ -1588,8 +2587,8 @@ impl Smith {
         let k44 = 44100.0 / rate;
         self.kf = k44 as f32;
         self.ramp_a = (f64::from(0.001f32) * k44 * 10.0) as f32;
-        self.svf = SvfTables::new(self.kf);
-        self.section = Section::new(&self.patch.fx, rate as u32, 0, self.tempo as f32);
+        self.svf = SvfTables::shared(self.kf);
+        self.section = if self.fx_used { Some(Section::new(&self.patch.fx, rate as u32, 0, self.tempo as f32)) } else { None };
     }
 
     pub fn patch(&self) -> &Patch {
@@ -1609,11 +2608,16 @@ impl Smith {
 
     /// Plays `p` from now on; stops what plays.
     pub fn set_patch(&mut self, p: Patch) {
+        self.set_patch_arc(Arc::new(p));
+    }
+
+    /// Plays a shared patch `p` from now on; stops what plays.
+    pub fn set_patch_arc(&mut self, p: Arc<Patch>) {
         self.notes.clear();
         self.waiting.clear();
-        self.patch = Arc::new(p);
+        self.patch = p;
         self.fx_used = fx_used(&self.patch.fx);
-        self.section = Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32);
+        self.section = if self.fx_used { Some(Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32)) } else { None };
     }
 
     /// Plays an edited patch: the notes keep playing as they began; live controls follow at once. The effects
@@ -1623,7 +2627,7 @@ impl Smith {
         self.patch = Arc::new(p);
         if !same {
             self.fx_used = fx_used(&self.patch.fx);
-            self.section = Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32);
+            self.section = if self.fx_used { Some(Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32)) } else { None };
         }
     }
 
@@ -1641,7 +2645,7 @@ impl Smith {
         if (bpm - self.tempo).abs() > 1e-3 && bpm > 0.0 {
             self.tempo = bpm;
             if self.fx_used {
-                self.section = Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32);
+                self.section = Some(Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32));
             }
         }
     }
@@ -1697,21 +2701,28 @@ impl Smith {
     fn start_note(&mut self, n: NoteOn, id: u64) {
         let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
         let knobs = [f64::from(self.patch.st.ints[MOD_X]), f64::from(self.patch.st.ints[MOD_Y])];
-        let note = Note::new(&ctx, n, id, self.previous, knobs, self.salt, &mut self.spare);
-        // A note whose lines fall apart made two tables, the second on the credit of the blocks to come.
-        if note.two && !self.offline {
-            self.start_credit -= start_cost(self.patch.st.ints[RICH]);
-        }
-        if self.patch.st.one_voice {
-            for other in self.notes.iter_mut().filter(|o| o.key == note.key && !o.released) {
-                other.release(&ctx, &mut self.start_credit, &mut self.spare);
+        let note = SMITH_SPARE.with(|cell| {
+            let mut spare = cell.borrow_mut();
+            let note = Note::new(&ctx, n, id, self.previous, knobs, self.salt, &mut spare);
+            // A note whose lines fall apart made two tables, the second on the credit of the blocks to come.
+            if note.two && !self.offline {
+                self.start_credit -= start_cost(self.patch.st.ints[RICH]);
             }
-        }
+            if self.patch.st.one_voice {
+                for other in self.notes.iter_mut().filter(|o| o.key == note.key && !o.released) {
+                    other.release(&ctx, &mut self.start_credit, &mut spare);
+                }
+            }
+            note
+        });
         self.previous = Some(n.levels.pitch);
-        self.section.started_send = true;
+        if let Some(sec) = &mut self.section {
+            sec.started_send = true;
+        }
         self.notes.push(note);
         if self.notes.len() > MAX_NOTES {
-            self.notes.remove(0);
+            let old = self.notes.remove(0);
+            SMITH_SPARE.with(|cell| cell.borrow_mut().keep(old));
         }
     }
 
@@ -1719,22 +2730,34 @@ impl Smith {
         for w in self.waiting.iter_mut().filter(|w| w.id == id) {
             w.released = true;
         }
+        if self.notes.is_empty() {
+            return;
+        }
         let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
         let mut none = f64::INFINITY;
         let credit = if self.offline { &mut none } else { &mut self.start_credit };
-        for n in self.notes.iter_mut().filter(|n| n.id == id) {
-            n.release(&ctx, credit, &mut self.spare);
-        }
+        SMITH_SPARE.with(|cell| {
+            let mut spare = cell.borrow_mut();
+            for n in self.notes.iter_mut().filter(|n| n.id == id) {
+                n.release(&ctx, credit, &mut spare);
+            }
+        });
     }
 
     pub fn all_off(&mut self) {
         self.waiting.iter_mut().for_each(|w| w.released = true);
+        if self.notes.is_empty() {
+            return;
+        }
         let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
         let mut none = f64::INFINITY;
         let credit = if self.offline { &mut none } else { &mut self.start_credit };
-        for n in self.notes.iter_mut() {
-            n.release(&ctx, credit, &mut self.spare);
-        }
+        SMITH_SPARE.with(|cell| {
+            let mut spare = cell.borrow_mut();
+            for n in self.notes.iter_mut() {
+                n.release(&ctx, credit, &mut spare);
+            }
+        });
     }
 
     /// Stops everything at once.
@@ -1748,7 +2771,7 @@ impl Smith {
         self.notes.clear();
         self.waiting.clear();
         self.previous = None;
-        self.section = Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32);
+        self.section = if self.fx_used { Some(Section::new(&self.patch.fx, self.rate as u32, 0, self.tempo as f32)) } else { None };
     }
 
     pub fn note_pan(&mut self, id: u64, pan: f32) {
@@ -1796,6 +2819,11 @@ impl Smith {
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         let n = left.len().min(right.len());
         self.start_waiting(n);
+        if self.notes.is_empty() && self.section.is_none() {
+            left[..n].fill(0.0);
+            right[..n].fill(0.0);
+            return;
+        }
         let mut at = 0;
         while at < n {
             let m = (n - at).min(HOST_BLOCK);
@@ -1809,75 +2837,86 @@ impl Smith {
         left.fill(0.0);
         right.fill(0.0);
         let alive = !self.notes.is_empty();
-        let mut nl = std::mem::take(&mut self.nl);
-        let mut nr = std::mem::take(&mut self.nr);
-        {
-            let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
-            let mut none = f64::INFINITY;
-            let credit = if self.offline { &mut none } else { &mut self.start_credit };
-            for note in self.notes.iter_mut() {
-                let mut done = 0;
-                nl[..n].fill(0.0);
-                nr[..n].fill(0.0);
-                while done < n && !note.finished {
-                    if note.block_left == 0 {
-                        note.control(&ctx, credit, &mut self.spare);
-                        note.block_left = ctx.big_b;
-                        if note.finished {
-                            break;
+        if !alive && self.section.is_none() {
+            return;
+        }
+        SMITH_AUDIO_SCRATCH.with(|audio_cell| {
+            let mut audio = audio_cell.borrow_mut();
+            let (dry, fx, nl, nr) = &mut *audio;
+            if alive {
+                if nl.len() < n {
+                    nl.resize(n, 0.0);
+                }
+                if nr.len() < n {
+                    nr.resize(n, 0.0);
+                }
+                SMITH_SPARE.with(|spare_cell| {
+                    let mut spare = spare_cell.borrow_mut();
+                    let ctx = Self::ctx(&self.patch, &self.svf, self.rate, self.big_b, self.seconds, self.tempo, self.offline, self.kf, self.ramp_a);
+                    let mut none = f64::INFINITY;
+                    let credit = if self.offline { &mut none } else { &mut self.start_credit };
+                    for note in self.notes.iter_mut() {
+                        let mut done = 0;
+                        nl[..n].fill(0.0);
+                        nr[..n].fill(0.0);
+                        while done < n && !note.finished {
+                            if note.block_left == 0 {
+                                note.control(&ctx, credit, &mut spare);
+                                note.block_left = ctx.big_b;
+                                if note.finished {
+                                    break;
+                                }
+                            }
+                            if note.running && note.frame_at >= note.frame {
+                                note.knot(&ctx, &mut spare);
+                            }
+                            let mut m = note.block_left.min(n - done);
+                            if note.running {
+                                m = m.min(note.frame - note.frame_at);
+                            }
+                            note.mix(&ctx, &mut nl[done..done + m], &mut nr[done..done + m]);
+                            note.block_left -= m;
+                            done += m;
+                        }
+                        // The note's pan, unity at the centre.
+                        let pan = note.levels.pan;
+                        if pan == 0.0 {
+                            for j in 0..n {
+                                left[j] += nl[j];
+                                right[j] += nr[j];
+                            }
+                        } else {
+                            let (gl, gr) = os_dsp::level::pan_split(std::f32::consts::SQRT_2, pan);
+                            for j in 0..n {
+                                left[j] += nl[j] * gl;
+                                right[j] += nr[j] * gr;
+                            }
                         }
                     }
-                    if note.running && note.frame_at >= note.frame {
-                        note.knot(&ctx, &mut self.spare);
+                    for i in (0..self.notes.len()).rev() {
+                        if self.notes[i].finished {
+                            let note = self.notes.remove(i);
+                            spare.keep(note);
+                        }
                     }
-                    let mut m = note.block_left.min(n - done);
-                    if note.running {
-                        m = m.min(note.frame - note.frame_at);
-                    }
-                    note.mix(&ctx, &mut nl[done..done + m], &mut nr[done..done + m]);
-                    note.block_left -= m;
-                    done += m;
+                });
+            }
+            if let Some(sec) = &mut self.section {
+                for ch in 0..2 {
+                    dry[ch].clear();
+                    fx[ch].clear();
                 }
-                // The note's pan, unity at the centre.
-                let pan = note.levels.pan;
-                if pan == 0.0 {
-                    for j in 0..n {
-                        left[j] += nl[j];
-                        right[j] += nr[j];
-                    }
-                } else {
-                    let (gl, gr) = os_dsp::level::pan_split(std::f32::consts::SQRT_2, pan);
-                    for j in 0..n {
-                        left[j] += nl[j] * gl;
-                        right[j] += nr[j] * gr;
-                    }
-                }
+                let keep = if self.patch.st.ints[CHORUS] > 0 { chorus_law(f64::from(self.patch.st.ints[CHORUS + 6].abs()) / 128.0) as f32 } else { 1.0 };
+                dry[0].extend(left.iter().map(|v| v * keep));
+                dry[1].extend(right.iter().map(|v| v * keep));
+                fx[0].extend_from_slice(left);
+                fx[1].extend_from_slice(right);
+                sec.fx_keep = keep;
+                sec.process(dry, fx, n, alive);
+                left.copy_from_slice(&dry[0][..n]);
+                right.copy_from_slice(&dry[1][..n]);
             }
-        }
-        self.nl = nl;
-        self.nr = nr;
-        for i in (0..self.notes.len()).rev() {
-            if self.notes[i].finished {
-                let note = self.notes.remove(i);
-                self.spare.keep(note);
-            }
-        }
-        if self.fx_used {
-            let (dry, fx) = (&mut self.dry, &mut self.fx);
-            for ch in 0..2 {
-                dry[ch].clear();
-                fx[ch].clear();
-            }
-            let keep = if self.patch.st.ints[CHORUS] > 0 { chorus_law(f64::from(self.patch.st.ints[CHORUS + 6].abs()) / 128.0) as f32 } else { 1.0 };
-            dry[0].extend(left.iter().map(|v| v * keep));
-            dry[1].extend(right.iter().map(|v| v * keep));
-            fx[0].extend_from_slice(left);
-            fx[1].extend_from_slice(right);
-            self.section.fx_keep = keep;
-            self.section.process(dry, fx, n, alive);
-            left.copy_from_slice(&dry[0][..n]);
-            right.copy_from_slice(&dry[1][..n]);
-        }
+        });
     }
 }
 
@@ -2390,5 +3429,109 @@ mod tests {
         s.note_off(id);
         render(&mut s, 44100 * 3);
         assert_eq!(s.voices(), 0);
+    }
+
+    #[test]
+    fn sinc32_reconstructs_bandlimited_table_below_minus_120_db() {
+        // Test exact periodic reconstruction at compact len = 32768 vs direct f64 reference
+        // for RICH 14 drooping harmonics (64-tap), un-drooped up to 0.35 * len (32-tap), and <= 0.20 * len (16-tap).
+        let len = table_len(15360, 8191, 2);
+        assert_eq!(len, 32768);
+        let (h_re, h_im) = phasors_soa();
+        let dr = droops();
+
+        // 1) RICH 14 drooping spectrum with 64-tap cubic table
+        let mut spec = vec![[0.0f32; 2]; 15361];
+        let test_ks = [1usize, 7, 64, 513, 2048, 6000, 8191, 10000, 12000, 14000, 15000];
+        let mut amps = Vec::new();
+        for &k in &test_ks {
+            let g = f64::from(dr[k << 2]);
+            let v = (0.5 * g / (test_ks.len() as f64).sqrt()) as f32;
+            spec[k] = [v * h_re[k], v * h_im[k]];
+            amps.push((k, 2.0 * f64::from(v), f64::from(h_re[k]), f64::from(h_im[k])));
+        }
+        let mut ifft = Ifft::new(plan_for(len));
+        ifft.load(&spec);
+        ifft.finish();
+        let mut wt = WaveTable::Empty;
+        let mut spare = Spare::default();
+        wt.load_from_ifft(&ifft, false, &mut spare);
+        let check_snr = |wt: &WaveTable, amps: &[(usize, f64, f64, f64)], eval: &dyn Fn(&WaveTable, usize, f32) -> f32| -> f64 {
+            let mut err_sq = 0.0f64;
+            let mut sig_sq = 0.0f64;
+            let n_pts = 512;
+            for p in 0..n_pts {
+                let phase = (p as f64 + 0.3719) / n_pts as f64;
+                let pos = phase * len as f64;
+                let i = pos.floor() as usize % len;
+                let f = (pos - i as f64) as f32;
+                let got = f64::from(eval(wt, i, f)) * f64::from(wt.scale());
+                let mut want = 0.0f64;
+                for &(k, a, cr, ci) in amps {
+                    let th = std::f64::consts::TAU * k as f64 * phase;
+                    want += a * (cr * th.cos() - ci * th.sin());
+                }
+                let d = got - want;
+                err_sq += d * d;
+                sig_sq += want * want;
+            }
+            10.0 * (err_sq / sig_sq).log10()
+        };
+        let snr64 = check_snr(&wt, &amps, &|w, i, f| sinc_cubic_scalar_wt(w, i, f, sinc64_table()));
+        assert!(snr64 < -120.0, "SINC64 RICH14 SNR = {snr64:.2} dB (expected < -120 dB)");
+
+        // 2) Un-drooped harmonics up to 0.35 * len with 32-tap cubic table
+        spec.fill([0.0; 2]);
+        amps.clear();
+        for &k in &[1usize, 13, 257, 2048, 8191, 11468] {
+            let v = (0.5 / 6.0f64.sqrt()) as f32;
+            spec[k] = [v * h_re[k], v * h_im[k]];
+            amps.push((k, 2.0 * f64::from(v), f64::from(h_re[k]), f64::from(h_im[k])));
+        }
+        ifft.load(&spec);
+        ifft.finish();
+        wt.load_from_ifft(&ifft, false, &mut spare);
+        let snr32 = check_snr(&wt, &amps, &|w, i, f| sinc_cubic_scalar_wt(w, i, f, sinc32_table()));
+        assert!(snr32 < -120.0, "SINC32 (f<=0.35) SNR = {snr32:.2} dB (expected < -120 dB)");
+
+        // 3) Un-drooped harmonics up to 0.20 * len with 16-tap cubic table
+        spec.fill([0.0; 2]);
+        amps.clear();
+        for &k in &[1usize, 17, 513, 3000, 6553] {
+            let v = (0.5 / 5.0f64.sqrt()) as f32;
+            spec[k] = [v * h_re[k], v * h_im[k]];
+            amps.push((k, 2.0 * f64::from(v), f64::from(h_re[k]), f64::from(h_im[k])));
+        }
+        ifft.load(&spec);
+        ifft.finish();
+        wt.load_from_ifft(&ifft, false, &mut spare);
+        let snr16 = check_snr(&wt, &amps, &|w, i, f| sinc_cubic_scalar_wt(w, i, f, sinc16_table()));
+        assert!(snr16 < -120.0, "SINC16 (f<=0.20) SNR = {snr16:.2} dB (expected < -120 dB)");
+
+        // 4) Compact i16 table roundtrip + AVX2 fade equivalence
+        let mut wt_i16 = WaveTable::Empty;
+        wt_i16.load_from_ifft(&ifft, true, &mut spare);
+        let mut uni_simd = [UniVoice { pos: 12.345, inc: 3.719, target: 3.719, dinc: 0.001, gl: 0.8, gr: 0.6, shape: 0.0 }];
+        let uni_ref = uni_simd;
+        let (mut l_s, mut r_s) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        let (mut l_r, mut r_r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        mix_voices(&wt, &wt_i16, len, &mut uni_simd, &mut l_s, &mut r_s, true, false, 0.9, -0.01, 0.1, 0.01, sinc16_table());
+        let (sa, sb) = (wt.scale(), wt_i16.scale());
+        let (mut pos, mut inc) = (uni_ref[0].pos, uni_ref[0].inc);
+        for j in 0..64 {
+            if pos >= len as f64 { pos -= len as f64; }
+            let i = (pos as usize).min(len - 1);
+            let f = (pos - i as f64) as f32;
+            let a = sinc_cubic_scalar_wt(&wt, i, f, sinc16_table()) * sa;
+            let b = sinc_cubic_scalar_wt(&wt_i16, i, f, sinc16_table()) * sb;
+            let v = a * (0.9 - 0.01 * j as f32) + b * (0.1 + 0.01 * j as f32);
+            l_r[j] += v * 0.8;
+            r_r[j] += v * 0.6;
+            pos += inc;
+            if pos >= len as f64 { pos -= len as f64; }
+            inc += uni_ref[0].dinc;
+        }
+        let max_err = l_s.iter().zip(&l_r).chain(r_s.iter().zip(&r_r)).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        assert!(max_err < 1e-6, "SIMD fade vs scalar mismatch: {max_err}");
     }
 }

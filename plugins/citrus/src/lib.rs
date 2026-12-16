@@ -255,7 +255,7 @@ impl Default for CitrusPlugin {
             held: Vec::new(),
             ringing: Vec::new(),
             bend: 0.0,
-            events: Vec::with_capacity(1024),
+            events: Vec::new(),
         }
     }
 }

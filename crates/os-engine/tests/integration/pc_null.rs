@@ -143,8 +143,8 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
         return Err(format!("rates differ: {} and {}", dry.rate, fl.rate));
     }
     let mut fx = effects::from_slot(&case.plugin, &case.state, dry.rate).ok_or("state too short")?;
-    let g = |i: usize| f64::from(fl.right[i]) / case.carrier / case.gain;
-    let n = dry.left.len().min(fl.right.len()).saturating_sub(2);
+    let g = |i: usize| f64::from(fl.right_at(i)) / case.carrier / case.gain;
+    let n = dry.frames().min(fl.frames()).saturating_sub(2);
     let mut clock = Clock::new(dry.rate, case.ppq, case.bpm);
     let (mut at, mut worst, mut compared, mut tick) = (0usize, 0.0f64, 0usize, 0usize);
     let mut smooth: Option<[f64; 2]> = None;
@@ -175,7 +175,7 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
             compared += 1;
         }
         buf.clear();
-        buf.extend((at..at + len).flat_map(|i| [(f64::from(dry.left[i]) * case.gain) as f32, (f64::from(dry.right[i]) * case.gain) as f32]));
+        buf.extend((at..at + len).flat_map(|i| { let (l, r) = dry.frame(i); [(f64::from(l) * case.gain) as f32, (f64::from(r) * case.gain) as f32] }));
         let beats = tick as f64 / f64::from(case.ppq);
         fx.transport(&TransportInfo { playing: true, tempo: case.bpm, frame: at as u64, beats, bar_start: 0.0, bar: 0, numerator: 4, denominator: 4, looping: None }, (tick as u64, case.ppq));
         fx.process(&mut buf);

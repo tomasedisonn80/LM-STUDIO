@@ -8,6 +8,9 @@
 // spec: plugins/sytrus.md ("Rates and control blocks", "Unison", "State and timing"), plugins/sytrus-effects.md
 // ("Order", "Awake and asleep")
 
+use std::cell::RefCell;
+use std::sync::Arc;
+
 use crate::curve::{LfoShape, GLOBAL};
 use crate::filter::SvfTables;
 use crate::fx::{Bus, Section};
@@ -15,6 +18,17 @@ use crate::num::{round, s};
 use crate::patch::Patch;
 use crate::state::State;
 use crate::voice::{unison, Ctx, Levels, Note, Random, Voice};
+
+thread_local! {
+    static CITRUS_BUS_SCRATCH: RefCell<(Bus, Bus)> = const { RefCell::new(([Vec::new(), Vec::new()], [Vec::new(), Vec::new()])) };
+}
+
+fn section_needed(st: &State, v: usize, sends: bool) -> bool {
+    v > 0
+        || st.eq.mode != 0
+        || st.switch(1) != 0
+        || (sends && (st.s[16] > 0 || st.delays.iter().any(|d| d.on) || st.reverb.on))
+}
 
 /// Where the sample counter stands when the song starts (FL runs each instance for a while before it; the spec
 /// gives 0 to 10240 voice frames, fitted per instance).
@@ -51,7 +65,7 @@ pub struct Citrus {
     rate: u32,
     big_b: usize,
     step_free: f64,
-    svf: SvfTables,
+    svf: Arc<SvfTables>,
     section: Option<Section>,
     notes: Vec<Playing>,
     next_id: u64,
@@ -60,8 +74,6 @@ pub struct Citrus {
     random: Random,
     previous: Option<f32>,
     ranks_dirty: bool,
-    dry: Bus,
-    fx: Bus,
     /// The channel's volume and pan, part of every voice's final levels.
     channel: (f32, f32),
     /// The hosted Mod A / B parameters, added to the patch knobs and per-note offsets.
@@ -85,7 +97,7 @@ impl Citrus {
             rate: host_rate.max(1),
             big_b: 8,
             step_free: 0.0,
-            svf: SvfTables::new(1.0),
+            svf: SvfTables::shared(1.0),
             section: None,
             notes: Vec::new(),
             next_id: 1,
@@ -94,8 +106,6 @@ impl Citrus {
             random: Random(0x1234_5678),
             previous: None,
             ranks_dirty: false,
-            dry: [Vec::new(), Vec::new()],
-            fx: [Vec::new(), Vec::new()],
             channel: (1.0, 0.0),
             host_mod: [0.0; 2],
         }
@@ -134,7 +144,7 @@ impl Citrus {
     pub fn edit(&mut self, p: Patch) {
         let Some(old) = &self.patch else { return self.set_state(p.st) };
         let keep = old.used == p.used && old.per_sample == p.per_sample && old.st.s[28..32] == p.st.s[28..32];
-        let fx_same = fx_settings(&old.st) == fx_settings(&p.st);
+        let fx_same = fx_settings(&old.st) == fx_settings(&p.st) && old.sends == p.sends;
         self.patch = Some(p);
         if !keep {
             self.notes.clear();
@@ -142,8 +152,8 @@ impl Citrus {
             return;
         }
         if !fx_same {
-            let st = &self.patch.as_ref().unwrap().st;
-            self.section = Some(Section::new(st, self.host_rate, self.v, self.tempo as f32));
+            let p = self.patch.as_ref().unwrap();
+            self.section = section_needed(&p.st, self.v, p.sends).then(|| Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
         }
         self.ranks_dirty = true;
     }
@@ -166,7 +176,7 @@ impl Citrus {
         if bpm > 0.0 && bpm != self.tempo {
             self.tempo = bpm;
             if let Some(p) = &self.patch {
-                self.section = Some(Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
+                self.section = section_needed(&p.st, self.v, p.sends).then(|| Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
             }
         }
     }
@@ -183,8 +193,8 @@ impl Citrus {
         self.big_b = (round(b * rate / 44100.0 / 4.0) * 4).max(4) as usize;
         let seconds = ((self.big_b as f64 * b) / ((b * rate / 44100.0) * 96.0)) * 96.0 / 44100.0;
         self.step_free = seconds * 2.0;
-        self.svf = SvfTables::new(s(44100.0 / rate));
-        self.section = Some(Section::new(st, self.host_rate, self.v, self.tempo as f32));
+        self.svf = SvfTables::shared(s(44100.0 / rate));
+        self.section = section_needed(st, self.v, p.sends).then(|| Section::new(st, self.host_rate, self.v, self.tempo as f32));
         let ctx_step = |flags: u8| if flags & crate::curve::SYNCED != 0 { seconds * self.tempo / 60.0 } else { seconds * 2.0 };
         self.global_lfo = st
             .modules
@@ -302,7 +312,7 @@ impl Citrus {
         self.panic();
         self.previous = None;
         if let Some(p) = &self.patch {
-            self.section = Some(Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
+            self.section = section_needed(&p.st, self.v, p.sends).then(|| Section::new(&p.st, self.host_rate, self.v, self.tempo as f32));
         }
     }
 
@@ -397,53 +407,69 @@ impl Citrus {
         if self.patch.is_none() || n == 0 {
             return;
         }
+        let vn = n << self.v;
+        if self.notes.is_empty() && self.section.is_none() {
+            self.counter += vn as u64;
+            if let Some(p) = &self.patch {
+                let seconds = self.step_free / 2.0;
+                for (m, module) in p.st.modules.iter().enumerate() {
+                    for (a, art) in module.arts.iter().enumerate() {
+                        if let Some(c) = self.global_lfo[m][a].as_mut() {
+                            let step = if art.lfo.flags & crate::curve::SYNCED != 0 { seconds * self.tempo / 60.0 } else { seconds * 2.0 };
+                            let dphi = LfoShape::new(&art.lfo, step).dphi;
+                            *c = c.wrapping_add(round(vn as f64 / self.big_b as f64 * dphi as f64) as u32);
+                        }
+                    }
+                }
+            }
+            return;
+        }
         if self.ranks_dirty {
             self.ranks();
             self.ranks_dirty = false;
         }
-        let vn = n << self.v;
-        for b in self.dry.iter_mut().chain(self.fx.iter_mut()) {
-            b.clear();
-            b.resize(vn, 0.0);
-        }
         let alive = !self.notes.is_empty();
-        let mut dry = std::mem::take(&mut self.dry);
-        let mut fx = std::mem::take(&mut self.fx);
         let mut notes = std::mem::take(&mut self.notes);
-        {
-            let ctx = self.ctx().unwrap();
-            for note in notes.iter_mut().rev() {
-                if note.shared {
-                    Voice::render_group(&mut note.voices, &ctx, vn, &mut dry, &mut fx, 0);
-                } else {
-                    for v in note.voices.iter_mut().rev() {
-                        v.render(&ctx, vn, &mut dry, &mut fx, 0);
+        CITRUS_BUS_SCRATCH.with(|cell| {
+            let mut guard = cell.borrow_mut();
+            let (dry, fx) = &mut *guard;
+            for b in dry.iter_mut().chain(fx.iter_mut()) {
+                b.clear();
+                b.resize(vn, 0.0);
+            }
+            {
+                let ctx = self.ctx().unwrap();
+                for note in notes.iter_mut().rev() {
+                    if note.shared {
+                        Voice::render_group(&mut note.voices, &ctx, vn, dry, fx, 0);
+                    } else {
+                        for v in note.voices.iter_mut().rev() {
+                            v.render(&ctx, vn, dry, fx, 0);
+                        }
                     }
                 }
             }
-        }
-        let before = notes.iter().map(|n| n.voices.len()).sum::<usize>();
-        for note in notes.iter_mut() {
-            if note.shared {
-                if note.voices.first().is_some_and(|v| v.done) {
-                    note.voices.clear();
+            let before = notes.iter().map(|n| n.voices.len()).sum::<usize>();
+            for note in notes.iter_mut() {
+                if note.shared {
+                    if note.voices.first().is_some_and(|v| v.done) {
+                        note.voices.clear();
+                    }
+                } else {
+                    note.voices.retain(|v| !v.done);
                 }
-            } else {
-                note.voices.retain(|v| !v.done);
             }
-        }
-        notes.retain(|n| !n.voices.is_empty());
-        if notes.iter().map(|n| n.voices.len()).sum::<usize>() != before {
-            self.ranks_dirty = true;
-        }
-        self.notes = notes;
-        if let Some(sec) = &mut self.section {
-            sec.process(&mut dry, &mut fx, n, alive);
-        }
-        left[..n].copy_from_slice(&dry[0][..n]);
-        right[..n].copy_from_slice(&dry[1][..n]);
-        self.dry = dry;
-        self.fx = fx;
+            notes.retain(|n| !n.voices.is_empty());
+            if notes.iter().map(|n| n.voices.len()).sum::<usize>() != before {
+                self.ranks_dirty = true;
+            }
+            self.notes = notes;
+            if let Some(sec) = &mut self.section {
+                sec.process(dry, fx, n, alive);
+            }
+            left[..n].copy_from_slice(&dry[0][..n]);
+            right[..n].copy_from_slice(&dry[1][..n]);
+        });
         self.counter += vn as u64;
         // Global LFO counters.
         if let Some(p) = &self.patch {

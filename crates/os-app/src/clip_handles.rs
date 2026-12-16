@@ -223,9 +223,9 @@ pub fn clip_peak(s: &State, c: &Clip) -> Option<f32> {
     let w = s.session.samples.wave(&s.session.settings, &path)?;
     let (w0, w1) = crate::playlist::window(&s.session, c);
     let per_ms = f64::from(w.rate) / 1000.0;
-    let fa = ((w0 * per_ms).max(0.0) as usize / w.per.max(1)).min(w.peaks.len());
-    let fb = (((w1 * per_ms).max(0.0) as usize).div_ceil(w.per.max(1))).clamp(fa, w.peaks.len());
-    let p = w.peaks[fa..fb].iter().fold(0f32, |m, &(lo, hi)| m.max(lo.abs()).max(hi.abs()));
+    let fa = ((w0 * per_ms).max(0.0) as usize / w.per.max(1)).min(w.len());
+    let fb = (((w1 * per_ms).max(0.0) as usize).div_ceil(w.per.max(1))).clamp(fa, w.len());
+    let p = w.range_max_abs(fa, fb);
     (p > 0.0).then_some(p)
 }
 

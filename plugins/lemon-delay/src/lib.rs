@@ -38,7 +38,7 @@ impl Default for Shared {
 pub struct LemonDelay {
     params: Arc<DelayParams>,
     shared: Arc<Shared>,
-    /// Made in `initialize` (its lines are sized for the sample rate).
+    /// Made in `initialize` (its lines are allocated lazily on first audio).
     dsp: Option<Delay>,
     raw: Vec<u8>,
     raw_seen: u64,
@@ -93,10 +93,10 @@ impl Plugin for LemonDelay {
     }
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
-        self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
+        let rate = config.sample_rate.round().max(1.0) as u32;
+        self.shared.rate.store(rate, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
-        let rate = config.sample_rate.round() as u32;
         match &mut self.dsp {
             Some(d) => {
                 d.set_sample_rate(rate);
@@ -126,8 +126,8 @@ impl Plugin for LemonDelay {
         }
         let (left, right) = out.split_at_mut(1);
         dsp.process(left[0], right[0]);
-        // The echoes ring on after the input stops.
-        ProcessStatus::KeepAlive
+        // The echoes ring on after the input stops until drained and completely quiescent.
+        if dsp.is_quiet() { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
     }
 }
 

@@ -43,7 +43,14 @@ impl Shared {
     /// Loads sample file `path` as the custom shape's wave (UI or initialize thread); the state remembers it.
     pub fn load(&self, path: &str, params: &Osc3Params) -> Result<(), String> {
         let s = os_engine::sample::load_shared(Path::new(path)).map_err(|e| e.to_string())?;
-        let w = dsp::Wave::from_sample(&s.left, &s.right).ok_or_else(|| format!("{path}: no sound in it"))?;
+        let w = if let Some((l, r)) = s.as_stereo_f32() {
+            dsp::Wave::from_sample(l, r)
+        } else {
+            let (l, r) = s.to_stereo_f32();
+            s.advise_dontneed();
+            dsp::Wave::from_sample(&l, &r)
+        }
+        .ok_or_else(|| format!("{path}: no sound in it"))?;
         self.set_custom(Some(Arc::new(w)), path, params);
         Ok(())
     }

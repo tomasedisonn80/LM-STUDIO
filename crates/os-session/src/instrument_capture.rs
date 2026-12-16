@@ -89,7 +89,7 @@ pub struct Mapping {
 
 #[derive(Clone)]
 struct EmbeddedSource {
-    pcm: Arc<Vec<i16>>,
+    pcm: Arc<lemon_soundfont::sf2::SamplePool>,
     starts: [usize; 2],
     frames: usize,
     rate: u32,
@@ -202,7 +202,7 @@ fn preview_in(mappings: &[Mapping], key: u8, velocity: u8, signals: &Signals) ->
         engine.note_off(key, None);
         engine.render(&mut l[hold..], &mut r[hold..]);
     }
-    Ok(os_engine::sample::Sample { rate: RATE, left, right })
+    Ok(os_engine::sample::Sample::new(RATE, left, right))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -496,27 +496,30 @@ fn mapped_zones(mappings: Vec<Mapping>, signals: &Signals) -> Result<Vec<Zone>, 
     let mut frames = 0;
     for mapping in mappings {
         signals.check()?;
-        let sample = if let Some(source) = mapping.embedded {
+        let (rate, sample_frames, left, right) = if let Some(source) = mapping.embedded {
             let [left, right] = source.starts.map(|start| source.pcm[start..start + source.frames].iter()
-                .map(|&value| f32::from(value) / f32::from(i16::MAX)).collect());
-            os_engine::sample::Sample { rate: source.rate, left, right }
+                .map(|&value| f32::from(value) / f32::from(i16::MAX)).collect::<Vec<f32>>());
+            (source.rate, source.frames, left, right)
         } else {
-            (*os_engine::sample::load_shared(&mapping.path).map_err(|e| e.to_string())?).clone()
+            let s = os_engine::sample::load_shared(&mapping.path).map_err(|e| e.to_string())?;
+            let (l, r) = s.to_stereo_f32();
+            s.advise_dontneed();
+            (s.rate, s.frames(), l, r)
         };
-        frames += sample.frames();
+        frames += sample_frames;
         if frames > MAX_MAPPED_FRAMES {
             return Err("Shorten the audio or use fewer mapped zones".into());
         }
-        if sample.frames() == 0 || sample.rate == 0 {
+        if sample_frames == 0 || rate == 0 {
             return Err(format!("{} contains no audio", mapping.path.display()));
         }
-        if mapping.loop_frames.is_some_and(|[_, end]| end as usize > sample.frames()) {
-            return Err(format!("The loop end in {} exceeds its {} frames", mapping.path.display(), sample.frames()));
+        if mapping.loop_frames.is_some_and(|[_, end]| end as usize > sample_frames) {
+            return Err(format!("The loop end in {} exceeds its {} frames", mapping.path.display(), sample_frames));
         }
         zones.push(Zone {
-            low: mapping.low, high: mapping.high, root: mapping.root, rate: sample.rate,
+            low: mapping.low, high: mapping.high, root: mapping.root, rate,
             velocity: mapping.velocity, loop_frames: mapping.loop_frames, cycle_group: mapping.cycle_group,
-            tone: mapping.tone, left: sample.left, right: sample.right,
+            tone: mapping.tone, left, right,
         });
         signals.completed.fetch_add(1, Ordering::Relaxed);
     }
@@ -664,10 +667,10 @@ mod tests {
             Mapping { cycle_group: u8::from(i != 3), velocity, ..Mapping::from_sample(path, if i == 3 { 61 } else { 60 }) }
         }).collect();
         assert!(preview(&zones, 60, 113).is_err());
-        let preview = preview(&zones, 60, 112).unwrap();
+        let preview = preview(&zones, 60, 112).unwrap().left_vec();
         let interval = RATE as usize / 4;
         for (at, hz) in [440.0, 660.0, 880.0].into_iter().enumerate() {
-            assert!((frequency(&preview.left[at * interval..at * interval + 2048]) - hz).abs() < 25.0);
+            assert!((frequency(&preview[at * interval..at * interval + 2048]) - hz).abs() < 25.0);
         }
         assert!(validate_mappings(&zones[..1]).is_err());
         let mut mismatch = zones.clone();
@@ -730,10 +733,11 @@ mod tests {
         overlap[3].velocity[0] = 63;
         assert_eq!(validate_mappings(&overlap).unwrap_err(), "Cycle groups 1 and 3 overlap in both key and velocity");
         let preview = preview(&zones, 60, 64).unwrap();
+        let preview_l = preview.left_vec();
         let step = RATE as usize / 4;
         assert_eq!(preview.frames(), 2 * step);
-        assert!((frequency(&preview.left[..2048]) - 330.0).abs() < 25.0);
-        assert!((frequency(&preview.left[step..step + 2048]) - 550.0).abs() < 25.0);
+        assert!((frequency(&preview_l[..2048]) - 330.0).abs() < 25.0);
+        assert!((frequency(&preview_l[step..step + 2048]) - 550.0).abs() < 25.0);
 
         let bank = dir.join("Groups.sf2");
         Job::map("Groups", &bank, zones).unwrap().finish().unwrap().unwrap().publish().unwrap();
@@ -792,7 +796,7 @@ mod tests {
         }).collect();
         let rms = |frames: &[f32]| (frames.iter().map(|v| v * v).sum::<f32>() / frames.len() as f32).sqrt();
         let window = 768..5376;
-        let original = preview(&zones, 60, 100).unwrap();
+        let original = preview(&zones, 60, 100).unwrap().to_stereo_f32();
         let original_bytes = {
             let path = dir.join("Original.sf2");
             Job::map("Tone", &path, zones).unwrap().finish().unwrap().unwrap().publish().unwrap();
@@ -802,22 +806,22 @@ mod tests {
         let mut draft = read_map(&original_bytes.0).unwrap();
         assert_eq!(draft[0].tone, ZoneTone::default());
         draft[0].tone.attenuation_cb = 360;
-        let lowered = preview(&draft, 60, 100).unwrap();
-        for (after, before) in [(&lowered.left, &original.left), (&lowered.right, &original.right)] {
+        let lowered = preview(&draft, 60, 100).unwrap().to_stereo_f32();
+        for (after, before) in [(&lowered.0, &original.0), (&lowered.1, &original.1)] {
             let ratio = rms(&after[window.clone()]) / rms(&before[window.clone()]);
             assert!((0.15..0.32).contains(&ratio), "attenuation ratio {ratio}");
         }
 
         draft[0].tone.pan = 100;
         draft[0].tone.fine_cents = 90;
-        let heard = preview(&draft, 60, 100).unwrap();
+        let heard = preview(&draft, 60, 100).unwrap().to_stereo_f32();
         let tuned = 880.0 * 2.0f32.powf(90.0 / 1200.0);
-        assert!((frequency(&heard.right[window.clone()]) - tuned).abs() < 12.0);
-        assert!(rms(&heard.left[window.clone()]) < 0.001);
-        assert!(rms(&heard.right[window.clone()]) > 0.05);
+        assert!((frequency(&heard.1[window.clone()]) - tuned).abs() < 12.0);
+        assert!(rms(&heard.0[window.clone()]) < 0.001);
+        assert!(rms(&heard.1[window.clone()]) > 0.05);
         let second = 12_000 + window.start..12_000 + window.end;
-        assert_eq!(heard.left[second.clone()], original.left[second.clone()]);
-        assert_eq!(heard.right[second.clone()], original.right[second]);
+        assert_eq!(heard.0[second.clone()], original.0[second.clone()]);
+        assert_eq!(heard.1[second.clone()], original.1[second]);
 
         let updated = dir.join("Edited.sf2");
         Job::map("Tone", &updated, draft).unwrap().finish().unwrap().unwrap().publish().unwrap();
@@ -829,9 +833,9 @@ mod tests {
         assert_eq!(controls(1), [[0, -500, 0], [0, 500, 0]]);
         let replay = read_map(&updated).unwrap();
         assert_eq!(replay[0].tone, ZoneTone { attenuation_cb: 360, pan: 100, fine_cents: 90 });
-        let reproduced = preview(&replay, 60, 100).unwrap();
-        assert_eq!(reproduced.left, heard.left);
-        assert_eq!(reproduced.right, heard.right);
+        let reproduced = preview(&replay, 60, 100).unwrap().to_stereo_f32();
+        assert_eq!(reproduced.0, heard.0);
+        assert_eq!(reproduced.1, heard.1);
         assert_eq!(std::fs::read(original_bytes.0).unwrap(), original_bytes.1);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -857,7 +861,7 @@ mod tests {
         rendering.cancel();
         assert!(rendering.finish().unwrap().is_none());
         let heard = prepare_preview(mappings, 60, 100).unwrap().finish().unwrap().unwrap();
-        assert!(heard.left.iter().any(|sample| sample.abs() > 0.02));
+        assert!(heard.left_vec().iter().any(|sample| sample.abs() > 0.02));
         assert_eq!(std::fs::read(bank).unwrap(), published);
         assert!(source.is_file());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
@@ -922,8 +926,8 @@ mod tests {
         let zone_map = vec![low, high];
         let crossings = |a: &[f32]| a.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
         let previewed = |velocity| {
-            let sample = preview(&zone_map, 60, velocity).unwrap();
-            crossings(&sample.left[..2048])
+            let sample = preview(&zone_map, 60, velocity).unwrap().left_vec();
+            crossings(&sample[..2048])
         };
         let (low_preview, high_preview) = (previewed(63), previewed(64));
         assert!((high_preview as isize - 2 * low_preview as isize).abs() <= 2 && low_preview > 10);
@@ -997,7 +1001,7 @@ mod tests {
             assert!(sound[PREVIEW_HOLD + 9600..].iter().all(|x| x.abs() < 0.001));
         };
         let sound = preview(std::slice::from_ref(&map), 60, 127).unwrap();
-        check(&sound.left);
+        check(&sound.left_vec());
 
         let bank = dir.join("Loop.sf2");
         let short = Mapping { loop_frames: Some([1500, 1510]), ..map.clone() };
@@ -1015,7 +1019,7 @@ mod tests {
         let authored = &mut mappings[0];
         assert_eq!((authored.low, authored.high, authored.root, authored.velocity, authored.loop_frames), (60, 60, 60, [0, 127], Some([576, 1536])));
         authored.high = 64;
-        check(&preview(&mappings, 60, 127).unwrap().left);
+        check(&preview(&mappings, 60, 127).unwrap().left_vec());
         let edited = dir.join("Loop Edit.sf2");
         let state = Job::map("Loop Edit", &edited, mappings).unwrap().finish().unwrap().unwrap().publish().unwrap();
         let back_font = Font::open(&edited).unwrap();

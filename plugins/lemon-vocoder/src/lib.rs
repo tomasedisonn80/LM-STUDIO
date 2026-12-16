@@ -14,6 +14,7 @@
 // spec: plugins/lemon-vocoder.md, plugins/vocodex.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
+use std::cell::RefCell;
 use std::num::NonZeroU32;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -26,20 +27,38 @@ use lemon_small_fx::{Shared, MAX};
 use nih_plug::prelude::*;
 use os_engine::effects::vocoder::{Settings, Vocoder};
 
+#[derive(Default)]
+struct VocoderScratch {
+    own: [Vec<f32>; 2],
+    side: [Vec<f32>; 2],
+    silent: Vec<f32>,
+    out: [Vec<f32>; 2],
+}
+
+impl VocoderScratch {
+    fn ensure(&mut self, n: usize) {
+        for v in self.own.iter_mut().chain(self.side.iter_mut()).chain(self.out.iter_mut()).chain(std::iter::once(&mut self.silent)) {
+            if v.len() < n {
+                v.resize(n, 0.0);
+            }
+        }
+    }
+}
+
+thread_local! {
+    static LEMON_VOCODER_SCRATCH: RefCell<VocoderScratch> = RefCell::new(VocoderScratch::default());
+}
+
 pub struct LemonVocoder {
     params: Arc<FxParams>,
     shared: Arc<Shared>,
     raw: Vec<u8>,
     raw_settings: Settings,
     raw_seen: u64,
-    dsp: Vocoder,
+    rate: u32,
+    dsp: Option<Vocoder>,
     /// What the vocoder plays (kept to see changes without rebuilding it).
     now: Settings,
-    /// The main input copied out (the output is written over it), the sidechain, silence, the output.
-    own: [Vec<f32>; 2],
-    side: [Vec<f32>; 2],
-    silent: Vec<f32>,
-    out: [Vec<f32>; 2],
 }
 
 impl Default for LemonVocoder {
@@ -51,17 +70,24 @@ impl Default for LemonVocoder {
             raw: lemon_small_fx::params::default_state(SPEC),
             raw_seen: u64::MAX,
             raw_settings: now,
-            dsp: Vocoder::new(44100, now.params()),
+            rate: 44100,
+            dsp: None,
             now,
-            own: Default::default(),
-            side: Default::default(),
-            silent: Vec::new(),
-            out: Default::default(),
         }
     }
 }
 
 impl LemonVocoder {
+    fn dsp_mut(&mut self) -> &mut Vocoder {
+        let rate = self.rate;
+        let now = self.now;
+        self.dsp.get_or_insert_with(|| {
+            let mut v = Vocoder::new(rate, now.params());
+            v.set_internal_carrier(now.internal_carrier());
+            v
+        })
+    }
+
     /// What the vocoder plays: the saved state (its curves and the settings no parameter covers) under the parameters
     /// (an editor edit the host has not confirmed yet wins; stored values out of a knob's range play as stored).
     fn settings(&mut self) -> Settings {
@@ -79,17 +105,11 @@ impl LemonVocoder {
 
     fn apply(&mut self) {
         let s = self.settings();
-        if s != self.now {
+        if s != self.now || self.dsp.is_none() {
             self.now = s;
-            self.dsp.set(s.params());
-            self.dsp.set_internal_carrier(s.internal_carrier());
-        }
-    }
-
-    fn reserve(&mut self, n: usize) {
-        for v in self.own.iter_mut().chain(self.side.iter_mut()).chain(self.out.iter_mut()).chain(std::iter::once(&mut self.silent)) {
-            v.clear();
-            v.resize(n, 0.0);
+            let dsp = self.dsp_mut();
+            dsp.set(s.params());
+            dsp.set_internal_carrier(s.internal_carrier());
         }
     }
 }
@@ -126,61 +146,67 @@ impl Plugin for LemonVocoder {
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
         let rate = config.sample_rate.round() as u32;
+        self.rate = rate;
         self.shared.rate.store(rate, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
-        self.dsp.set_sample_rate(rate);
+        if let Some(dsp) = &mut self.dsp {
+            dsp.set_sample_rate(rate);
+        }
         self.apply();
-        self.reserve(config.max_buffer_size as usize);
         true
     }
 
     fn reset(&mut self) {
-        self.dsp.reset();
+        if let Some(dsp) = &mut self.dsp {
+            dsp.reset();
+        }
     }
 
     fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         self.apply();
         let n = buffer.samples();
-        if self.own[0].len() < n {
-            self.reserve(n);
-        }
         let main = buffer.as_slice();
         if main.len() < 2 {
             return ProcessStatus::Normal;
         }
-        self.own[0][..n].copy_from_slice(&main[0][..n]);
-        self.own[1][..n].copy_from_slice(&main[1][..n]);
-        let side = aux.inputs.first().map(|b| b.as_slice_immutable()).filter(|s| s.len() >= 2);
-        match side {
-            Some(s) => {
-                self.side[0][..n].copy_from_slice(&s[0][..n]);
-                self.side[1][..n].copy_from_slice(&s[1][..n]);
+        let routing = self.now.routing();
+        let dsp = self.dsp_mut();
+        LEMON_VOCODER_SCRATCH.with(|cell| {
+            let sc = &mut *cell.borrow_mut();
+            sc.ensure(n);
+            sc.own[0][..n].copy_from_slice(&main[0][..n]);
+            sc.own[1][..n].copy_from_slice(&main[1][..n]);
+            let side = aux.inputs.first().map(|b| b.as_slice_immutable()).filter(|s| s.len() >= 2);
+            match side {
+                Some(s) => {
+                    sc.side[0][..n].copy_from_slice(&s[0][..n]);
+                    sc.side[1][..n].copy_from_slice(&s[1][..n]);
+                }
+                None => {
+                    sc.side[0][..n].fill(0.0);
+                    sc.side[1][..n].fill(0.0);
+                }
             }
-            None => {
-                self.side[0][..n].fill(0.0);
-                self.side[1][..n].fill(0.0);
+            let (m, c) = routing.pick((&sc.own[0][..n], &sc.own[1][..n]), (&sc.side[0][..n], &sc.side[1][..n]), &sc.silent[..n]);
+            let [ol, or] = &mut sc.out;
+            let mut at = 0;
+            while let Some(event) = ctx.next_event() {
+                let end = (event.timing() as usize).min(n);
+                if end > at {
+                    dsp.process((&m.0[at..end], &m.1[at..end]), (&c.0[at..end], &c.1[at..end]), (&mut ol[at..end], &mut or[at..end]));
+                    at = end;
+                }
+                match event {
+                    NoteEvent::NoteOn { note, .. } => dsp.carrier_key(note, true),
+                    NoteEvent::NoteOff { note, .. } | NoteEvent::Choke { note, .. } => dsp.carrier_key(note, false),
+                    _ => {}
+                }
             }
-        }
-        let (m, c) = self.now.routing().pick((&self.own[0][..n], &self.own[1][..n]), (&self.side[0][..n], &self.side[1][..n]), &self.silent[..n]);
-        let [ol, or] = &mut self.out;
-        let mut at = 0;
-        while let Some(event) = ctx.next_event() {
-            let end = (event.timing() as usize).min(n);
-            if end > at {
-                self.dsp.process((&m.0[at..end], &m.1[at..end]), (&c.0[at..end], &c.1[at..end]), (&mut ol[at..end], &mut or[at..end]));
-                at = end;
-            }
-            match event {
-                NoteEvent::NoteOn { note, .. } => self.dsp.carrier_key(note, true),
-                NoteEvent::NoteOff { note, .. } | NoteEvent::Choke { note, .. } => self.dsp.carrier_key(note, false),
-                _ => {}
-            }
-        }
-        self.dsp.process((&m.0[at..n], &m.1[at..n]), (&c.0[at..n], &c.1[at..n]), (&mut ol[at..n], &mut or[at..n]));
-        main[0][..n].copy_from_slice(&self.out[0][..n]);
-        main[1][..n].copy_from_slice(&self.out[1][..n]);
-        // The envelopes ring out after the input stops.
-        ProcessStatus::KeepAlive
+            dsp.process((&m.0[at..n], &m.1[at..n]), (&c.0[at..n], &c.1[at..n]), (&mut ol[at..n], &mut or[at..n]));
+            main[0][..n].copy_from_slice(&sc.out[0][..n]);
+            main[1][..n].copy_from_slice(&sc.out[1][..n]);
+        });
+        if dsp.is_quiet() { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
     }
 }
 

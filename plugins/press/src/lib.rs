@@ -129,7 +129,8 @@ impl PressParams {
 
 pub struct Press {
     params: Arc<PressParams>,
-    dsp: Maximus,
+    dsp: Option<Maximus>,
+    rate: u32,
     seen: u64,
     /// The delay last reported to the host.
     latency: Option<usize>,
@@ -137,38 +138,45 @@ pub struct Press {
 
 impl Default for Press {
     fn default() -> Self {
-        Press { params: Arc::new(PressParams::default()), dsp: Maximus::with_state(State::new_default(), 44100), seen: 0, latency: None }
+        Press { params: Arc::new(PressParams::default()), dsp: None, rate: 44100, seen: 0, latency: None }
     }
 }
 
 impl Press {
+    fn ensure_dsp(&mut self) -> &mut Maximus {
+        let rate = self.rate;
+        self.dsp.get_or_insert_with(|| Maximus::with_state(State::new_default(), rate))
+    }
+
     /// A state replaced from outside: applied as FL applies a loaded state.
     fn pick_up_state(&mut self) {
         let v = self.params.state_version.load(Ordering::Acquire);
-        if v == self.seen {
+        if v == self.seen && self.dsp.is_some() {
             return;
         }
         if let Ok(b) = self.params.state.try_read() {
             let st = state_of(&b.0);
             drop(b);
-            self.dsp.apply(st);
+            match &mut self.dsp {
+                Some(dsp) => dsp.apply(st),
+                None => self.dsp = Some(Maximus::with_state(st, self.rate)),
+            }
             self.seen = v;
         }
     }
 
     fn pick_up_edits(&mut self) {
-        if let Ok(mut e) = self.params.edit.try_lock() {
-            if let Some((v, st)) = e.take() {
-                if v == self.seen {
-                    self.dsp.edit(st);
-                }
+        let pending = self.params.edit.try_lock().ok().and_then(|mut e| e.take());
+        if let Some((v, st)) = pending {
+            if v == self.seen {
+                self.ensure_dsp().edit(st);
             }
         }
     }
 
     /// The look-ahead (and the linear-phase crossover's delay) told to the host when it changes.
     fn report_latency(&mut self, set: impl FnOnce(u32)) {
-        let d = self.dsp.delay();
+        let d = self.dsp.as_ref().map_or(0, Maximus::delay);
         if self.latency != Some(d) {
             self.latency = Some(d);
             set(d as u32);
@@ -200,7 +208,11 @@ impl Plugin for Press {
     }
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, ctx: &mut impl InitContext<Self>) -> bool {
-        self.dsp.set_rate(f64::from(config.sample_rate.round().max(1.0)));
+        let rate = config.sample_rate.round().max(1.0);
+        self.rate = rate as u32;
+        if let Some(dsp) = &mut self.dsp {
+            dsp.set_rate(f64::from(rate));
+        }
         // nih-plug initializes the plugin again after the host loads a state: the editor reads it again too.
         self.params.state_version.fetch_add(1, Ordering::AcqRel);
         self.seen = 0;
@@ -211,7 +223,9 @@ impl Plugin for Press {
     }
 
     fn reset(&mut self) {
-        self.dsp.flush();
+        if let Some(dsp) = &mut self.dsp {
+            dsp.flush();
+        }
     }
 
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
@@ -223,13 +237,16 @@ impl Plugin for Press {
             return ProcessStatus::Normal;
         }
         let (left, right) = out.split_at_mut(1);
-        self.dsp.process_planar(left[0], right[0]);
-        for (a, m) in self.params.meters.iter().zip(self.dsp.meters()) {
+        let (meters, asleep) = {
+            let dsp = self.ensure_dsp();
+            dsp.process_planar(left[0], right[0]);
+            (dsp.meters(), dsp.is_asleep())
+        };
+        for (a, m) in self.params.meters.iter().zip(meters) {
             a[0].store(m[0].to_bits(), Ordering::Relaxed);
             a[1].store(m[1].to_bits(), Ordering::Relaxed);
         }
-        // The look-ahead and the release ring on after the input stops.
-        ProcessStatus::KeepAlive
+        if asleep { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
     }
 }
 
@@ -280,12 +297,12 @@ mod tests {
         st.params[band(MASTER, B_POST)] = 500;
         assert!(p.params.edited(v, st.clone()));
         p.pick_up_edits();
-        assert_eq!(p.dsp.state(), &st);
+        assert_eq!(p.dsp.as_ref().unwrap().state(), &st);
         assert_eq!(state_of(&p.params.state.read().unwrap().0), st);
         p.params.set_state(State::new_default().to_bytes());
         assert!(!p.params.edited(v, st), "an edit of a replaced state is refused");
         p.pick_up_state();
-        assert_eq!(p.dsp.state(), &State::new_default());
+        assert_eq!(p.dsp.as_ref().unwrap().state(), &State::new_default());
     }
 
     /// Every factory preset (`crates/os-session/factory-presets/Press/`, spec: plugins/factory-presets.md) holds the

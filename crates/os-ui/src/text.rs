@@ -108,7 +108,7 @@ pub struct Surface<'a> {
     pub h: i32,
     pub stride: usize,
     pub off_x: usize,
-    pub off_y: usize,
+    pub off_y: isize,
     pub bgra: bool,
 }
 
@@ -202,6 +202,21 @@ impl TextEngine {
             return e.draw(surf, clip, f, scale, x, y, c, s, vertical);
         }
         self.portable.as_mut().expect("portable text engine").draw(surf, clip, f, scale, x, y, c, s, vertical);
+    }
+
+    /// Releases cached glyph bitmaps, metrics maps, and scratch buffers when idle.
+    pub fn release_idle(&mut self) {
+        #[cfg(windows)]
+        if let Some(g) = &mut self.gdi {
+            g.release_idle();
+        }
+        #[cfg(unix)]
+        if let Some(e) = &mut self.sw {
+            e.release_idle();
+        }
+        if let Some(p) = &mut self.portable {
+            p.release_idle();
+        }
     }
 }
 
@@ -327,6 +342,14 @@ mod gdi {
             };
             g.ensure(256, 64)?;
             Ok(g)
+        }
+
+        pub fn release_idle(&mut self) {
+            self.drawn.release();
+            self.extents.clear();
+            self.extents.shrink_to_fit();
+            self.bg.clear();
+            self.bg.shrink_to_fit();
         }
 
         fn ensure(&mut self, w: i32, h: i32) -> Result<(), String> {
@@ -567,14 +590,14 @@ mod gdi {
             let data = &mut *surf.data;
             let pstride = surf.stride * 4;
             let ox = surf.off_x;
-            let oy = surf.off_y;
+            let row_y0 = (surf.off_y + y0 as isize) as usize;
             let bgra = surf.bgra;
             let row_bytes = w as usize * 4;
             // The pixels under the region, then a lookup of the same string drawn over the same pixels.
             let mut bg = std::mem::take(&mut self.bg);
             bg.clear();
             for row in 0..h as usize {
-                bg.extend_from_slice(&data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes]);
+                bg.extend_from_slice(&data[(row_y0 + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes]);
             }
             let at = (x - x0, y - y0, w, h);
             let mut hs = Fx::default();
@@ -599,7 +622,7 @@ mod gdi {
                 && d.bg == bg
             {
                 for row in 0..h as usize {
-                    data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes].copy_from_slice(&d.out[row * row_bytes..][..row_bytes]);
+                    data[(row_y0 + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes].copy_from_slice(&d.out[row * row_bytes..][..row_bytes]);
                 }
                 self.bg = bg;
                 return;
@@ -612,7 +635,7 @@ mod gdi {
             // SAFETY: the DIB holds cap.0 × cap.1 BGRA pixels and w ≤ cap.0, h ≤ cap.1.
             let dib = unsafe { std::slice::from_raw_parts_mut(self.bits, stride * self.cap.1 as usize) };
             for row in 0..h as usize {
-                let src = &data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..w as usize * 4];
+                let src = &data[(row_y0 + row) * pstride + (ox + x0 as usize) * 4..][..w as usize * 4];
                 let dst = &mut dib[row * stride..][..w as usize * 4];
                 if bgra {
                     for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
@@ -669,7 +692,7 @@ mod gdi {
             unsafe { GdiFlush() };
             let a = u32::from(c.a);
             for row in 0..h as usize {
-                let dst = &mut data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..w as usize * 4];
+                let dst = &mut data[(row_y0 + row) * pstride + (ox + x0 as usize) * 4..][..w as usize * 4];
                 let src = &dib[row * stride..][..w as usize * 4];
                 if bgra {
                     for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
@@ -703,7 +726,7 @@ mod gdi {
             }
             let mut out = Vec::with_capacity(bg.len());
             for row in 0..h as usize {
-                out.extend_from_slice(&data[(oy + y0 as usize + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes]);
+                out.extend_from_slice(&data[(row_y0 + row) * pstride + (ox + x0 as usize) * 4..][..row_bytes]);
             }
             let bytes = bg.len() * 2 + s.len() + 96;
             let d = Drawn { s: s.into(), f, scale: scale.to_bits(), vertical, bgra, c, at, bg: bg.clone(), out };
@@ -865,6 +888,11 @@ mod portable {
             let (asc, desc, avg) = os2(CUPRUM).ok_or("the UI font has no OS/2 metrics")?;
             super::FONTS.fetch_add(1, super::Ordering::Relaxed);
             Ok(Fd { font, ui: (asc, desc), avg, cache: HashMap::new() })
+        }
+
+        pub fn release_idle(&mut self) {
+            self.cache.clear();
+            self.cache.shrink_to_fit();
         }
 
         /// The em height in device pixels (GDI rounds the requested height).

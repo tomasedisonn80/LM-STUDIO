@@ -57,6 +57,8 @@ mod tests {
         "vendor/pulseaudio/",
         // The ISC-licensed NIH-plug framework patched for smaller per-instance queues and lazy bg-worker threads.
         "vendor/nih-plug/",
+        // The Apache-2.0-licensed winit windowing crate patched for lazy XKB compose initialization.
+        "vendor/winit/",
     ];
 
     /// The files that hold others' work (paths from the repository root) and their licence expression.

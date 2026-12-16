@@ -231,10 +231,11 @@ pub fn graph_bars(s: &State) -> Option<Rect> {
     graph_rect(s).map(|g| Rect::new(g.x, g.y + 2.0, g.w, g.h - GRAPH_TABS_H - 4.0))
 }
 
-/// "808 A..omic": shorten in the middle until it fits (§13).
-fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
-    if ui.c.text_width(f, text) <= w {
-        return text.to_string();
+/// "808 A..omic": shorten in the middle until it fits (§13), returning `(label, measured_width)`.
+fn shorten<'a>(ui: &mut Ui, f: Font, text: &'a str, w: f32) -> (std::borrow::Cow<'a, str>, f32) {
+    let tw = ui.c.text_width(f, text);
+    if tw <= w {
+        return (std::borrow::Cow::Borrowed(text), tw);
     }
     let chars: Vec<char> = text.chars().collect();
     let mut keep = chars.len();
@@ -243,11 +244,12 @@ fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
         let head = keep.div_ceil(2);
         let tail = keep - head;
         let s: String = chars[..head].iter().chain([&'.', &'.']).chain(chars[chars.len() - tail..].iter()).collect();
-        if ui.c.text_width(f, &s) <= w {
-            return s;
+        let sw = ui.c.text_width(f, &s);
+        if sw <= w {
+            return (std::borrow::Cow::Owned(s), sw);
         }
     }
-    "..".into()
+    (std::borrow::Cow::Borrowed(".."), ui.c.text_width(f, ".."))
 }
 
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
@@ -258,13 +260,22 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let lemon = super::lemon(ui);
     let hv = crate::high_visibility::on();
     // Frame (§1). Lemon (spec: ui/lemon-design.md §5): one rounded outlined panel.
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
-    } else {
-        ui.c.fill_rect(win, t.window_border);
-        let body = win.inset(1.0);
-        ui.c.fill_rect(body, t.window_body);
-        ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), t.window_title_hi);
+    let inner = panel(win);
+    let outer_vis = ui.c.visible(win)
+        && !ui.c.paint_bounds().is_some_and(|b| b.x >= inner.x + 1.0 && b.y >= inner.y + 1.0 && b.right() <= inner.right() - 1.0 && b.bottom() <= inner.bottom() - 1.0);
+    if outer_vis {
+        let cover_pad = if lemon { lk::r_btn(t).max(2.0) } else { 1.0 };
+        let inner_cover = inner.inset(cover_pad);
+        ui.c.set_cover((!inner_cover.is_empty()).then_some(inner_cover));
+        if lemon {
+            lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
+        } else {
+            ui.c.fill_rect(win, t.window_border);
+            let body = win.inset(1.0);
+            ui.c.fill_rect(body, t.window_body);
+            ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), t.window_title_hi);
+        }
+        ui.c.set_cover(None);
     }
     ui.hit(win, Action::RackArea, "Instrument rack");
     let bar = Rect::span(x + 1.0, x + w - 1.0, y + 1.0, y + 29.0);
@@ -272,25 +283,60 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     title_bar(ui, s, win, c, f);
 
     // Rows panel (§1, §3).
-    let inner = panel(win);
-    if lemon {
-        lk::outlined(ui.c, inner.outset(1.0), lk::r_btn(t), t.rack_inset_border, t.rack_inset);
-    } else {
-        ui.c.fill_rect(inner.outset(1.0), t.rack_inset_border);
-        ui.c.fill_rect(inner, t.rack_inset);
+    if ui.c.visible(inner.outset(1.0)) {
+        if lemon {
+            lk::outlined(ui.c, inner.outset(1.0), lk::r_btn(t), t.rack_inset_border, t.rack_inset);
+        } else {
+            ui.c.fill_rect(inner.outset(1.0), t.rack_inset_border);
+            ui.c.fill_rect(inner, t.rack_inset);
+        }
     }
     let view_h = inner.h;
-    let total_h = content_h(s);
+    let mut rows_stack = [RowPos { row: 0, top: 0.0, zipped: false }; 64];
+    let mut rows_len = 0usize;
+    let mut rows_heap: Vec<RowPos> = Vec::new();
+    let mut ry_acc = PAD + 2.0;
+    rk::for_each_shown(&s.session, |row| {
+        let zipped = s.session.project.channels.get(row).is_some_and(|c| c.rack.zipped);
+        let p = RowPos { row, top: ry_acc, zipped };
+        ry_acc += p.pitch();
+        if !rows_heap.is_empty() {
+            rows_heap.push(p);
+        } else if rows_len < rows_stack.len() {
+            rows_stack[rows_len] = p;
+            rows_len += 1;
+        } else {
+            rows_heap.extend_from_slice(&rows_stack);
+            rows_heap.push(p);
+        }
+    });
+    let rows_layout: &[RowPos] = if !rows_heap.is_empty() { &rows_heap } else { &rows_stack[..rows_len] };
+    let total_h: f32 = (ry_acc - (PAD + 2.0)) + 2.0 * PAD;
     let vbar = total_h > view_h + 0.5;
     let rows_clip = if vbar { Rect::span(inner.x, inner.right() - 11.0, inner.y, inner.bottom()) } else { inner };
-    let scroll = scroll(s);
+    let scroll = s.rack_scroll.clamp(0.0, (total_h - view_h).max(0.0));
     let steps_shown = visible_steps(s);
     let len = rk::pattern_steps(&s.session);
     let sx = sx(s);
     let total_steps = len.max(steps_shown) + 256;
     let first_step = (sx / STEP_W).floor() as u32;
     let per_step = rk::per_step(&s.session);
-    let (group, bars) = (rk::beat_steps(&s.session), rk::pattern_bars(&s.session, len * per_step));
+    let group = rk::beat_steps(&s.session);
+    let mut bars_stack = [(0u32, 0u32); 32];
+    let mut bars_len = 0usize;
+    let mut bars_heap: Vec<(u32, u32)> = Vec::new();
+    rk::pattern_bars_with(&s.session, len * per_step, |b| {
+        if !bars_heap.is_empty() {
+            bars_heap.push(b);
+        } else if bars_len < bars_stack.len() {
+            bars_stack[bars_len] = b;
+            bars_len += 1;
+        } else {
+            bars_heap.extend_from_slice(&bars_stack);
+            bars_heap.push(b);
+        }
+    });
+    let bars: &[(u32, u32)] = if !bars_heap.is_empty() { &bars_heap } else { &bars_stack[..bars_len] };
     let pat = s.session.project.pattern(s.pattern());
     let notes: &[os_model::Note] = pat.map_or(&[], |p| &p.notes);
     // Playback position (pattern mode): the current step (§16).
@@ -298,11 +344,72 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let step_x0 = x + c.step_x;
     let steps_right = (step_x0 + steps_shown as f32 * STEP_W - 2.0).min(rows_clip.right());
 
+    let loop_boxes_on = rk::loop_boxes(s);
+    if !(ui.paint_only && !ui.c.visible(rows_clip)) {
+    // Pre-index active step bits, note presence, key range, and step-channel status per channel in a single O(notes)
+    // pass instead of linearly scanning `notes` inside the nested (row x step) or `mini_roll` loops.
+    let max_ch = s.session.project.channels.iter().map(|ch| usize::from(ch.index)).max().unwrap_or(0) + 1;
+    const STACK_CH: usize = 64;
+    let mut stack_has = [false; STACK_CH];
+    let mut stack_step = [true; STACK_CH];
+    let mut stack_bits = [0u64; STACK_CH];
+    let mut stack_range = [(u16::MAX, 0u16); STACK_CH];
+    let mut stack_inst = [false; STACK_CH];
+    let mut heap_has: Vec<bool> = Vec::new();
+    let mut heap_step: Vec<bool> = Vec::new();
+    let mut heap_bits: Vec<u64> = Vec::new();
+    let mut heap_range: Vec<(u16, u16)> = Vec::new();
+    let mut heap_inst: Vec<bool> = Vec::new();
+    let (ch_has_notes, ch_is_step, ch_step_bits, ch_key_range, ch_has_inst): (&mut [bool], &mut [bool], &mut [u64], &mut [(u16, u16)], &mut [bool]) =
+        if max_ch <= STACK_CH {
+            (&mut stack_has[..max_ch], &mut stack_step[..max_ch], &mut stack_bits[..max_ch], &mut stack_range[..max_ch], &mut stack_inst[..max_ch])
+        } else {
+            heap_has.resize(max_ch, false);
+            heap_step.resize(max_ch, true);
+            heap_bits.resize(max_ch, 0);
+            heap_range.resize(max_ch, (u16::MAX, 0));
+            heap_inst.resize(max_ch, false);
+            (&mut heap_has, &mut heap_step, &mut heap_bits, &mut heap_range, &mut heap_inst)
+        };
+    if let Some(a) = s.session.project.arrangement() {
+        let lim = a.tracks.len().min(usize::from(crate::playlist::TRACKS));
+        for tr in &a.tracks[..lim] {
+            if let Some(ci) = tr.link.instrument_channel()
+                && usize::from(ci) < max_ch
+            {
+                ch_has_inst[usize::from(ci)] = true;
+            }
+        }
+    }
+    let step_end = first_step.saturating_add(64);
+    let per_step_nz = per_step.max(1);
+    for n in notes {
+        let ci = usize::from(n.channel);
+        if ci < max_ch {
+            ch_has_notes[ci] = true;
+            let kr = &mut ch_key_range[ci];
+            kr.0 = kr.0.min(n.key);
+            kr.1 = kr.1.max(n.key);
+            if n.length != 0 {
+                ch_is_step[ci] = false;
+            }
+            if !n.muted() {
+                let k = n.position / per_step_nz;
+                if k >= first_step && k < step_end {
+                    ch_step_bits[ci] |= 1u64 << (k - first_step);
+                }
+            }
+        }
+    }
     ui.c.push_clip(rows_clip);
-    for p in layout(s) {
+    for &p in rows_layout {
         let i = p.row;
-        let ry = row_y(s, &p);
+        let ry = y + 30.0 + p.top - scroll - 2.0;
         if ry + p.pitch() < rows_clip.y - 4.0 || ry - 4.0 > rows_clip.bottom() {
+            continue;
+        }
+        let row_vis = ui.c.visible(Rect::new(x, ry - 4.0, w, p.pitch() + 8.0));
+        if ui.paint_only && !row_vis {
             continue;
         }
         let ch = &s.session.project.channels[i];
@@ -312,180 +419,294 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         if p.zipped {
             // A zipped row: a 7 px bar in the name column (§17).
             let zr = Rect::new(nb.x, ry + 1.0, nb.w, 7.0);
-            ui.hit(Rect::new(zr.x, zr.y - 2.0, zr.w, rk::ZIP_H), Action::ChannelSelect(i), "Collapsed channel - Alt+U expands all");
-            let col = ch.color.map(rgb).unwrap_or(t.name_button);
-            ui.c.fill_rrect(zr, 2.0, if focused { col.shade(0.2) } else { col });
-            if selected {
-                ui.c.fill_rect(Rect::new(x + c.slot_x - 1.0, zr.y, 8.0, zr.h), t.accent);
+            if !ui.paint_only {
+                ui.hit(Rect::new(zr.x, zr.y - 2.0, zr.w, rk::ZIP_H), Action::ChannelSelect(i), "Collapsed channel - Alt+U expands all");
+            }
+            if row_vis {
+                let col = ch.color.map(rgb).unwrap_or(t.name_button);
+                ui.c.fill_rrect(zr, 2.0, if focused { col.shade(0.2) } else { col });
+                if selected {
+                    ui.c.fill_rect(Rect::new(x + c.slot_x - 1.0, zr.y, 8.0, zr.h), t.accent);
+                }
             }
             continue;
         }
         // Mute LED, or the padlock of a locked channel (§10).
         let lr = Rect::new(x + 11.5, ry + 6.5, 12.0, 12.0);
-        ui.hit(lr, Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
-        if ch.rack.locked {
-            padlock(ui, x + 17.5, ry + 12.5, ch.enabled);
-        } else {
-            rack_led(ui, x + 17.5, ry + 12.5, ch.enabled);
+        if !ui.paint_only {
+            ui.hit(lr, Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
+        }
+        if row_vis && ui.c.visible(lr.outset(4.0)) {
+            if ch.rack.locked {
+                padlock(ui, x + 17.5, ry + 12.5, ch.enabled);
+            } else {
+                rack_led(ui, x + 17.5, ry + 12.5, ch.enabled);
+            }
         }
         // Pan and volume knobs (§11).
-        ui.hit(Rect::new(x + 27.0, ry + 5.0, 15.0, 16.0), Action::Knob(KnobId::ChanPan(i)), s.knob_text(KnobId::ChanPan(i)));
-        row_knob(ui, x + 34.5, ry + 13.0, s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 8.5));
-        ui.hit(Rect::new(x + 44.0, ry + 5.0, 15.0, 16.0), Action::Knob(KnobId::ChanVol(i)), s.knob_text(KnobId::ChanVol(i)));
-        row_knob(ui, x + 51.5, ry + 13.0, s.knob_at(KnobId::ChanVol(i), x + 51.5, ry + 13.0, 8.5));
+        let pan_r = Rect::new(x + 27.0, ry + 5.0, 15.0, 16.0);
+        if !ui.paint_only {
+            ui.hit(pan_r, Action::Knob(KnobId::ChanPan(i)), s.knob_text(KnobId::ChanPan(i)));
+        }
+        if row_vis && ui.c.visible(pan_r.outset(4.0)) {
+            let v = if ui.paint_only { s.knob(KnobId::ChanPan(i)) } else { s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 8.5) };
+            row_knob(ui, x + 34.5, ry + 13.0, v);
+        }
+        let vol_r = Rect::new(x + 44.0, ry + 5.0, 15.0, 16.0);
+        if !ui.paint_only {
+            ui.hit(vol_r, Action::Knob(KnobId::ChanVol(i)), s.knob_text(KnobId::ChanVol(i)));
+        }
+        if row_vis && ui.c.visible(vol_r.outset(4.0)) {
+            let v = if ui.paint_only { s.knob(KnobId::ChanVol(i)) } else { s.knob_at(KnobId::ChanVol(i), x + 51.5, ry + 13.0, 8.5) };
+            row_knob(ui, x + 51.5, ry + 13.0, v);
+        }
         // Mixer track box (§12).
         if s.rack.show_mixer {
             let mb = Rect::span(x + 66.0, x + 99.0, ry + 1.0, ry + 25.0);
-            let mhov = ui.hit(mb, Action::RackMixer(i), format!("Target mixer track: {}  (double-click)", insert_name(ch.mixer_track)));
-            let face = match (s.rack.colorful, ch.color) {
-                (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
-                _ => t.rack_row_box,
-            };
-            if lemon {
-                lk::small_box(ui.c, t, mb, face, mhov);
+            let mhov = if ui.paint_only {
+                false
             } else {
-                ui.c.fill_rrect(mb, 3.0, t.rack_control_border);
-                ui.c.fill_rect_gradient(mb.inset(1.0), face.shade(-0.04), face, 2.5);
+                ui.hit(mb, Action::RackMixer(i), format!("Target mixer track: {}  (double-click)", insert_name(ch.mixer_track)))
+            };
+            if row_vis && ui.c.visible(mb.outset(1.0)) {
+                let face = match (s.rack.colorful, ch.color) {
+                    (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
+                    _ => t.rack_row_box,
+                };
+                if lemon {
+                    lk::small_box(ui.c, t, mb, face, mhov);
+                } else {
+                    ui.c.fill_rrect(mb, 3.0, t.rack_control_border);
+                    ui.c.fill_rect_gradient(mb.inset(1.0), face.shade(-0.04), face, 2.5);
+                }
+                // Brighter under High visibility (the Lemon look's brightest text colour, also on hover).
+                let num_c = if mhov && !(hv && lemon) { t.glyph } else { crate::high_visibility::rack_number(t, lemon, hv) };
+                let mut num_buf = [0u8; 8];
+                let label: &str = if ch.mixer_track == 0 {
+                    "M"
+                } else {
+                    let mut n = ch.mixer_track;
+                    let mut pos = num_buf.len();
+                    loop {
+                        pos -= 1;
+                        num_buf[pos] = b'0' + (n % 10) as u8;
+                        n /= 10;
+                        if n == 0 {
+                            break;
+                        }
+                    }
+                    std::str::from_utf8(&num_buf[pos..]).unwrap_or("")
+                };
+                let nf = super::light(19.0);
+                let lh = ui.c.line_height(nf);
+                ui.c.text_right(nf, x + 91.0, (mb.cy() - lh / 2.0).round(), num_c, label);
+                spin_mark(ui, x + 94.0, ry + 13.0, t.text_dim.shade(-0.1));
             }
-            // Brighter under High visibility (the Lemon look's brightest text colour, also on hover).
-            let num_c = if mhov && !(hv && lemon) { t.glyph } else { crate::high_visibility::rack_number(t, lemon, hv) };
-            let label = if ch.mixer_track == 0 { "M".to_string() } else { ch.mixer_track.to_string() };
-            let nf = super::light(19.0);
-            let lh = ui.c.line_height(nf);
-            ui.c.text_right(nf, x + 91.0, (mb.cy() - lh / 2.0).round(), num_c, &label);
-            spin_mark(ui, x + 94.0, ry + 13.0, t.text_dim.shade(-0.1));
         }
         // Name button (§13): the channel colour fills the face.
-        let nhov = ui.hit(nb, Action::ChannelSelect(i), "Click: plugin window, Shift+click: rename, right-click: channel menu");
-        let base = ch.color.map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
-        let face = if focused { base.shade(0.18).mix(t.name_button_sel, 0.5) } else { base };
-        let face = if nhov { face.shade(0.06) } else { face };
-        // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
-        let name_c = crate::high_visibility::rack_name(t, lemon, hv);
-        let col = if lemon {
-            let col = lk::name_button(ui.c, t, nb, ch.color.map(rgb), focused, nhov);
-            if focused { col } else { name_c }
-        } else {
-            ui.c.fill_rrect(nb, 3.0, t.rack_control_border.shade(0.08));
-            ui.c.fill_rect(Rect::new(nb.x + 1.0, nb.y + 1.0, nb.w - 2.0, 1.0), face.shade(0.12));
-            ui.c.fill_rect_gradient(Rect::new(nb.x + 1.0, nb.y + 2.0, nb.w - 2.0, nb.h - 4.0), face.shade(0.03), face.shade(-0.04), 1.5);
-            let col = if ch.color.is_some() { name_c.shade(0.2) } else { name_c };
-            if focused { col.shade(0.25) } else { col }
-        };
-        let label = ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1));
-        let nf = Font::new(14);
-        // A channel locked to a note source shows a padlock at the button's right end (§18 Receive notes from ▸).
-        let locked = s.rack.note_lock.contains(&Some(i));
-        // Change icon... (§18, Lemon Studio's design): the icon at the button's left end, the name moved right of it.
-        let icon = crate::playlist::window_icon(&s.session.project, i);
-        let icon_lead = if icon.is_some() { 16.0 } else { 0.0 };
-        // A channel with an instrument track (playlist §6c): the "I" disc before the name, as on the track header.
-        let inst = crate::track_links::instrument_track_of(&s.session, ch.index).is_some();
-        let lead = icon_lead + if inst { 14.0 } else { 0.0 };
-        let tb = Rect::new(nb.x + lead, nb.y, nb.w - lead - if locked { 12.0 } else { 0.0 }, nb.h);
-        let label = shorten(ui, nf, &label, tb.w - 8.0);
-        ui.c.push_clip(nb.inset(1.0));
-        // Show waveform preview (§18, Lemon Studio's design): the sample's waveform across the face, under the name.
-        if let Some(w) = rk::wave_preview(s, i).and_then(|p| s.session.samples.wave(&s.session.settings, p)) {
-            name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6));
-        }
-        if let Some(ic) = icon {
-            icons::draw(ui.c, ic, Rect::new(nb.x + if lemon { 6.0 } else { 4.0 }, nb.cy() - 6.0, 12.0, 12.0), col);
-        }
-        if inst {
-            let br = Rect::new(nb.x + icon_lead + if lemon { 6.0 } else { 4.0 }, nb.cy() - 5.5, 11.0, 11.0);
-            ui.c.fill_circle(br.cx(), br.cy(), 5.5, col);
-            ui.c.text_center(Font::new(10), br, base.shade(-0.25), "I");
-        }
-        if s.rack.align_left {
+        let nhov = if ui.paint_only { false } else { ui.hit(nb, Action::ChannelSelect(i), "Click: plugin window, Shift+click: rename, right-click: channel menu") };
+        if row_vis && ui.c.visible(nb.outset(1.0)) {
+            let base = ch.color.map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
+            let face = if focused { base.shade(0.18).mix(t.name_button_sel, 0.5) } else { base };
+            let face = if nhov { face.shade(0.06) } else { face };
+            // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
+            let name_c = crate::high_visibility::rack_name(t, lemon, hv);
+            let col = if lemon {
+                let col = lk::name_button(ui.c, t, nb, ch.color.map(rgb), focused, nhov);
+                if focused { col } else { name_c }
+            } else {
+                ui.c.fill_rrect(nb, 3.0, t.rack_control_border.shade(0.08));
+                ui.c.fill_rect(Rect::new(nb.x + 1.0, nb.y + 1.0, nb.w - 2.0, 1.0), face.shade(0.12));
+                ui.c.fill_rect_gradient(Rect::new(nb.x + 1.0, nb.y + 2.0, nb.w - 2.0, nb.h - 4.0), face.shade(0.03), face.shade(-0.04), 1.5);
+                let col = if ch.color.is_some() { name_c.shade(0.2) } else { name_c };
+                if focused { col.shade(0.25) } else { col }
+            };
+            let raw_label: std::borrow::Cow<'_, str> = match ch.name.as_deref() {
+                Some(n) => std::borrow::Cow::Borrowed(n),
+                None => std::borrow::Cow::Owned(format!("Channel {}", ch.index + 1)),
+            };
+            let nf = Font::new(14);
+            // A channel locked to a note source shows a padlock at the button's right end (§18 Receive notes from ▸).
+            let locked = s.rack.note_lock.contains(&Some(i));
+            // Change icon... (§18, Lemon Studio's design): the icon at the button's left end, the name moved right of it.
+            let icon = crate::playlist::window_icon(&s.session.project, i);
+            let icon_lead = if icon.is_some() { 16.0 } else { 0.0 };
+            // A channel with an instrument track (playlist §6c): the "I" disc before the name, as on the track header.
+            let inst = ch_has_inst.get(usize::from(ch.index)).copied().unwrap_or(false);
+            let lead = icon_lead + if inst { 14.0 } else { 0.0 };
+            let tb = Rect::new(nb.x + lead, nb.y, nb.w - lead - if locked { 12.0 } else { 0.0 }, nb.h);
+            let (label, label_w) = shorten(ui, nf, &raw_label, tb.w - 8.0);
+            ui.c.push_clip(nb.inset(1.0));
+            // Show waveform preview (§18, Lemon Studio's design): the sample's waveform across the face, under the name.
+            if let Some(w) = rk::wave_preview(s, i).and_then(|p| s.session.samples.wave(&s.session.settings, p)) {
+                name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6));
+            }
+            if let Some(ic) = icon {
+                icons::draw(ui.c, ic, Rect::new(nb.x + if lemon { 6.0 } else { 4.0 }, nb.cy() - 6.0, 12.0, 12.0), col);
+            }
+            if inst {
+                let br = Rect::new(nb.x + icon_lead + if lemon { 6.0 } else { 4.0 }, nb.cy() - 5.5, 11.0, 11.0);
+                ui.c.fill_circle(br.cx(), br.cy(), 5.5, col);
+                ui.c.text_center(Font::new(10), br, base.shade(-0.25), "I");
+            }
             let lh = ui.c.line_height(nf);
-            ui.c.text(nf, nb.x + lead + if lemon { 9.0 } else { 5.0 }, (nb.cy() - lh / 2.0).round(), col, &label);
-        } else {
-            ui.c.text_center(nf, tb, col, &label);
+            if s.rack.align_left {
+                ui.c.text(nf, nb.x + lead + if lemon { 9.0 } else { 5.0 }, (nb.cy() - lh / 2.0).round(), col, &label);
+            } else {
+                ui.c.text(nf, (tb.cx() - label_w * 0.5).round(), (tb.cy() - lh * 0.5).round(), col, &label);
+            }
+            if locked {
+                icons::draw(ui.c, Icon::Lock, Rect::new(nb.right() - 17.0, nb.cy() - 6.0, 12.0, 12.0), col);
+            }
+            ui.c.pop_clip();
         }
-        if locked {
-            icons::draw(ui.c, Icon::Lock, Rect::new(nb.right() - 17.0, nb.cy() - 6.0, 12.0, 12.0), col);
-        }
-        ui.c.pop_clip();
         // Activity / select slot (§8, §16).
         let slot = Rect::span(x + c.slot_x, x + c.slot_x + 6.0, ry + 2.0, ry + 24.0);
         let sel_hit = Rect::span(x + c.slot_x - 4.0, x + c.slot_x + 10.0, ry, ry + 26.0);
         ui.hit(sel_hit, Action::RackSelect(i), "Select (Up/Down)");
-        ui.live(Live::Sounding, slot);
-        let sounding = f.playing && !f.paused && f.sounding.iter().any(|&(n, _)| n == ch.index) && ch.enabled;
-        if lemon {
-            let fill = if sounding { t.accent } else { ui.t.s(0x2b2d2f) };
-            lk::outlined(ui.c, slot, 3.0, ui.t.s(0x1f2224), fill);
-            if selected {
-                let fr = Rect::span(x + c.slot_x - 1.5, x + c.slot_x + 7.5, ry - 0.5, ry + 26.5);
-                ui.c.stroke_rrect(fr, 4.0, 1.5, t.accent);
+        ui.live(Live::SoundingCh(ch.index), slot);
+        if row_vis && ui.c.visible(sel_hit) {
+            let sounding = f.playing && !f.paused && f.sounding.iter().any(|&(n, _)| n == ch.index) && ch.enabled;
+            if lemon {
+                let fill = if sounding { t.accent } else { ui.t.s(0x2b2d2f) };
+                lk::outlined(ui.c, slot, 3.0, ui.t.s(0x1f2224), fill);
+                if selected {
+                    let fr = Rect::span(x + c.slot_x - 1.5, x + c.slot_x + 7.5, ry - 0.5, ry + 26.5);
+                    ui.c.stroke_rrect(fr, 4.0, 1.5, t.accent);
+                }
+            } else {
+                ui.c.fill_rect(slot, ui.t.s(0x1f2224));
+                let slot_fill = if sounding { ui.t.tx(0xd8dcde) } else { ui.t.s(0x2b2d2f) };
+                ui.c.fill_rect(slot.inset(1.0), slot_fill);
             }
-        } else {
-            ui.c.fill_rect(slot, ui.t.s(0x1f2224));
-            let slot_fill = if sounding { ui.t.tx(0xd8dcde) } else { ui.t.s(0x2b2d2f) };
-            ui.c.fill_rect(slot.inset(1.0), slot_fill);
-        }
-        if selected && !lemon {
-            let fr = Rect::span(x + c.slot_x - 1.0, x + c.slot_x + 7.0, ry, ry + 26.0);
-            ui.c.fill_rect(Rect::new(fr.x, fr.y, fr.w, 2.0), t.accent);
-            ui.c.fill_rect(Rect::new(fr.x, fr.bottom() - 2.0, fr.w, 2.0), t.accent);
-            ui.c.fill_rect(Rect::new(fr.x, fr.y, 1.0, fr.h), t.accent);
-            ui.c.fill_rect(Rect::new(fr.right() - 1.0, fr.y, 1.0, fr.h), t.accent);
+            if selected && !lemon {
+                let fr = Rect::span(x + c.slot_x - 1.0, x + c.slot_x + 7.0, ry, ry + 26.0);
+                ui.c.fill_rect(Rect::new(fr.x, fr.y, fr.w, 2.0), t.accent);
+                ui.c.fill_rect(Rect::new(fr.x, fr.bottom() - 2.0, fr.w, 2.0), t.accent);
+                ui.c.fill_rect(Rect::new(fr.x, fr.y, 1.0, fr.h), t.accent);
+                ui.c.fill_rect(Rect::new(fr.right() - 1.0, fr.y, 1.0, fr.h), t.accent);
+            }
         }
         // Steps (§3, §9), clipped to the step area.
         let step_area = Rect::span(step_x0 - 1.0, steps_right, rows_clip.y, rows_clip.bottom());
-        if s.rack_roll_view || !rk::step_channel(notes, ch.index) {
+        let steps_row_vis = row_vis && ui.c.visible(Rect::span(step_x0 - 2.0, steps_right + 2.0, ry - 2.0, ry + 28.0));
+        let is_step = ch_is_step.get(usize::from(ch.index)).copied().unwrap_or(true);
+        if s.rack_roll_view || !is_step {
             let block = Rect::span(step_x0 - 2.0, steps_right + 2.0, ry - 2.0, ry + 28.0);
-            // Show complete piano roll preview unticked: the preview follows the steps, showing the visible bars' notes.
-            let grid = (!s.rack.opts.contains(rk::COMPLETE_PREVIEW)).then(|| (step_x0 - sx, STEP_W / per_step.max(1) as f32));
-            mini_roll(ui, block, notes, ch.index, per_step, &bars, focused, grid);
+            if steps_row_vis {
+                // Show complete piano roll preview unticked: the preview follows the steps, showing the visible bars' notes.
+                let grid = (!s.rack.opts.contains(rk::COMPLETE_PREVIEW)).then(|| (step_x0 - sx, STEP_W / per_step.max(1) as f32));
+                let key_range = ch_key_range
+                    .get(usize::from(ch.index))
+                    .copied()
+                    .filter(|&(lo, hi)| lo <= hi);
+                mini_roll(ui, block, notes, ch.index, per_step, bars, focused, grid, key_range);
+            }
             ui.hit(block.intersect(&rows_clip), Action::RackRoll(i), "Piano roll preview - click to open the Piano roll");
             // Show a mute button on the piano roll preview (§17, on by default): the LED's switch at the preview's left
             // end (Lemon Studio's design: a speaker, struck through while the channel is muted).
             if s.rack.opts.contains(rk::PREVIEW_MUTE) {
                 let mb = Rect::new(block.x + 4.0, block.cy() - 7.0, 14.0, 14.0);
                 let hov = ui.hit(mb.intersect(&rows_clip), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
-                let col = if hov { ui.t.tx(0xffffff) } else if ch.enabled { t.glyph } else { t.glyph.shade(-0.3) };
-                ui.c.icon(if ch.enabled { &os_ui::tabler::VOLUME } else { &os_ui::tabler::VOLUME_OFF }, mb, col);
+                if steps_row_vis {
+                    let col = if hov { ui.t.tx(0xffffff) } else if ch.enabled { t.glyph } else { t.glyph.shade(-0.3) };
+                    ui.c.icon(if ch.enabled { &os_ui::tabler::VOLUME } else { &os_ui::tabler::VOLUME_OFF }, mb, col);
+                }
             }
         } else {
             let row_len = rk::row_len(&s.session, i);
             let span = rk::loop_span(&s.session, i);
-            ui.c.push_clip(step_area);
+            let ch_bits = ch_step_bits.get(usize::from(ch.index)).copied().unwrap_or(0);
+            if steps_row_vis {
+                ui.c.push_clip(step_area);
+            }
+            let rad_step = lk::r_small(t);
+            let mut batch_a = [Rect::default(); 32];
+            let mut batch_a_len = 0usize;
+            let mut batch_b = [Rect::default(); 32];
+            let mut batch_b_len = 0usize;
+            let mut batch_da = [Rect::default(); 32];
+            let mut batch_da_len = 0usize;
+            let mut batch_db = [Rect::default(); 32];
+            let mut batch_db_len = 0usize;
             for k in first_step..(first_step + steps_shown + 1) {
                 let sr = Rect::new(step_x0 + STEP_W * k as f32 - sx, ry + 4.0, 13.0, 19.0);
-                let on = rk::step_on(notes, ch.index, k, per_step);
+                let on = if k - first_step < 64 {
+                    (ch_bits >> (k - first_step)) & 1 != 0
+                } else {
+                    rk::step_on(notes, ch.index, k, per_step)
+                };
                 let tick = k.saturating_mul(per_step);
                 let ghost = !on && k < len && span.is_some_and(|cycle| looped_step(notes, ch.index, tick, per_step, cycle));
                 let active = cur_step.is_some_and(|c| c % len.max(1) == k);
-                let hint = if ghost { "Looped step" } else { "Step - click or drag to paint (left / right)" };
-                let hov = ui.hit(sr.intersect(&step_area), Action::Step(i, k), hint);
-                step_button(ui, sr, (k / group) % 2 == 1, on, k >= row_len, hov, on && active);
-                if ghost {
-                    ui.c.fill_rrect(sr.inset(3.0), 2.0, t.step_on.with_alpha(if active { 191 } else { 102 }));
+                let hov = if ui.paint_only {
+                    false
+                } else {
+                    let hint = if ghost { "Looped step" } else { "Step - click or drag to paint (left / right)" };
+                    ui.hit(sr.intersect(&step_area), Action::Step(i, k), hint)
+                };
+                if steps_row_vis && ui.c.visible(sr) {
+                    let odd = (k / group) % 2 == 1;
+                    let past = k >= row_len;
+                    if lemon && !on && !hov && !ghost {
+                        let (buf, blen, col) = match (past, odd) {
+                            (false, false) => (&mut batch_a, &mut batch_a_len, t.step_a),
+                            (false, true) => (&mut batch_b, &mut batch_b_len, t.step_b),
+                            (true, false) => (&mut batch_da, &mut batch_da_len, t.step_dim_a),
+                            (true, true) => (&mut batch_db, &mut batch_db_len, t.step_dim_b),
+                        };
+                        if *blen == buf.len() {
+                            ui.c.fill_solid_rrects(buf, rad_step, col);
+                            *blen = 0;
+                        }
+                        buf[*blen] = sr;
+                        *blen += 1;
+                    } else {
+                        step_button(ui, sr, odd, on, past, hov, on && active);
+                        if ghost {
+                            ui.c.fill_rrect(sr.inset(3.0), 2.0, t.step_on.with_alpha(if active { 191 } else { 102 }));
+                        }
+                    }
                 }
             }
-            ui.c.pop_clip();
+            if batch_a_len > 0 {
+                ui.c.fill_solid_rrects(&batch_a[..batch_a_len], rad_step, t.step_a);
+            }
+            if batch_b_len > 0 {
+                ui.c.fill_solid_rrects(&batch_b[..batch_b_len], rad_step, t.step_b);
+            }
+            if batch_da_len > 0 {
+                ui.c.fill_solid_rrects(&batch_da[..batch_da_len], rad_step, t.step_dim_a);
+            }
+            if batch_db_len > 0 {
+                ui.c.fill_solid_rrects(&batch_db[..batch_db_len], rad_step, t.step_dim_b);
+            }
+            if steps_row_vis {
+                ui.c.pop_clip();
+            }
         }
         // Loop length box (§15), also with loop mode off while Always show advanced controls is ticked.
-        if rk::loop_boxes(s) {
+        if loop_boxes_on {
             let lb = Rect::new(steps_right + 10.0, ry + 2.0, 24.0, 22.0);
-            let has = notes.iter().any(|n| n.channel == ch.index);
+            let has = ch_has_notes.get(usize::from(ch.index)).copied().unwrap_or(false);
             let lhov = ui.hit(lb, Action::RackLoopBox(i), "Set loop point");
-            if lemon {
-                lk::small_box(ui.c, t, lb, t.rack_row_box, lhov);
-            } else {
-                ui.c.fill_rrect(lb, 3.0, t.rack_control_border);
-                ui.c.fill_rect_gradient(lb.inset(1.0), t.rack_row_box.shade(-0.04), t.rack_row_box, 2.5);
+            if row_vis && ui.c.visible(lb.outset(1.0)) {
+                if lemon {
+                    lk::small_box(ui.c, t, lb, t.rack_row_box, lhov);
+                } else {
+                    ui.c.fill_rrect(lb, 3.0, t.rack_control_border);
+                    ui.c.fill_rect_gradient(lb.inset(1.0), t.rack_row_box.shade(-0.04), t.rack_row_box, 2.5);
+                }
+                let tc = if !has { t.text_dim.shade(-0.3) } else if lhov { t.glyph } else { t.text_dim.shade(0.08) };
+                // Advanced looping's words ("Beat") take a smaller font to fit.
+                let txt = rk::loop_box_text(&s.session, i);
+                let font = if rk::advanced(&s.session) { Font::new(10) } else { Font::new(13) };
+                ui.c.text_center(font, lb, tc, &txt);
             }
-            let tc = if !has { t.text_dim.shade(-0.3) } else if lhov { t.glyph } else { t.text_dim.shade(0.08) };
-            // Advanced looping's words ("Beat") take a smaller font to fit.
-            let txt = rk::loop_box_text(&s.session, i);
-            let font = if rk::advanced(&s.session) { Font::new(10) } else { Font::new(13) };
-            ui.c.text_center(font, lb, tc, &txt);
         }
     }
     ui.c.pop_clip();
+    }
     if vbar {
         let track = Rect::span(inner.right() - 10.0, inner.right(), inner.y, inner.bottom());
         super::scrollbar(ui, track, true, scroll, view_h, total_h, Scroll::RackY);
@@ -508,7 +729,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let view = steps_shown as f32 * STEP_W;
     super::scrollbar(ui, track, false, sx, view, total_steps as f32 * STEP_W, Scroll::RackX);
     // Redraw the bar in the rack's own look: flat track, thin dark thumb, end chevrons (Classic only).
-    if !lemon {
+    if !lemon && ui.c.visible(track.outset(4.0)) {
     ui.c.fill_rect(track, t.scrollbar);
     ui.c.fill_rect(Rect::new(track.x, track.y, 1.0, track.h), ui.t.s(0x181c1e));
     ui.c.fill_rect(Rect::new(track.right() - 1.0, track.y, 1.0, track.h), ui.t.s(0x181c1e));
@@ -539,14 +760,51 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     let t = ui.t;
     let lemon = super::lemon(ui);
     let (x, y, r) = (win.x, win.y, win.right());
+    let vis = ui.c.visible(Rect::new(x, y, win.w, 30.0));
+    if ui.paint_only && !vis {
+        return;
+    }
     let ohov = ui.hit(Rect::new(x + 8.0, y + 6.0, 16.0, 17.0), Action::RackOptions, "Channel options");
-    ui.c.fill_polygon(&[(x + 14.0, y + 10.5), (x + 18.5, y + 14.0), (x + 14.0, y + 17.5)], if ohov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc2c8cc) });
     let sw = Rect::new(x + 34.0, y + 6.0, 16.0, 16.0);
     let starter = ui.hit(sw, Action::RackLoopStarter, "Loop Starter");
-    icons::draw(ui.c, Icon::Countdown, sw, if starter { t.glyph } else { t.glyph_dim });
     // Display filter combo (§7, §21).
     let combo = Rect::span(x + c.name_x - 1.0, x + c.name_x + c.name_w, y + 4.0, y + 27.0);
     let chov = ui.hit(combo, Action::RackFilter, "Channel display filter (PgUp/PgDn)");
+    // Dots: drag to resize the channel buttons (§7).
+    let dots = Rect::new(x + 200.0 + c.dx, y + 5.0, 10.0, 20.0);
+    let dhov = ui.hit(dots, Action::RackDots, "Drag to resize channel buttons");
+    // Speaker: play / pause the pattern; orange while the pattern plays (§7).
+    let spk = Rect::new(x + 213.0 + c.dx, y + 5.0, 19.0, 19.0);
+    let shov = ui.hit(spk, Action::RackSpeaker, "Play / pause pattern");
+    // Swing knob with its halo (§7); a non-zero swing draws an orange arc.
+    let kx = r - 149.5;
+    let swing = if ui.paint_only { s.knob(KnobId::Swing) } else { s.knob_at(KnobId::Swing, kx, y + 14.5, 14.0) };
+    if !ui.paint_only {
+        ui.hit(Rect::new(kx - 12.0, y + 3.0, 24.0, 24.0), Action::Knob(KnobId::Swing), s.knob_text(KnobId::Swing));
+    }
+    // Pattern length box (§7): "···" = Auto, else the length in steps.
+    let bx = Rect::span(r - 132.0, r - 100.0, y + 4.0, y + 26.0);
+    let bhov = ui.hit(bx, Action::RackLen, "Pattern length");
+    // Loop mode (§7, §15): green outline when on.
+    let lr = Rect::new(r - 90.5, y + 5.0, 19.0, 19.0);
+    let lhov = ui.hit(lr, Action::RackLoop, "Loop mode");
+    // Graph editor (§7, §14): blue outline when on.
+    let gx = r - 58.0;
+    let gr = Rect::new(gx - 9.5, y + 5.0, 19.0, 19.0);
+    let ghov = ui.hit(gr, Action::RackGraph, "Step parameters (Ctrl+K)");
+    // Step sequencer / piano roll overview (§6).
+    let roll_view = s.rack_roll_view;
+    let sxc = r - 35.0;
+    let br = Rect::new(sxc - 10.0, y + 5.0, 20.0, 20.0);
+    let hov = ui.hit(br, Action::RackRollView, "Interactive step sequencer / piano roll overview");
+    let close = Rect::new(r - 22.0, y + 6.0, 16.0, 16.0);
+    if !vis {
+        ui.hit(close, Action::CloseWin(Win::ChannelRack), "Close");
+        return;
+    }
+
+    ui.c.fill_polygon(&[(x + 14.0, y + 10.5), (x + 18.5, y + 14.0), (x + 14.0, y + 17.5)], if ohov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc2c8cc) });
+    icons::draw(ui.c, Icon::Countdown, sw, if starter { t.glyph } else { t.glyph_dim });
     if lemon {
         lk::well(ui.c, t, combo, if chov { t.sunken.mix(t.button_hi, 0.5) } else { t.sunken });
     } else {
@@ -556,25 +814,22 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         ui.c.fill_rect(Rect::new(cf.x, cf.y + 1.0, cf.w, cf.h / 2.0), ui.t.s(0x202122));
         ui.c.fill_rect(Rect::span(cf.x, cf.right(), cf.y + 1.0 + cf.h / 2.0, cf.bottom()), ui.t.s(0x1b1c1d));
     }
-    let label = match rk::filter(&s.session.project) {
-        rk::Filter::All => "All".to_string(),
-        rk::Filter::Group(g) => rk::groups(&s.session.project).get(g).map_or("All".to_string(), |g| g.name.clone()),
-        rk::Filter::Unsorted => "Unsorted".to_string(),
+    let label: std::borrow::Cow<'_, str> = match rk::filter(&s.session.project) {
+        rk::Filter::All => std::borrow::Cow::Borrowed("All"),
+        rk::Filter::Group(g) => rk::groups(&s.session.project)
+            .into_iter()
+            .nth(g)
+            .map_or(std::borrow::Cow::Borrowed("All"), |g| std::borrow::Cow::Owned(g.name)),
+        rk::Filter::Unsorted => std::borrow::Cow::Borrowed("Unsorted"),
     };
     let lf = Font::new(17);
-    let label = shorten(ui, lf, &label, combo.w - 18.0);
+    let (label, _) = shorten(ui, lf, &label, combo.w - 18.0);
     ui.c.text(lf, combo.x + 6.0, y + 5.0, if chov { t.glyph.shade(0.1) } else { t.glyph }, &label);
     let ax = combo.right() - 9.0;
     ui.c.fill_polygon(&[(ax, y + 11.5), (ax + 4.0, y + 15.0), (ax, y + 18.5)], ui.t.s(0x686c6e));
-    // Dots: drag to resize the channel buttons (§7).
-    let dots = Rect::new(x + 200.0 + c.dx, y + 5.0, 10.0, 20.0);
-    let dhov = ui.hit(dots, Action::RackDots, "Drag to resize channel buttons");
     for k in 0..4 {
         ui.c.fill_rect(Rect::new(x + 204.0 + c.dx, y + 8.0 + 4.0 * k as f32, 2.0, 2.0), if dhov { ui.t.tx(0xa0a4a6) } else { ui.t.s(0x4c4b47) });
     }
-    // Speaker: play / pause the pattern; orange while the pattern plays (§7).
-    let spk = Rect::new(x + 213.0 + c.dx, y + 5.0, 19.0, 19.0);
-    let shov = ui.hit(spk, Action::RackSpeaker, "Play / pause pattern");
     let pat_playing = f.playing && !f.paused && !f.song;
     let sc = if pat_playing { ui.t.h(0xffa53a) } else if shov { ui.t.tx(0xffffff) } else { t.glyph };
     icons::draw(ui.c, Icon::Speaker, Rect::new(x + 215.0 + c.dx, y + 7.0, 15.0, 15.0), sc);
@@ -584,10 +839,6 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     let name = if tx + ui.c.text_width(tf, "Instrument rack") <= r - 165.0 { "Instrument rack" } else { "Instruments" };
     ui.c.text(tf, tx, y + 5.0, t.text, name);
     ui.c.pop_clip();
-    // Swing knob with its halo (§7); a non-zero swing draws an orange arc.
-    let kx = r - 149.5;
-    let swing = s.knob_at(KnobId::Swing, kx, y + 14.5, 14.0);
-    ui.hit(Rect::new(kx - 12.0, y + 3.0, 24.0, 24.0), Action::Knob(KnobId::Swing), s.knob_text(KnobId::Swing));
     ui.c.fill_circle(kx, y + 14.5, 12.0, ui.t.s(0x212225));
     if swing > 0.0 {
         let start = 0.75 * std::f32::consts::PI;
@@ -596,9 +847,6 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         ui.c.fill_circle(kx, y + 14.5, 10.5, ui.t.s(0x2b2d2f));
     }
     super::ball_knob(ui, kx, y + 14.5, 9.0, swing);
-    // Pattern length box (§7): "···" = Auto, else the length in steps.
-    let bx = Rect::span(r - 132.0, r - 100.0, y + 4.0, y + 26.0);
-    let bhov = ui.hit(bx, Action::RackLen, "Pattern length");
     if lemon {
         lk::small_box(ui.c, t, bx, ui.t.s(0x35393b), bhov);
     } else {
@@ -615,9 +863,6 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         Some(n) => ui.c.text_right(Font::new(14), r - 106.0, y + 6.0, lc, &n.to_string()),
     }
     spin_mark(ui, r - 104.0, y + 15.0, ui.t.s(0x6f7476));
-    // Loop mode (§7, §15): green outline when on.
-    let lr = Rect::new(r - 90.5, y + 5.0, 19.0, 19.0);
-    let lhov = ui.hit(lr, Action::RackLoop, "Loop mode");
     let green = ui.t.a(0x8fd14a);
     if lemon {
         // Lemon: toggles are lit rounded squares with dark glyphs.
@@ -633,10 +878,6 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         }
         ui.c.icon(&os_ui::tabler::REPEAT, lr.inset(2.5), if rk::loop_mode(&s.session) { green } else if lhov { ui.t.tx(0xffffff) } else { t.glyph });
     }
-    // Graph editor (§7, §14): blue outline when on.
-    let gx = r - 58.0;
-    let gr = Rect::new(gx - 9.5, y + 5.0, 19.0, 19.0);
-    let ghov = ui.hit(gr, Action::RackGraph, "Step parameters (Ctrl+K)");
     let blue = ui.t.a(0x40a8e0);
     let gc = if lemon {
         if s.rack.graph_open {
@@ -655,11 +896,6 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         ui.c.fill_rect(Rect::new(gx - 7.0 + 3.0 * i as f32, y + 20.0 - hgt, 2.0, hgt), gc);
     }
     ui.c.fill_rect(Rect::new(gx - 8.0, y + 20.0, 16.0, 1.0), gc.shade(-0.3));
-    // Step sequencer / piano roll overview (§6).
-    let roll_view = s.rack_roll_view;
-    let sxc = r - 35.0;
-    let br = Rect::new(sxc - 10.0, y + 5.0, 20.0, 20.0);
-    let hov = ui.hit(br, Action::RackRollView, "Interactive step sequencer / piano roll overview");
     // On (§6): orange outline with a dark orange fill; hover draws the outline. Off under High visibility: always the
     // hover look, in the Classic look the measured 2 px orange outline (spec: ui/settings-choices.md "Display: PPI
     // ruler, Force refreshes, Thick lines, High visibility").
@@ -690,9 +926,8 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
             ui.c.fill_rect(Rect::new(b.x + 0.5, b.y + 2.0, b.w - 1.0, 1.0), Color::rgb(0x71292b));
         }
     }
-    let close = Rect::new(r - 22.0, y + 6.0, 16.0, 16.0);
-    let hov = super::close_button(ui, close, close, Action::CloseWin(Win::ChannelRack), "Close");
-    icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
+    let chov = super::close_button(ui, close, close, Action::CloseWin(Win::ChannelRack), "Close");
+    icons::draw(ui.c, Icon::Close, close.inset(1.5), if chov { ui.t.tx(0xffffff) } else { t.glyph });
 }
 
 /// Whether a repeated step falls in this column, including cycles that don't divide into sixteenths.
@@ -796,7 +1031,17 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
 /// Show complete piano roll preview unticked (§17), the x of tick 0 and the pixels per tick of the steps, so the
 /// preview shows the notes of the bars in view, under their steps.
 #[allow(clippy::too_many_arguments)]
-fn mini_roll(ui: &mut Ui, block: Rect, notes: &[os_model::Note], ch: u16, per_step: u32, bars: &[(u32, u32)], focused: bool, grid: Option<(f32, f32)>) {
+fn mini_roll(
+    ui: &mut Ui,
+    block: Rect,
+    notes: &[os_model::Note],
+    ch: u16,
+    per_step: u32,
+    bars: &[(u32, u32)],
+    focused: bool,
+    grid: Option<(f32, f32)>,
+    key_range: Option<(u16, u16)>,
+) {
     // (separator, fill) for odd and even bars.
     let shades = if focused {
         [(ui.t.s(0x040709), ui.t.s(0x111416)), (ui.t.s(0x000002), ui.t.s(0x0a0d0f))]
@@ -813,21 +1058,58 @@ fn mini_roll(ui: &mut Ui, block: Rect, notes: &[os_model::Note], ch: u16, per_st
     for (k, &(a, b)) in bars.iter().enumerate() {
         let span = Rect::span(x_of(a).round(), x_of(b).round(), block.y, block.bottom());
         let (sep, fill) = shades[k % 2];
-        ui.c.fill_rect(span, sep);
+        ui.c.fill_rect(Rect::new(span.x, span.y, span.w, span.h.min(2.0)), sep);
         ui.c.fill_rect(Rect::span(span.x, span.right(), span.y + 1.0, span.bottom() - 1.0), fill);
     }
-    let mine: Vec<&os_model::Note> = notes.iter().filter(|n| n.channel == ch).collect();
-    let lo = mine.iter().map(|n| n.key).min().unwrap_or(60);
-    let hi = mine.iter().map(|n| n.key).max().unwrap_or(60);
-    let range = f32::from((hi - lo).max(1));
-    for n in mine {
-        let nx = x_of(n.position);
-        let len = if n.length == 0 { per_step } else { n.length };
-        let nw = (len as f32 * scale - 1.0).max(2.0);
-        let t = if hi == lo { 0.5 } else { f32::from(n.key - lo) / range };
-        let ny = (block.bottom() - 7.0 - t * (block.h - 10.0)).round();
-        ui.c.fill_rect(Rect::new(nx, ny, nw, 1.0), ui.t.a(0x698a6f));
-        ui.c.fill_rect(Rect::new(nx, ny + 1.0, nw, 3.0), ui.t.a(0x9ed1a5));
+    if let Some((lo, hi)) = key_range {
+        let Some(area) = ui.c.paint_bounds() else {
+            ui.c.pop_clip();
+            return;
+        };
+        let (x_min, x_max) = (area.x.max(block.x), area.right().min(block.right()));
+        if x_min <= x_max {
+            let range = f32::from((hi - lo).max(1));
+            let inv_range = 1.0 / range;
+            let h_span = block.h - 10.0;
+            let c_top = ui.t.a(0x698a6f);
+            let c_body = ui.t.a(0x9ed1a5);
+            let mut tops = [Rect::default(); 64];
+            let mut bodies = [Rect::default(); 64];
+            let mut n_batch = 0usize;
+            for n in notes {
+                if n.channel != ch {
+                    continue;
+                }
+                let nx = x_of(n.position);
+                let len = if n.length == 0 { per_step } else { n.length };
+                let nw = (len as f32 * scale - 1.0).max(2.0);
+                if nx + nw < x_min || nx > x_max {
+                    continue;
+                }
+                let t = if hi == lo { 0.5 } else { f32::from(n.key - lo) * inv_range };
+                let ny = (block.bottom() - 7.0 - t * h_span).round();
+                let top_r = Rect::new(nx, ny, nw, 1.0);
+                let body_r = Rect::new(nx, ny + 1.0, nw, 3.0);
+                let full_r = Rect::new(nx, ny, nw, 4.0);
+                let overlaps = tops[..n_batch].iter().any(|prev| {
+                    prev.x < full_r.right() && full_r.x < prev.right() && prev.y < full_r.bottom() && full_r.y < prev.y + 4.0
+                });
+                if overlaps || n_batch == tops.len() {
+                    if n_batch > 0 {
+                        ui.c.fill_solid_rects(&tops[..n_batch], c_top);
+                        ui.c.fill_solid_rects(&bodies[..n_batch], c_body);
+                        n_batch = 0;
+                    }
+                }
+                tops[n_batch] = top_r;
+                bodies[n_batch] = body_r;
+                n_batch += 1;
+            }
+            if n_batch > 0 {
+                ui.c.fill_solid_rects(&tops[..n_batch], c_top);
+                ui.c.fill_solid_rects(&bodies[..n_batch], c_body);
+            }
+        }
     }
     ui.c.pop_clip();
 }
@@ -848,14 +1130,14 @@ fn rack_led(ui: &mut Ui, cx: f32, cy: f32, on: bool) {
 /// sample, both channels mixed, around the middle.
 fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Color) {
     let cols = r.w.floor().max(0.0) as usize;
-    if cols == 0 || w.peaks.is_empty() {
+    if cols == 0 || w.is_empty() {
         return;
     }
     let (mid, amp) = (r.cy(), r.h / 2.0);
     for j in 0..cols {
-        let a = j * w.peaks.len() / cols;
-        let b = ((j + 1) * w.peaks.len() / cols).max(a + 1).min(w.peaks.len());
-        let (lo, hi) = w.peaks[a..b].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(x, y)| (lo.min(x), hi.max(y)));
+        let a = j * w.len() / cols;
+        let b = ((j + 1) * w.len() / cols).max(a + 1).min(w.len());
+        let (lo, hi) = w.range_minmax(a, b);
         let (top, bottom) = (mid - hi.clamp(-1.0, 1.0) * amp, mid - lo.clamp(-1.0, 1.0) * amp);
         ui.c.fill_rect(Rect::span(r.x + j as f32, r.x + j as f32 + 1.0, top.min(mid - 0.5), bottom.max(mid + 0.5)), c);
     }
@@ -878,6 +1160,9 @@ fn add_button(ui: &mut Ui, x: f32, w: f32, bottom: f32) {
     let t = ui.t;
     let area = Rect::span(x + 2.0, x + w, bottom - 26.0, bottom - 5.0);
     let hov = ui.hit(area, Action::RackAdd, "Add a channel");
+    if !ui.c.visible(area.outset(2.0)) {
+        return;
+    }
     let (cx, cy) = ((x + w / 2.0 + 1.5).round() + 0.5, bottom - 15.5);
     let c = if hov { ui.t.h(0xffc63b) } else { ui.t.tx(0xd4dade) };
     let lemon = super::lemon(ui);

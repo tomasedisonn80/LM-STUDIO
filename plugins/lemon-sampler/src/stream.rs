@@ -1115,8 +1115,9 @@ mod tests {
             let (mut a, mut b) = (vec![0.0; l.frames], vec![0.0; l.frames]);
             disk.read_frames(0, &mut a, &mut b);
             let bits = |x: &[f32]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
-            assert_eq!(bits(&a), bits(&want.left), "{what}: left");
-            assert_eq!(bits(&b), bits(&want.right), "{what}: right");
+            let (want_l, want_r) = want.to_stereo_f32();
+            assert_eq!(bits(&a), bits(&want_l), "{what}: left");
+            assert_eq!(bits(&b), bits(&want_r), "{what}: right");
         }
         std::fs::remove_dir_all(&d).ok();
     }
@@ -1154,13 +1155,14 @@ mod tests {
         let frames = Summary::POINTS + 70_000;
         std::fs::write(&p, wav_file(1, 2, 16, 16, 44100, &noise(frames, 2, 2))).unwrap();
         let want = os_engine::sample::load(&p).unwrap();
+        let (want_l, want_r) = want.to_stereo_f32();
         let s = Summary::read(&p, &Layout::of(&p).unwrap()).unwrap();
         assert_eq!(s.step, 2);
         assert_eq!(s.left.len(), frames.div_ceil(2));
-        assert!(s.left.iter().enumerate().all(|(i, &v)| v == want.left[i * 2]));
-        assert!(s.right.iter().enumerate().all(|(i, &v)| v == want.right[i * 2]));
+        assert!(s.left.iter().enumerate().all(|(i, &v)| v == want_l[i * 2]));
+        assert!(s.right.iter().enumerate().all(|(i, &v)| v == want_r[i * 2]));
         assert!(s.stereo);
-        assert_eq!(s.tones, Tones::analyse_stereo(&want.left, &want.right, want.rate));
+        assert_eq!(s.tones, want.analyse_tones());
         std::fs::remove_dir_all(&d).ok();
     }
 }

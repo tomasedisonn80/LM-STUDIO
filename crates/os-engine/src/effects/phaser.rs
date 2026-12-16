@@ -199,12 +199,22 @@ pub struct Phaser {
     w: Working,
     phase: [u32; 2],
     chain: [Chain; 2],
+    asleep: bool,
+    quiet_frames: usize,
 }
 
 impl Phaser {
     /// A new instance started as at a render: the filters empty, the LFO as after [`IDLE`] frames from phase 0.
     pub fn with_settings(rate: u32, s: &Settings) -> Phaser {
-        let mut p = Phaser { applied: s.v, rate, w: Working::new(&s.v, rate), phase: [0; 2], chain: [Chain::default(); 2] };
+        let mut p = Phaser {
+            applied: s.v,
+            rate,
+            w: Working::new(&s.v, rate),
+            phase: [0; 2],
+            chain: [Chain::default(); 2],
+            asleep: true,
+            quiet_frames: 0,
+        };
         p.start(IDLE);
         p
     }
@@ -218,6 +228,8 @@ impl Phaser {
         self.chain = [Chain::default(); 2];
         self.phase[0] = idle.wrapping_mul(self.w.inc);
         self.phase[1] = self.phase[0].wrapping_add(self.w.offset);
+        self.asleep = true;
+        self.quiet_frames = 0;
     }
 
     /// The LFOs' phases (tests).
@@ -272,29 +284,88 @@ impl Phaser {
         self.phase[1] = self.phase[0].wrapping_add(self.w.offset);
     }
 
+    #[inline]
+    fn finish_block(&mut self, n: usize, in_quiet: bool, out_peak: f32) {
+        const QUIET: f32 = 1e-7;
+        if in_quiet
+            && out_peak < QUIET
+            && self.chain.iter().all(|c| {
+                c.before.abs() < QUIET && c.m.abs() < QUIET && c.y[..self.w.stages].iter().all(|v| v.abs() < QUIET)
+            })
+        {
+            self.quiet_frames = self.quiet_frames.saturating_add(n);
+            if self.quiet_frames >= 2048 {
+                self.chain = [Chain::default(); 2];
+                self.asleep = true;
+                self.quiet_frames = 0;
+            }
+        } else {
+            self.quiet_frames = 0;
+        }
+    }
+
     /// One block in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
+        const QUIET: f32 = 1e-7;
+        let n = left.len().min(right.len());
+        if n == 0 {
+            return;
+        }
         self.begin_block();
+        let in_quiet = left[..n].iter().all(|v| v.abs() <= QUIET) && right[..n].iter().all(|v| v.abs() <= QUIET);
+        if self.asleep && in_quiet {
+            let delta = self.w.inc.wrapping_mul(n as u32);
+            self.phase[0] = self.phase[0].wrapping_add(delta);
+            self.phase[1] = self.phase[1].wrapping_add(delta);
+            left[..n].fill(0.0);
+            right[..n].fill(0.0);
+            return;
+        }
+        self.asleep = false;
         let w = self.w;
         let [pl, pr] = &mut self.phase;
         let [cl, cr] = &mut self.chain;
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            *l = Phaser::side(&w, cl, pl, *l);
-            *r = Phaser::side(&w, cr, pr, *r);
+        let mut peak = 0.0f32;
+        for (l, r) in left[..n].iter_mut().zip(right[..n].iter_mut()) {
+            let ol = Phaser::side(&w, cl, pl, *l);
+            let or = Phaser::side(&w, cr, pr, *r);
+            *l = ol;
+            *r = or;
+            peak = peak.max(ol.abs()).max(or.abs());
         }
+        self.finish_block(n, in_quiet, peak);
     }
 }
 
 impl Effect for Phaser {
     fn process(&mut self, buf: &mut [f32]) {
+        const QUIET: f32 = 1e-7;
+        let n = buf.len() / 2;
+        if n == 0 {
+            return;
+        }
         self.begin_block();
+        let in_quiet = buf[..2 * n].iter().all(|v| v.abs() <= QUIET);
+        if self.asleep && in_quiet {
+            let delta = self.w.inc.wrapping_mul(n as u32);
+            self.phase[0] = self.phase[0].wrapping_add(delta);
+            self.phase[1] = self.phase[1].wrapping_add(delta);
+            buf[..2 * n].fill(0.0);
+            return;
+        }
+        self.asleep = false;
         let w = self.w;
         let [pl, pr] = &mut self.phase;
         let [cl, cr] = &mut self.chain;
-        for f in buf.chunks_exact_mut(2) {
-            f[0] = Phaser::side(&w, cl, pl, f[0]);
-            f[1] = Phaser::side(&w, cr, pr, f[1]);
+        let mut peak = 0.0f32;
+        for f in buf[..2 * n].chunks_exact_mut(2) {
+            let ol = Phaser::side(&w, cl, pl, f[0]);
+            let or = Phaser::side(&w, cr, pr, f[1]);
+            f[0] = ol;
+            f[1] = or;
+            peak = peak.max(ol.abs()).max(or.abs());
         }
+        self.finish_block(n, in_quiet, peak);
     }
 
     // A slot switched on during the song: FL's plugin ignores the enable message, so nothing is cleared and the LFO

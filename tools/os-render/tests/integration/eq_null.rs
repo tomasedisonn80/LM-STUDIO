@@ -74,7 +74,8 @@ fn parametric_eq_matches_fl_exports() {
             }
         }
         let fl = os_engine::sample::load(&path.with_extension("wav")).unwrap();
-        let in_16_bit = fl.left.iter().chain(&fl.right).all(|&v| (f64::from(v) / STEP_16).fract() == 0.0);
+        let (fl_left, fl_right) = fl.to_stereo_f32();
+        let in_16_bit = fl_left.iter().chain(&fl_right).all(|&v| (f64::from(v) / STEP_16).fract() == 0.0);
         let limit = if in_16_bit { 20.0 * STEP_16.log10() + 1e-9 } else { LIMIT_DB };
         let mut library = SampleLibrary::new(SampleLibrary::default_factory_dir());
         let ours = Engine::new(&project, &mut library, fl.rate, PlayMode::Song).render_all(512);
@@ -82,7 +83,7 @@ fn parametric_eq_matches_fl_exports() {
         let frames = (ours.len() / 2).min(fl.frames());
         let mut worst = [0.0f64; 2];
         for i in 0..frames {
-            for (c, theirs) in [&fl.left, &fl.right].into_iter().enumerate() {
+            for (c, theirs) in [&fl_left, &fl_right].into_iter().enumerate() {
                 let d = (f64::from(ours[2 * i + c]) - f64::from(theirs[i])).abs();
                 worst[c] = worst[c].max(d);
             }

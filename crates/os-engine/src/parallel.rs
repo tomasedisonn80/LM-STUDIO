@@ -39,18 +39,65 @@ pub fn on_audio_thread() -> bool {
     AUDIO.with(Cell::get)
 }
 
-/// Marks the calling thread as rendering until the value is dropped (then as it was before).
-pub struct AudioScope(bool);
+/// Marks the calling thread as rendering and flushes floating-point denormals to zero (FTZ/DAZ)
+/// until the value is dropped, restoring the previous thread state on exit.
+pub struct AudioScope {
+    prev_audio: bool,
+    #[cfg(target_arch = "x86_64")]
+    prev_mxcsr: u32,
+    #[cfg(target_arch = "aarch64")]
+    prev_fpcr: u64,
+}
 
 impl AudioScope {
+    #[inline]
     pub fn enter() -> AudioScope {
-        AudioScope(AUDIO.with(|a| a.replace(true)))
+        let prev_audio = AUDIO.with(|a| a.replace(true));
+        #[cfg(target_arch = "x86_64")]
+        let prev_mxcsr = unsafe {
+            let mut old = 0u32;
+            std::arch::asm!("stmxcsr [{}]", in(reg) &mut old, options(nostack, preserves_flags));
+            // Bit 15 = FTZ (Flush-To-Zero), Bit 6 = DAZ (Denormals-Are-Zero).
+            const FTZ_DAZ: u32 = 0x8040;
+            if old & FTZ_DAZ != FTZ_DAZ {
+                let new = old | FTZ_DAZ;
+                std::arch::asm!("ldmxcsr [{}]", in(reg) &new, options(nostack, preserves_flags));
+            }
+            old
+        };
+        #[cfg(target_arch = "aarch64")]
+        let prev_fpcr = unsafe {
+            let old: u64;
+            std::arch::asm!("mrs {}, fpcr", out(reg) old, options(nomem, nostack, preserves_flags));
+            // Bit 24 = FZ (Flush-to-zero mode).
+            const FZ: u64 = 1 << 24;
+            if old & FZ == 0 {
+                std::arch::asm!("msr fpcr, {}", in(reg) (old | FZ), options(nomem, nostack, preserves_flags));
+            }
+            old
+        };
+        AudioScope {
+            prev_audio,
+            #[cfg(target_arch = "x86_64")]
+            prev_mxcsr,
+            #[cfg(target_arch = "aarch64")]
+            prev_fpcr,
+        }
     }
 }
 
 impl Drop for AudioScope {
+    #[inline]
     fn drop(&mut self) {
-        AUDIO.with(|a| a.set(self.0));
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            std::arch::asm!("ldmxcsr [{}]", in(reg) &self.prev_mxcsr, options(nostack, preserves_flags));
+        }
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            std::arch::asm!("msr fpcr, {}", in(reg) self.prev_fpcr, options(nomem, nostack, preserves_flags));
+        }
+        AUDIO.with(|a| a.set(self.prev_audio));
     }
 }
 
@@ -118,6 +165,18 @@ pub fn default_workers(physical: Option<usize>) -> usize {
     (cores.clamp(1, logical) / 2).max(1)
 }
 
+#[repr(align(64))]
+#[derive(Default)]
+struct CachePadded<T>(T);
+
+/// Maximum helper workers to activate simultaneously so `1 (caller) + active <= hardware threads`, preventing
+/// oversubscribed preemption stalls inside short spin-waits.
+#[inline]
+fn hw_worker_cap() -> usize {
+    static CAP: OnceLock<usize> = OnceLock::new();
+    *CAP.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(1).max(1))
+}
+
 /// Jobs `0..n` and their edges (each from a lower job to a higher one), with the state of a run.
 #[derive(Default)]
 pub struct Graph {
@@ -136,13 +195,13 @@ pub struct Graph {
     /// write ends, and the jobs finished.
     pending: Vec<AtomicU32>,
     ready: Vec<AtomicU32>,
-    head: AtomicUsize,
-    tail: AtomicUsize,
+    head: CachePadded<AtomicUsize>,
+    tail: CachePadded<AtomicUsize>,
     /// The queue of pinned jobs ready, which only the rendering thread reads (job + 1; 0 = being written).
     ready0: Vec<AtomicU32>,
     head0: AtomicUsize,
     tail0: AtomicUsize,
-    done: AtomicUsize,
+    done: CachePadded<AtomicUsize>,
     /// Scratch for `set`: each job's level, and the jobs per level.
     level: Vec<u32>,
     per: Vec<u32>,
@@ -216,26 +275,38 @@ impl Graph {
     }
 
     /// Ready for a run: every count back at its start, the jobs without predecessors queued.
+    /// Called exclusively on the rendering thread before workers enter the run (no concurrent readers).
     fn reset(&self) {
-        self.head.store(0, Ordering::Relaxed);
-        self.tail.store(0, Ordering::Relaxed);
-        self.head0.store(0, Ordering::Relaxed);
-        self.tail0.store(0, Ordering::Relaxed);
-        self.done.store(0, Ordering::Relaxed);
+        let mut t = 0usize;
+        let mut t0 = 0usize;
         for j in 0..self.n {
-            self.pending[j].store(self.deps[j], Ordering::Relaxed);
-            self.ready[j].store(0, Ordering::Relaxed);
-            self.ready0[j].store(0, Ordering::Relaxed);
-        }
-        for j in 0..self.n {
-            if self.deps[j] == 0 {
-                self.push(j);
+            let d = self.deps[j];
+            self.pending[j].store(d, Ordering::Relaxed);
+            if d == 0 {
+                if self.pinned[j] {
+                    self.ready0[t0].store(j as u32 + 1, Ordering::Relaxed);
+                    t0 += 1;
+                } else {
+                    self.ready[t].store(j as u32 + 1, Ordering::Relaxed);
+                    t += 1;
+                }
             }
         }
+        for i in t..self.n {
+            self.ready[i].store(0, Ordering::Relaxed);
+        }
+        for i in t0..self.n {
+            self.ready0[i].store(0, Ordering::Relaxed);
+        }
+        self.head.0.store(0, Ordering::Relaxed);
+        self.tail.0.store(t, Ordering::Relaxed);
+        self.head0.store(0, Ordering::Relaxed);
+        self.tail0.store(t0, Ordering::Relaxed);
+        self.done.0.store(0, Ordering::Relaxed);
     }
 
     fn push(&self, j: usize) {
-        let (tail, ready) = if self.pinned[j] { (&self.tail0, &self.ready0) } else { (&self.tail, &self.ready) };
+        let (tail, ready) = if self.pinned[j] { (&self.tail0, &self.ready0) } else { (&self.tail.0, &self.ready) };
         let i = tail.fetch_add(1, Ordering::SeqCst);
         ready[i].store(j as u32 + 1, Ordering::Release);
     }
@@ -250,6 +321,7 @@ struct Batch {
 }
 
 /// One worker's place: asleep (parked) or not, and its thread to wake.
+#[repr(align(64))]
 struct Sleeper {
     asleep: AtomicBool,
     work_asleep: AtomicBool,
@@ -258,18 +330,18 @@ struct Sleeper {
 
 struct Shared {
     /// Odd while a run is on, even between runs; each run adds 2.
-    generation: AtomicU64,
+    generation: CachePadded<AtomicU64>,
     /// Workers between seeing a run and leaving it.
-    inside: AtomicUsize,
+    inside: CachePadded<AtomicUsize>,
     /// A rendering thread is using the pool (another one renders on its own meanwhile).
     taken: AtomicBool,
     stop: AtomicBool,
     batch: UnsafeCell<Batch>,
-    /// Calling thread handle for lane 0 wakeups during a run (valid only while `taken` is true and workers are inside).
+    /// Calling thread handle for lane 0 wakeups during a run (populated lazily only when lane 0 parks).
     main_thread: UnsafeCell<Option<Thread>>,
-    main_asleep: AtomicBool,
+    main_asleep: CachePadded<AtomicBool>,
     /// Count of threads currently parked inside `work()`.
-    work_waiters: AtomicUsize,
+    work_waiters: CachePadded<AtomicUsize>,
     /// Number of workers permitted to join the current run (`1..=sleepers.len()`).
     active_workers: AtomicUsize,
     sleepers: Box<[Sleeper]>,
@@ -304,20 +376,24 @@ pub type ThreadInit = Arc<dyn Fn() + Send + Sync>;
 /// watchdogs while burning ~0% CPU until woken by `wake_work`.
 const WORK_PARK_TIMEOUT: Duration = Duration::from_millis(15);
 
-/// Spin iterations a worker performs after a run before parking (~10-20 us without calling `clock_gettime`).
-const WORKER_SPIN_ITERS: u32 = 1024;
+/// Spin iterations inside `work()` before parking on an unsatisfied dependency (~2-3 us).
+const WORK_SPIN_ITERS: u32 = 64;
+
+/// Spin iterations a worker performs between consecutive runs before parking (~8-12 us, bridging back-to-back
+/// generator/mixer passes without futex syscalls while avoiding spin-wait CPU waste).
+const WORKER_SPIN_ITERS: u32 = 256;
 
 impl Pool {
     fn make_shared(workers: usize) -> Arc<Shared> {
         Arc::new(Shared {
-            generation: AtomicU64::new(0),
-            inside: AtomicUsize::new(0),
+            generation: CachePadded(AtomicU64::new(0)),
+            inside: CachePadded(AtomicUsize::new(0)),
             taken: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             batch: UnsafeCell::new(Batch { graph: std::ptr::null(), ctx: std::ptr::null(), call: nothing }),
             main_thread: UnsafeCell::new(None),
-            main_asleep: AtomicBool::new(false),
-            work_waiters: AtomicUsize::new(0),
+            main_asleep: CachePadded(AtomicBool::new(false)),
+            work_waiters: CachePadded(AtomicUsize::new(0)),
             active_workers: AtomicUsize::new(0),
             sleepers: (0..workers).map(|_| Sleeper { asleep: AtomicBool::new(false), work_asleep: AtomicBool::new(false), thread: OnceLock::new() }).collect(),
             panic: Mutex::new(None),
@@ -406,14 +482,13 @@ impl Pool {
         }
         graph.reset();
         let batch = Batch { graph, ctx: job as *const F as *const (), call: call::<F> };
-        // SAFETY: no worker is inside a run (the last run waited for them), so none reads batch or main_thread now.
+        // SAFETY: no worker is inside a run (the last run waited for them), so none reads batch now.
         unsafe {
             *sh.batch.get() = batch;
-            *sh.main_thread.get() = Some(std::thread::current());
         }
-        let active = graph.max_parallel.saturating_sub(1).max(1).min(sh.sleepers.len());
+        let active = graph.max_parallel.saturating_sub(1).max(1).min(sh.sleepers.len()).min(hw_worker_cap());
         sh.active_workers.store(active, Ordering::Relaxed);
-        sh.generation.fetch_add(1, Ordering::SeqCst);
+        sh.generation.0.fetch_add(1, Ordering::SeqCst);
         for s in &sh.sleepers[..active] {
             if s.asleep.load(Ordering::SeqCst) {
                 if let Some(t) = s.thread.get() {
@@ -422,19 +497,22 @@ impl Pool {
             }
         }
         work(sh, graph, batch, 0);
-        sh.generation.fetch_add(1, Ordering::SeqCst);
+        sh.generation.0.fetch_add(1, Ordering::SeqCst);
         wake_work(sh);
         let mut spins = 0u32;
-        while sh.inside.load(Ordering::SeqCst) != 0 {
+        while sh.inside.0.load(Ordering::Acquire) != 0 {
             spins += 1;
-            if spins < 256 {
+            if spins < 512 {
                 std::hint::spin_loop();
             } else {
                 std::thread::yield_now();
             }
         }
+        // SAFETY: all workers have left the run, so no thread reads `main_thread`.
         unsafe {
-            *sh.main_thread.get() = None;
+            if (*sh.main_thread.get()).is_some() {
+                *sh.main_thread.get() = None;
+            }
         }
         sh.taken.store(false, Ordering::Release);
         if let Some(p) = sh.panic.lock().ok().and_then(|mut p| p.take()) {
@@ -467,11 +545,11 @@ unsafe fn nothing(_: *const (), _: usize, _: usize) {}
 
 #[inline]
 fn wake_work(sh: &Shared) {
-    if sh.work_waiters.load(Ordering::SeqCst) == 0 {
+    if sh.work_waiters.0.load(Ordering::SeqCst) == 0 {
         return;
     }
-    if sh.main_asleep.load(Ordering::SeqCst) {
-        // SAFETY: `main_thread` is live while any worker is inside a run or on lane 0 itself.
+    if sh.main_asleep.0.load(Ordering::SeqCst) {
+        // SAFETY: `main_thread` is written by lane 0 before `main_asleep` becomes true, and cleared only after `inside == 0`.
         if let Some(t) = unsafe { (*sh.main_thread.get()).as_ref() } {
             t.unpark();
         }
@@ -491,8 +569,8 @@ fn wake_work(sh: &Shared) {
 fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
     let n = graph.n;
     let mut idle = 0u32;
-    let asleep_flag = if lane == 0 { &sh.main_asleep } else { &sh.sleepers[lane - 1].work_asleep };
-    while graph.done.load(Ordering::Acquire) < n {
+    let asleep_flag = if lane == 0 { &sh.main_asleep.0 } else { &sh.sleepers[lane - 1].work_asleep };
+    while graph.done.0.load(Ordering::Acquire) < n {
         if lane == 0 {
             let h = graph.head0.load(Ordering::Relaxed);
             if h < graph.tail0.load(Ordering::Acquire) {
@@ -508,28 +586,37 @@ fn work(sh: &Shared, graph: &Graph, batch: Batch, lane: usize) {
                 continue;
             }
         }
-        let h = graph.head.load(Ordering::Relaxed);
-        if h >= graph.tail.load(Ordering::Acquire) {
+        let h = graph.head.0.load(Ordering::Relaxed);
+        if h >= graph.tail.0.load(Ordering::Acquire) {
             // Nothing ready: spin briefly for fast handoffs, then park until woken by a successor or completion.
             idle += 1;
-            if idle < 1024 {
+            if idle < WORK_SPIN_ITERS {
                 std::hint::spin_loop();
             } else {
+                if lane == 0 {
+                    // Populate main_thread lazily only when lane 0 actually blocks on a dependency.
+                    // SAFETY: only lane 0 writes `main_thread`, and workers only read it while `main_asleep == true`.
+                    unsafe {
+                        if (*sh.main_thread.get()).is_none() {
+                            *sh.main_thread.get() = Some(std::thread::current());
+                        }
+                    }
+                }
                 asleep_flag.store(true, Ordering::SeqCst);
-                sh.work_waiters.fetch_add(1, Ordering::SeqCst);
-                let still_empty = graph.done.load(Ordering::SeqCst) < n
-                    && graph.head.load(Ordering::SeqCst) >= graph.tail.load(Ordering::SeqCst)
+                sh.work_waiters.0.fetch_add(1, Ordering::SeqCst);
+                let still_empty = graph.done.0.load(Ordering::SeqCst) < n
+                    && graph.head.0.load(Ordering::SeqCst) >= graph.tail.0.load(Ordering::SeqCst)
                     && (lane != 0 || graph.head0.load(Ordering::SeqCst) >= graph.tail0.load(Ordering::SeqCst));
                 if still_empty {
                     std::thread::park_timeout(WORK_PARK_TIMEOUT);
                 }
                 asleep_flag.store(false, Ordering::SeqCst);
-                sh.work_waiters.fetch_sub(1, Ordering::SeqCst);
+                sh.work_waiters.0.fetch_sub(1, Ordering::SeqCst);
                 idle = 0;
             }
             continue;
         }
-        if graph.head.compare_exchange_weak(h, h + 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
+        if graph.head.0.compare_exchange_weak(h, h + 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
             continue;
         }
         // The slot was claimed by its writer before it wrote it.
@@ -559,7 +646,7 @@ fn run_job(sh: &Shared, graph: &Graph, batch: Batch, j: usize, lane: usize) {
             pushed = true;
         }
     }
-    let done = graph.done.fetch_add(1, Ordering::SeqCst) + 1;
+    let done = graph.done.0.fetch_add(1, Ordering::SeqCst) + 1;
     if pushed || done == graph.n {
         wake_work(sh);
     }
@@ -575,7 +662,7 @@ fn worker(sh: &Shared, w: usize) {
             if sh.stop.load(Ordering::Acquire) {
                 return;
             }
-            let g = sh.generation.load(Ordering::SeqCst);
+            let g = sh.generation.0.load(Ordering::Acquire);
             if g & 1 == 1 && g != seen && w < sh.active_workers.load(Ordering::Relaxed) {
                 break g;
             }
@@ -585,7 +672,7 @@ fn worker(sh: &Shared, w: usize) {
                 continue;
             }
             me.asleep.store(true, Ordering::SeqCst);
-            let g = sh.generation.load(Ordering::SeqCst);
+            let g = sh.generation.0.load(Ordering::SeqCst);
             if !(g & 1 == 1 && g != seen && w < sh.active_workers.load(Ordering::Relaxed)) && !sh.stop.load(Ordering::SeqCst) {
                 std::thread::park();
             }
@@ -593,13 +680,13 @@ fn worker(sh: &Shared, w: usize) {
             spins = 0;
         };
         seen = g;
-        sh.inside.fetch_add(1, Ordering::SeqCst);
-        if sh.generation.load(Ordering::SeqCst) == g {
+        sh.inside.0.fetch_add(1, Ordering::SeqCst);
+        if sh.generation.0.load(Ordering::SeqCst) == g {
             // SAFETY: the run `g` is on and cannot end while this worker is inside it.
             let batch = unsafe { *sh.batch.get() };
             work(sh, unsafe { &*batch.graph }, batch, w + 1);
         }
-        sh.inside.fetch_sub(1, Ordering::SeqCst);
+        sh.inside.0.fetch_sub(1, Ordering::Release);
     }
 }
 

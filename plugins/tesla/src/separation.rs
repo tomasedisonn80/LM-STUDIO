@@ -96,7 +96,12 @@ impl Prepared {
 
     pub fn sample(&self, stem: Stem) -> io::Result<Sample> {
         let sample = os_engine::sample::load(&self.files[stem.index()]).map_err(io::Error::other)?;
-        let ch = if self.channels == 1 { vec![sample.left] } else { vec![sample.left, sample.right] };
+        let ch = if self.channels == 1 {
+            vec![sample.left_vec()]
+        } else {
+            let (left, right) = sample.to_stereo_f32();
+            vec![left, right]
+        };
         Ok(Sample::from_channels(sample.rate, ch, Format::Float32))
     }
 

@@ -86,6 +86,10 @@ struct Glyph {
     cov: Vec<u8>,
     /// Non-zero `(x_start, x_end)` column span per row so `Sw::draw` skips empty margins in a single sequential pass.
     row_spans: Box<[(u16, u16)]>,
+    /// Cumulative end offsets into `nz_px` for each row (populated when `w <= 255` and total non-zero pixels fit in `u16`).
+    nz_rows: Box<[u16]>,
+    /// Packed non-zero pixels `(dx << 8) | cv` so opaque `Sw::draw` visits only lit pixels with zero `cv == 0` branches.
+    nz_px: Box<[u16]>,
     w: usize,
     h: usize,
     left: i32,
@@ -98,6 +102,24 @@ struct FaceData {
     size_k: f32,
     /// Average advance (em, after `size_k`) of the fitting sample at the default axis values.
     avg: f32,
+}
+
+/// Direct-mapped 128-slot adaptive gamma-blending table keyed by `(fg_rgb, bg_rgb)`.
+/// Starts lazy (fast for 1-px gradients) and eagerly fills all 256 entries once a solid pair hits 8 distinct coverages.
+struct BlendLut {
+    key: u64,
+    /// Precomputed linearized background RGB `[to_lin[r], to_lin[g], to_lin[b]]` for lazy entry population.
+    bg_lin: [u32; 3],
+    /// Count of lazy entries populated for `key` before promoting to `full`.
+    fills: u8,
+    /// True once all `table[0..=255]` entries are populated (eliminates the `out == 0` check in the inner pixel loop).
+    full: bool,
+    /// Opaque pixels (`0xff00_0000 | r | (g << 8) | (b << 16)`) for coverage `0..=255` (`0` = empty when `!full`).
+    table: [u32; 256],
+}
+
+impl BlendLut {
+    const EMPTY: BlendLut = BlendLut { key: u64::MAX, bg_lin: [0; 3], fills: 0, full: false, table: [0; 256] };
 }
 
 pub struct Sw {
@@ -115,7 +137,13 @@ pub struct Sw {
     glyph_pool: Vec<Glyph>,
     glyphs: FxMap<(char, Font, u32, u8), u32>,
     ascii_adv: FxMap<(Font, u32), Box<AsciiAdv>>,
+    /// Single-entry front cache for the most recent `(Font, scale_bits)` ASCII table (`null` when empty).
+    last_ascii: ((Font, u32), *mut AsciiAdv),
     advances: FxMap<(char, Font, u32), f32>,
+    /// Lazily allocated 128-slot gamma blend cache for opaque horizontal text (freed on idle).
+    blend_luts: Option<Box<[BlendLut; 128]>>,
+    /// Most recent fully-populated `(fg_rgb, bg_px, lut_slot)` reused across consecutive `Sw::draw` calls.
+    last_blend: (u32, u64, u8),
     /// Cuprum's capital height (em): fallback faces are sized to it.
     cap_ref: f32,
     /// Faces for characters Barlow lacks: Cuprum first, then system fonts as characters need them (by their bytes'
@@ -179,7 +207,10 @@ impl Sw {
             glyph_pool: Vec::with_capacity(256),
             glyphs: FxMap::default(),
             ascii_adv: FxMap::default(),
+            last_ascii: ((Font::new(0), 0), std::ptr::null_mut()),
             advances: FxMap::default(),
+            blend_luts: None,
+            last_blend: (u32::MAX, u64::MAX, u8::MAX),
         };
         super::FONTS.fetch_add(FACES + 1, std::sync::atomic::Ordering::Relaxed);
         Ok(sw)
@@ -230,8 +261,9 @@ impl Sw {
     }
 
     /// The em height in device pixels (rounded, as the layouts expect).
+    #[inline(always)]
     fn px(f: Font, scale: f32) -> f32 {
-        (f32::from(f.size) * scale).round().max(1.0)
+        crate::fast_round_i32(f32::from(f.size) * scale).max(1) as f32
     }
 
     fn vm(&self, f: Font) -> (f32, f32) {
@@ -269,36 +301,60 @@ impl Sw {
         }
     }
 
-    /// Ensures the flat ASCII advance & glyph index table exists for `(f, scale)`.
-    fn ensure_ascii(&mut self, f: Font, scale: f32) -> &AsciiAdv {
+    /// Ensures the flat ASCII advance & glyph index table exists for `(f, scale)` and returns its stable heap pointer.
+    #[inline]
+    fn ensure_ascii_ptr(&mut self, f: Font, scale: f32) -> *mut AsciiAdv {
         let key = (f, scale.to_bits());
-        if !self.ascii_adv.contains_key(&key) {
-            if self.ascii_adv.len() > 256 {
-                self.ascii_adv.clear();
-            }
-            let (which, k) = self.setup(f, scale);
-            let fd = self.face(which);
-            let (font, size_k) = (fd.font, fd.size_k);
-            let gm = font.glyph_metrics(&[]).scale(Self::px(f, scale) * size_k);
-            let cm = font.charmap();
-            let mut adv = [0.0f32; 128];
-            for code in 0u8..128u8 {
-                let c = code as char;
-                let id = cm.map(c);
-                adv[usize::from(code)] = if id != 0 || c.is_control() || c.is_whitespace() {
-                    gm.advance_width(id) * k
-                } else {
-                    let (fnt, sk, fk, gid) = self.pick(c, f, scale);
-                    fnt.glyph_metrics(&[]).scale(Self::px(f, scale) * sk).advance_width(gid) * fk
-                };
-            }
-            let mut widest_digit = 0.0f32;
-            for b in b'0'..=b'9' {
-                widest_digit = widest_digit.max(adv[usize::from(b)]);
-            }
-            self.ascii_adv.insert(key, Box::new(AsciiAdv { adv, widest_digit, glyph_idx: [u32::MAX; 128 * 4] }));
+        if self.last_ascii.0 == key && !self.last_ascii.1.is_null() {
+            return self.last_ascii.1;
         }
-        &self.ascii_adv[&key]
+        self.ensure_ascii_ptr_slow(key, f, scale)
+    }
+
+    #[cold]
+    fn ensure_ascii_ptr_slow(&mut self, key: (Font, u32), f: Font, scale: f32) -> *mut AsciiAdv {
+        if let Some(b) = self.ascii_adv.get_mut(&key) {
+            let ptr = &mut **b as *mut AsciiAdv;
+            self.last_ascii = (key, ptr);
+            return ptr;
+        }
+        if self.ascii_adv.len() > 256 {
+            self.ascii_adv.clear();
+            self.last_ascii.1 = std::ptr::null_mut();
+        }
+        let (which, k) = self.setup(f, scale);
+        let fd = self.face(which);
+        let (font, size_k) = (fd.font, fd.size_k);
+        let gm = font.glyph_metrics(&[]).scale(Self::px(f, scale) * size_k);
+        let cm = font.charmap();
+        let mut adv = [0.0f32; 128];
+        for code in 0u8..128u8 {
+            let c = code as char;
+            let id = cm.map(c);
+            adv[usize::from(code)] = if id != 0 || c.is_control() || c.is_whitespace() {
+                gm.advance_width(id) * k
+            } else {
+                let (fnt, sk, fk, gid) = self.pick(c, f, scale);
+                fnt.glyph_metrics(&[]).scale(Self::px(f, scale) * sk).advance_width(gid) * fk
+            };
+        }
+        let mut widest_digit = 0.0f32;
+        for b in b'0'..=b'9' {
+            widest_digit = widest_digit.max(adv[usize::from(b)]);
+        }
+        let mut boxed = Box::new(AsciiAdv { adv, widest_digit, glyph_idx: [u32::MAX; 128 * 4] });
+        let ptr = &mut *boxed as *mut AsciiAdv;
+        self.ascii_adv.insert(key, boxed);
+        self.last_ascii = (key, ptr);
+        ptr
+    }
+
+    /// Ensures the flat ASCII advance & glyph index table exists for `(f, scale)`.
+    #[inline]
+    fn ensure_ascii(&mut self, f: Font, scale: f32) -> &AsciiAdv {
+        let ptr = self.ensure_ascii_ptr(f, scale);
+        // SAFETY: `ptr` points into a live `Box<AsciiAdv>` owned by `self.ascii_adv`.
+        unsafe { &*ptr }
     }
 
     /// Digits are tabular: each takes the widest digit's advance and sits in its middle, so a number that
@@ -358,6 +414,9 @@ impl Sw {
                 let w = img.placement.width as usize;
                 let h = img.placement.height as usize;
                 let mut row_spans = Vec::with_capacity(h);
+                let mut can_sparse = w <= 255 && h > 0;
+                let mut nz_rows = if can_sparse { Vec::with_capacity(h) } else { Vec::new() };
+                let mut nz_px = Vec::new();
                 for ly in 0..h {
                     let row = &img.data[ly * w..(ly + 1) * w];
                     let mut rs = 0usize;
@@ -369,6 +428,20 @@ impl Sw {
                         re -= 1;
                     }
                     row_spans.push((rs as u16, re as u16));
+                    if can_sparse {
+                        if nz_px.len() + (re - rs) > u16::MAX as usize {
+                            can_sparse = false;
+                            nz_rows.clear();
+                            nz_px.clear();
+                        } else {
+                            for (x, &cv) in row[rs..re].iter().enumerate() {
+                                if cv != 0 {
+                                    nz_px.push((((rs + x) as u16) << 8) | u16::from(cv));
+                                }
+                            }
+                            nz_rows.push(nz_px.len() as u16);
+                        }
+                    }
                 }
                 Glyph {
                     w,
@@ -377,9 +450,20 @@ impl Sw {
                     top: img.placement.top,
                     cov: img.data,
                     row_spans: row_spans.into_boxed_slice(),
+                    nz_rows: nz_rows.into_boxed_slice(),
+                    nz_px: nz_px.into_boxed_slice(),
                 }
             }
-            None => Glyph { cov: Vec::new(), row_spans: Box::new([]), w: 0, h: 0, left: 0, top: 0 },
+            None => Glyph {
+                cov: Vec::new(),
+                row_spans: Box::new([]),
+                nz_rows: Box::new([]),
+                nz_px: Box::new([]),
+                w: 0,
+                h: 0,
+                left: 0,
+                top: 0,
+            },
         };
         let idx = self.glyph_pool.len() as u32;
         self.glyph_pool.push(g);
@@ -397,10 +481,11 @@ impl Sw {
         idx
     }
 
+    #[inline]
     pub fn metrics(&mut self, f: Font, scale: f32) -> (i32, i32) {
         let px = Self::px(f, scale);
         let (a, d) = self.vm(f);
-        let (asc, desc) = ((a * px).round() as i32, (d * px).round() as i32);
+        let (asc, desc) = (crate::fast_round_i32(a * px), crate::fast_round_i32(d * px));
         (asc + desc, asc)
     }
 
@@ -417,7 +502,7 @@ impl Sw {
                 w += self.advance(c, f, scale).0;
             }
         }
-        (w.round() as i32, self.metrics(f, scale).0)
+        (crate::fast_round_i32(w), self.metrics(f, scale).0)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -437,18 +522,49 @@ impl Sw {
         let opaque = c.a == 255;
         let ca = u32::from(c.a);
         let scale_bits = scale.to_bits();
-        let akey = (f, scale_bits);
         let ascii = s.is_ascii();
-        // Heap-boxed AsciiAdv has a stable address while `ascii_adv` is not cleared (and `ensure_ascii` is never called inside the loop).
-        let ascii_ptr: *mut AsciiAdv = if ascii {
-            let _ = self.ensure_ascii(f, scale);
-            &mut **self.ascii_adv.get_mut(&akey).unwrap() as *mut AsciiAdv
+        // Heap-boxed AsciiAdv has a stable address while `ascii_adv` is not cleared (and `ensure_ascii_ptr` is never called inside the loop).
+        let ascii_ptr: *mut AsciiAdv = if ascii { self.ensure_ascii_ptr(f, scale) } else { std::ptr::null_mut() };
+        let fg_rgb = u32::from(rgb[0]) | (u32::from(rgb[1]) << 8) | (u32::from(rgb[2]) << 16);
+        // Hoist the 128-slot lazy gamma blend LUT outside the per-character loop so consecutive glyphs over a
+        // uniform background hit `cur_table` directly without re-hashing, while gradient rows only compute the few
+        // coverage levels actually encountered.
+        let luts_ptr: *mut [BlendLut; 128] = if opaque && !vertical {
+            &mut **self.blend_luts.get_or_insert_with(|| Box::new([BlendLut::EMPTY; 128])) as *mut [BlendLut; 128]
         } else {
             std::ptr::null_mut()
         };
+        let (mut cur_px, mut cur_table) =
+            if opaque && !vertical && self.last_blend.0 == fg_rgb && (self.last_blend.2 as usize) < 128 {
+                // SAFETY: `luts_ptr` was initialized above when `opaque && !vertical`.
+                let entry = unsafe { &(*luts_ptr)[usize::from(self.last_blend.2)] };
+                let bg_rgb = (self.last_blend.1 as u32) & 0x00ff_ffff;
+                let pk = u64::from(fg_rgb) | (u64::from(bg_rgb) << 24);
+                if entry.key == pk && entry.full {
+                    (self.last_blend.1, &entry.table as *const [u32; 256])
+                } else {
+                    (u64::MAX, std::ptr::null())
+                }
+            } else {
+                (u64::MAX, std::ptr::null())
+            };
         let mut pen = 0.0f32;
         let px = surf.data.as_chunks_mut::<4>().0;
-        for chr in s.chars() {
+        let bytes = s.as_bytes();
+        let mut byte_idx = 0usize;
+        let mut chars = if ascii { None } else { Some(s.chars()) };
+        loop {
+            let chr = if let Some(it) = &mut chars {
+                let Some(c) = it.next() else { break };
+                c
+            } else {
+                if byte_idx >= bytes.len() {
+                    break;
+                }
+                let b = bytes[byte_idx];
+                byte_idx += 1;
+                b as char
+            };
             let (adv, inset) = if !ascii_ptr.is_null() {
                 // SAFETY: `ascii_ptr` points to a heap-allocated `Box<AsciiAdv>` in `self.ascii_adv`; no entries are inserted/removed during this loop.
                 let tbl = unsafe { &*ascii_ptr };
@@ -509,33 +625,191 @@ impl Sw {
                 let cov = &g.cov;
                 let spans = &g.row_spans;
                 if opaque {
-                    for j in j0..j1 {
-                        let (rs, re) = spans[j];
-                        let ri0 = i0.max(usize::from(rs));
-                        let ri1 = i1.min(usize::from(re));
-                        if ri0 >= ri1 {
+                    #[inline(always)]
+                    fn compute_entry(col: [u32; 3], bg_lin: [u32; 3], a: u32, from_lin: &[u8; 4096]) -> u32 {
+                        let inv = 255 - a;
+                        let r = from_lin[div255_lin(col[0] * a + bg_lin[0] * inv) & 4095];
+                        let g = from_lin[div255_lin(col[1] * a + bg_lin[1] * inv) & 4095];
+                        let b = from_lin[div255_lin(col[2] * a + bg_lin[2] * inv) & 4095];
+                        0xff00_0000 | u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)
+                    }
+                    #[cold]
+                    #[inline(never)]
+                    #[allow(clippy::too_many_arguments)]
+                    fn slow_blend_pixel(
+                        luts: &mut [BlendLut; 128],
+                        px_val: u32,
+                        cv: usize,
+                        fg_rgb: u32,
+                        col: [u32; 3],
+                        to_lin: &[u16; 256],
+                        from_lin: &[u8; 4096],
+                        cur_px: &mut u64,
+                        cur_table: &mut *const [u32; 256],
+                    ) -> u32 {
+                        let bg_rgb = px_val & 0x00ff_ffff;
+                        let slot = ((fg_rgb ^ bg_rgb.wrapping_mul(0x9e37_79b1)) as usize) & 127;
+                        let entry = &mut luts[slot];
+                        let pair_key = u64::from(fg_rgb) | (u64::from(bg_rgb) << 24);
+                        if entry.key != pair_key {
+                            if std::ptr::eq(*cur_table, &entry.table) {
+                                *cur_px = u64::MAX;
+                                *cur_table = std::ptr::null();
+                            }
+                            entry.key = pair_key;
+                            entry.bg_lin = [
+                                u32::from(to_lin[(bg_rgb & 0xff) as usize]),
+                                u32::from(to_lin[((bg_rgb >> 8) & 0xff) as usize]),
+                                u32::from(to_lin[((bg_rgb >> 16) & 0xff) as usize]),
+                            ];
+                            entry.fills = 0;
+                            entry.full = false;
+                            entry.table = [0; 256];
+                            entry.table[0] = 0xff00_0000 | bg_rgb;
+                            entry.table[255] = 0xff00_0000 | fg_rgb;
+                        }
+                        let mut out = entry.table[cv];
+                        if out == 0 {
+                            out = compute_entry(col, entry.bg_lin, cv as u32, from_lin);
+                            entry.table[cv] = out;
+                            entry.fills = entry.fills.saturating_add(1);
+                            if entry.fills >= 8 {
+                                let bg_lin = entry.bg_lin;
+                                for a in 1..255u32 {
+                                    if entry.table[a as usize] == 0 {
+                                        entry.table[a as usize] = compute_entry(col, bg_lin, a, from_lin);
+                                    }
+                                }
+                                entry.full = true;
+                            }
+                        }
+                        if (px_val & 0xff00_0000) == 0xff00_0000 {
+                            if entry.full {
+                                *cur_px = u64::from(px_val);
+                                *cur_table = &entry.table as *const [u32; 256];
+                            }
+                            out
+                        } else {
+                            (px_val & 0xff00_0000) | (out & 0x00ff_ffff)
+                        }
+                    }
+                    let unclipped = j0 == 0 && j1 == g.h && i0 == 0 && i1 == gw;
+                    let base_y = oy + dy0;
+                    let base_x = ox + dx0;
+                    if unclipped && !g.nz_rows.is_empty() && base_y >= 0 && base_x >= 0 {
+                        let su = stride as usize;
+                        let base_off = (base_y as usize) * su + (base_x as usize);
+                        let last_off = base_off + (g.h - 1) * su + gw;
+                        if last_off <= px.len() {
+                            // SAFETY: `base_off <= last_off <= px.len()`.
+                            let mut row_ptr = unsafe { px.as_mut_ptr().add(base_off) };
+                            let nz_ptr = g.nz_px.as_ptr();
+                            let mut prev = 0usize;
+                            for &end_u16 in g.nz_rows.iter() {
+                                let end = usize::from(end_u16);
+                                let mut k = prev;
+                                while k < end {
+                                    // SAFETY: `k < end <= g.nz_px.len()`, `dx < gw`, and `last_off <= px.len()`.
+                                    let pair = unsafe { *nz_ptr.add(k) };
+                                    let dx = (pair >> 8) as usize;
+                                    let cv = (pair & 0xff) as usize;
+                                    let dp = unsafe { row_ptr.add(dx) };
+                                    let px_val = u32::from_le_bytes(unsafe { *dp });
+                                    let out = if u64::from(px_val) == cur_px {
+                                        // SAFETY: `cur_px != u64::MAX` only once `cur_table` points to a fully populated `BlendLut::table`.
+                                        unsafe { (*cur_table)[cv] }
+                                    } else {
+                                        // SAFETY: `luts_ptr` points to `self.blend_luts`, disjoint from `px`.
+                                        slow_blend_pixel(
+                                            unsafe { &mut *luts_ptr },
+                                            px_val,
+                                            cv,
+                                            fg_rgb,
+                                            col,
+                                            to_lin,
+                                            from_lin,
+                                            &mut cur_px,
+                                            &mut cur_table,
+                                        )
+                                    };
+                                    unsafe {
+                                        *dp = out.to_le_bytes();
+                                    }
+                                    k += 1;
+                                }
+                                // `wrapping_add` avoids out-of-bounds pointer arithmetic on the final row while preserving provenance.
+                                row_ptr = row_ptr.wrapping_add(su);
+                                prev = end;
+                            }
                             continue;
                         }
-                        let row_cov = &cov[j * gw + ri0..j * gw + ri1];
-                        let row_off = ((oy + dy0 + j as i32) * stride + (ox + dx0 + ri0 as i32)) as usize;
-                        let dst_px = &mut px[row_off..row_off + (ri1 - ri0)];
-                        for (d, &cv) in dst_px.iter_mut().zip(row_cov) {
-                            if cv == 0 {
+                    }
+                    if !g.nz_rows.is_empty() {
+                        let nz_px = &g.nz_px;
+                        let mut prev = if j0 == 0 { 0 } else { usize::from(g.nz_rows[j0 - 1]) };
+                        for j in j0..j1 {
+                            let end = usize::from(g.nz_rows[j]);
+                            let row_off = ((oy + dy0 + j as i32) * stride + (ox + dx0)) as usize;
+                            for &pair in &nz_px[prev..end] {
+                                let dx = (pair >> 8) as usize;
+                                if dx < i0 || dx >= i1 {
+                                    continue;
+                                }
+                                let cv = (pair & 0xff) as usize;
+                                let d = &mut px[row_off + dx];
+                                let px_val = u32::from_le_bytes(*d);
+                                let out = if u64::from(px_val) == cur_px {
+                                    // SAFETY: `cur_px != u64::MAX` only once `cur_table` points to a fully populated `BlendLut::table`.
+                                    unsafe { (*cur_table)[cv] }
+                                } else {
+                                    // SAFETY: `luts_ptr` points to `self.blend_luts`, disjoint from `px`.
+                                    slow_blend_pixel(
+                                        unsafe { &mut *luts_ptr },
+                                        px_val,
+                                        cv,
+                                        fg_rgb,
+                                        col,
+                                        to_lin,
+                                        from_lin,
+                                        &mut cur_px,
+                                        &mut cur_table,
+                                    )
+                                };
+                                *d = out.to_le_bytes();
+                            }
+                            prev = end;
+                        }
+                    } else {
+                        for j in j0..j1 {
+                            let (rs, re) = spans[j];
+                            let ri0 = i0.max(usize::from(rs));
+                            let ri1 = i1.min(usize::from(re));
+                            if ri0 >= ri1 {
                                 continue;
                             }
-                            if cv == 255 {
-                                d[0] = rgb[0];
-                                d[1] = rgb[1];
-                                d[2] = rgb[2];
-                            } else {
-                                let a = u32::from(cv);
-                                let inv = 255 - a;
-                                let d0 = u32::from(to_lin[usize::from(d[0])]);
-                                let d1 = u32::from(to_lin[usize::from(d[1])]);
-                                let d2 = u32::from(to_lin[usize::from(d[2])]);
-                                d[0] = from_lin[div255_lin(col[0] * a + d0 * inv) & 4095];
-                                d[1] = from_lin[div255_lin(col[1] * a + d1 * inv) & 4095];
-                                d[2] = from_lin[div255_lin(col[2] * a + d2 * inv) & 4095];
+                            let row_cov = &cov[j * gw + ri0..j * gw + ri1];
+                            let row_off = ((oy + dy0 + j as i32) * stride + (ox + dx0 + ri0 as i32)) as usize;
+                            let dst_px = &mut px[row_off..row_off + (ri1 - ri0)];
+                            for (d, &cv) in dst_px.iter_mut().zip(row_cov) {
+                                let px_val = u32::from_le_bytes(*d);
+                                if u64::from(px_val) == cur_px {
+                                    // SAFETY: `cur_px != u64::MAX` only once `cur_table` points to a fully populated `BlendLut::table`.
+                                    *d = unsafe { (*cur_table)[usize::from(cv)] }.to_le_bytes();
+                                } else if cv != 0 {
+                                    // SAFETY: `luts_ptr` points to `self.blend_luts`, disjoint from `px`.
+                                    let out = slow_blend_pixel(
+                                        unsafe { &mut *luts_ptr },
+                                        px_val,
+                                        usize::from(cv),
+                                        fg_rgb,
+                                        col,
+                                        to_lin,
+                                        from_lin,
+                                        &mut cur_px,
+                                        &mut cur_table,
+                                    );
+                                    *d = out.to_le_bytes();
+                                }
                             }
                         }
                     }
@@ -623,6 +897,27 @@ impl Sw {
                 }
             }
         }
+        if opaque && !vertical && cur_px != u64::MAX {
+            let bg_rgb = (cur_px as u32) & 0x00ff_ffff;
+            let slot = ((fg_rgb ^ bg_rgb.wrapping_mul(0x9e37_79b1)) as usize) & 127;
+            self.last_blend = (fg_rgb, cur_px, slot as u8);
+        }
+    }
+
+    /// Releases cached rasterized glyphs, advance tables, gamma blend LUTs, and scaler scratch memory when idle.
+    pub fn release_idle(&mut self) {
+        self.glyph_pool.clear();
+        self.glyph_pool.shrink_to_fit();
+        self.glyphs.clear();
+        self.glyphs.shrink_to_fit();
+        self.ascii_adv.clear();
+        self.ascii_adv.shrink_to_fit();
+        self.last_ascii.1 = std::ptr::null_mut();
+        self.advances.clear();
+        self.advances.shrink_to_fit();
+        self.blend_luts = None;
+        self.last_blend = (u32::MAX, u64::MAX, u8::MAX);
+        self.ctx = ScaleContext::new();
     }
 }
 

@@ -42,7 +42,8 @@ type Sides = [Vec<f32>; 2];
 /// Builds the played sample (spec: audio/precomputed-effects.md "Order"). `out_rate` is the host's rate.
 pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
     let fx = &k.fx;
-    let mut s: Sides = [raw.left.clone(), raw.right.clone()];
+    let (raw_l, raw_r) = raw.to_stereo_f32();
+    let mut s: Sides = [raw_l, raw_r];
     let mut rate = f64::from(raw.rate.max(1));
     let out_rate = f64::from(k.rate.max(1));
     let n0 = s[0].len();
@@ -99,7 +100,7 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
         effects(&mut s, &mut lp, fx, src, rs);
     }
     let [left, right] = s;
-    Built { sample: Sample { rate: rate as u32, left, right }, looped: lp, per_file_frame }
+    Built { sample: Sample::new(rate as u32, left, right), looped: lp, per_file_frame }
 }
 
 /// **(Lemon Studio)** When the played sample is the file's own frames as they are (no step of [`build`] changes them;
@@ -653,7 +654,7 @@ mod tests {
         let decay = |i: usize| (-(i as f32) / n as f32 * 3.0).exp();
         let left: Vec<f32> = (0..n).map(|i| v() * 0.5 * decay(i) + 0.05).collect();
         let right: Vec<f32> = (0..n).map(|i| v() * 0.5 * decay(i) - 0.03).collect();
-        Sample { rate, left, right }
+        Sample::new(rate, left, right)
     }
 
     fn plain(s: &Sample) -> Built {
@@ -713,14 +714,16 @@ mod tests {
     #[test]
     fn start_and_length_keep_the_frames_they_select() {
         let s = noise(17640, 44100);
+        let s_l = s.left_vec();
         let fx = SampleFx { start_bits: 0.25f64.to_bits(), length_bits: 0.5f64.to_bits(), ..SampleFx::default() };
         let b = build(&s, &Source::default(), &key(fx));
         // i0 = Round(0.25 * 17639) = 4410, i1 = 4410 + Round(0.5 * 0.75 * 17639) = 4410 + 6615.
         assert_eq!(b.sample.frames(), 6616);
+        let b_l = b.sample.left_vec();
         // Past the declicks the frames are the file's.
-        assert_eq!(b.sample.left[100..6000], s.left[4510..10410]);
+        assert_eq!(b_l[100..6000], s_l[4510..10410]);
         // The beginning's declick (22 frames at 44100 Hz) ends on a quiet edge.
-        assert!(b.sample.left[0].abs() < s.left[4410].abs().max(1e-3));
+        assert!(b_l[0].abs() < s_l[4410].abs().max(1e-3));
         // Fewer than 42 frames selected: 41 more are kept.
         let fx = SampleFx { start_bits: 0.5f64.to_bits(), length_bits: 0.0001f64.to_bits(), ..SampleFx::default() };
         let b = build(&s, &Source::default(), &key(fx));
@@ -736,101 +739,107 @@ mod tests {
     // spec "The pass over each side": fades, boost and clip in the file's units.
     #[test]
     fn fades_boost_and_clip_follow_the_formulas() {
-        let s = Sample { rate: 44100, left: vec![0.5; 1025], right: vec![0.5; 1025] };
+        let s = Sample::new(44100, vec![0.5; 1025], vec![0.5; 1025]);
         // Fade in 1024: gain 1 - (1 - k/M) * 4, silent over the first three quarters.
         let b = build(&s, &Source::default(), &key(SampleFx { fade_in: 1024, ..SampleFx::default() }));
-        assert_eq!(b.sample.left[700], 0.0);
-        assert!((b.sample.left[1024] - 0.5).abs() < 1e-7);
-        assert!((b.sample.left[896] - 0.25).abs() < 1e-6, "{}", b.sample.left[896]);
+        assert_eq!(b.sample.left_at(700), 0.0);
+        assert!((b.sample.left_at(1024) - 0.5).abs() < 1e-7);
+        assert!((b.sample.left_at(896) - 0.25).abs() < 1e-6, "{}", b.sample.left_at(896));
         // Fade out 256: reaches silence at the far end.
         let b = build(&s, &Source::default(), &key(SampleFx { fade_out: 256, ..SampleFx::default() }));
-        assert!((b.sample.left[512] - 0.25).abs() < 1e-6 && b.sample.left[1024] == 0.0);
+        assert!((b.sample.left_at(512) - 0.25).abs() < 1e-6 && b.sample.left_at(1024) == 0.0);
         // Boost 256 = x17, clipped to 1 when the flag is on; normalize afterwards brings the peak to 1.
         let b = build(&s, &Source::default(), &key(SampleFx { boost: 256, ..SampleFx::default() }));
-        assert_eq!(b.sample.left[10], 8.5);
+        assert_eq!(b.sample.left_at(10), 8.5);
         let b = build(&s, &Source::default(), &key(SampleFx { boost: 256, flags: SampleFx::CLIP, ..SampleFx::default() }));
-        assert_eq!(b.sample.left[10], 1.0);
+        assert_eq!(b.sample.left_at(10), 1.0);
     }
 
     // spec "One-pole feedback": c = -0.75 at 0, +0.75 at 256: DC gains 0.571 and 4.
     #[test]
     fn the_feedback_tilts_the_sample() {
-        let s = Sample { rate: 44100, left: vec![0.1; 2000], right: vec![0.1; 2000] };
+        let s = Sample::new(44100, vec![0.1; 2000], vec![0.1; 2000]);
         let up = build(&s, &Source::default(), &key(SampleFx { feedback: 256, ..SampleFx::default() }));
-        assert!((up.sample.left[1999] - 0.4).abs() < 1e-5, "{}", up.sample.left[1999]);
+        assert!((up.sample.left_at(1999) - 0.4).abs() < 1e-5, "{}", up.sample.left_at(1999));
         let down = build(&s, &Source::default(), &key(SampleFx { feedback: 0, ..SampleFx::default() }));
-        assert!((down.sample.left[1999] - 0.1 / 1.75).abs() < 1e-5);
+        assert!((down.sample.left_at(1999) - 0.1 / 1.75).abs() < 1e-5);
     }
 
     // spec "Stereo delay", "Reverse", "Swap stereo", "Fade stereo": frames and sides.
     #[test]
     fn stereo_delay_reverse_and_swap() {
         let s = noise(1000, 44100);
+        let (s_l, s_r) = s.to_stereo_f32();
         // 3072: the left side is 1024 frames late; the right ends with 1024 zeros.
         let b = build(&s, &Source::default(), &key(SampleFx { stereo_delay: 3072, ..SampleFx::default() }));
         assert_eq!(b.sample.frames(), 2024);
-        assert!(b.sample.left[..1024].iter().all(|v| *v == 0.0) && b.sample.left[1024..] == s.left[..]);
-        assert!(b.sample.right[..1000] == s.right[..] && b.sample.right[1000..].iter().all(|v| *v == 0.0));
+        let (bl, br) = b.sample.to_stereo_f32();
+        assert!(bl[..1024].iter().all(|v| *v == 0.0) && bl[1024..] == s_l[..]);
+        assert!(br[..1000] == s_r[..] && br[1000..].iter().all(|v| *v == 0.0));
         // Below the centre the right side is late.
         let b = build(&s, &Source::default(), &key(SampleFx { stereo_delay: 2048 - 100, ..SampleFx::default() }));
-        assert!(b.sample.right[..100].iter().all(|v| *v == 0.0) && b.sample.right[100..] == s.right[..]);
+        let br = b.sample.right_vec();
+        assert!(br[..100].iter().all(|v| *v == 0.0) && br[100..] == s_r[..]);
         // A mono 16-bit file: Round(single(x * 32767)) / 32768, so positive values above 16384 come out one step lower
         // (16384 itself gives 16383.5, which rounds to the even 16384).
         let v = [16385.0 / 32768.0, 0.5, -0.5, 0.25];
-        let m = Sample { rate: 44100, left: v.to_vec(), right: v.to_vec() };
+        let m = Sample::new(44100, v.to_vec(), v.to_vec());
         let src = Source { int16_mono: true, ..Source::default() };
         let b = build(&m, &src, &key(SampleFx { stereo_delay: 2049, ..SampleFx::default() }));
         // Above 2048 the left side is the late one; both sides carry the changed values.
         let want = [16384.0 / 32768.0, 0.5, -0.5, 0.25];
-        assert_eq!((&b.sample.left[1..], &b.sample.right[..4]), (&want[..], &want[..]));
+        let (bl, br) = b.sample.to_stereo_f32();
+        assert_eq!((&bl[1..], &br[..4]), (&want[..], &want[..]));
         // Not for a stereo file.
         let b = build(&m, &Source::default(), &key(SampleFx { stereo_delay: 2049, ..SampleFx::default() }));
-        assert_eq!((b.sample.left[1], b.sample.right[0]), (v[0], v[0]));
+        assert_eq!((b.sample.left_at(1), b.sample.right_at(0)), (v[0], v[0]));
         // Reverse with and without the loop following it; swap.
         let src = Source { file_loop: Some((100, 199)), ..Source::default() };
         let rev = SampleFx { flags: SampleFx::REVERSE, ..SampleFx::default() };
         let b = build(&s, &src, &key(rev));
-        assert_eq!(b.sample.left[0], s.left[999]);
+        assert_eq!(b.sample.left_at(0), s_l[999]);
         assert_eq!(b.looped, Some((100, 199)));
         let b = build(&s, &src, &key(SampleFx { loop_follows_reverse: true, ..rev }));
         assert_eq!(b.looped, Some((800, 899)));
         let b = build(&s, &src, &key(SampleFx { flags: SampleFx::SWAP, ..SampleFx::default() }));
-        assert_eq!((b.sample.left[5], b.sample.right[5]), (s.right[5], s.left[5]));
+        assert_eq!(b.sample.frame(5), (s_r[5], s_l[5]));
         let b = build(&s, &src, &key(SampleFx { flags: SampleFx::FADE_STEREO, ..SampleFx::default() }));
-        assert_eq!((b.sample.left[0], b.sample.right[999]), (s.left[0], s.right[999]));
-        assert!(b.sample.left[999].abs() < 1e-6 && b.sample.right[0].abs() < 1e-6);
+        assert_eq!((b.sample.left_at(0), b.sample.right_at(999)), (s_l[0], s_r[999]));
+        assert!(b.sample.left_at(999).abs() < 1e-6 && b.sample.right_at(0).abs() < 1e-6);
     }
 
     // spec "Ping-pong", "Crossfade": the unfolded loop; the crossfade makes a loop of a file without one.
     #[test]
     fn ping_pong_and_crossfade_change_the_loop() {
-        let s = Sample { rate: 44100, left: (0..20).map(|i| i as f32).collect(), right: (0..20).map(|i| i as f32).collect() };
+        let s = Sample::new(44100, (0..20).map(|i| i as f32).collect(), (0..20).map(|i| i as f32).collect());
         let src = Source { file_loop: Some((5, 9)), ..Source::default() };
         let b = build(&s, &src, &key(SampleFx { ping_pong: true, ..SampleFx::default() }));
-        assert_eq!(&b.sample.left[..16], &[0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 8., 7., 6., 10., 11., 12.]);
+        assert_eq!(&b.sample.left_vec()[..16], &[0., 1., 2., 3., 4., 5., 6., 7., 8., 9., 8., 7., 6., 10., 11., 12.]);
         assert_eq!(b.looped, Some((5, 12)));
         // A three-frame loop still has four played frames once reversed and unfolded.
-        let tiny = Sample { rate: 44100, left: vec![0.0, 0.25, 0.5], right: vec![0.0, -0.125, -0.25] };
+        let tiny = Sample::new(44100, vec![0.0, 0.25, 0.5], vec![0.0, -0.125, -0.25]);
         let src = Source { file_loop: Some((0, 2)), ..Source::default() };
         let fx = SampleFx { flags: SampleFx::REVERSE, ping_pong: true, loop_follows_reverse: true, ..SampleFx::default() };
         let b = build(&tiny, &src, &key(fx));
-        assert_eq!((b.sample.left.as_slice(), b.sample.right.as_slice(), b.looped),
+        let (bl, br) = b.sample.to_stereo_f32();
+        assert_eq!((bl.as_slice(), br.as_slice(), b.looped),
             (&[0.5, 0.25, 0.0, 0.25][..], &[-0.25, -0.125, 0.0, -0.125][..], Some((0, 3))));
         // Crossfade 1024 on a file without a loop: half the sample fades into its beginning, the loop starts there.
-        let s = Sample { rate: 44100, left: vec![1.0; 100], right: vec![1.0; 100] };
-        let mut s2 = s.clone();
-        s2.left[..50].iter_mut().for_each(|v| *v = 0.0);
+        let mut l2 = vec![1.0; 100];
+        l2[..50].fill(0.0);
+        let s2 = Sample::new(44100, l2, vec![1.0; 100]);
         let b = build(&s2, &Source::default(), &key(SampleFx { crossfade: 1024, ..SampleFx::default() }));
         assert_eq!(b.looped, Some((50, 99)));
-        assert_eq!(b.sample.left[50], 1.0);
-        assert!((b.sample.left[75] - 0.5).abs() < 1e-6, "{}", b.sample.left[75]);
+        assert_eq!(b.sample.left_at(50), 1.0);
+        assert!((b.sample.left_at(75) - 0.5).abs() < 1e-6, "{}", b.sample.left_at(75));
     }
 
     // spec "Trim": quiet ends dropped, the loop points keep their numbers.
     #[test]
     fn trim_drops_the_quiet_ends() {
-        let mut s = Sample { rate: 44100, left: vec![0.0; 300], right: vec![0.0; 300] };
-        s.left[100..200].iter_mut().for_each(|v| *v = 0.5);
+        let mut l = vec![0.0; 300];
+        l[100..200].fill(0.5);
+        let s = Sample::new(44100, l, vec![0.0; 300]);
         let b = build(&s, &Source::default(), &key(SampleFx { trim: 1000, ..SampleFx::default() }));
         assert_eq!(b.sample.frames(), 100);
         // Not past the loop: kept from the loop start and to the loop end.
@@ -845,19 +854,23 @@ mod tests {
     // spec "Reverb": a tail of up to 22050 frames; the quiet end is dropped again.
     #[test]
     fn reverb_adds_a_tail() {
-        let mut s = Sample { rate: 44100, left: vec![0.0; 2000], right: vec![0.0; 2000] };
-        s.left[0] = 1.0;
-        s.right[0] = 1.0;
+        let mut l = vec![0.0; 2000];
+        let mut r = vec![0.0; 2000];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        let s = Sample::new(44100, l, r);
         for kind in [0, 1] {
             let b = build(&s, &Source::default(), &key(SampleFx { reverb: 256, reverb_type: kind, ..SampleFx::default() }));
             assert!(b.sample.frames() > 3000 && b.sample.frames() <= 2000 + 22050, "type {kind}: {}", b.sample.frames());
             let last = b.sample.frames() - 1;
-            assert!(b.sample.left[last].abs() >= 1.0 / 512.0 || b.sample.right[last].abs() >= 1.0 / 512.0, "type {kind}");
+            let (ll, lr) = b.sample.frame(last);
+            assert!(ll.abs() >= 1.0 / 512.0 || lr.abs() >= 1.0 / 512.0, "type {kind}");
             // Type 1's right side has its own last all-pass; type 0 treats both sides alike.
-            assert_eq!(b.sample.left[2500] == b.sample.right[2500], kind == 0, "type {kind}");
+            let (p_l, p_r) = b.sample.frame(2500);
+            assert_eq!(p_l == p_r, kind == 0, "type {kind}");
         }
         // Silence keeps one frame, or enough frames to include the loop's last frame.
-        let z = Sample { rate: 44100, left: vec![0.0; 2000], right: vec![0.0; 2000] };
+        let z = Sample::new(44100, vec![0.0; 2000], vec![0.0; 2000]);
         assert_eq!(build(&z, &Source::default(), &key(SampleFx { reverb: 128, ..SampleFx::default() })).sample.frames(), 1);
         let src = Source { file_loop: Some((10, 1500)), ..Source::default() };
         let b = build(&z, &src, &key(SampleFx { reverb: 128, ..SampleFx::default() }));
@@ -867,15 +880,16 @@ mod tests {
     // spec "Files below 8000 Hz": converted to the output rate; the loop points move with the frames.
     #[test]
     fn files_below_8000_hz_are_converted() {
-        let s = Sample { rate: 6000, left: (0..600).map(|i| (i as f32 * 0.1).sin()).collect(), right: vec![0.0; 600] };
+        let s = Sample::new(6000, (0..600).map(|i| (i as f32 * 0.1).sin()).collect(), vec![0.0; 600]);
         let src = Source { file_loop: Some((100, 199)), ..Source::default() };
         let b = build(&s, &src, &key(SampleFx::default()));
         assert_eq!((b.sample.rate, b.sample.frames()), (44100, 4410));
         assert_eq!(b.looped, Some((735, 1469)));
         assert_eq!(b.per_file_frame, 7.35);
         // A whole frame of the file reads that frame (within the weights' rounding).
-        assert!((b.sample.left[735 * 2] - s.left[200]).abs() < 1e-3);
-        let s8 = Sample { rate: 8000, ..s.clone() };
+        assert!((b.sample.left_at(735 * 2) - s.left_at(200)).abs() < 1e-3);
+        let mut s8 = s.clone();
+        s8.rate = 8000;
         assert_eq!(build(&s8, &src, &key(SampleFx::default())).sample, s8);
     }
 
@@ -885,16 +899,16 @@ mod tests {
         let s = noise(4000, 44100);
         let b = build(&s, &Source::default(), &key(SampleFx { cutoff: 512, ..SampleFx::default() }));
         let rough = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>();
-        assert!(rough(&b.sample.left) < rough(&s.left) * 0.5);
+        assert!(rough(&b.sample.left_vec()) < rough(&s.left_vec()) * 0.5);
         // Ring modulation at full mix: the right side starts a quarter turn ahead (sine at 4096 = 1).
         let b = build(&s, &Source::default(), &key(SampleFx { ring_mix: 256, ..SampleFx::default() }));
-        assert_eq!(b.sample.left[0], 0.0);
-        assert_eq!(b.sample.right[0], s.right[0]);
+        assert_eq!(b.sample.left_at(0), 0.0);
+        assert_eq!(b.sample.right_at(0), s.right_at(0));
         // Pogo keeps the length and the first frame.
         for v in [0, 512] {
             let b = build(&s, &Source::default(), &key(SampleFx { pogo: v, ..SampleFx::default() }));
             assert_eq!(b.sample.frames(), 4000);
-            assert!((b.sample.left[0] - s.left[0]).abs() < 1e-6, "pogo {v}");
+            assert!((b.sample.left_at(0) - s.left_at(0)).abs() < 1e-6, "pogo {v}");
         }
     }
 }

@@ -7,6 +7,9 @@
 //!
 // spec: plugins/maximus.md ("The curve table"), audio/automation.md ("Walking the curve", "Segment shapes")
 
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
+
 use super::state::Map;
 
 /// The table's entries: levels 0..4 at 8192 per unit.
@@ -317,6 +320,39 @@ impl Table {
         }
         c[limit + 1] = c[limit];
         Table { c, limit, top, reach: most / ceiling }
+    }
+
+    /// Tiny placeholder table used before `Maximus::setup` builds the real curve tables.
+    pub fn placeholder() -> Arc<Table> {
+        static EMPTY: LazyLock<Arc<Table>> = LazyLock::new(|| {
+            Arc::new(Table { c: Vec::new(), limit: 0, top: 1.0, reach: 1.0 })
+        });
+        EMPTY.clone()
+    }
+
+    /// Returns a process-wide shared `Arc<Table>` for `(map, full)` so identical/default curves allocate once.
+    pub fn shared(map: &Map, full: bool) -> Arc<Table> {
+        type Key = (bool, Vec<(u64, u64, u32, u8)>);
+        static CACHE: LazyLock<Mutex<HashMap<Key, Weak<Table>>>> =
+            LazyLock::new(|| Mutex::new(HashMap::new()));
+        let key: Key = (
+            full,
+            map.points
+                .iter()
+                .map(|p| (p.dist.to_bits(), p.level.to_bits(), p.tension.to_bits(), p.mode))
+                .collect(),
+        );
+        if let Ok(map_guard) = CACHE.lock() {
+            if let Some(arc) = map_guard.get(&key).and_then(Weak::upgrade) {
+                return arc;
+            }
+        }
+        let arc = Arc::new(Table::new(map, full));
+        if let Ok(mut map_guard) = CACHE.lock() {
+            map_guard.retain(|_, w| w.strong_count() > 0);
+            map_guard.insert(key, Arc::downgrade(&arc));
+        }
+        arc
     }
 }
 

@@ -559,6 +559,7 @@ pub struct Delay {
     max_line: usize,
     /// False while every delay ring, allpass, filter and envelope holds pure zero.
     has_energy: bool,
+    quiet_frames: usize,
 
     // LFO.
     phase: f32,
@@ -651,6 +652,7 @@ impl Delay {
             svf_dirty: true,
             max_line,
             has_energy: false,
+            quiet_frames: 0,
             phase: 0.0,
             lfo_step: 0.0,
             lfo_scale: 1.0,
@@ -967,8 +969,21 @@ impl Delay {
         t
     }
 
-    /// Empties the lines and filters; the live delays take their targets, then the targets are made again.
-    pub fn reset(&mut self) {
+    /// True when the delay lines have completely drained and no time/param glide, LFO modulation, or rate-hold is active.
+    #[inline]
+    pub fn is_quiet(&self) -> bool {
+        !self.has_energy
+            && !self.times_moving
+            && !self.any_moving
+            && !self.fading
+            && self.rate_amount == 0.0
+            && self.depth_setting == 0.0
+            && self.depth == 0.0
+            && self.filter_sway == 0.0
+    }
+
+    /// Zeros delay rings and filters after the tail has decayed below -140 dB without altering live delay times.
+    fn clear_energy(&mut self) {
         for r in self.lines.iter_mut().chain(self.inputs.iter_mut()) {
             r.clear();
         }
@@ -982,6 +997,13 @@ impl Delay {
             s.held = 0.0;
             s.env = 0.0;
         }
+        self.has_energy = false;
+        self.quiet_frames = 0;
+    }
+
+    /// Empties the lines and filters; the live delays take their targets, then the targets are made again.
+    pub fn reset(&mut self) {
+        self.clear_energy();
         for s in &mut self.sets {
             s.live = s.target.map(f64::from);
         }
@@ -989,7 +1011,6 @@ impl Delay {
             self.sets[i].target = self.targets(&self.sets[i].target);
         }
         self.times_moving = true;
-        self.has_energy = false;
     }
 
     /// One smoothing step of every moving setting.
@@ -1305,6 +1326,7 @@ impl Delay {
         }
         let (left, right) = (&mut left[..n], &mut right[..n]);
         if !self.can_fast_block() {
+            self.quiet_frames = 0;
             for (l, r) in left.iter_mut().zip(right.iter_mut()) {
                 (*l, *r) = self.frame(*l, *r);
             }
@@ -1316,6 +1338,7 @@ impl Delay {
             self.sets[0].target = self.targets(&self.sets[0].target);
             self.times_moving = true;
         }
+        let in_quiet = left.iter().all(|x| x.abs() <= 1e-7) && right.iter().all(|x| x.abs() <= 1e-7);
         if !self.has_energy {
             if left.iter().all(|x| x.abs() <= 9.999_999_8e-14) && right.iter().all(|x| x.abs() <= 9.999_999_8e-14) {
                 left.fill(0.0);
@@ -1347,6 +1370,7 @@ impl Delay {
                 return;
             }
             self.has_energy = true;
+            self.quiet_frames = 0;
         }
         // Advance LFO phase for the block (unmodulated, so value is unused until modulation is later turned on).
         let p = f64::from(self.phase) + f64::from(self.lfo_step) * n as f64;
@@ -2461,6 +2485,25 @@ impl Delay {
                 self.shaper[0].env = env0;
                 self.shaper[1].env = env1;
             }
+        }
+        if in_quiet
+            && !self.times_moving
+            && (self.wet >= 0.01 || self.feedback == 0.0)
+            && left.iter().all(|x| x.abs() <= 1e-7)
+            && right.iter().all(|x| x.abs() <= 1e-7)
+        {
+            self.quiet_frames = self.quiet_frames.saturating_add(n);
+            let flush = if self.kind == OFF {
+                1024
+            } else {
+                let d = self.sets[0].live;
+                ((d[1].max(d[2]).max(d[3]) * 2.0 + d[0]).ceil() as usize) + 2048
+            };
+            if self.quiet_frames >= flush {
+                self.clear_energy();
+            }
+        } else {
+            self.quiet_frames = 0;
         }
     }
 

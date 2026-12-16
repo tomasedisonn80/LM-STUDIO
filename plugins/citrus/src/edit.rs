@@ -434,7 +434,8 @@ pub fn convert_to_harmonics(op: &mut OpBlock, smooth: bool) {
 /// Analyzes one period as normalized harmonic magnitudes and phases in cycles.
 pub fn sample_harmonics(sample: &os_engine::sample::Sample, harmonics: usize) -> Option<(Vec<f32>, Vec<f32>)> {
     resampled_harmonics(sample.frames(), harmonics, |i| {
-        0.5 * sample.left[i] + 0.5 * sample.right.get(i).copied().unwrap_or(sample.left[i])
+        let (l, r) = sample.frame(i);
+        0.5 * l + 0.5 * r
     })
 }
 

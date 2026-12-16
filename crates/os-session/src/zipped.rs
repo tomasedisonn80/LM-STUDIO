@@ -547,7 +547,7 @@ mod tests {
         let path = reopened.project.channels[0].sample_path.as_deref().unwrap();
         let resolved = PathBuf::from(crate::plugins::resolve_sample(&settings, path));
         assert_eq!(resolved, opened.with_file_name("Take.wav"));
-        assert_eq!(os_engine::sample::load_shared(&resolved).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(&resolved).unwrap().left_at(0), 0.25);
 
         let portable_previous = std::fs::read(&opened).unwrap();
         reopened.project.get_mut().info.title = Some("Portable edit".into());
@@ -906,7 +906,7 @@ mod tests {
         let stored = session.project.channels[0].sample_path.as_deref().unwrap();
         let resolved = PathBuf::from(crate::plugins::resolve_sample(&settings, stored));
         assert_eq!(std::fs::read(&resolved).unwrap(), wave);
-        assert_eq!(os_engine::sample::load_shared(&resolved).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(&resolved).unwrap().left_at(0), 0.25);
         os_engine::sample::set_thread_search_folders(Vec::new());
         std::fs::remove_dir_all(d).unwrap();
     }

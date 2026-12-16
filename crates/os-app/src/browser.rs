@@ -579,7 +579,7 @@ impl App {
     /// A hovered row's scrolling label (spec §9): repainted whenever its offset moves; the scroll ends with the hover.
     pub fn marquee_tick(&mut self, now: std::time::Instant) {
         let hovered = self.state.browser_shown() && matches!(self.hover, Some(Action::BrowserRow(_)));
-        let m = self.state.browser_marquee.get_mut();
+        let m = self.state.browser_marquee.get_mut().unwrap_or_else(|e| e.into_inner());
         let Some(mq) = m.as_ref() else { return };
         if !hovered {
             *m = None;
@@ -1382,14 +1382,14 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
 /// Reread structure (spec §4): folders are read from disk again, the index too (§11); open nodes and the selection
 /// stay.
 fn reread(s: &mut crate::app::State) {
-    s.browser_dirs.borrow_mut().clear();
+    s.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).clear();
     s.browser_index.clear();
     s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
 }
 
 /// Forgets the browser's scan and selected sample metadata; the next search builds a fresh index.
 pub(crate) fn reset_cache(s: &mut crate::app::State) {
-    s.browser_facts.borrow_mut().take();
+    s.browser_facts.lock().unwrap_or_else(|e| e.into_inner()).take();
     reread(s);
 }
 

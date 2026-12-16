@@ -282,7 +282,7 @@ mod tests {
         assert_eq!(restarted.state.session.project.channels.len(), first_row + 1);
         let stored = restarted.state.session.project.channels[first_row].sample_path.as_deref().unwrap();
         let resolved = crate::plugins::resolve_sample(&restarted.state.session.settings, stored);
-        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left_at(0), 0.25);
         assert_eq!(std::fs::read(&original).unwrap(), original_bytes);
         assert_eq!(std::fs::read(&first).unwrap(), first_bytes);
         assert!(restarted.unsaved());
@@ -460,7 +460,7 @@ mod tests {
         assert!(restarted.unsaved());
         let stored = restarted.state.session.project.channels[row].sample_path.as_deref().unwrap();
         let resolved = crate::plugins::resolve_sample(&restarted.state.session.settings, stored);
-        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left[0], -0.25);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left_at(0), -0.25);
         assert_eq!(std::fs::read(&project).unwrap(), original);
         assert_eq!(std::fs::read(&left).unwrap(), left_bytes);
         assert_eq!(std::fs::read(&right).unwrap(), right_bytes);

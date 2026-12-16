@@ -178,26 +178,57 @@ fn settings(v: &[i32]) -> Settings {
     Settings { v: s }
 }
 
-struct Shaper(StereoShaper);
+struct Shaper {
+    dsp: StereoShaper,
+    quiet_frames: usize,
+}
 
 impl Sound for Shaper {
     fn set(&mut self, v: &[i32]) {
-        self.0.set(&settings(v));
+        let s = settings(v);
+        if s != self.dsp.settings() {
+            self.dsp.set(&s);
+            self.quiet_frames = 0;
+        }
     }
     /// The delay and the all-pass for the new rate (the line empty).
     fn set_sample_rate(&mut self, rate: u32) {
-        self.0.set_sample_rate(rate);
+        self.dsp.set_sample_rate(rate);
+        self.quiet_frames = 0;
     }
     /// The line and the all-pass memory empty; the gains stand at the settings.
     fn reset(&mut self) {
-        self.0.clear();
-        self.0.flush();
+        self.dsp.clear();
+        self.dsp.flush();
+        self.quiet_frames = usize::MAX / 2;
+    }
+    fn is_quiet(&self) -> bool {
+        self.quiet_frames >= self.dsp.delay().saturating_add(4096)
     }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.0.process(left, right);
+        const QUIET: f32 = 1e-7;
+        let in_quiet = left.iter().all(|v| v.abs() <= QUIET) && right.iter().all(|v| v.abs() <= QUIET);
+        self.dsp.process(left, right);
+        if in_quiet && left.iter().all(|v| v.abs() <= QUIET) && right.iter().all(|v| v.abs() <= QUIET) {
+            self.quiet_frames = self.quiet_frames.saturating_add(left.len().min(right.len()));
+        } else {
+            self.quiet_frames = 0;
+        }
     }
     fn process_aux(&mut self, left: &mut [f32], right: &mut [f32], aux_l: &mut [f32], aux_r: &mut [f32]) {
-        self.0.process_difference(left, right, aux_l, aux_r);
+        const QUIET: f32 = 1e-7;
+        let in_quiet = left.iter().all(|v| v.abs() <= QUIET) && right.iter().all(|v| v.abs() <= QUIET);
+        self.dsp.process_difference(left, right, aux_l, aux_r);
+        if in_quiet
+            && left.iter().all(|v| v.abs() <= QUIET)
+            && right.iter().all(|v| v.abs() <= QUIET)
+            && aux_l.iter().all(|v| v.abs() <= QUIET)
+            && aux_r.iter().all(|v| v.abs() <= QUIET)
+        {
+            self.quiet_frames = self.quiet_frames.saturating_add(left.len().min(right.len()));
+        } else {
+            self.quiet_frames = 0;
+        }
     }
 }
 
@@ -205,7 +236,7 @@ impl Sound for Shaper {
 fn sound(rate: u32, v: &[i32]) -> Box<dyn Sound> {
     let mut e = StereoShaper::with_settings(rate, &settings(v));
     e.flush();
-    Box::new(Shaper(e))
+    Box::new(Shaper { dsp: e, quiet_frames: usize::MAX / 2 })
 }
 
 pub struct StereoShaperKind;

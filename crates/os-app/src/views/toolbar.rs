@@ -193,13 +193,41 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     // Empty toolbar areas drag the window (registered first, so controls win).
     ui.hit(Rect::new(0.0, 0.0, width, h), Action::DragWindow, "");
 
-    let placed = place(l, width, editing);
+    let mut placed_stack = [crate::toolbar::Placed { panel: Panel::Space, row: 0, idx: 0, x: 0.0, w: 0.0 }; 32];
+    let mut placed_len = 0usize;
+    let mut placed_heap: Vec<crate::toolbar::Placed> = Vec::new();
+    crate::toolbar::place_with(l, width, editing, |p| {
+        if !placed_heap.is_empty() {
+            placed_heap.push(p);
+        } else if placed_len < placed_stack.len() {
+            placed_stack[placed_len] = p;
+            placed_len += 1;
+        } else {
+            placed_heap.extend_from_slice(&placed_stack);
+            placed_heap.push(p);
+        }
+    });
+    let placed: &[crate::toolbar::Placed] = if !placed_heap.is_empty() { &placed_heap } else { &placed_stack[..placed_len] };
+    let can_part = !editing && seps && !fit.is_finite();
+    let mut part_id = 0u8;
     for row in 0..rows {
         for p in placed.iter().filter(|p| p.row == row) {
             let a = p.at();
             let shows = if p.panel.repeats() { p.x + p.w <= fit } else { a.x(p.panel.first_end()) <= fit };
             if !shows {
                 break;
+            }
+            if can_part && part_id < 250 {
+                let id = part_id;
+                part_id += 1;
+                let slot = Rect::new(p.x, ROW_H * p.row as f32, p.w, ROW_H);
+                ui.part(crate::app::Seg::ToolbarPanel(id), slot, |ui| {
+                    if p.panel.separator() && p.idx > 0 {
+                        separator(ui, p.x, p.row, lemon);
+                    }
+                    let _ = panel(ui, &Ctx { s, f, a, fit, preview: false }, p.panel);
+                });
+                continue;
             }
             // Group separators (2 px gaps measured in row 1 and row 2), each at the left edge of the panel it comes
             // with, shown with that panel; none at a row's start.
@@ -246,6 +274,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let end = placed.iter().map(|p| p.x + p.w).fold(0.0, f32::max);
     let lx = (width - 45.0).max(end + 47.0);
     let r = Rect::new(lx - 35.0, 0.0, 78.0, h - 1.0);
+    if can_part {
+        ui.part(crate::app::Seg::ToolbarPanel(254), r, |ui| {
+            ui.hit(r, Action::MenuItem(menus::HELP_MENU, menus::HELP_ABOUT), "About Lemon Studio");
+            icons::logo(ui.c, lx, mid, 26.0 * h / 81.0, if lemon { t.toolbar_edge } else { t.toolbar_line });
+        });
+        return;
+    }
     if editing {
         ui.hit(r, Action::Bar(BarHit::Logo), "Logo - drag onto the palette to take it off");
         frame(ui, r.inset(2.0));
@@ -404,7 +439,21 @@ fn transport(ui: &mut Ui, c: &Ctx) {
     // dark dot in the middle; disarmed, a small dimmed dot. The record colour is white under High visibility
     // (`crate::high_visibility`).
     let rec = a.span(486.0, 513.0, 7.0, 33.0);
-    let hov = ui.hit(rec, Action::Record, crate::record::hint(&crate::settings_file::store()));
+    let rec_hint: &'static str = match (
+        crate::prefs::check(crate::record::Opt::Notes.check()),
+        crate::prefs::check(crate::record::Opt::Automation.check()),
+        crate::prefs::check(crate::record::Opt::Audio.check()),
+    ) {
+        (false, false, false) => "Record (nothing) (R) - right-click for options",
+        (true, false, false) => "Record (notes) (R) - right-click for options",
+        (false, true, false) => "Record (automation) (R) - right-click for options",
+        (false, false, true) => "Record (audio) (R) - right-click for options",
+        (true, true, false) => "Record (notes, automation) (R) - right-click for options",
+        (true, false, true) => "Record (notes, audio) (R) - right-click for options",
+        (false, true, true) => "Record (automation, audio) (R) - right-click for options",
+        (true, true, true) => "Record (notes, automation, audio) (R) - right-click for options",
+    };
+    let hov = ui.hit(rec, Action::Record, rec_hint);
     let armed = s.session.rec.armed;
     let down = ui.down(rec, &Action::Record);
     let dot = crate::high_visibility::record_dot(t, crate::high_visibility::on());
@@ -447,10 +496,36 @@ fn transport(ui: &mut Ui, c: &Ctx) {
     // Lemon displays show their digits in the brand colour.
     let digits = if lemon { t.pill } else { t.glyph };
     // While playing, the tempo playback is at: tempo automation moves it (spec: audio/timing.md "Tempo that changes").
-    let whole = format!("{}", f.tempo.trunc() as i64);
-    let frac = format!(".{:03}", ((f.tempo.fract()) * 1000.0).round() as i64 % 1000);
-    let ww = ui.c.text_width(Font::condensed(19, 6), &whole);
-    let fw = ui.c.text_width(Font::condensed(13, 5), &frac);
+    let mut whole_buf = [0u8; 24];
+    let whole: &str = {
+        let val = f.tempo.trunc() as i64;
+        let neg = val < 0;
+        let mut n = val.unsigned_abs();
+        let mut pos = whole_buf.len();
+        loop {
+            pos -= 1;
+            whole_buf[pos] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        if neg {
+            pos -= 1;
+            whole_buf[pos] = b'-';
+        }
+        std::str::from_utf8(&whole_buf[pos..]).unwrap_or("0")
+    };
+    let frac_n = (((f.tempo.fract()) * 1000.0).round() as i64 % 1000).unsigned_abs() as u16;
+    let frac_buf = [
+        b'.',
+        b'0' + ((frac_n / 100) % 10) as u8,
+        b'0' + ((frac_n / 10) % 10) as u8,
+        b'0' + (frac_n % 10) as u8,
+    ];
+    let frac = std::str::from_utf8(&frac_buf).unwrap_or(".000");
+    let ww = ui.c.text_width(Font::condensed(19, 6), whole);
+    let fw = ui.c.text_width(Font::condensed(13, 5), frac);
     let x0 = (tb.right() - 11.0 - ww - fw).max(tb.x + 2.0);
     // Where each decimal digit starts (band px), for the drag's step (the point counts as the whole number).
     if !c.preview {
@@ -458,8 +533,8 @@ fn transport(ui: &mut Ui, c: &Ctx) {
         s.tempo_digits.set([small(1), small(2), small(3)]);
     }
     ui.c.push_clip(tb.inset(1.0));
-    ui.c.text(Font::condensed(19, 6), x0, a.y(9.0), digits, &whole);
-    ui.c.text(Font::condensed(13, 5), x0 + ww, a.y(16.0), t.glyph_dim.shade(0.3), &frac);
+    ui.c.text(Font::condensed(19, 6), x0, a.y(9.0), digits, whole);
+    ui.c.text(Font::condensed(13, 5), x0 + ww, a.y(16.0), t.glyph_dim.shade(0.3), frac);
     ui.c.pop_clip();
     let (r, y) = (tb.right(), |v: f32| a.y(v));
     ui.c.fill_polygon(&[(r - 9.0, y(17.0)), (r - 6.0, y(13.0)), (r - 3.0, y(17.0))], t.glyph_dim);
@@ -482,7 +557,7 @@ fn recording(ui: &mut Ui, c: &Ctx) -> bool {
         if r.right() > c.fit {
             return false;
         }
-        tool_button(ui, r, icon, opt.on(&crate::settings_file::store()), Action::RecOpt(opt), crate::record::option_hint(opt));
+        tool_button(ui, r, icon, crate::prefs::check(opt.check()), Action::RecOpt(opt), crate::record::option_hint(opt));
     }
     true
 }
@@ -518,10 +593,54 @@ fn time(ui: &mut Ui, c: &Ctx) {
     // Light digits drawn piece by piece (measured: big 36 px condensed to 14, small 24 to 9),
     // right-aligned so long bar numbers grow to the left and never leave the panel.
     let (big, small) = (Font::light(32, 13), Font::light(22, 8));
-    let bar_s = bar.to_string();
-    let step_s = format!("{step:02}");
-    let tick_s = format!("{tick:02}");
-    let (bw, sw, kw) = (ui.c.text_width(big, &bar_s), ui.c.text_width(big, &step_s), ui.c.text_width(small, &tick_s));
+    let mut bar_buf = [0u8; 24];
+    let bar_s: &str = {
+        let neg = bar < 0;
+        let mut n = bar.unsigned_abs();
+        let mut pos = bar_buf.len();
+        loop {
+            pos -= 1;
+            bar_buf[pos] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        if neg {
+            pos -= 1;
+            bar_buf[pos] = b'-';
+        }
+        std::str::from_utf8(&bar_buf[pos..]).unwrap_or("0")
+    };
+    let mut step_buf = [0u8; 16];
+    let step_s: &str = {
+        let mut n = step;
+        let mut pos = step_buf.len();
+        loop {
+            pos -= 1;
+            step_buf[pos] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 && step_buf.len() - pos >= 2 {
+                break;
+            }
+        }
+        std::str::from_utf8(&step_buf[pos..]).unwrap_or("00")
+    };
+    let mut tick_buf = [0u8; 16];
+    let tick_s: &str = {
+        let mut n = tick;
+        let mut pos = tick_buf.len();
+        loop {
+            pos -= 1;
+            tick_buf[pos] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 && tick_buf.len() - pos >= 2 {
+                break;
+            }
+        }
+        std::str::from_utf8(&tick_buf[pos..]).unwrap_or("00")
+    };
+    let (bw, sw, kw) = (ui.c.text_width(big, bar_s), ui.c.text_width(big, step_s), ui.c.text_width(small, tick_s));
     let right = a.x(863.0);
     let tick_x = right - kw;
     let step_x = tick_x - 8.0 - sw;
@@ -532,14 +651,14 @@ fn time(ui: &mut Ui, c: &Ctx) {
         // A recording count-in (spec: ui/recording.md §3): the beats left.
         ui.c.text_center(Font::light(22, 8), Rect::new(tp.x, tp.y + 2.0, tp.w, tp.h - 2.0), g, &format!("REC IN {}", c.left()));
     } else {
-        ui.c.text(big, bar_x, a.y(-3.0), g, &bar_s);
+        ui.c.text(big, bar_x, a.y(-3.0), g, bar_s);
         // Centered on the big digits (which span y 9..31), not on the small ones like the colon below.
         ui.c.fill_rect(Rect::new(step_x - 5.5, a.y(14.0), 2.0, 2.5), g);
         ui.c.fill_rect(Rect::new(step_x - 5.5, a.y(24.0), 2.0, 2.5), g);
-        ui.c.text(big, step_x, a.y(-3.0), g, &step_s);
+        ui.c.text(big, step_x, a.y(-3.0), g, step_s);
         ui.c.fill_rect(Rect::new(tick_x - 5.0, a.y(21.0), 2.0, 2.0), g);
         ui.c.fill_rect(Rect::new(tick_x - 5.0, a.y(29.5), 2.0, 2.0), g);
-        ui.c.text(small, tick_x, a.y(9.0), g, &tick_s);
+        ui.c.text(small, tick_x, a.y(9.0), g, tick_s);
     }
     ui.c.pop_clip();
     let label = s.clock.label();
@@ -580,11 +699,25 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
             }
         }
         Mode::Scope => {
-            for col in 0..COLS {
+            let mut col = 0usize;
+            while col < COLS {
                 let (lo, hi) = m.wave[col];
                 let (y0, y1) = (a.y(20.0) - hi * 15.0, a.y(20.0) - lo * 15.0);
                 let (top, bottom) = (y0.min(y1).round(), y0.max(y1).round());
-                ui.c.fill_cell(Rect::new(x0 + col as f32, top, 1.0, (bottom - top).max(1.0)), ink);
+                let h = (bottom - top).max(1.0);
+                let start = col;
+                col += 1;
+                while col < COLS {
+                    let (nlo, nhi) = m.wave[col];
+                    let (ny0, ny1) = (a.y(20.0) - nhi * 15.0, a.y(20.0) - nlo * 15.0);
+                    let (ntop, nbot) = (ny0.min(ny1).round(), ny0.max(ny1).round());
+                    if ntop == top && (nbot - ntop).max(1.0) == h {
+                        col += 1;
+                    } else {
+                        break;
+                    }
+                }
+                ui.c.fill_cell(Rect::new(x0 + start as f32, top, (col - start) as f32, h), ink);
             }
         }
     }
@@ -652,7 +785,21 @@ fn cpu(ui: &mut Ui, c: &Ctx) {
     if k > 0.0 {
         ui.c.fill_cell(a.r(Rect::new(1055.0, 6.0 + 12.0 * (1.0 - k), 1.5, 12.0 * k)), level(r.load));
     }
-    ui.c.text_right(Font::new(17), a.x(1136.0), a.y(3.0), level(r.load), &format!("{}%", r.load));
+    fn fmt_u64_suffix<'a>(mut n: u64, suffix: &[u8], buf: &'a mut [u8; 32]) -> &'a str {
+        let mut pos = buf.len() - suffix.len();
+        buf[pos..].copy_from_slice(suffix);
+        loop {
+            pos -= 1;
+            buf[pos] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        std::str::from_utf8(&buf[pos..]).unwrap_or("")
+    }
+    let mut num_buf = [0u8; 32];
+    ui.c.text_right(Font::new(17), a.x(1136.0), a.y(3.0), level(r.load), fmt_u64_suffix(u64::from(r.load), b"%", &mut num_buf));
     if let Some(m) = r.misc {
         // Misc: handles, threads, fonts in the history's place.
         ui.c.text(Font::new(13), a.x(1058.0), a.y(20.0), t.glyph, &format!("{} H  {} T  {} F", m.handles, m.threads, m.fonts));
@@ -666,15 +813,18 @@ fn cpu(ui: &mut Ui, c: &Ctx) {
         }
         ui.c.line(a.x(1055.0), a.y(32.0), a.x(1130.0), a.y(32.0), 1.0, t.glyph.with_alpha(160));
     }
-    let mem = r.mem_mb.map_or("- MB".to_string(), |m| format!("{m} MB"));
-    ui.c.text_right(Font::condensed(18, 6), a.x(1199.0), a.y(3.0), t.glyph, &mem);
+    let mem = match r.mem_mb {
+        Some(m) => fmt_u64_suffix(m, b" MB", &mut num_buf),
+        None => "- MB",
+    };
+    ui.c.text_right(Font::condensed(18, 6), a.x(1199.0), a.y(3.0), t.glyph, mem);
     if s.cpu.fps_view {
         let unit = Font::new(13);
         let uw = ui.c.text_width(unit, "fps");
         ui.c.text_right(unit, a.x(1166.0), a.y(21.0), t.glyph, "fps");
-        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0) - uw - 2.0, a.y(17.0), t.glyph, &r.fps.to_string());
+        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0) - uw - 2.0, a.y(17.0), t.glyph, fmt_u64_suffix(u64::from(r.fps), b"", &mut num_buf));
     } else {
-        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0), a.y(17.0), t.glyph, &r.voices.to_string());
+        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0), a.y(17.0), t.glyph, fmt_u64_suffix(r.voices as u64, b"", &mut num_buf));
     }
     if r.dropouts > 0 {
         ui.c.text_right(Font::condensed(18, 6), a.x(1199.0), a.y(17.0), if r.lit { t.meter_clip } else { t.text_dim }, &s.cpu.dropout_text());
@@ -846,7 +996,7 @@ fn modes(ui: &mut Ui, c: &Ctx) -> bool {
         let (on, action) = match i {
             0 => (s.toggles.contains(&"typing"), Action::Typing),
             1 => (crate::autoscroll::on(), Action::AutoScroll),
-            2 => (crate::step_edit::on(&crate::settings_file::store()), Action::StepEdit),
+            2 => (crate::settings_file::flag("step_edit", false), Action::StepEdit),
             3 => (crate::enable_groups::on(), Action::EnableGroups),
             _ => (s.multilink.on, Action::Multilink),
         };

@@ -158,6 +158,12 @@ pub fn auto_commit(s: &mut State) -> bool {
     true
 }
 
+/// True while an automation clip's endpoint is being dragged with a live preview length.
+#[inline]
+pub(crate) fn has_auto_preview(s: &State) -> bool {
+    s.playlist.auto_before.as_ref().is_some_and(|edit| edit.placement.is_some())
+}
+
 /// The placement has its preview length only while drawing the Playlist.
 pub(crate) fn automation_preview(s: &State, mut clip: Clip) -> Clip {
     if let Some((id, length)) = s.playlist.auto_before.as_ref().and_then(|edit| edit.placement)
@@ -330,6 +336,25 @@ impl Snap {
             Snap::HalfBeat => "1/2 beat",
             Snap::Beat => "Beat",
             Snap::Bar => "Bar",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Snap::None => "Snap: (none)",
+            Snap::Line => "Snap: Line",
+            Snap::Cell => "Snap: Cell",
+            Snap::SixthStep => "Snap: 1/6 step",
+            Snap::QuarterStep => "Snap: 1/4 step",
+            Snap::ThirdStep => "Snap: 1/3 step",
+            Snap::HalfStep => "Snap: 1/2 step",
+            Snap::Step => "Snap: Step",
+            Snap::SixthBeat => "Snap: 1/6 beat",
+            Snap::QuarterBeat => "Snap: 1/4 beat",
+            Snap::ThirdBeat => "Snap: 1/3 beat",
+            Snap::HalfBeat => "Snap: 1/2 beat",
+            Snap::Beat => "Snap: Beat",
+            Snap::Bar => "Snap: Bar",
         }
     }
 
@@ -1093,7 +1118,8 @@ pub const STRIP_H: f32 = 6.0;
 /// zoomed); members of a collapsed group are `STRIP_H` strips.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rows {
-    top: Vec<f32>,
+    /// `None` when every track uses the uniform integer `row_h` (O(1), zero heap allocations).
+    top: Option<std::sync::Arc<Vec<f32>>>,
     pub row_h: f32,
 }
 
@@ -1102,6 +1128,9 @@ impl Rows {
         let tracks = s.session.project.arrangement().map(|a| a.tracks.as_slice()).unwrap_or(&[]);
         // On the drawing grid, so tops and heights add up exactly (`PGeom::xs64`).
         let row_h = snap(f64::from(s.playlist.row_h.clamp(ROW_MIN, ROW_MAX)));
+        if row_h.fract() == 0.0 && tracks.iter().all(|tr| tr.height.is_none() && !tr.collapsed) {
+            return Rows { top: None, row_h };
+        }
         let mut top = Vec::with_capacity(usize::from(TRACKS) + 1);
         let (mut y, mut collapsed) = (0.0, false);
         for t in 0..usize::from(TRACKS) {
@@ -1115,7 +1144,7 @@ impl Rows {
             y += if grouped && collapsed { STRIP_H } else { height };
         }
         top.push(y);
-        Rows { top, row_h }
+        Rows { top: Some(std::sync::Arc::new(top)), row_h }
     }
 
     /// A clip's height: its row less the 3 px gap.
@@ -1124,12 +1153,21 @@ impl Rows {
     }
 
     pub fn top(&self, t: u16) -> f32 {
-        self.top[usize::from(t.min(TRACKS))]
+        let idx = t.min(TRACKS);
+        match &self.top {
+            None => f32::from(idx) * self.row_h,
+            Some(top) => top[usize::from(idx)],
+        }
     }
 
     pub fn height(&self, t: u16) -> f32 {
-        let i = usize::from(t.min(TRACKS - 1));
-        self.top[i + 1] - self.top[i]
+        match &self.top {
+            None => self.row_h,
+            Some(top) => {
+                let i = usize::from(t.min(TRACKS - 1));
+                top[i + 1] - top[i]
+            }
+        }
     }
 
     /// A collapsed group's member: drawn as a strip.
@@ -1139,11 +1177,29 @@ impl Rows {
 
     /// The track at content height `y`.
     pub fn at(&self, y: f32) -> u16 {
-        self.top.partition_point(|&v| v <= y).saturating_sub(1).min(usize::from(TRACKS) - 1) as u16
+        match &self.top {
+            None => {
+                if y <= 0.0 || self.row_h <= 0.0 {
+                    return 0;
+                }
+                let mut idx = ((y / self.row_h).floor() as u32).min(u32::from(TRACKS - 1)) as u16;
+                while idx > 0 && f32::from(idx) * self.row_h > y {
+                    idx -= 1;
+                }
+                while idx + 1 < TRACKS && f32::from(idx + 1) * self.row_h <= y {
+                    idx += 1;
+                }
+                idx
+            }
+            Some(top) => top.partition_point(|&v| v <= y).saturating_sub(1).min(usize::from(TRACKS) - 1) as u16,
+        }
     }
 
     pub fn total(&self) -> f32 {
-        self.top[usize::from(TRACKS)]
+        match &self.top {
+            None => f32::from(TRACKS) * self.row_h,
+            Some(top) => top[usize::from(TRACKS)],
+        }
     }
 }
 
@@ -1157,15 +1213,23 @@ pub struct PGeom {
     pub scroll_y: f32,
     pub ppq: u32,
     pub bar_w: f32,
-    pub rows: std::rc::Rc<Rows>,
+    pub rows: Rows,
 }
 
 /// `v` on the grid of 1/256 px that scrolled positions are drawn at (`PGeom::xs`).
+#[inline(always)]
 pub fn snap64(v: f64) -> f64 {
-    (v * 256.0 + 0.5).floor() / 256.0
+    let x = v * 256.0 + 0.5;
+    if x.abs() < 4_503_599_627_370_496.0 {
+        let i = x as i64;
+        (i - i64::from((i as f64) > x)) as f64 * (1.0 / 256.0)
+    } else {
+        x.floor() * (1.0 / 256.0)
+    }
 }
 
 /// [`snap64`] as a drawing coordinate.
+#[inline(always)]
 pub fn snap(v: f64) -> f32 {
     snap64(v) as f32
 }
@@ -1174,7 +1238,7 @@ impl PGeom {
     pub fn new(s: &State, grid: Rect) -> PGeom {
         let ppq = u32::from(s.session.project.ppq.max(4));
         let bar_w = s.playlist_bar_w;
-        let rows = std::rc::Rc::new(Rows::new(s));
+        let rows = Rows::new(s);
         PGeom { grid, ppt: bar_w / (ppq * 4) as f32, scroll_x: s.playlist_scroll.0, scroll_y: s.playlist_scroll.1, ppq, bar_w, rows }
     }
 
@@ -2701,7 +2765,10 @@ fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| tesla::wav::read(&b)) {
         Ok(s) => s,
         Err(_) => match os_engine::sample::load(&file) {
-            Ok(s) => tesla::sample::Sample::from_channels(s.rate, vec![s.left, s.right], tesla::sample::Format::Float32),
+            Ok(s) => {
+                let (l, r) = s.to_stereo_f32();
+                tesla::sample::Sample::from_channels(s.rate, vec![l, r], tesla::sample::Format::Float32)
+            }
             Err(e) => return Some(format!("{name} could not be read: {e}")),
         },
     };

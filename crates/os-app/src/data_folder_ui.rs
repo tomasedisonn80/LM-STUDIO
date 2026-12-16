@@ -83,7 +83,7 @@ pub fn adopt(s: &State, path: &str) -> String {
 
 /// Files were made or renamed in the data folder: the browser reads its folders again (`views::browser::list_dir`).
 pub fn reread(s: &State) {
-    s.browser_dirs.borrow_mut().clear();
+    s.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
 /// Copies prepared on disk, before choosing whether to adopt their paths in the live project.
@@ -741,8 +741,8 @@ mod tests {
         let copied = fresh.join(SAMPLES_DIR).join("Take.wav");
         assert_eq!(Path::new(stored), copied);
         assert_eq!(std::fs::read(&copied).unwrap(), source_audio);
-        assert_eq!(os_engine::sample::load_shared(&copied).unwrap().left[0], 0.25);
-        assert_eq!(os_engine::sample::load_shared(&occupied.join("Take.wav")).unwrap().left[0], -0.25);
+        assert_eq!(os_engine::sample::load_shared(&copied).unwrap().left_at(0), 0.25);
+        assert_eq!(os_engine::sample::load_shared(&occupied.join("Take.wav")).unwrap().left_at(0), -0.25);
         assert!(std::fs::read(&other_project).unwrap() == other_bytes);
         assert!(std::fs::read(&source).unwrap() == source_bytes);
         assert_eq!(std::fs::read(occupied.join("Take.wav")).unwrap(), other_audio);

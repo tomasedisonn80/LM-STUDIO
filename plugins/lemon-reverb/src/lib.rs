@@ -99,10 +99,11 @@ impl Plugin for LemonReverb {
     }
 
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
-        self.shared.rate.store(config.sample_rate as u32, Ordering::Relaxed);
+        let rate = config.sample_rate.round().max(1.0) as u32;
+        self.shared.rate.store(rate, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
         let s = self.settings();
-        self.dsp = Reverb::new(config.sample_rate.round() as u32, s, 120.0);
+        self.dsp = Reverb::new(rate, s, 120.0);
         true
     }
 
@@ -122,8 +123,8 @@ impl Plugin for LemonReverb {
         }
         let (left, right) = out.split_at_mut(1);
         self.dsp.process(left[0], right[0]);
-        // The tail rings on after the input stops.
-        ProcessStatus::KeepAlive
+        // The tail rings on after the input stops until drained and quiescent.
+        if self.dsp.is_quiet() { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
     }
 }
 

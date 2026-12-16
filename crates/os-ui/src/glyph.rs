@@ -150,16 +150,25 @@ impl Glyph {
     }
 }
 
+thread_local! {
+    // Cache unit-scale (ox=0, oy=0, k=1) parsed paths keyed by (content hash, len) with exact-string verification.
+    // Avoids thousands of `f32::from_str` calls across repeated icons and the 40-path logo.
+    static UNIT_PATHS: std::cell::RefCell<std::collections::HashMap<(u64, usize), (Box<str>, Option<tiny_skia::Path>)>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Releases cached parsed SVG paths on the calling thread when entering deep idle.
+pub(crate) fn release_idle() {
+    UNIT_PATHS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        map.clear();
+        map.shrink_to_fit();
+    });
+}
+
 /// A path from data made of absolute `M x y`, `L x y`, `Q x1 y1 x y`, `C x1 y1 x2 y2 x y` and `Z` commands (space
 /// separated), mapped by `(x, y) -> (ox + x * k, oy + y * k)`. Reading stops at the first command it does not know.
 pub fn path_data(d: &str, ox: f32, oy: f32, k: f32) -> Option<tiny_skia::Path> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    // Cache unit-scale (ox=0, oy=0, k=1) parsed paths keyed by (content hash, len) with exact-string verification.
-    // Avoids thousands of `f32::from_str` calls across repeated icons and the 40-path logo.
-    thread_local! {
-        static UNIT_PATHS: RefCell<HashMap<(u64, usize), (Box<str>, Option<tiny_skia::Path>)>> = RefCell::new(HashMap::new());
-    }
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     for &b in d.as_bytes() {
         h ^= u64::from(b);
@@ -218,8 +227,8 @@ fn parse_unit_path(d: &str) -> Option<tiny_skia::Path> {
     pb.finish()
 }
 
-/// Rasterize `g` into per-device-pixel RGB coverage over the device rect (x0, y0, w, h).
-pub(crate) fn coverage(g: &Glyph, scale: f32, x0: i32, y0: i32, w: i32, h: i32) -> Option<Vec<[u8; 3]>> {
+/// Rasterize `g` into per-device-pixel RGB coverage packed as `[r, g, b, 0]` over the device rect (x0, y0, w, h).
+pub(crate) fn coverage(g: &Glyph, scale: f32, x0: i32, y0: i32, w: i32, h: i32) -> Option<Vec<[u8; 4]>> {
     let sw = (w * 3) as u32;
     let mut acc = Mask::new(sw, h as u32)?;
     let mut tmp = Mask::new(sw, h as u32)?;
@@ -236,12 +245,12 @@ pub(crate) fn coverage(g: &Glyph, scale: f32, x0: i32, y0: i32, w: i32, h: i32) 
     // Five-tap subpixel filter (1 2 3 2 1) / 9 around each colour channel's subpixel.
     let m = acc.data();
     let sw = sw as i32;
-    let mut out = vec![[0u8; 3]; (w * h) as usize];
+    let mut out = vec![[0u8; 4]; (w * h) as usize];
     for y in 0..h {
         let row = &m[(y * sw) as usize..((y + 1) * sw) as usize];
         for x in 0..w {
-            let mut px = [0u8; 3];
-            for (c, v) in px.iter_mut().enumerate() {
+            let mut px = [0u8; 4];
+            for (c, v) in px[..3].iter_mut().enumerate() {
                 let s = x * 3 + c as i32;
                 let mut sum = 0u32;
                 for (k, wgt) in [(-2, 1u32), (-1, 2), (0, 3), (1, 2), (2, 1)] {

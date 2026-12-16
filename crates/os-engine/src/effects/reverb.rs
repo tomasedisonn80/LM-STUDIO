@@ -337,56 +337,6 @@ impl Coefs {
 // ---------------------------------------------------------------------------------------------------------------
 // Lines
 
-/// A line of fixed length: reads what was written `len` samples ago, then takes the new value.
-#[derive(Clone, Debug, Default)]
-struct Line {
-    buf: Vec<f32>,
-    pos: usize,
-}
-
-impl Line {
-    fn new(len: usize) -> Line {
-        Line { buf: vec![0.0; len.max(1)], pos: 0 }
-    }
-    #[inline]
-    fn out(&self) -> f32 {
-        self.buf[self.pos]
-    }
-    #[inline]
-    fn push(&mut self, v: f32) {
-        self.buf[self.pos] = v;
-        self.pos += 1;
-        if self.pos == self.buf.len() {
-            self.pos = 0;
-        }
-    }
-    /// A delay: the input `len` samples ago.
-    #[inline]
-    fn delay(&mut self, x: f32) -> f32 {
-        let y = self.out();
-        self.push(x);
-        y
-    }
-    /// An all-pass with forward `f` and feedback `b`.
-    #[inline]
-    fn allpass(&mut self, x: f32, f: f32, b: f32) -> f32 {
-        let y = self.out() - f * x;
-        self.push(b * y + x);
-        y
-    }
-    /// The value stored `k` writes ago, this sample's write counting as 1 (`k = 0`: the oldest).
-    /// Caller passes `k < self.buf.len()`.
-    #[inline]
-    fn tap(&self, k: usize) -> f32 {
-        let n = self.buf.len();
-        let idx = if self.pos >= k { self.pos - k } else { self.pos + n - k };
-        self.buf[idx]
-    }
-    fn clear(&mut self) {
-        self.buf.iter_mut().for_each(|v| *v = 0.0);
-    }
-}
-
 /// A history: the input `k` samples ago (k ≥ 1 before this sample's write, k ≥ 0 after it).
 #[derive(Clone, Debug, Default)]
 struct History {
@@ -398,14 +348,6 @@ struct History {
 impl History {
     fn new(len: usize) -> History {
         History { buf: vec![0.0; len.max(2)], w: 0 }
-    }
-    #[inline]
-    fn ago(&self, k: usize) -> f32 {
-        let n = self.buf.len();
-        let k = if k < n { k } else { k % n };
-        let d = k + 1;
-        let idx = if self.w >= d { self.w - d } else { self.w + n - d };
-        self.buf[idx]
     }
     /// Before this sample's write: the input `k` samples ago.
     #[inline]
@@ -433,8 +375,66 @@ impl History {
             self.w = 0;
         }
     }
-    fn clear(&mut self) {
-        self.buf.iter_mut().for_each(|v| *v = 0.0);
+}
+
+#[inline]
+fn line_out(buf: &[f32], pos: usize) -> f32 {
+    buf[pos]
+}
+
+#[inline]
+fn line_push(buf: &mut [f32], pos: &mut usize, v: f32) {
+    buf[*pos] = v;
+    *pos += 1;
+    if *pos == buf.len() {
+        *pos = 0;
+    }
+}
+
+#[inline]
+fn line_delay(buf: &mut [f32], pos: &mut usize, x: f32) -> f32 {
+    let y = line_out(buf, *pos);
+    line_push(buf, pos, x);
+    y
+}
+
+#[inline]
+fn line_allpass(buf: &mut [f32], pos: &mut usize, x: f32, f: f32, b: f32) -> f32 {
+    let y = line_out(buf, *pos) - f * x;
+    line_push(buf, pos, b * y + x);
+    y
+}
+
+#[inline]
+fn line_tap(buf: &[f32], pos: usize, k: usize) -> f32 {
+    let n = buf.len();
+    let idx = if pos >= k { pos - k } else { pos + n - k };
+    buf[idx]
+}
+
+#[inline]
+fn hist_ago(buf: &[f32], w: usize, k: usize) -> f32 {
+    let n = buf.len();
+    let k = if k < n { k } else { k % n };
+    let d = k + 1;
+    let idx = if w >= d { w - d } else { w + n - d };
+    buf[idx]
+}
+
+#[inline]
+fn hist_before(buf: &[f32], w: usize, k: usize) -> f32 {
+    let n = buf.len();
+    let k = if k < n { k } else { k % n };
+    let idx = if w >= k { w - k } else { w + n - k };
+    buf[idx]
+}
+
+#[inline]
+fn hist_push(buf: &mut [f32], w: &mut usize, v: f32) {
+    buf[*w] = v;
+    *w += 1;
+    if *w == buf.len() {
+        *w = 0;
     }
 }
 
@@ -464,11 +464,20 @@ pub struct Reverb {
     geom: Geometry,
     c: Coefs,
     room: Option<i32>,
-    lines: [Line; 12],
-    early: History,
+    allocated: bool,
+    asleep: bool,
+    quiet_frames: usize,
+    /// Single contiguous backing slab holding `lines[0..12]`, `early`, `mod_a`, `mod_b` (~116 KiB).
+    /// Allocated lazily on first audio and freed via `munmap` on `sleep_drain()`.
+    slab: Vec<f32>,
+    line_len: [usize; 12],
+    line_pos: [usize; 12],
+    early_len: usize,
+    early_w: usize,
+    mod_len: usize,
+    mod_a_w: usize,
+    mod_b_w: usize,
     pre: History,
-    mod_a: History,
-    mod_b: History,
     half_a: Half,
     half_b: Half,
     lp: f32,
@@ -486,20 +495,25 @@ impl Reverb {
         let irate = sample_rate.max(1) as i32;
         let geom = Geometry::new(settings.knobs[ROOM], irate);
         let c = Coefs::new(&settings, &geom, irate, bpm);
-        let mod_len = (0.004_535_147_5 * f64::from(irate)).ceil() as usize + 4;
-        let pre_len = c.predelay + 2;
-        let mut r = Reverb {
+        Reverb {
             irate,
             bpm,
             settings,
-            geom: geom.clone(),
+            geom,
             c,
             room: None,
-            lines: std::array::from_fn(|_| Line::default()),
-            early: History::new(1),
-            pre: History::new(pre_len),
-            mod_a: History::new(mod_len),
-            mod_b: History::new(mod_len),
+            allocated: false,
+            asleep: true,
+            quiet_frames: 0,
+            slab: Vec::new(),
+            line_len: [0; 12],
+            line_pos: [0; 12],
+            early_len: 0,
+            early_w: 0,
+            mod_len: 0,
+            mod_a_w: 0,
+            mod_b_w: 0,
+            pre: History::default(),
             half_a: Half::default(),
             half_b: Half::default(),
             lp: 0.0,
@@ -509,9 +523,7 @@ impl Reverb {
             depth: 0.0,
             ramp: None,
             peak: 0.0,
-        };
-        r.size_lines();
-        r
+        }
     }
 
     pub fn from_state(state: &[u8], sample_rate: u32) -> Option<Reverb> {
@@ -526,18 +538,103 @@ impl Reverb {
         &self.c
     }
 
+    /// True when the reverb tail has decayed below -140 dB and no level ramp or tank modulation is active.
+    #[inline]
+    pub fn is_quiet(&self) -> bool {
+        self.asleep && self.ramp.is_none() && self.depth == 0.0 && self.c.target == 0.0
+    }
+
+    /// Splits `slab` into disjoint mutable slices for the 12 delay lines, early history, and mod histories.
+    #[inline(always)]
+    fn split_slab<'a>(
+        slab: &'a mut [f32],
+        line_len: &[usize; 12],
+        early_len: usize,
+        mod_len: usize,
+    ) -> ([&'a mut [f32]; 12], &'a mut [f32], &'a mut [f32], &'a mut [f32]) {
+        let (b0, r) = slab.split_at_mut(line_len[0]);
+        let (b1, r) = r.split_at_mut(line_len[1]);
+        let (b2, r) = r.split_at_mut(line_len[2]);
+        let (b3, r) = r.split_at_mut(line_len[3]);
+        let (b4, r) = r.split_at_mut(line_len[4]);
+        let (b5, r) = r.split_at_mut(line_len[5]);
+        let (b6, r) = r.split_at_mut(line_len[6]);
+        let (b7, r) = r.split_at_mut(line_len[7]);
+        let (b8, r) = r.split_at_mut(line_len[8]);
+        let (b9, r) = r.split_at_mut(line_len[9]);
+        let (b10, r) = r.split_at_mut(line_len[10]);
+        let (b11, r) = r.split_at_mut(line_len[11]);
+        let (eb, r) = r.split_at_mut(early_len);
+        let (mab, r) = r.split_at_mut(mod_len);
+        let (mbb, _) = r.split_at_mut(mod_len);
+        ([b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11], eb, mab, mbb)
+    }
+
+    /// Allocates delay lines and histories lazily on first non-silent audio in one contiguous slab.
+    #[inline]
+    fn ensure_allocated(&mut self) {
+        if self.allocated {
+            return;
+        }
+        let room = self.settings.knobs[ROOM];
+        self.room = Some(room);
+        self.geom = Geometry::new(room, self.irate);
+        self.line_len = self.geom.lengths.map(|l| l.max(1));
+        self.line_pos = [0; 12];
+        let (ol, or, _, _) = self.geom.early;
+        self.early_len = (ol.max(or) + 2).max(2);
+        self.early_w = 0;
+        self.mod_len = ((0.004_535_147_5 * f64::from(self.irate)).ceil() as usize + 4).max(2);
+        self.mod_a_w = 0;
+        self.mod_b_w = 0;
+        let total: usize = self.line_len.iter().sum::<usize>() + self.early_len + self.mod_len * 2;
+        self.slab = vec![0.0; total];
+        self.pre = History::new(self.c.predelay + 2);
+        self.allocated = true;
+    }
+
+    /// Minimum consecutive silent input+wet frames required to guarantee the tank and pre-delay are fully drained.
+    #[inline]
+    fn min_flush_frames(&self) -> usize {
+        let (ol, or, _, _) = self.geom.early;
+        self.c.predelay + ol.max(or) + self.geom.lengths.iter().sum::<usize>() + 256
+    }
+
+    /// Advances the modulation LFO phase while sleeping so modulation stays phase-coherent on wake.
+    #[inline]
+    fn advance_sleep_phase(&mut self, n: usize) {
+        if self.c.step > 0.0 && n > 0 {
+            let ph = f64::from(self.ph) + f64::from(self.c.step) * n as f64;
+            self.ph = (ph - ph.floor()) as f32;
+        }
+    }
+
     /// Lines for the current room size: cleared whenever the size differs from the one last used.
     fn size_lines(&mut self) {
         let room = self.settings.knobs[ROOM];
         if self.room == Some(room) {
             return;
         }
-        self.room = Some(room);
         self.geom = Geometry::new(room, self.irate);
-        self.lines = std::array::from_fn(|i| Line::new(self.geom.lengths[i]));
+        if !self.allocated {
+            return;
+        }
+        // Preserve existing mod_a/mod_b histories across room resize.
+        let old_mod_off = self.line_len.iter().sum::<usize>() + self.early_len;
+        let mod_len = self.mod_len;
+        let new_line_len = self.geom.lengths.map(|l| l.max(1));
         let (ol, or, _, _) = self.geom.early;
-        self.early = History::new(ol.max(or) + 2);
-        self.early.clear();
+        let new_early_len = (ol.max(or) + 2).max(2);
+        let new_mod_off: usize = new_line_len.iter().sum::<usize>() + new_early_len;
+        let mut new_slab = vec![0.0; new_mod_off + mod_len * 2];
+        new_slab[new_mod_off..new_mod_off + mod_len * 2]
+            .copy_from_slice(&self.slab[old_mod_off..old_mod_off + mod_len * 2]);
+        self.room = Some(room);
+        self.line_len = new_line_len;
+        self.line_pos = [0; 12];
+        self.early_len = new_early_len;
+        self.early_w = 0;
+        self.slab = new_slab;
     }
 
     /// New settings (from the editor or the host). Levels glide when they change.
@@ -580,18 +677,30 @@ impl Reverb {
         }
     }
 
-    /// Empties every line and filter (the modulation's phase runs on).
-    pub fn clear(&mut self) {
-        self.lines.iter_mut().for_each(Line::clear);
-        self.early.clear();
-        self.pre.clear();
-        self.mod_a.clear();
-        self.mod_b.clear();
+    /// Releases delay lines and clears filters when a silent tail drains without resetting settled modulation depth.
+    fn sleep_drain(&mut self) {
+        if self.allocated {
+            self.slab = Vec::new();
+            self.pre = History::default();
+            self.line_pos = [0; 12];
+            self.early_w = 0;
+            self.mod_a_w = 0;
+            self.mod_b_w = 0;
+            self.allocated = false;
+            self.room = None;
+        }
         self.half_a = Half::default();
         self.half_b = Half::default();
         self.lp = 0.0;
         self.lc_x = 0.0;
         self.lc_a = 0.0;
+        self.asleep = true;
+        self.quiet_frames = 0;
+    }
+
+    /// Empties every line and filter (the modulation's phase runs on).
+    pub fn clear(&mut self) {
+        self.sleep_drain();
         self.depth = 0.0;
     }
 
@@ -633,37 +742,45 @@ impl Reverb {
             (nu, sweep - nu as f32)
         };
 
+        let (lb, eb, mab, mbb) = Self::split_slab(&mut self.slab, &self.line_len, self.early_len, self.mod_len);
+        let lp = &mut self.line_pos;
+
         // 2. Early reflections.
         let (ol, or, gl, gr) = self.geom.early;
-        let er_l = self.early.before(ol) * gl;
-        let er_r = self.early.before(or) * gr;
+        let er_l = hist_before(eb, self.early_w, ol) * gl;
+        let er_r = hist_before(eb, self.early_w, or) * gr;
 
         // 3. Tank.
         let pre = self.pre.before(c.predelay) + 1e-20;
-        let l = &mut self.lines;
-        let x = l[11].out() * c.decay;
+        let x = line_out(lb[11], lp[11]) * c.decay;
         let y = if modulated {
-            half(&mut self.half_a, x, pre, c, &mut self.mod_a, n, f)
+            half(&mut self.half_a, x, pre, c, mab, &mut self.mod_a_w, n, f)
         } else {
-            half_unmod(&mut self.half_a, x, pre, c, &mut self.mod_a)
+            half_unmod(&mut self.half_a, x, pre, c, mab, &mut self.mod_a_w)
         };
-        let y = l[4].allpass(y, c.t0, c.t0);
-        let y = l[5].delay(y) * c.decay;
-        let y = l[6].allpass(y, c.t1, c.t1);
-        l[7].push(y);
-        let x = l[7].out() * c.decay;
+        let y = line_allpass(lb[4], &mut lp[4], y, c.t0, c.t0);
+        let y = line_delay(lb[5], &mut lp[5], y) * c.decay;
+        let y = line_allpass(lb[6], &mut lp[6], y, c.t1, c.t1);
+        line_push(lb[7], &mut lp[7], y);
+        let x = line_out(lb[7], lp[7]) * c.decay;
         let y = if modulated {
-            half(&mut self.half_b, x, pre, c, &mut self.mod_b, n, f)
+            half(&mut self.half_b, x, pre, c, mbb, &mut self.mod_b_w, n, f)
         } else {
-            half_unmod(&mut self.half_b, x, pre, c, &mut self.mod_b)
+            half_unmod(&mut self.half_b, x, pre, c, mbb, &mut self.mod_b_w)
         };
-        let y = l[8].allpass(y, c.t0, c.t0);
-        let y = l[9].delay(y) * c.decay;
-        let y = l[10].allpass(y, c.t1, c.t1);
-        l[11].push(y);
+        let y = line_allpass(lb[8], &mut lp[8], y, c.t0, c.t0);
+        let y = line_delay(lb[9], &mut lp[9], y) * c.decay;
+        let y = line_allpass(lb[10], &mut lp[10], y, c.t1, c.t1);
+        line_push(lb[11], &mut lp[11], y);
 
-        let tl = |i: usize| l[self.geom.taps_l[i].0].tap(self.geom.taps_l[i].1);
-        let tr = |i: usize| l[self.geom.taps_r[i].0].tap(self.geom.taps_r[i].1);
+        let tl = |i: usize| {
+            let (li, off) = self.geom.taps_l[i];
+            line_tap(lb[li], lp[li], off)
+        };
+        let tr = |i: usize| {
+            let (li, off) = self.geom.taps_r[i];
+            line_tap(lb[li], lp[li], off)
+        };
         let left = (((tl(0) - c.c025 * tl(1)) - c.c07 * tl(2)) - c.c02 * tl(3)) + c.c06 * tl(4) + tl(5) + c.c05 * tl(6);
         let right = ((((c.c025 * tr(0) + tr(1)) - c.c07 * tr(2)) - c.c02 * tr(3)) - c.c06 * tr(4)) + tr(5) + c.c05 * tr(6);
 
@@ -674,11 +791,11 @@ impl Reverb {
         self.lc_x = x;
         self.lc_a = a;
         let mut x = if c.low_cut != 0.0 { (x - a) * 0.5 + 1e-30 } else { x };
-        x = l[0].allpass(x, c.diffuser, c.diffuser);
-        self.early.push(x);
-        x = l[1].allpass(x, c.diffuser, c.diffuser);
-        x = l[2].allpass(x, c.diffuser, c.diffuser);
-        x = l[3].allpass(x, c.diffuser, c.diffuser);
+        x = line_allpass(lb[0], &mut lp[0], x, c.diffuser, c.diffuser);
+        hist_push(eb, &mut self.early_w, x);
+        x = line_allpass(lb[1], &mut lp[1], x, c.diffuser, c.diffuser);
+        x = line_allpass(lb[2], &mut lp[2], x, c.diffuser, c.diffuser);
+        x = line_allpass(lb[3], &mut lp[3], x, c.diffuser, c.diffuser);
         self.pre.push(x);
 
         (er_l, er_r, left, right)
@@ -687,6 +804,10 @@ impl Reverb {
     /// One stereo frame through the reverb.
     #[inline]
     pub fn frame(&mut self, il: f32, ir: f32) -> (f32, f32) {
+        self.ensure_allocated();
+        self.fit_predelay();
+        self.asleep = false;
+        self.quiet_frames = 0;
         let m = if self.c.mid_side { il - ir } else { il + ir };
         let (el, er, wl, wr) = self.tick(m);
         let (dry, e, w) = match &mut self.ramp {
@@ -716,9 +837,9 @@ impl Reverb {
         (ol, or)
     }
 
-    /// Makes room for the pre-delay in force (allocates only when it grew).
+    /// Makes room for the pre-delay in force (allocates only when already active and it grew).
     fn fit_predelay(&mut self) {
-        if self.pre.buf.len() < self.c.predelay + 1 {
+        if self.allocated && self.pre.buf.len() < self.c.predelay + 1 {
             self.pre.grow(self.c.predelay + 1);
         }
     }
@@ -726,10 +847,11 @@ impl Reverb {
     /// Register-resident, wrap-free chunked static block processor (no active level ramp) shared by split and
     /// interleaved stereo entry points. Splits each 64-frame chunk into decoupled passes (Input/Diffusers -> Early/Pre
     /// -> Tank A -> Tank B -> 14-tap Output Mix) so each inner loop has <= 7 live pointers and zero wrap branches.
+    /// Returns this block's wet+early peak amplitude.
     #[inline(always)]
-    fn process_static_pairs(&mut self, n_frames: usize, mut get: impl FnMut(usize) -> (f32, f32), mut put: impl FnMut(usize, f32, f32)) {
+    fn process_static_pairs(&mut self, n_frames: usize, mut get: impl FnMut(usize) -> (f32, f32), mut put: impl FnMut(usize, f32, f32)) -> f32 {
         if n_frames == 0 {
-            return;
+            return 0.0;
         }
         const CHUNK: usize = 64;
         let modulated = self.depth != 0.0 || self.c.target != 0.0;
@@ -738,24 +860,25 @@ impl Reverb {
         let taps_l = self.geom.taps_l;
         let taps_r = self.geom.taps_r;
 
-        let [l0, l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11] = &mut self.lines;
-        let (n0, mut p0, b0) = (l0.buf.len(), l0.pos, &mut l0.buf[..]);
-        let (n1, mut p1, b1) = (l1.buf.len(), l1.pos, &mut l1.buf[..]);
-        let (n2, mut p2, b2) = (l2.buf.len(), l2.pos, &mut l2.buf[..]);
-        let (n3, mut p3, b3) = (l3.buf.len(), l3.pos, &mut l3.buf[..]);
-        let (n4, mut p4, b4) = (l4.buf.len(), l4.pos, &mut l4.buf[..]);
-        let (n5, mut p5, b5) = (l5.buf.len(), l5.pos, &mut l5.buf[..]);
-        let (n6, mut p6, b6) = (l6.buf.len(), l6.pos, &mut l6.buf[..]);
-        let (n7, mut p7, b7) = (l7.buf.len(), l7.pos, &mut l7.buf[..]);
-        let (n8, mut p8, b8) = (l8.buf.len(), l8.pos, &mut l8.buf[..]);
-        let (n9, mut p9, b9) = (l9.buf.len(), l9.pos, &mut l9.buf[..]);
-        let (n10, mut p10, b10) = (l10.buf.len(), l10.pos, &mut l10.buf[..]);
-        let (n11, mut p11, b11) = (l11.buf.len(), l11.pos, &mut l11.buf[..]);
+        let ([b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11], eb, mab, mbb) =
+            Self::split_slab(&mut self.slab, &self.line_len, self.early_len, self.mod_len);
+        let (n0, mut p0) = (b0.len(), self.line_pos[0]);
+        let (n1, mut p1) = (b1.len(), self.line_pos[1]);
+        let (n2, mut p2) = (b2.len(), self.line_pos[2]);
+        let (n3, mut p3) = (b3.len(), self.line_pos[3]);
+        let (n4, mut p4) = (b4.len(), self.line_pos[4]);
+        let (n5, mut p5) = (b5.len(), self.line_pos[5]);
+        let (n6, mut p6) = (b6.len(), self.line_pos[6]);
+        let (n7, mut p7) = (b7.len(), self.line_pos[7]);
+        let (n8, mut p8) = (b8.len(), self.line_pos[8]);
+        let (n9, mut p9) = (b9.len(), self.line_pos[9]);
+        let (n10, mut p10) = (b10.len(), self.line_pos[10]);
+        let (n11, mut p11) = (b11.len(), self.line_pos[11]);
 
-        let (en, mut ew, eb) = (self.early.buf.len(), self.early.w, &mut self.early.buf[..]);
+        let (en, mut ew) = (eb.len(), self.early_w);
         let (pn, mut pw, pb) = (self.pre.buf.len(), self.pre.w, &mut self.pre.buf[..]);
-        let (man, mut maw, mab) = (self.mod_a.buf.len(), self.mod_a.w, &mut self.mod_a.buf[..]);
-        let (mbn, mut mbw, mbb) = (self.mod_b.buf.len(), self.mod_b.w, &mut self.mod_b.buf[..]);
+        let (man, mut maw) = (mab.len(), self.mod_a_w);
+        let (mbn, mut mbw) = (mbb.len(), self.mod_b_w);
 
         let mut el_i = (ew + en - (ol_off % en)) % en;
         let mut er_i = (ew + en - (or_off % en)) % en;
@@ -810,7 +933,7 @@ impl Reverb {
         let mut lc_a = self.lc_a;
         let mut ph = self.ph;
         let mut depth = self.depth;
-        let mut peak = self.peak;
+        let mut peak = 0.0f32;
 
         let has_low_cut = c.low_cut != 0.0;
         let e = c.early;
@@ -822,17 +945,25 @@ impl Reverb {
         let dry = c.dry;
         let mid_side = c.mid_side;
 
+        #[cfg(target_arch = "x86_64")]
+        let use_avx2 = std::arch::is_x86_feature_detected!("avx2");
+
         let (ss, cs) = (c.step_sin, c.step_cos);
         let (mut ms, mut mc) = if modulated { (f64::from(ph) * 2.0 * PI).sin_cos() } else { (0.0, 1.0) };
 
         let mut in_l = [0.0f32; CHUNK];
         let mut in_r = [0.0f32; CHUNK];
+        let mut diff_in = [0.0f32; CHUNK];
         let mut early_in = [0.0f32; CHUNK];
         let mut pre_in = [0.0f32; CHUNK];
         let mut er_l = [0.0f32; CHUNK];
         let mut er_r = [0.0f32; CHUNK];
         let mut pre_buf = [0.0f32; CHUNK];
         let mut xb_in = [0.0f32; CHUNK];
+        let mut ya_buf = [0.0f32; CHUNK];
+        let mut yb_buf = [0.0f32; CHUNK];
+        let mut out_l = [0.0f32; CHUNK];
+        let mut out_r = [0.0f32; CHUNK];
         let mut nu_buf = [0usize; CHUNK];
         let mut f_buf = [0.0f32; CHUNK];
 
@@ -856,20 +987,12 @@ impl Reverb {
                     *in_r.get_unchecked_mut(i) = ir;
                 }
 
-                // Pass 1a: Input LP/LC + 4 input diffusers (b0..b3) -> early_in, pre_in (depends only on input).
+                // Pass 1a-i: Serial 1-pole input LP + LC filter into `diff_in[0..k]`.
                 {
-                    let mut j = 0;
-                    while j < k {
-                        let step = (k - j).min(n0 - p0).min(n1 - p1).min(n2 - p2).min(n3 - p3);
-                        let pb0 = b0.as_mut_ptr().add(p0);
-                        let pb1 = b1.as_mut_ptr().add(p1);
-                        let pb2 = b2.as_mut_ptr().add(p2);
-                        let pb3 = b3.as_mut_ptr().add(p3);
-                        let df = c.diffuser;
-                        let hc = c.high_cut;
-                        let lc = c.low_cut;
-                        for u in 0..step {
-                            let idx = j + u;
+                    let hc = c.high_cut;
+                    let lc = c.low_cut;
+                    if !has_low_cut {
+                        for idx in 0..k {
                             let il = *in_l.get_unchecked(idx);
                             let ir = *in_r.get_unchecked(idx);
                             let m = if mid_side { il - ir } else { il + ir };
@@ -878,20 +1001,58 @@ impl Reverb {
                             let a = (x - lc_a) * lc + lc_x;
                             lc_x = x;
                             lc_a = a;
-                            let mut x = if has_low_cut { (x - a) * 0.5 + 1e-30 } else { x };
+                            *diff_in.get_unchecked_mut(idx) = x;
+                        }
+                    } else {
+                        for idx in 0..k {
+                            let il = *in_l.get_unchecked(idx);
+                            let ir = *in_r.get_unchecked(idx);
+                            let m = if mid_side { il - ir } else { il + ir };
+                            let x = ((m + 1e-30) - lp) * hc + lp;
+                            lp = x;
+                            let a = (x - lc_a) * lc + lc_x;
+                            lc_x = x;
+                            lc_a = a;
+                            *diff_in.get_unchecked_mut(idx) = (x - a) * 0.5 + 1e-30;
+                        }
+                    }
+                }
+
+                // Pass 1a-ii: 4 input diffusers (b0..b3) -> early_in, pre_in (8-wide bit-exact AVX2 / 4-wide NEON).
+                {
+                    let mut j = 0;
+                    let df = c.diffuser;
+                    while j < k {
+                        let step = (k - j).min(n0 - p0).min(n1 - p1).min(n2 - p2).min(n3 - p3);
+                        let pb0 = b0.as_mut_ptr().add(p0);
+                        let pb1 = b1.as_mut_ptr().add(p1);
+                        let pb2 = b2.as_mut_ptr().add(p2);
+                        let pb3 = b3.as_mut_ptr().add(p3);
+                        let pin = diff_in.as_ptr().add(j);
+                        let pei = early_in.as_mut_ptr().add(j);
+                        let ppi = pre_in.as_mut_ptr().add(j);
+                        let mut u = 0;
+                        #[cfg(target_arch = "x86_64")]
+                        if use_avx2 && step >= 8 {
+                            u = diffusers_step_avx2(pin, pb0, pb1, pb2, pb3, pei, ppi, df, step);
+                        }
+                        #[cfg(target_arch = "aarch64")]
+                        if step >= 4 {
+                            u = diffusers_step_neon(pin, pb0, pb1, pb2, pb3, pei, ppi, df, step);
+                        }
+                        while u < step {
+                            let x = *pin.add(u);
                             let y0 = *pb0.add(u) - df * x;
                             *pb0.add(u) = df * y0 + x;
-                            *early_in.get_unchecked_mut(idx) = y0;
-                            x = y0;
-                            let y1 = *pb1.add(u) - df * x;
-                            *pb1.add(u) = df * y1 + x;
-                            x = y1;
-                            let y2 = *pb2.add(u) - df * x;
-                            *pb2.add(u) = df * y2 + x;
-                            x = y2;
-                            let y3 = *pb3.add(u) - df * x;
-                            *pb3.add(u) = df * y3 + x;
-                            *pre_in.get_unchecked_mut(idx) = y3;
+                            *pei.add(u) = y0;
+                            let y1 = *pb1.add(u) - df * y0;
+                            *pb1.add(u) = df * y1 + y0;
+                            let y2 = *pb2.add(u) - df * y1;
+                            *pb2.add(u) = df * y2 + y1;
+                            let y3 = *pb3.add(u) - df * y2;
+                            *pb3.add(u) = df * y3 + y2;
+                            *ppi.add(u) = y3;
+                            u += 1;
                         }
                         adv(&mut p0, step, n0);
                         adv(&mut p1, step, n1);
@@ -985,338 +1146,256 @@ impl Reverb {
                     }
                 }
 
-                // Pass 2: Tank A + Tank B combined in bit-exact 2-lane SSE2 lockstep (lane 0 = Tank A, lane 1 = Tank B).
-                // Safe because Tank B reads snapshotted `xb_in` (from `b7` before Tank A writes `b7`), and Tank A reads
-                // old `b11[p11 + u]` at the top of each sample before Tank B overwrites `b11[p11 + u]` at the bottom.
-                #[cfg(target_arch = "x86_64")]
+                // Pass 2a: Serial 2-lane shelf + damping IIR for Tank A (from old b11) and Tank B (from xb_in)
+                // into `ya_buf[0..k]` and `yb_buf[0..k]`, updating `mod_a`/`mod_b` ring buffers.
                 {
-                    use std::arch::x86_64::*;
-                    let mut j = 0;
-                    let decay_v = _mm_set1_ps(c.decay);
-                    let shelf_v = _mm_set1_ps(c.shelf);
-                    let sgain_v = _mm_set1_ps(c.shelf_gain);
-                    let damp_v = _mm_set1_ps(c.damping);
-                    let t0_v = _mm_set1_ps(c.t0);
-                    let t1_v = _mm_set1_ps(c.t1);
-                    let mut hx_v = _mm_set_ps(0.0, 0.0, hb.x, ha.x);
-                    let mut hs_v = _mm_set_ps(0.0, 0.0, hb.s, ha.s);
-                    let mut hd_v = _mm_set_ps(0.0, 0.0, hb.d, ha.d);
-
-                    if !modulated {
-                        while j < k {
-                            let step = (k - j)
-                                .min(n4 - p4).min(n5 - p5).min(n6 - p6).min(n7 - p7)
-                                .min(n8 - p8).min(n9 - p9).min(n10 - p10).min(n11 - p11)
-                                .min(man - maw).min(mbn - mbw);
-                            let pb4 = b4.as_mut_ptr().add(p4);
-                            let pb5 = b5.as_mut_ptr().add(p5);
-                            let pb6 = b6.as_mut_ptr().add(p6);
-                            let pb7 = b7.as_mut_ptr().add(p7);
-                            let pb8 = b8.as_mut_ptr().add(p8);
-                            let pb9 = b9.as_mut_ptr().add(p9);
-                            let pb10 = b10.as_mut_ptr().add(p10);
-                            let pb11 = b11.as_mut_ptr().add(p11);
-                            let pma = mab.as_mut_ptr().add(maw);
-                            let pmb = mbb.as_mut_ptr().add(mbw);
-                            for u in 0..step {
-                                let idx = j + u;
-                                let x_in = _mm_unpacklo_ps(_mm_load_ss(pb11.add(u)), _mm_load_ss(xb_in.as_ptr().add(idx)));
-                                let xv = _mm_mul_ps(x_in, decay_v);
-                                let sv = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(xv, hs_v), shelf_v), hx_v);
-                                hx_v = xv;
-                                hs_v = sv;
-                                let pre_v = _mm_set1_ps(*pre_buf.get_unchecked(idx));
-                                let sum = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_add_ps(sv, xv), sgain_v), xv), pre_v);
-                                let yv = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(sum, hd_v), damp_v), hd_v);
-                                hd_v = yv;
-                                _mm_store_ss(pma.add(u), yv);
-                                _mm_store_ss(pmb.add(u), _mm_shuffle_ps::<0x55>(yv, yv));
-
-                                let b48 = _mm_unpacklo_ps(_mm_load_ss(pb4.add(u)), _mm_load_ss(pb8.add(u)));
-                                let y48 = _mm_sub_ps(b48, _mm_mul_ps(t0_v, yv));
-                                let w48 = _mm_add_ps(_mm_mul_ps(t0_v, y48), yv);
-                                _mm_store_ss(pb4.add(u), w48);
-                                _mm_store_ss(pb8.add(u), _mm_shuffle_ps::<0x55>(w48, w48));
-
-                                let b59 = _mm_unpacklo_ps(_mm_load_ss(pb5.add(u)), _mm_load_ss(pb9.add(u)));
-                                let y59 = _mm_mul_ps(b59, decay_v);
-                                _mm_store_ss(pb5.add(u), y48);
-                                _mm_store_ss(pb9.add(u), _mm_shuffle_ps::<0x55>(y48, y48));
-
-                                let b610 = _mm_unpacklo_ps(_mm_load_ss(pb6.add(u)), _mm_load_ss(pb10.add(u)));
-                                let y610 = _mm_sub_ps(b610, _mm_mul_ps(t1_v, y59));
-                                let w610 = _mm_add_ps(_mm_mul_ps(t1_v, y610), y59);
-                                _mm_store_ss(pb6.add(u), w610);
-                                _mm_store_ss(pb10.add(u), _mm_shuffle_ps::<0x55>(w610, w610));
-
-                                _mm_store_ss(pb7.add(u), y610);
-                                _mm_store_ss(pb11.add(u), _mm_shuffle_ps::<0x55>(y610, y610));
-                            }
-                            adv(&mut p4, step, n4);
-                            adv(&mut p5, step, n5);
-                            adv(&mut p6, step, n6);
-                            adv(&mut p7, step, n7);
-                            adv(&mut p8, step, n8);
-                            adv(&mut p9, step, n9);
-                            adv(&mut p10, step, n10);
-                            adv(&mut p11, step, n11);
-                            adv(&mut maw, step, man);
-                            adv(&mut mbw, step, mbn);
-                            j += step;
-                        }
-                    } else {
-                        while j < k {
-                            let step = (k - j)
-                                .min(n4 - p4).min(n5 - p5).min(n6 - p6).min(n7 - p7)
-                                .min(n8 - p8).min(n9 - p9).min(n10 - p10).min(n11 - p11);
-                            let pb4 = b4.as_mut_ptr().add(p4);
-                            let pb5 = b5.as_mut_ptr().add(p5);
-                            let pb6 = b6.as_mut_ptr().add(p6);
-                            let pb7 = b7.as_mut_ptr().add(p7);
-                            let pb8 = b8.as_mut_ptr().add(p8);
-                            let pb9 = b9.as_mut_ptr().add(p9);
-                            let pb10 = b10.as_mut_ptr().add(p10);
-                            let pb11 = b11.as_mut_ptr().add(p11);
-                            for u in 0..step {
-                                let idx = j + u;
-                                let x_in = _mm_unpacklo_ps(_mm_load_ss(pb11.add(u)), _mm_load_ss(xb_in.as_ptr().add(idx)));
-                                let xv = _mm_mul_ps(x_in, decay_v);
-                                let sv = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(xv, hs_v), shelf_v), hx_v);
-                                hx_v = xv;
-                                hs_v = sv;
-                                let pre_v = _mm_set1_ps(*pre_buf.get_unchecked(idx));
-                                let sum = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_add_ps(sv, xv), sgain_v), xv), pre_v);
-                                let y0v = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(sum, hd_v), damp_v), hd_v);
-                                hd_v = y0v;
-                                _mm_store_ss(mab.as_mut_ptr().add(maw), y0v);
-                                _mm_store_ss(mbb.as_mut_ptr().add(mbw), _mm_shuffle_ps::<0x55>(y0v, y0v));
-                                maw += 1;
-                                if maw == man { maw = 0; }
-                                mbw += 1;
-                                if mbw == mbn { mbw = 0; }
-                                let nu = *nu_buf.get_unchecked(idx);
-                                let f = *f_buf.get_unchecked(idx);
-                                let da0 = (if nu < man { nu } else { nu % man }) + 1;
-                                let da1 = (if nu + 1 < man { nu + 1 } else { (nu + 1) % man }) + 1;
-                                let ia0 = if maw >= da0 { maw - da0 } else { maw + man - da0 };
-                                let ia1 = if maw >= da1 { maw - da1 } else { maw + man - da1 };
-                                let db0 = (if nu < mbn { nu } else { nu % mbn }) + 1;
-                                let db1 = (if nu + 1 < mbn { nu + 1 } else { (nu + 1) % mbn }) + 1;
-                                let ib0 = if mbw >= db0 { mbw - db0 } else { mbw + mbn - db0 };
-                                let ib1 = if mbw >= db1 { mbw - db1 } else { mbw + mbn - db1 };
-                                let s0 = _mm_unpacklo_ps(_mm_load_ss(mab.as_ptr().add(ia0)), _mm_load_ss(mbb.as_ptr().add(ib0)));
-                                let s1 = _mm_unpacklo_ps(_mm_load_ss(mab.as_ptr().add(ia1)), _mm_load_ss(mbb.as_ptr().add(ib1)));
-                                let fv = _mm_set1_ps(f);
-                                let omfv = _mm_set1_ps(1.0 - f);
-                                let yv = _mm_add_ps(_mm_mul_ps(fv, s1), _mm_mul_ps(omfv, s0));
-
-                                let b48 = _mm_unpacklo_ps(_mm_load_ss(pb4.add(u)), _mm_load_ss(pb8.add(u)));
-                                let y48 = _mm_sub_ps(b48, _mm_mul_ps(t0_v, yv));
-                                let w48 = _mm_add_ps(_mm_mul_ps(t0_v, y48), yv);
-                                _mm_store_ss(pb4.add(u), w48);
-                                _mm_store_ss(pb8.add(u), _mm_shuffle_ps::<0x55>(w48, w48));
-
-                                let b59 = _mm_unpacklo_ps(_mm_load_ss(pb5.add(u)), _mm_load_ss(pb9.add(u)));
-                                let y59 = _mm_mul_ps(b59, decay_v);
-                                _mm_store_ss(pb5.add(u), y48);
-                                _mm_store_ss(pb9.add(u), _mm_shuffle_ps::<0x55>(y48, y48));
-
-                                let b610 = _mm_unpacklo_ps(_mm_load_ss(pb6.add(u)), _mm_load_ss(pb10.add(u)));
-                                let y610 = _mm_sub_ps(b610, _mm_mul_ps(t1_v, y59));
-                                let w610 = _mm_add_ps(_mm_mul_ps(t1_v, y610), y59);
-                                _mm_store_ss(pb6.add(u), w610);
-                                _mm_store_ss(pb10.add(u), _mm_shuffle_ps::<0x55>(w610, w610));
-
-                                _mm_store_ss(pb7.add(u), y610);
-                                _mm_store_ss(pb11.add(u), _mm_shuffle_ps::<0x55>(y610, y610));
-                            }
-                            adv(&mut p4, step, n4);
-                            adv(&mut p5, step, n5);
-                            adv(&mut p6, step, n6);
-                            adv(&mut p7, step, n7);
-                            adv(&mut p8, step, n8);
-                            adv(&mut p9, step, n9);
-                            adv(&mut p10, step, n10);
-                            adv(&mut p11, step, n11);
-                            j += step;
-                        }
-                    }
-                    let mut tmp = [0.0f32; 4];
-                    _mm_storeu_ps(tmp.as_mut_ptr(), hx_v);
-                    (ha.x, hb.x) = (tmp[0], tmp[1]);
-                    _mm_storeu_ps(tmp.as_mut_ptr(), hs_v);
-                    (ha.s, hb.s) = (tmp[0], tmp[1]);
-                    _mm_storeu_ps(tmp.as_mut_ptr(), hd_v);
-                    (ha.d, hb.d) = (tmp[0], tmp[1]);
-                }
-
-                #[cfg(not(target_arch = "x86_64"))]
-                {
-                    // Pass 2a: Tank A (reads untouched b11[p11..], updates b4..b7 and mod_a).
                     let mut p11_r = p11;
                     let mut j = 0;
-                    let decay = c.decay;
-                    let shelf = c.shelf;
-                    let sgain = c.shelf_gain;
-                    let damp = c.damping;
-                    let t0 = c.t0;
-                    let t1 = c.t1;
-                    if !modulated {
-                        while j < k {
-                            let step = (k - j).min(n11 - p11_r).min(n4 - p4).min(n5 - p5).min(n6 - p6).min(n7 - p7).min(man - maw);
-                            let pr11 = b11.as_ptr().add(p11_r);
-                            let pb4 = b4.as_mut_ptr().add(p4);
-                            let pb5 = b5.as_mut_ptr().add(p5);
-                            let pb6 = b6.as_mut_ptr().add(p6);
-                            let pb7 = b7.as_mut_ptr().add(p7);
-                            let pma = mab.as_mut_ptr().add(maw);
-                            for u in 0..step {
-                                let xa = *pr11.add(u) * decay;
-                                let sa = (xa - ha.s) * shelf + ha.x;
-                                ha.x = xa;
-                                ha.s = sa;
-                                let ya = (((sa + xa) * sgain + xa + *pre_buf.get_unchecked(j + u)) - ha.d) * damp + ha.d;
-                                ha.d = ya;
-                                *pma.add(u) = ya;
+                    #[cfg(target_arch = "x86_64")]
+                    {
+                        use std::arch::x86_64::*;
+                        let decay_v = _mm_set1_ps(c.decay);
+                        let shelf_v = _mm_set1_ps(c.shelf);
+                        let sgain_v = _mm_set1_ps(c.shelf_gain);
+                        let damp_v = _mm_set1_ps(c.damping);
+                        let mut hx_v = _mm_set_ps(0.0, 0.0, hb.x, ha.x);
+                        let mut hs_v = _mm_set_ps(0.0, 0.0, hb.s, ha.s);
+                        let mut hd_v = _mm_set_ps(0.0, 0.0, hb.d, ha.d);
 
-                                let y4 = *pb4.add(u) - t0 * ya;
-                                *pb4.add(u) = t0 * y4 + ya;
-                                let y5 = *pb5.add(u) * decay;
-                                *pb5.add(u) = y4;
-                                let y6 = *pb6.add(u) - t1 * y5;
-                                *pb6.add(u) = t1 * y6 + y5;
-                                *pb7.add(u) = y6;
+                        if !modulated {
+                            while j < k {
+                                let step = (k - j).min(n11 - p11_r).min(man - maw).min(mbn - mbw);
+                                let pr11 = b11.as_ptr().add(p11_r);
+                                let pma = mab.as_mut_ptr().add(maw);
+                                let pmb = mbb.as_mut_ptr().add(mbw);
+                                for u in 0..step {
+                                    let idx = j + u;
+                                    let x_in = _mm_unpacklo_ps(_mm_load_ss(pr11.add(u)), _mm_load_ss(xb_in.as_ptr().add(idx)));
+                                    let xv = _mm_mul_ps(x_in, decay_v);
+                                    let sv = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(xv, hs_v), shelf_v), hx_v);
+                                    hx_v = xv;
+                                    hs_v = sv;
+                                    let pre_v = _mm_set1_ps(*pre_buf.get_unchecked(idx));
+                                    let sum = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_add_ps(sv, xv), sgain_v), xv), pre_v);
+                                    let yv = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(sum, hd_v), damp_v), hd_v);
+                                    hd_v = yv;
+                                    let ya = _mm_cvtss_f32(yv);
+                                    let yb = _mm_cvtss_f32(_mm_shuffle_ps::<0x55>(yv, yv));
+                                    *pma.add(u) = ya;
+                                    *pmb.add(u) = yb;
+                                    *ya_buf.get_unchecked_mut(idx) = ya;
+                                    *yb_buf.get_unchecked_mut(idx) = yb;
+                                }
+                                adv(&mut p11_r, step, n11);
+                                adv(&mut maw, step, man);
+                                adv(&mut mbw, step, mbn);
+                                j += step;
                             }
-                            adv(&mut p11_r, step, n11);
-                            adv(&mut p4, step, n4);
-                            adv(&mut p5, step, n5);
-                            adv(&mut p6, step, n6);
-                            adv(&mut p7, step, n7);
-                            adv(&mut maw, step, man);
-                            j += step;
-                        }
-                    } else {
-                        while j < k {
-                            let step = (k - j).min(n11 - p11_r).min(n4 - p4).min(n5 - p5).min(n6 - p6).min(n7 - p7);
-                            let pr11 = b11.as_ptr().add(p11_r);
-                            let pb4 = b4.as_mut_ptr().add(p4);
-                            let pb5 = b5.as_mut_ptr().add(p5);
-                            let pb6 = b6.as_mut_ptr().add(p6);
-                            let pb7 = b7.as_mut_ptr().add(p7);
-                            for u in 0..step {
-                                let idx = j + u;
-                                let xa = *pr11.add(u) * decay;
-                                let sa = (xa - ha.s) * shelf + ha.x;
-                                ha.x = xa;
-                                ha.s = sa;
-                                let ya0 = (((sa + xa) * sgain + xa + *pre_buf.get_unchecked(idx)) - ha.d) * damp + ha.d;
-                                ha.d = ya0;
-                                *mab.get_unchecked_mut(maw) = ya0;
-                                maw += 1;
-                                if maw == man { maw = 0; }
-                                let nu = *nu_buf.get_unchecked(idx);
-                                let f = *f_buf.get_unchecked(idx);
-                                let d0 = (if nu < man { nu } else { nu % man }) + 1;
-                                let d1 = (if nu + 1 < man { nu + 1 } else { (nu + 1) % man }) + 1;
-                                let i0 = if maw >= d0 { maw - d0 } else { maw + man - d0 };
-                                let i1 = if maw >= d1 { maw - d1 } else { maw + man - d1 };
-                                let ya = f * *mab.get_unchecked(i1) + (1.0 - f) * *mab.get_unchecked(i0);
-
-                                let y4 = *pb4.add(u) - t0 * ya;
-                                *pb4.add(u) = t0 * y4 + ya;
-                                let y5 = *pb5.add(u) * decay;
-                                *pb5.add(u) = y4;
-                                let y6 = *pb6.add(u) - t1 * y5;
-                                *pb6.add(u) = t1 * y6 + y5;
-                                *pb7.add(u) = y6;
+                        } else {
+                            while j < k {
+                                let step = (k - j).min(n11 - p11_r);
+                                let pr11 = b11.as_ptr().add(p11_r);
+                                for u in 0..step {
+                                    let idx = j + u;
+                                    let x_in = _mm_unpacklo_ps(_mm_load_ss(pr11.add(u)), _mm_load_ss(xb_in.as_ptr().add(idx)));
+                                    let xv = _mm_mul_ps(x_in, decay_v);
+                                    let sv = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(xv, hs_v), shelf_v), hx_v);
+                                    hx_v = xv;
+                                    hs_v = sv;
+                                    let pre_v = _mm_set1_ps(*pre_buf.get_unchecked(idx));
+                                    let sum = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_add_ps(sv, xv), sgain_v), xv), pre_v);
+                                    let y0v = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(sum, hd_v), damp_v), hd_v);
+                                    hd_v = y0v;
+                                    *mab.get_unchecked_mut(maw) = _mm_cvtss_f32(y0v);
+                                    *mbb.get_unchecked_mut(mbw) = _mm_cvtss_f32(_mm_shuffle_ps::<0x55>(y0v, y0v));
+                                    maw += 1;
+                                    if maw == man { maw = 0; }
+                                    mbw += 1;
+                                    if mbw == mbn { mbw = 0; }
+                                    let nu = *nu_buf.get_unchecked(idx);
+                                    let f = *f_buf.get_unchecked(idx);
+                                    let da0 = (if nu < man { nu } else { nu % man }) + 1;
+                                    let da1 = (if nu + 1 < man { nu + 1 } else { (nu + 1) % man }) + 1;
+                                    let ia0 = if maw >= da0 { maw - da0 } else { maw + man - da0 };
+                                    let ia1 = if maw >= da1 { maw - da1 } else { maw + man - da1 };
+                                    let db0 = (if nu < mbn { nu } else { nu % mbn }) + 1;
+                                    let db1 = (if nu + 1 < mbn { nu + 1 } else { (nu + 1) % mbn }) + 1;
+                                    let ib0 = if mbw >= db0 { mbw - db0 } else { mbw + mbn - db0 };
+                                    let ib1 = if mbw >= db1 { mbw - db1 } else { mbw + mbn - db1 };
+                                    let omf = 1.0 - f;
+                                    *ya_buf.get_unchecked_mut(idx) = f * *mab.get_unchecked(ia1) + omf * *mab.get_unchecked(ia0);
+                                    *yb_buf.get_unchecked_mut(idx) = f * *mbb.get_unchecked(ib1) + omf * *mbb.get_unchecked(ib0);
+                                }
+                                adv(&mut p11_r, step, n11);
+                                j += step;
                             }
-                            adv(&mut p11_r, step, n11);
-                            adv(&mut p4, step, n4);
-                            adv(&mut p5, step, n5);
-                            adv(&mut p6, step, n6);
-                            adv(&mut p7, step, n7);
-                            j += step;
                         }
+                        let mut tmp = [0.0f32; 4];
+                        _mm_storeu_ps(tmp.as_mut_ptr(), hx_v);
+                        (ha.x, hb.x) = (tmp[0], tmp[1]);
+                        _mm_storeu_ps(tmp.as_mut_ptr(), hs_v);
+                        (ha.s, hb.s) = (tmp[0], tmp[1]);
+                        _mm_storeu_ps(tmp.as_mut_ptr(), hd_v);
+                        (ha.d, hb.d) = (tmp[0], tmp[1]);
                     }
-                    // Pass 2b: Tank B.
-                    let mut j = 0;
-                    if !modulated {
-                        while j < k {
-                            let step = (k - j).min(n8 - p8).min(n9 - p9).min(n10 - p10).min(n11 - p11).min(mbn - mbw);
-                            let pb8 = b8.as_mut_ptr().add(p8);
-                            let pb9 = b9.as_mut_ptr().add(p9);
-                            let pb10 = b10.as_mut_ptr().add(p10);
-                            let pb11 = b11.as_mut_ptr().add(p11);
-                            let pmb = mbb.as_mut_ptr().add(mbw);
-                            for u in 0..step {
-                                let idx = j + u;
-                                let xb = *xb_in.get_unchecked(idx) * decay;
-                                let sb = (xb - hb.s) * shelf + hb.x;
-                                hb.x = xb;
-                                hb.s = sb;
-                                let yb = (((sb + xb) * sgain + xb + *pre_buf.get_unchecked(idx)) - hb.d) * damp + hb.d;
-                                hb.d = yb;
-                                *pmb.add(u) = yb;
+                    #[cfg(not(target_arch = "x86_64"))]
+                    {
+                        let (decay, shelf, sgain, damp) = (c.decay, c.shelf, c.shelf_gain, c.damping);
+                        if !modulated {
+                            while j < k {
+                                let step = (k - j).min(n11 - p11_r).min(man - maw).min(mbn - mbw);
+                                let pr11 = b11.as_ptr().add(p11_r);
+                                let pma = mab.as_mut_ptr().add(maw);
+                                let pmb = mbb.as_mut_ptr().add(mbw);
+                                for u in 0..step {
+                                    let idx = j + u;
+                                    let pre = *pre_buf.get_unchecked(idx);
+                                    let xa = *pr11.add(u) * decay;
+                                    let sa = (xa - ha.s) * shelf + ha.x;
+                                    ha.x = xa;
+                                    ha.s = sa;
+                                    let ya = (((sa + xa) * sgain + xa + pre) - ha.d) * damp + ha.d;
+                                    ha.d = ya;
+                                    *pma.add(u) = ya;
+                                    *ya_buf.get_unchecked_mut(idx) = ya;
 
-                                let y8 = *pb8.add(u) - t0 * yb;
-                                *pb8.add(u) = t0 * y8 + yb;
-                                let y9 = *pb9.add(u) * decay;
-                                *pb9.add(u) = y8;
-                                let y10 = *pb10.add(u) - t1 * y9;
-                                *pb10.add(u) = t1 * y10 + y9;
-                                *pb11.add(u) = y10;
+                                    let xb = *xb_in.get_unchecked(idx) * decay;
+                                    let sb = (xb - hb.s) * shelf + hb.x;
+                                    hb.x = xb;
+                                    hb.s = sb;
+                                    let yb = (((sb + xb) * sgain + xb + pre) - hb.d) * damp + hb.d;
+                                    hb.d = yb;
+                                    *pmb.add(u) = yb;
+                                    *yb_buf.get_unchecked_mut(idx) = yb;
+                                }
+                                adv(&mut p11_r, step, n11);
+                                adv(&mut maw, step, man);
+                                adv(&mut mbw, step, mbn);
+                                j += step;
                             }
-                            adv(&mut p8, step, n8);
-                            adv(&mut p9, step, n9);
-                            adv(&mut p10, step, n10);
-                            adv(&mut p11, step, n11);
-                            adv(&mut mbw, step, mbn);
-                            j += step;
-                        }
-                    } else {
-                        while j < k {
-                            let step = (k - j).min(n8 - p8).min(n9 - p9).min(n10 - p10).min(n11 - p11);
-                            let pb8 = b8.as_mut_ptr().add(p8);
-                            let pb9 = b9.as_mut_ptr().add(p9);
-                            let pb10 = b10.as_mut_ptr().add(p10);
-                            let pb11 = b11.as_mut_ptr().add(p11);
-                            for u in 0..step {
-                                let idx = j + u;
-                                let xb = *xb_in.get_unchecked(idx) * decay;
-                                let sb = (xb - hb.s) * shelf + hb.x;
-                                hb.x = xb;
-                                hb.s = sb;
-                                let yb0 = (((sb + xb) * sgain + xb + *pre_buf.get_unchecked(idx)) - hb.d) * damp + hb.d;
-                                hb.d = yb0;
-                                *mbb.get_unchecked_mut(mbw) = yb0;
-                                mbw += 1;
-                                if mbw == mbn { mbw = 0; }
-                                let nu = *nu_buf.get_unchecked(idx);
-                                let f = *f_buf.get_unchecked(idx);
-                                let d0 = (if nu < mbn { nu } else { nu % mbn }) + 1;
-                                let d1 = (if nu + 1 < mbn { nu + 1 } else { (nu + 1) % mbn }) + 1;
-                                let i0 = if mbw >= d0 { mbw - d0 } else { mbw + mbn - d0 };
-                                let i1 = if mbw >= d1 { mbw - d1 } else { mbw + mbn - d1 };
-                                let yb = f * *mbb.get_unchecked(i1) + (1.0 - f) * *mbb.get_unchecked(i0);
+                        } else {
+                            while j < k {
+                                let step = (k - j).min(n11 - p11_r);
+                                let pr11 = b11.as_ptr().add(p11_r);
+                                for u in 0..step {
+                                    let idx = j + u;
+                                    let pre = *pre_buf.get_unchecked(idx);
+                                    let xa = *pr11.add(u) * decay;
+                                    let sa = (xa - ha.s) * shelf + ha.x;
+                                    ha.x = xa;
+                                    ha.s = sa;
+                                    let ya0 = (((sa + xa) * sgain + xa + pre) - ha.d) * damp + ha.d;
+                                    ha.d = ya0;
+                                    *mab.get_unchecked_mut(maw) = ya0;
+                                    maw += 1;
+                                    if maw == man { maw = 0; }
 
-                                let y8 = *pb8.add(u) - t0 * yb;
-                                *pb8.add(u) = t0 * y8 + yb;
-                                let y9 = *pb9.add(u) * decay;
-                                *pb9.add(u) = y8;
-                                let y10 = *pb10.add(u) - t1 * y9;
-                                *pb10.add(u) = t1 * y10 + y9;
-                                *pb11.add(u) = y10;
+                                    let xb = *xb_in.get_unchecked(idx) * decay;
+                                    let sb = (xb - hb.s) * shelf + hb.x;
+                                    hb.x = xb;
+                                    hb.s = sb;
+                                    let yb0 = (((sb + xb) * sgain + xb + pre) - hb.d) * damp + hb.d;
+                                    hb.d = yb0;
+                                    *mbb.get_unchecked_mut(mbw) = yb0;
+                                    mbw += 1;
+                                    if mbw == mbn { mbw = 0; }
+
+                                    let nu = *nu_buf.get_unchecked(idx);
+                                    let f = *f_buf.get_unchecked(idx);
+                                    let da0 = (if nu < man { nu } else { nu % man }) + 1;
+                                    let da1 = (if nu + 1 < man { nu + 1 } else { (nu + 1) % man }) + 1;
+                                    let ia0 = if maw >= da0 { maw - da0 } else { maw + man - da0 };
+                                    let ia1 = if maw >= da1 { maw - da1 } else { maw + man - da1 };
+                                    let db0 = (if nu < mbn { nu } else { nu % mbn }) + 1;
+                                    let db1 = (if nu + 1 < mbn { nu + 1 } else { (nu + 1) % mbn }) + 1;
+                                    let ib0 = if mbw >= db0 { mbw - db0 } else { mbw + mbn - db0 };
+                                    let ib1 = if mbw >= db1 { mbw - db1 } else { mbw + mbn - db1 };
+                                    let omf = 1.0 - f;
+                                    *ya_buf.get_unchecked_mut(idx) = f * *mab.get_unchecked(ia1) + omf * *mab.get_unchecked(ia0);
+                                    *yb_buf.get_unchecked_mut(idx) = f * *mbb.get_unchecked(ib1) + omf * *mbb.get_unchecked(ib0);
+                                }
+                                adv(&mut p11_r, step, n11);
+                                j += step;
                             }
-                            adv(&mut p8, step, n8);
-                            adv(&mut p9, step, n9);
-                            adv(&mut p10, step, n10);
-                            adv(&mut p11, step, n11);
-                            j += step;
                         }
                     }
                 }
 
-                // Pass 3: 14-tap output mix (4-wide bit-exact IEEE-754 SSE2 on x86_64, scalar tail).
+                // Pass 2b: Tank A (b4..b7) and Tank B (b8..b11) delay-line chains in bit-exact 8-wide AVX2 / 4-wide NEON.
+                {
+                    let (t0, t1, decay) = (c.t0, c.t1, c.decay);
+                    let mut j = 0;
+                    while j < k {
+                        let step = (k - j).min(n4 - p4).min(n5 - p5).min(n6 - p6).min(n7 - p7);
+                        let py = ya_buf.as_ptr().add(j);
+                        let pb4 = b4.as_mut_ptr().add(p4);
+                        let pb5 = b5.as_mut_ptr().add(p5);
+                        let pb6 = b6.as_mut_ptr().add(p6);
+                        let pb7 = b7.as_mut_ptr().add(p7);
+                        let mut u = 0;
+                        #[cfg(target_arch = "x86_64")]
+                        if use_avx2 && step >= 8 {
+                            u = tank_half_step_avx2(py, pb4, pb5, pb6, pb7, t0, t1, decay, step);
+                        }
+                        #[cfg(target_arch = "aarch64")]
+                        if step >= 4 {
+                            u = tank_half_step_neon(py, pb4, pb5, pb6, pb7, t0, t1, decay, step);
+                        }
+                        while u < step {
+                            let ya = *py.add(u);
+                            let y4 = *pb4.add(u) - t0 * ya;
+                            *pb4.add(u) = t0 * y4 + ya;
+                            let y5 = *pb5.add(u) * decay;
+                            *pb5.add(u) = y4;
+                            let y6 = *pb6.add(u) - t1 * y5;
+                            *pb6.add(u) = t1 * y6 + y5;
+                            *pb7.add(u) = y6;
+                            u += 1;
+                        }
+                        adv(&mut p4, step, n4);
+                        adv(&mut p5, step, n5);
+                        adv(&mut p6, step, n6);
+                        adv(&mut p7, step, n7);
+                        j += step;
+                    }
+
+                    let mut j = 0;
+                    while j < k {
+                        let step = (k - j).min(n8 - p8).min(n9 - p9).min(n10 - p10).min(n11 - p11);
+                        let py = yb_buf.as_ptr().add(j);
+                        let pb8 = b8.as_mut_ptr().add(p8);
+                        let pb9 = b9.as_mut_ptr().add(p9);
+                        let pb10 = b10.as_mut_ptr().add(p10);
+                        let pb11 = b11.as_mut_ptr().add(p11);
+                        let mut u = 0;
+                        #[cfg(target_arch = "x86_64")]
+                        if use_avx2 && step >= 8 {
+                            u = tank_half_step_avx2(py, pb8, pb9, pb10, pb11, t0, t1, decay, step);
+                        }
+                        #[cfg(target_arch = "aarch64")]
+                        if step >= 4 {
+                            u = tank_half_step_neon(py, pb8, pb9, pb10, pb11, t0, t1, decay, step);
+                        }
+                        while u < step {
+                            let yb = *py.add(u);
+                            let y8 = *pb8.add(u) - t0 * yb;
+                            *pb8.add(u) = t0 * y8 + yb;
+                            let y9 = *pb9.add(u) * decay;
+                            *pb9.add(u) = y8;
+                            let y10 = *pb10.add(u) - t1 * y9;
+                            *pb10.add(u) = t1 * y10 + y9;
+                            *pb11.add(u) = y10;
+                            u += 1;
+                        }
+                        adv(&mut p8, step, n8);
+                        adv(&mut p9, step, n9);
+                        adv(&mut p10, step, n10);
+                        adv(&mut p11, step, n11);
+                        j += step;
+                    }
+                }
+
+                // Pass 3: 14-tap output mix (8-wide bit-exact IEEE-754 AVX2 / 4-wide NEON, scalar tail).
                 {
                     let mut j = 0;
                     let (c025, c07, c02, c06, c05) = (c.c025, c.c07, c.c02, c.c06, c.c05);
@@ -1344,101 +1423,54 @@ impl Reverb {
 
                         let mut u = 0;
                         #[cfg(target_arch = "x86_64")]
+                        if use_avx2 && step >= 8 {
+                            let (done, pk) = mix_taps_step_avx2(
+                                [p_tl0, p_tl1, p_tl2, p_tl3, p_tl4, p_tl5, p_tl6],
+                                [p_tr0, p_tr1, p_tr2, p_tr3, p_tr4, p_tr5, p_tr6],
+                                er_l.as_ptr().add(j),
+                                er_r.as_ptr().add(j),
+                                in_l.as_ptr().add(j),
+                                in_r.as_ptr().add(j),
+                                out_l.as_mut_ptr().add(j),
+                                out_r.as_mut_ptr().add(j),
+                                [c025, c07, c02, c06, c05],
+                                dry,
+                                e,
+                                w,
+                                e_on,
+                                e_cross,
+                                w_on,
+                                w_cross,
+                                peak,
+                                step,
+                            );
+                            u = done;
+                            peak = pk;
+                        }
+                        #[cfg(target_arch = "aarch64")]
                         if step >= 4 {
-                            use std::arch::x86_64::*;
-                            let v025 = _mm_set1_ps(c025);
-                            let v07 = _mm_set1_ps(c07);
-                            let v02 = _mm_set1_ps(c02);
-                            let v06 = _mm_set1_ps(c06);
-                            let v05 = _mm_set1_ps(c05);
-                            let sign_mask = _mm_set1_ps(-0.0);
-                            let dry_v = _mm_set1_ps(dry);
-                            let e0_v = _mm_set1_ps(e[0]);
-                            let e1_v = _mm_set1_ps(e[1]);
-                            let e2_v = _mm_set1_ps(e[2]);
-                            let e3_v = _mm_set1_ps(e[3]);
-                            let w0_v = _mm_set1_ps(w[0]);
-                            let w1_v = _mm_set1_ps(w[1]);
-                            let w2_v = _mm_set1_ps(w[2]);
-                            let w3_v = _mm_set1_ps(w[3]);
-                            let mut pk_v = _mm_set1_ps(peak);
-                            let mut ol_arr = [0.0f32; 4];
-                            let mut or_arr = [0.0f32; 4];
-                            while u + 4 <= step {
-                                let idx = j + u;
-                                let wl = _mm_add_ps(
-                                    _mm_add_ps(
-                                        _mm_add_ps(
-                                            _mm_sub_ps(
-                                                _mm_sub_ps(
-                                                    _mm_sub_ps(_mm_loadu_ps(p_tl0.add(u)), _mm_mul_ps(v025, _mm_loadu_ps(p_tl1.add(u)))),
-                                                    _mm_mul_ps(v07, _mm_loadu_ps(p_tl2.add(u))),
-                                                ),
-                                                _mm_mul_ps(v02, _mm_loadu_ps(p_tl3.add(u))),
-                                            ),
-                                            _mm_mul_ps(v06, _mm_loadu_ps(p_tl4.add(u))),
-                                        ),
-                                        _mm_loadu_ps(p_tl5.add(u)),
-                                    ),
-                                    _mm_mul_ps(v05, _mm_loadu_ps(p_tl6.add(u))),
-                                );
-                                let wr = _mm_add_ps(
-                                    _mm_add_ps(
-                                        _mm_sub_ps(
-                                            _mm_sub_ps(
-                                                _mm_sub_ps(
-                                                    _mm_add_ps(_mm_mul_ps(v025, _mm_loadu_ps(p_tr0.add(u))), _mm_loadu_ps(p_tr1.add(u))),
-                                                    _mm_mul_ps(v07, _mm_loadu_ps(p_tr2.add(u))),
-                                                ),
-                                                _mm_mul_ps(v02, _mm_loadu_ps(p_tr3.add(u))),
-                                            ),
-                                            _mm_mul_ps(v06, _mm_loadu_ps(p_tr4.add(u))),
-                                        ),
-                                        _mm_loadu_ps(p_tr5.add(u)),
-                                    ),
-                                    _mm_mul_ps(v05, _mm_loadu_ps(p_tr6.add(u))),
-                                );
-                                let el = _mm_loadu_ps(er_l.as_ptr().add(idx));
-                                let er = _mm_loadu_ps(er_r.as_ptr().add(idx));
-                                let il = _mm_loadu_ps(in_l.as_ptr().add(idx));
-                                let ir = _mm_loadu_ps(in_r.as_ptr().add(idx));
-                                let (mut ol, mut or) = if dry == 0.0 {
-                                    (_mm_setzero_ps(), _mm_setzero_ps())
-                                } else if dry == 1.0 {
-                                    (il, ir)
-                                } else {
-                                    (_mm_mul_ps(il, dry_v), _mm_mul_ps(ir, dry_v))
-                                };
-                                if e_on {
-                                    if !e_cross {
-                                        ol = _mm_add_ps(_mm_mul_ps(el, e0_v), ol);
-                                        or = _mm_add_ps(_mm_mul_ps(er, e1_v), or);
-                                    } else {
-                                        ol = _mm_add_ps(_mm_add_ps(_mm_mul_ps(el, e0_v), _mm_mul_ps(er, e2_v)), ol);
-                                        or = _mm_add_ps(_mm_add_ps(_mm_mul_ps(er, e1_v), _mm_mul_ps(el, e3_v)), or);
-                                    }
-                                }
-                                if w_on {
-                                    if !w_cross {
-                                        ol = _mm_add_ps(_mm_mul_ps(wl, w0_v), ol);
-                                        or = _mm_add_ps(_mm_mul_ps(wr, w1_v), or);
-                                    } else {
-                                        ol = _mm_add_ps(_mm_add_ps(_mm_mul_ps(wl, w0_v), _mm_mul_ps(wr, w2_v)), ol);
-                                        or = _mm_add_ps(_mm_add_ps(_mm_mul_ps(wr, w1_v), _mm_mul_ps(wl, w3_v)), or);
-                                    }
-                                }
-                                let p0 = _mm_max_ps(_mm_andnot_ps(sign_mask, wl), _mm_andnot_ps(sign_mask, wr));
-                                let p1 = _mm_max_ps(_mm_andnot_ps(sign_mask, el), _mm_andnot_ps(sign_mask, er));
-                                pk_v = _mm_max_ps(pk_v, _mm_max_ps(p0, p1));
-                                _mm_storeu_ps(ol_arr.as_mut_ptr(), ol);
-                                _mm_storeu_ps(or_arr.as_mut_ptr(), or);
-                                for m in 0..4 {
-                                    put(off + idx + m, ol_arr[m], or_arr[m]);
-                                }
-                                u += 4;
-                            }
-                            let shuf = _mm_max_ps(pk_v, _mm_movehl_ps(pk_v, pk_v));
-                            peak = _mm_cvtss_f32(_mm_max_ss(shuf, _mm_shuffle_ps::<0x55>(shuf, shuf)));
+                            let (done, pk) = mix_taps_step_neon(
+                                [p_tl0, p_tl1, p_tl2, p_tl3, p_tl4, p_tl5, p_tl6],
+                                [p_tr0, p_tr1, p_tr2, p_tr3, p_tr4, p_tr5, p_tr6],
+                                er_l.as_ptr().add(j),
+                                er_r.as_ptr().add(j),
+                                in_l.as_ptr().add(j),
+                                in_r.as_ptr().add(j),
+                                out_l.as_mut_ptr().add(j),
+                                out_r.as_mut_ptr().add(j),
+                                [c025, c07, c02, c06, c05],
+                                dry,
+                                e,
+                                w,
+                                e_on,
+                                e_cross,
+                                w_on,
+                                w_cross,
+                                peak,
+                                step,
+                            );
+                            u = done;
+                            peak = pk;
                         }
 
                         while u < step {
@@ -1478,7 +1510,8 @@ impl Reverb {
                                 }
                             }
                             peak = peak.max(wl.abs()).max(wr.abs()).max(el.abs()).max(er.abs());
-                            put(off + idx, ol, or);
+                            *out_l.get_unchecked_mut(idx) = ol;
+                            *out_r.get_unchecked_mut(idx) = or;
                             u += 1;
                         }
                         adv(&mut tl0, step, n9);
@@ -1499,26 +1532,19 @@ impl Reverb {
                     }
                 }
 
+                for i in 0..k {
+                    put(off + i, *out_l.get_unchecked(i), *out_r.get_unchecked(i));
+                }
+
                 off += k;
             }
         }
 
-        l0.pos = p0;
-        l1.pos = p1;
-        l2.pos = p2;
-        l3.pos = p3;
-        l4.pos = p4;
-        l5.pos = p5;
-        l6.pos = p6;
-        l7.pos = p7;
-        l8.pos = p8;
-        l9.pos = p9;
-        l10.pos = p10;
-        l11.pos = p11;
-        self.early.w = ew;
+        self.line_pos = [p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11];
+        self.early_w = ew;
         self.pre.w = pw;
-        self.mod_a.w = maw;
-        self.mod_b.w = mbw;
+        self.mod_a_w = maw;
+        self.mod_b_w = mbw;
         self.half_a = ha;
         self.half_b = hb;
         self.lp = lp;
@@ -1526,14 +1552,35 @@ impl Reverb {
         self.lc_a = lc_a;
         self.ph = ph;
         self.depth = depth;
-        self.peak = peak;
+        self.peak = self.peak.max(peak);
+        peak
     }
 
     /// Processes a stereo block in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.fit_predelay();
+        const QUIET: f32 = 1e-7;
         let n = left.len().min(right.len());
+        if n == 0 {
+            return;
+        }
+        let in_quiet = left[..n].iter().all(|v| v.abs() <= QUIET) && right[..n].iter().all(|v| v.abs() <= QUIET);
+        if self.asleep && in_quiet && self.ramp.is_none() && self.depth == self.c.target {
+            self.advance_sleep_phase(n);
+            let dry = self.c.dry;
+            if dry == 0.0 {
+                left[..n].fill(0.0);
+                right[..n].fill(0.0);
+            } else if dry != 1.0 {
+                for v in &mut left[..n] { *v *= dry; }
+                for v in &mut right[..n] { *v *= dry; }
+            }
+            return;
+        }
+        self.ensure_allocated();
+        self.fit_predelay();
+        self.asleep = false;
         if self.ramp.is_some() {
+            self.quiet_frames = 0;
             for (l, r) in left[..n].iter_mut().zip(right[..n].iter_mut()) {
                 (*l, *r) = self.frame(*l, *r);
             }
@@ -1542,7 +1589,7 @@ impl Reverb {
         let lp = left.as_mut_ptr();
         let rp = right.as_mut_ptr();
         // SAFETY: `i < n <= left.len().min(right.len())`, and `get`/`put` access distinct disjoint index `i` sequentially.
-        self.process_static_pairs(
+        let block_peak = self.process_static_pairs(
             n,
             |i| unsafe { (*lp.add(i), *rp.add(i)) },
             |i, ol, or| unsafe {
@@ -1550,10 +1597,22 @@ impl Reverb {
                 *rp.add(i) = or;
             },
         );
+        if in_quiet && block_peak < QUIET && self.depth == self.c.target {
+            self.quiet_frames = self.quiet_frames.saturating_add(n);
+            if self.quiet_frames >= self.min_flush_frames() {
+                self.sleep_drain();
+            }
+        } else {
+            self.quiet_frames = 0;
+        }
     }
 
     /// Runs `frames` samples of silence through the reverb (what FL processes after loading, before the song).
     pub fn preroll(&mut self, frames: usize) {
+        if self.asleep && self.ramp.is_none() && self.depth == self.c.target {
+            self.advance_sleep_phase(frames);
+            return;
+        }
         let mut a = vec![0.0f32; 2048];
         let mut b = vec![0.0f32; 2048];
         let mut left = frames;
@@ -1569,25 +1628,26 @@ impl Reverb {
 
 /// A tank half's input stage: bass shelf, damping and the modulated delay.
 #[inline]
-fn half(h: &mut Half, x: f32, pre: f32, c: &Coefs, md: &mut History, n: usize, f: f32) -> f32 {
+#[allow(clippy::too_many_arguments)]
+fn half(h: &mut Half, x: f32, pre: f32, c: &Coefs, md: &mut [f32], mw: &mut usize, n: usize, f: f32) -> f32 {
     let s = (x - h.s) * c.shelf + h.x;
     h.x = x;
     h.s = s;
     let y = (((s + x) * c.shelf_gain + x + pre) - h.d) * c.damping + h.d;
     h.d = y;
-    md.push(y);
-    f * md.ago(n + 1) + (1.0 - f) * md.ago(n)
+    hist_push(md, mw, y);
+    f * hist_ago(md, *mw, n + 1) + (1.0 - f) * hist_ago(md, *mw, n)
 }
 
 /// Unmodulated tank half (`n == 0`, `f == 0`): pushes `y` to keep history coherent if modulation turns on later, and returns `y` directly.
 #[inline]
-fn half_unmod(h: &mut Half, x: f32, pre: f32, c: &Coefs, md: &mut History) -> f32 {
+fn half_unmod(h: &mut Half, x: f32, pre: f32, c: &Coefs, md: &mut [f32], mw: &mut usize) -> f32 {
     let s = (x - h.s) * c.shelf + h.x;
     h.x = x;
     h.s = s;
     let y = (((s + x) * c.shelf_gain + x + pre) - h.d) * c.damping + h.d;
     h.d = y;
-    md.push(y);
+    hist_push(md, mw, y);
     y
 }
 
@@ -1606,19 +1666,428 @@ fn mix(ol: &mut f32, or: &mut f32, xl: f32, xr: f32, m: &[f32; 4]) {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn diffusers_step_avx2(
+    pin: *const f32,
+    pb0: *mut f32,
+    pb1: *mut f32,
+    pb2: *mut f32,
+    pb3: *mut f32,
+    pei: *mut f32,
+    ppi: *mut f32,
+    df: f32,
+    step: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    unsafe {
+        let vdf = _mm256_set1_ps(df);
+        let mut u = 0;
+        while u + 8 <= step {
+            let x = _mm256_loadu_ps(pin.add(u));
+            let b0 = _mm256_loadu_ps(pb0.add(u));
+            let y0 = _mm256_sub_ps(b0, _mm256_mul_ps(vdf, x));
+            _mm256_storeu_ps(pb0.add(u), _mm256_add_ps(_mm256_mul_ps(vdf, y0), x));
+            _mm256_storeu_ps(pei.add(u), y0);
+
+            let b1 = _mm256_loadu_ps(pb1.add(u));
+            let y1 = _mm256_sub_ps(b1, _mm256_mul_ps(vdf, y0));
+            _mm256_storeu_ps(pb1.add(u), _mm256_add_ps(_mm256_mul_ps(vdf, y1), y0));
+
+            let b2 = _mm256_loadu_ps(pb2.add(u));
+            let y2 = _mm256_sub_ps(b2, _mm256_mul_ps(vdf, y1));
+            _mm256_storeu_ps(pb2.add(u), _mm256_add_ps(_mm256_mul_ps(vdf, y2), y1));
+
+            let b3 = _mm256_loadu_ps(pb3.add(u));
+            let y3 = _mm256_sub_ps(b3, _mm256_mul_ps(vdf, y2));
+            _mm256_storeu_ps(pb3.add(u), _mm256_add_ps(_mm256_mul_ps(vdf, y3), y2));
+            _mm256_storeu_ps(ppi.add(u), y3);
+
+            u += 8;
+        }
+        u
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn tank_half_step_avx2(
+    py: *const f32,
+    pb0: *mut f32,
+    pb1: *mut f32,
+    pb2: *mut f32,
+    pb3: *mut f32,
+    t0: f32,
+    t1: f32,
+    decay: f32,
+    step: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    unsafe {
+        let vt0 = _mm256_set1_ps(t0);
+        let vt1 = _mm256_set1_ps(t1);
+        let vdec = _mm256_set1_ps(decay);
+        let mut u = 0;
+        while u + 8 <= step {
+            let y = _mm256_loadu_ps(py.add(u));
+            let b0 = _mm256_loadu_ps(pb0.add(u));
+            let y0 = _mm256_sub_ps(b0, _mm256_mul_ps(vt0, y));
+            _mm256_storeu_ps(pb0.add(u), _mm256_add_ps(_mm256_mul_ps(vt0, y0), y));
+
+            let b1 = _mm256_loadu_ps(pb1.add(u));
+            let y1 = _mm256_mul_ps(b1, vdec);
+            _mm256_storeu_ps(pb1.add(u), y0);
+
+            let b2 = _mm256_loadu_ps(pb2.add(u));
+            let y2 = _mm256_sub_ps(b2, _mm256_mul_ps(vt1, y1));
+            _mm256_storeu_ps(pb2.add(u), _mm256_add_ps(_mm256_mul_ps(vt1, y2), y1));
+            _mm256_storeu_ps(pb3.add(u), y2);
+
+            u += 8;
+        }
+        u
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn mix_taps_step_avx2(
+    tl: [*const f32; 7],
+    tr: [*const f32; 7],
+    er_l: *const f32,
+    er_r: *const f32,
+    in_l: *const f32,
+    in_r: *const f32,
+    out_l: *mut f32,
+    out_r: *mut f32,
+    coefs: [f32; 5],
+    dry: f32,
+    e: [f32; 4],
+    w: [f32; 4],
+    e_on: bool,
+    e_cross: bool,
+    w_on: bool,
+    w_cross: bool,
+    mut peak: f32,
+    step: usize,
+) -> (usize, f32) {
+    use std::arch::x86_64::*;
+    unsafe {
+        let vc025 = _mm256_set1_ps(coefs[0]);
+        let vc07 = _mm256_set1_ps(coefs[1]);
+        let vc02 = _mm256_set1_ps(coefs[2]);
+        let vc06 = _mm256_set1_ps(coefs[3]);
+        let vc05 = _mm256_set1_ps(coefs[4]);
+        let vdry = _mm256_set1_ps(dry);
+        let ve0 = _mm256_set1_ps(e[0]);
+        let ve1 = _mm256_set1_ps(e[1]);
+        let ve2 = _mm256_set1_ps(e[2]);
+        let ve3 = _mm256_set1_ps(e[3]);
+        let vw0 = _mm256_set1_ps(w[0]);
+        let vw1 = _mm256_set1_ps(w[1]);
+        let vw2 = _mm256_set1_ps(w[2]);
+        let vw3 = _mm256_set1_ps(w[3]);
+        let abs_mask = _mm256_set1_ps(-0.0);
+        let mut vpeak = _mm256_set1_ps(peak);
+        let dry_zero = dry == 0.0;
+        let dry_one = dry == 1.0;
+
+        let mut u = 0;
+        while u + 8 <= step {
+            let mut wl = _mm256_sub_ps(
+                _mm256_loadu_ps(tl[0].add(u)),
+                _mm256_mul_ps(vc025, _mm256_loadu_ps(tl[1].add(u))),
+            );
+            wl = _mm256_sub_ps(wl, _mm256_mul_ps(vc07, _mm256_loadu_ps(tl[2].add(u))));
+            wl = _mm256_sub_ps(wl, _mm256_mul_ps(vc02, _mm256_loadu_ps(tl[3].add(u))));
+            wl = _mm256_add_ps(wl, _mm256_mul_ps(vc06, _mm256_loadu_ps(tl[4].add(u))));
+            wl = _mm256_add_ps(wl, _mm256_loadu_ps(tl[5].add(u)));
+            wl = _mm256_add_ps(wl, _mm256_mul_ps(vc05, _mm256_loadu_ps(tl[6].add(u))));
+
+            let mut wr = _mm256_add_ps(
+                _mm256_mul_ps(vc025, _mm256_loadu_ps(tr[0].add(u))),
+                _mm256_loadu_ps(tr[1].add(u)),
+            );
+            wr = _mm256_sub_ps(wr, _mm256_mul_ps(vc07, _mm256_loadu_ps(tr[2].add(u))));
+            wr = _mm256_sub_ps(wr, _mm256_mul_ps(vc02, _mm256_loadu_ps(tr[3].add(u))));
+            wr = _mm256_sub_ps(wr, _mm256_mul_ps(vc06, _mm256_loadu_ps(tr[4].add(u))));
+            wr = _mm256_add_ps(wr, _mm256_loadu_ps(tr[5].add(u)));
+            wr = _mm256_add_ps(wr, _mm256_mul_ps(vc05, _mm256_loadu_ps(tr[6].add(u))));
+
+            let el = _mm256_loadu_ps(er_l.add(u));
+            let er = _mm256_loadu_ps(er_r.add(u));
+
+            let (mut ol, mut or) = if dry_zero {
+                (_mm256_setzero_ps(), _mm256_setzero_ps())
+            } else if dry_one {
+                (_mm256_loadu_ps(in_l.add(u)), _mm256_loadu_ps(in_r.add(u)))
+            } else {
+                (
+                    _mm256_mul_ps(_mm256_loadu_ps(in_l.add(u)), vdry),
+                    _mm256_mul_ps(_mm256_loadu_ps(in_r.add(u)), vdry),
+                )
+            };
+
+            if e_on {
+                if !e_cross {
+                    ol = _mm256_add_ps(_mm256_mul_ps(el, ve0), ol);
+                    or = _mm256_add_ps(_mm256_mul_ps(er, ve1), or);
+                } else {
+                    ol = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(el, ve0), _mm256_mul_ps(er, ve2)), ol);
+                    or = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(er, ve1), _mm256_mul_ps(el, ve3)), or);
+                }
+            }
+            if w_on {
+                if !w_cross {
+                    ol = _mm256_add_ps(_mm256_mul_ps(wl, vw0), ol);
+                    or = _mm256_add_ps(_mm256_mul_ps(wr, vw1), or);
+                } else {
+                    ol = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(wl, vw0), _mm256_mul_ps(wr, vw2)), ol);
+                    or = _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(wr, vw1), _mm256_mul_ps(wl, vw3)), or);
+                }
+            }
+
+            let m0 = _mm256_max_ps(_mm256_andnot_ps(abs_mask, wl), _mm256_andnot_ps(abs_mask, wr));
+            let m1 = _mm256_max_ps(_mm256_andnot_ps(abs_mask, el), _mm256_andnot_ps(abs_mask, er));
+            vpeak = _mm256_max_ps(vpeak, _mm256_max_ps(m0, m1));
+
+            _mm256_storeu_ps(out_l.add(u), ol);
+            _mm256_storeu_ps(out_r.add(u), or);
+            u += 8;
+        }
+
+        let mut tmp = [0.0f32; 8];
+        _mm256_storeu_ps(tmp.as_mut_ptr(), vpeak);
+        for v in tmp {
+            peak = peak.max(v);
+        }
+        (u, peak)
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn diffusers_step_neon(
+    pin: *const f32,
+    pb0: *mut f32,
+    pb1: *mut f32,
+    pb2: *mut f32,
+    pb3: *mut f32,
+    pei: *mut f32,
+    ppi: *mut f32,
+    df: f32,
+    step: usize,
+) -> usize {
+    use std::arch::aarch64::*;
+    unsafe {
+        let vdf = vdupq_n_f32(df);
+        let mut u = 0;
+        while u + 4 <= step {
+            let x = vld1q_f32(pin.add(u));
+            let b0 = vld1q_f32(pb0.add(u));
+            let y0 = vsubq_f32(b0, vmulq_f32(vdf, x));
+            vst1q_f32(pb0.add(u), vaddq_f32(vmulq_f32(vdf, y0), x));
+            vst1q_f32(pei.add(u), y0);
+
+            let b1 = vld1q_f32(pb1.add(u));
+            let y1 = vsubq_f32(b1, vmulq_f32(vdf, y0));
+            vst1q_f32(pb1.add(u), vaddq_f32(vmulq_f32(vdf, y1), y0));
+
+            let b2 = vld1q_f32(pb2.add(u));
+            let y2 = vsubq_f32(b2, vmulq_f32(vdf, y1));
+            vst1q_f32(pb2.add(u), vaddq_f32(vmulq_f32(vdf, y2), y1));
+
+            let b3 = vld1q_f32(pb3.add(u));
+            let y3 = vsubq_f32(b3, vmulq_f32(vdf, y2));
+            vst1q_f32(pb3.add(u), vaddq_f32(vmulq_f32(vdf, y3), y2));
+            vst1q_f32(ppi.add(u), y3);
+
+            u += 4;
+        }
+        u
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn tank_half_step_neon(
+    py: *const f32,
+    pb0: *mut f32,
+    pb1: *mut f32,
+    pb2: *mut f32,
+    pb3: *mut f32,
+    t0: f32,
+    t1: f32,
+    decay: f32,
+    step: usize,
+) -> usize {
+    use std::arch::aarch64::*;
+    unsafe {
+        let vt0 = vdupq_n_f32(t0);
+        let vt1 = vdupq_n_f32(t1);
+        let vdec = vdupq_n_f32(decay);
+        let mut u = 0;
+        while u + 4 <= step {
+            let y = vld1q_f32(py.add(u));
+            let b0 = vld1q_f32(pb0.add(u));
+            let y0 = vsubq_f32(b0, vmulq_f32(vt0, y));
+            vst1q_f32(pb0.add(u), vaddq_f32(vmulq_f32(vt0, y0), y));
+
+            let b1 = vld1q_f32(pb1.add(u));
+            let y1 = vmulq_f32(b1, vdec);
+            vst1q_f32(pb1.add(u), y0);
+
+            let b2 = vld1q_f32(pb2.add(u));
+            let y2 = vsubq_f32(b2, vmulq_f32(vt1, y1));
+            vst1q_f32(pb2.add(u), vaddq_f32(vmulq_f32(vt1, y2), y1));
+            vst1q_f32(pb3.add(u), y2);
+
+            u += 4;
+        }
+        u
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn mix_taps_step_neon(
+    tl: [*const f32; 7],
+    tr: [*const f32; 7],
+    er_l: *const f32,
+    er_r: *const f32,
+    in_l: *const f32,
+    in_r: *const f32,
+    out_l: *mut f32,
+    out_r: *mut f32,
+    coefs: [f32; 5],
+    dry: f32,
+    e: [f32; 4],
+    w: [f32; 4],
+    e_on: bool,
+    e_cross: bool,
+    w_on: bool,
+    w_cross: bool,
+    mut peak: f32,
+    step: usize,
+) -> (usize, f32) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let vc025 = vdupq_n_f32(coefs[0]);
+        let vc07 = vdupq_n_f32(coefs[1]);
+        let vc02 = vdupq_n_f32(coefs[2]);
+        let vc06 = vdupq_n_f32(coefs[3]);
+        let vc05 = vdupq_n_f32(coefs[4]);
+        let vdry = vdupq_n_f32(dry);
+        let ve0 = vdupq_n_f32(e[0]);
+        let ve1 = vdupq_n_f32(e[1]);
+        let ve2 = vdupq_n_f32(e[2]);
+        let ve3 = vdupq_n_f32(e[3]);
+        let vw0 = vdupq_n_f32(w[0]);
+        let vw1 = vdupq_n_f32(w[1]);
+        let vw2 = vdupq_n_f32(w[2]);
+        let vw3 = vdupq_n_f32(w[3]);
+        let mut vpeak = vdupq_n_f32(peak);
+        let dry_zero = dry == 0.0;
+        let dry_one = dry == 1.0;
+
+        let mut u = 0;
+        while u + 4 <= step {
+            let mut wl = vsubq_f32(vld1q_f32(tl[0].add(u)), vmulq_f32(vc025, vld1q_f32(tl[1].add(u))));
+            wl = vsubq_f32(wl, vmulq_f32(vc07, vld1q_f32(tl[2].add(u))));
+            wl = vsubq_f32(wl, vmulq_f32(vc02, vld1q_f32(tl[3].add(u))));
+            wl = vaddq_f32(wl, vmulq_f32(vc06, vld1q_f32(tl[4].add(u))));
+            wl = vaddq_f32(wl, vld1q_f32(tl[5].add(u)));
+            wl = vaddq_f32(wl, vmulq_f32(vc05, vld1q_f32(tl[6].add(u))));
+
+            let mut wr = vaddq_f32(vmulq_f32(vc025, vld1q_f32(tr[0].add(u))), vld1q_f32(tr[1].add(u)));
+            wr = vsubq_f32(wr, vmulq_f32(vc07, vld1q_f32(tr[2].add(u))));
+            wr = vsubq_f32(wr, vmulq_f32(vc02, vld1q_f32(tr[3].add(u))));
+            wr = vsubq_f32(wr, vmulq_f32(vc06, vld1q_f32(tr[4].add(u))));
+            wr = vaddq_f32(wr, vld1q_f32(tr[5].add(u)));
+            wr = vaddq_f32(wr, vmulq_f32(vc05, vld1q_f32(tr[6].add(u))));
+
+            let el = vld1q_f32(er_l.add(u));
+            let er = vld1q_f32(er_r.add(u));
+
+            let (mut ol, mut or) = if dry_zero {
+                (vdupq_n_f32(0.0), vdupq_n_f32(0.0))
+            } else if dry_one {
+                (vld1q_f32(in_l.add(u)), vld1q_f32(in_r.add(u)))
+            } else {
+                (vmulq_f32(vld1q_f32(in_l.add(u)), vdry), vmulq_f32(vld1q_f32(in_r.add(u)), vdry))
+            };
+
+            if e_on {
+                if !e_cross {
+                    ol = vaddq_f32(vmulq_f32(el, ve0), ol);
+                    or = vaddq_f32(vmulq_f32(er, ve1), or);
+                } else {
+                    ol = vaddq_f32(vaddq_f32(vmulq_f32(el, ve0), vmulq_f32(er, ve2)), ol);
+                    or = vaddq_f32(vaddq_f32(vmulq_f32(er, ve1), vmulq_f32(el, ve3)), or);
+                }
+            }
+            if w_on {
+                if !w_cross {
+                    ol = vaddq_f32(vmulq_f32(wl, vw0), ol);
+                    or = vaddq_f32(vmulq_f32(wr, vw1), or);
+                } else {
+                    ol = vaddq_f32(vaddq_f32(vmulq_f32(wl, vw0), vmulq_f32(wr, vw2)), ol);
+                    or = vaddq_f32(vaddq_f32(vmulq_f32(wr, vw1), vmulq_f32(wl, vw3)), or);
+                }
+            }
+
+            let m0 = vmaxq_f32(vabsq_f32(wl), vabsq_f32(wr));
+            let m1 = vmaxq_f32(vabsq_f32(el), vabsq_f32(er));
+            vpeak = vmaxq_f32(vpeak, vmaxq_f32(m0, m1));
+
+            vst1q_f32(out_l.add(u), ol);
+            vst1q_f32(out_r.add(u), or);
+            u += 4;
+        }
+
+        let mut tmp = [0.0f32; 4];
+        vst1q_f32(tmp.as_mut_ptr(), vpeak);
+        for v in tmp {
+            peak = peak.max(v);
+        }
+        (u, peak)
+    }
+}
+
 impl Effect for Reverb {
     fn process(&mut self, buf: &mut [f32]) {
+        const QUIET: f32 = 1e-7;
+        let n = buf.len() / 2;
+        if n == 0 {
+            return;
+        }
+        let in_quiet = buf[..2 * n].iter().all(|v| v.abs() <= QUIET);
+        if self.asleep && in_quiet && self.ramp.is_none() && self.depth == self.c.target {
+            self.advance_sleep_phase(n);
+            let dry = self.c.dry;
+            if dry == 0.0 {
+                buf[..2 * n].fill(0.0);
+            } else if dry != 1.0 {
+                for v in &mut buf[..2 * n] { *v *= dry; }
+            }
+            return;
+        }
+        self.ensure_allocated();
         self.fit_predelay();
+        self.asleep = false;
         if self.ramp.is_some() {
+            self.quiet_frames = 0;
             for f in buf.chunks_exact_mut(2) {
                 (f[0], f[1]) = self.frame(f[0], f[1]);
             }
             return;
         }
-        let n = buf.len() / 2;
         let bp = buf.as_mut_ptr();
         // SAFETY: `2 * i + 1 < buf.len()` for all `i < n`.
-        self.process_static_pairs(
+        let block_peak = self.process_static_pairs(
             n,
             |i| unsafe { (*bp.add(2 * i), *bp.add(2 * i + 1)) },
             |i, ol, or| unsafe {
@@ -1626,6 +2095,14 @@ impl Effect for Reverb {
                 *bp.add(2 * i + 1) = or;
             },
         );
+        if in_quiet && block_peak < QUIET && self.depth == self.c.target {
+            self.quiet_frames = self.quiet_frames.saturating_add(n);
+            if self.quiet_frames >= self.min_flush_frames() {
+                self.sleep_drain();
+            }
+        } else {
+            self.quiet_frames = 0;
+        }
     }
 
     fn reset(&mut self) {

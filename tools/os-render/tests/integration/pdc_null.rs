@@ -77,6 +77,7 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
     for flp in flps {
         let name = flp.file_stem().unwrap().to_string_lossy().into_owned();
         let fl = os_engine::sample::load(&flp.with_extension("wav")).unwrap();
+        let (fl_left, fl_right) = fl.to_stereo_f32();
         let (ours, limiters) = render(&flp, fl.rate);
         if limiters == 0 {
             continue;
@@ -88,11 +89,11 @@ fn exports_with_look_ahead_limiters_show_no_delay() {
             for f in 0..fl.frames() as i64 {
                 let g = f + lag;
                 let (l, r) = if (0..frames as i64).contains(&g) { (ours[2 * g as usize], ours[2 * g as usize + 1]) } else { (0.0, 0.0) };
-                d = d.max((l - fl.left[f as usize]).abs()).max((r - fl.right[f as usize]).abs());
+                d = d.max((l - fl_left[f as usize]).abs()).max((r - fl_right[f as usize]).abs());
             }
             d
         };
-        let peak = fl.left.iter().chain(&fl.right).fold(0.0f32, |m, s| m.max(s.abs()));
+        let peak = fl_left.iter().chain(&fl_right).fold(0.0f32, |m, s| m.max(s.abs()));
         let db = |d: f32| 20.0 * (f64::from(d) / f64::from(peak)).max(1e-50).log10();
         let at = diff(0);
         let best = (-200..=200).min_by(|&a, &b| diff(a).total_cmp(&diff(b))).unwrap();

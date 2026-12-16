@@ -26,6 +26,7 @@ pub mod formula;
 pub mod instrument;
 pub mod laws;
 pub mod metronome;
+pub mod mmap;
 pub mod parallel;
 pub mod sample;
 pub mod voices;

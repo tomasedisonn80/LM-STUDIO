@@ -1354,10 +1354,10 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         opened.plugins.set_offline(false);
-        let audio = os_engine::sample::load(&output).unwrap();
+        let audio = os_engine::sample::load(&output).unwrap().left_vec();
         let pitch_magnitude = |beat, hz: f64| {
             let from = beat * RATE as usize / 2 + 2000;
-            let (r, i) = audio.left[from..from + 4096].iter().enumerate()
+            let (r, i) = audio[from..from + 4096].iter().enumerate()
                 .fold((0.0, 0.0), |(r, i), (n, &s)| {
                     let (a, b) = (std::f64::consts::TAU * hz * n as f64 / f64::from(RATE)).sin_cos();
                     (r + a * f64::from(s), i + b * f64::from(s))

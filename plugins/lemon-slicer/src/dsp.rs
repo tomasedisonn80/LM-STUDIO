@@ -126,10 +126,8 @@ impl SliceRead<'_> {
         let k = x.floor() as usize;
         let fraction = (x - k as f64) as f32;
         let next = (k + 1).min(last);
-        let a = self.sample.left[k];
-        let b = self.sample.left[next];
-        let c = self.sample.right.get(k).copied().unwrap_or(a);
-        let d = self.sample.right.get(next).copied().unwrap_or(b);
+        let (a, c) = self.sample.frame(k);
+        let (b, d) = self.sample.frame(next);
         [a + (b - a) * fraction, c + (d - c) * fraction]
     }
 }
@@ -455,7 +453,7 @@ mod tests {
         let mut st = State::default();
         st.slices = vec![Slice::at(0), Slice::at(100), Slice::at(300)];
         st.slices[2].flags = 1;
-        Kit::new(Arc::new(Sample { rate: 1000, left, right }), &st)
+        Kit::new(Arc::new(Sample::new(1000, left, right)), &st)
     }
 
     fn plain() -> Block {
@@ -503,7 +501,7 @@ mod tests {
         let mut state = State::default();
         state.slices = vec![Slice { flags: 1, ..Slice::at(0) }, Slice::at(2), Slice::at(3)];
         let left = vec![0.25, 0.75, 0.625, 0.5];
-        let kit = Kit::new(Arc::new(Sample { rate: 1000, right: left.clone(), left }), &state);
+        let kit = Kit::new(Arc::new(Sample::mono(1000, left)), &state);
 
         let mut e = Engine::new(2000.0);
         e.note_on(Some(&kit), Some(0), 60, 1.0, Some(7));
@@ -575,7 +573,7 @@ mod tests {
         let mut st = State::default();
         st.set_f32(crate::state::H_BPM, 120.0);
         st.slices.push(Slice::at(0));
-        let kit = Kit::new(Arc::new(Sample { rate, left, right }), &st);
+        let kit = Kit::new(Arc::new(Sample::new(rate, left, right)), &st);
 
         for (b, end, frequency) in [
             (Block { stretch: 2.0, ..plain() }, 96000, 440),

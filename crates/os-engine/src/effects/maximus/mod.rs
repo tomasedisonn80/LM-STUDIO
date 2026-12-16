@@ -12,7 +12,9 @@
 pub mod map;
 pub mod state;
 
-use std::collections::VecDeque;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 use self::map::Table;
 use self::state::*;
@@ -210,7 +212,7 @@ impl Detector {
 #[derive(Debug, Clone, PartialEq)]
 enum Sat {
     Off,
-    Table { t: Vec<f32>, scale: f64, ceil: f64 },
+    Table { t: Arc<[f32]>, scale: f64, ceil: f64 },
     Knee { knee: f32, width: f32, r: f32 },
 }
 
@@ -229,18 +231,31 @@ impl Sat {
             return Sat::Knee { knee, width, r: 1.0 / width };
         }
         let loud = (reach_used * f64::from(post)).max(f64::from(ceil));
-        let depth = f64::from(s(f64::from(threshold) * -0.1) + 1.0);
-        let q = s(depth.ln() / 101f64.ln());
-        let hardness = f64::from(20.0 - q * 19.0);
-        let f = |x: f64| x.powf(hardness).atan().powf(1.0 / hardness);
-        let step = if ceil == 0.0 { 1.0 } else { loud / (f64::from(ceil) * 65536.0) };
-        let top = f(step * 65536.0);
-        let mut t: Vec<f32> = (0..=65536).map(|i| {
-            let v = s(f(i as f64 * step) / top);
-            if f64::from(v) < TINY { 0.0 } else { v }
-        })
-        .collect();
-        t.push(t[65536]);
+        let key = (threshold, ceil_knob, loud.to_bits());
+        static SAT_CACHE: LazyLock<Mutex<HashMap<(i32, i32, u64), Weak<[f32]>>>> =
+            LazyLock::new(|| Mutex::new(HashMap::new()));
+        let t = if let Some(arc) = SAT_CACHE.lock().ok().and_then(|m| m.get(&key).and_then(Weak::upgrade)) {
+            arc
+        } else {
+            let depth = f64::from(s(f64::from(threshold) * -0.1) + 1.0);
+            let q = s(depth.ln() / 101f64.ln());
+            let hardness = f64::from(20.0 - q * 19.0);
+            let f = |x: f64| x.powf(hardness).atan().powf(1.0 / hardness);
+            let step = if ceil == 0.0 { 1.0 } else { loud / (f64::from(ceil) * 65536.0) };
+            let top = f(step * 65536.0);
+            let mut v: Vec<f32> = (0..=65536).map(|i| {
+                let v = s(f(i as f64 * step) / top);
+                if f64::from(v) < TINY { 0.0 } else { v }
+            })
+            .collect();
+            v.push(v[65536]);
+            let arc: Arc<[f32]> = Arc::from(v);
+            if let Ok(mut m) = SAT_CACHE.lock() {
+                m.retain(|_, w| w.strong_count() > 0);
+                m.insert(key, Arc::downgrade(&arc));
+            }
+            arc
+        };
         Sat::Table { t, scale: f64::from(s(1.0 / loud)) * 65536.0, ceil: f64::from(ceil) }
     }
 
@@ -342,7 +357,7 @@ struct Band {
     sep: [f32; 4],
     det: Detector,
     line: Line,
-    table: Table,
+    table: Arc<Table>,
     sat: Sat,
     sat_dirty: bool,
     reach_used: f64,
@@ -369,7 +384,7 @@ impl Band {
             sep: [1.0, 1.0, 0.0, 0.0],
             det: Detector::default(),
             line: Line::default(),
-            table: Table { c: vec![1.0; map::ENTRIES + 2], limit: 0, top: 1.0, reach: 1.0 },
+            table: Table::placeholder(),
             sat: Sat::Off,
             sat_dirty: true,
             reach_used: 4.0,
@@ -584,6 +599,22 @@ impl Fir {
     }
 }
 
+#[derive(Default)]
+struct MaximusScratch {
+    xi: [Vec<f32>; 2],
+    sum: [Vec<f32>; 2],
+    mid: [Vec<f32>; 2],
+    high: [Vec<f32>; 2],
+    un: [Vec<f32>; 2],
+    tmp: Vec<f32>,
+    interleaved_l: Vec<f32>,
+    interleaved_r: Vec<f32>,
+}
+
+thread_local! {
+    static MAXIMUS_SCRATCH: RefCell<MaximusScratch> = RefCell::new(MaximusScratch::default());
+}
+
 pub struct Maximus {
     st: State,
     rate: f64,
@@ -605,12 +636,6 @@ pub struct Maximus {
     asleep: bool,
     jump: bool,
     delay: usize,
-    xi: [Vec<f32>; 2],
-    sum: [Vec<f32>; 2],
-    mid: [Vec<f32>; 2],
-    high: [Vec<f32>; 2],
-    un: [Vec<f32>; 2],
-    tmp: Vec<f32>,
     /// For the editor: each band's last detector level and gain (as of the last block).
     meters: [[f32; 2]; BANDS],
 }
@@ -641,12 +666,6 @@ impl Maximus {
             asleep: true,
             jump: true,
             delay: 0,
-            xi: Default::default(),
-            sum: Default::default(),
-            mid: Default::default(),
-            high: Default::default(),
-            un: Default::default(),
-            tmp: Vec::new(),
             meters: [[0.0, 1.0]; BANDS],
         };
         m.setup();
@@ -656,6 +675,12 @@ impl Maximus {
 
     pub fn state(&self) -> &State {
         &self.st
+    }
+
+    /// True when the look-ahead and release tails have settled into silence.
+    #[inline]
+    pub fn is_asleep(&self) -> bool {
+        self.asleep
     }
 
     /// The delay the output is reported late by, in samples.
@@ -685,7 +710,7 @@ impl Maximus {
         self.down = vec![[HalfBand::default(); 2]; self.stages as usize];
         let full = self.st.full_ceiling();
         for b in 0..BANDS {
-            self.bands[b].table = Table::new(self.st.map(b), full);
+            self.bands[b].table = Table::shared(self.st.map(b), full);
             self.bands[b].sat_dirty = true;
         }
         self.modes();
@@ -956,7 +981,7 @@ impl Maximus {
         let display = new.solo() != old.solo() || new.shown() != old.shown() || new.mid_trigger() != old.mid_trigger();
         self.st = new;
         for b in maps_changed {
-            self.bands[b].table = Table::new(self.st.map(b), full);
+            self.bands[b].table = Table::shared(self.st.map(b), full);
             self.gains(b);
             self.bands[b].reach_used = self.reach_used(b);
         }
@@ -1004,53 +1029,56 @@ impl Maximus {
         // Up.
         let f = self.f();
         let ni = n * f;
-        for v in [&mut self.xi, &mut self.sum, &mut self.mid, &mut self.high, &mut self.un] {
-            for c in v.iter_mut() {
-                if c.len() < ni {
-                    c.resize(ni, 0.0);
+        MAXIMUS_SCRATCH.with(|cell| {
+            let sc = &mut *cell.borrow_mut();
+            for v in [&mut sc.xi, &mut sc.sum, &mut sc.mid, &mut sc.high, &mut sc.un] {
+                for c in v.iter_mut() {
+                    if c.len() < ni {
+                        c.resize(ni, 0.0);
+                    }
                 }
             }
-        }
-        for (ch, inp) in [&left[..n], &right[..n]].into_iter().enumerate() {
-            self.xi[ch][..n].copy_from_slice(inp);
-            let mut len = n;
-            for st in 0..self.stages as usize {
-                self.tmp.clear();
-                self.tmp.extend_from_slice(&self.xi[ch][..len]);
-                for (i, &x) in self.tmp.iter().enumerate() {
-                    let [a, b] = self.up[st][ch].up(x);
-                    self.xi[ch][2 * i] = a;
-                    self.xi[ch][2 * i + 1] = b;
+            for (ch, inp) in [&left[..n], &right[..n]].into_iter().enumerate() {
+                sc.xi[ch][..n].copy_from_slice(inp);
+                let mut len = n;
+                for st in 0..self.stages as usize {
+                    sc.tmp.clear();
+                    sc.tmp.extend_from_slice(&sc.xi[ch][..len]);
+                    for (i, &x) in sc.tmp.iter().enumerate() {
+                        let [a, b] = self.up[st][ch].up(x);
+                        sc.xi[ch][2 * i] = a;
+                        sc.xi[ch][2 * i + 1] = b;
+                    }
+                    self.up[st][ch].tidy();
+                    len *= 2;
                 }
-                self.up[st][ch].tidy();
-                len *= 2;
             }
-        }
-        self.split(ni);
-        // Down.
-        for ch in 0..2 {
-            let mut len = ni;
-            for st in (0..self.stages as usize).rev() {
-                for j in 0..len / 2 {
-                    self.sum[ch][j] = self.down[st][ch].down(self.sum[ch][2 * j], self.sum[ch][2 * j + 1]);
+            self.split(ni, sc);
+            // Down.
+            for ch in 0..2 {
+                let mut len = ni;
+                for st in (0..self.stages as usize).rev() {
+                    for j in 0..len / 2 {
+                        sc.sum[ch][j] = self.down[st][ch].down(sc.sum[ch][2 * j], sc.sum[ch][2 * j + 1]);
+                    }
+                    self.down[st][ch].tidy();
+                    len /= 2;
                 }
-                self.down[st][ch].tidy();
-                len /= 2;
             }
-        }
-        // MASTER.
-        let (target, limit) = (separation(self.st.params[band(MASTER, B_SEP)]), s(44100.0 / self.rate * 0.001));
-        let jump = self.jump;
-        let [sl, sr] = &mut self.sum;
-        let m = &mut self.bands[MASTER];
-        if m.mode == MODE_MUTED {
-            left[..n].fill(0.0);
-            right[..n].fill(0.0);
-        } else {
-            m.run(&mut sl[..n], &mut sr[..n], None, n, target, limit, jump, None);
-            left[..n].copy_from_slice(&sl[..n]);
-            right[..n].copy_from_slice(&sr[..n]);
-        }
+            // MASTER.
+            let (target, limit) = (separation(self.st.params[band(MASTER, B_SEP)]), s(44100.0 / self.rate * 0.001));
+            let jump = self.jump;
+            let [sl, sr] = &mut sc.sum;
+            let m = &mut self.bands[MASTER];
+            if m.mode == MODE_MUTED {
+                left[..n].fill(0.0);
+                right[..n].fill(0.0);
+            } else {
+                m.run(&mut sl[..n], &mut sr[..n], None, n, target, limit, jump, None);
+                left[..n].copy_from_slice(&sl[..n]);
+                right[..n].copy_from_slice(&sr[..n]);
+            }
+        });
         for c in [&mut self.low_lp, &mut self.low_ap, &mut self.mid_hp, &mut self.mid_lp, &mut self.high_hp] {
             c.tidy();
         }
@@ -1063,8 +1091,8 @@ impl Maximus {
         }
     }
 
-    /// The split and the three bands' chains at the band rate, leaving their sum in `sum`.
-    fn split(&mut self, ni: usize) {
+    /// The split and the three bands' chains at the band rate, leaving their sum in `sc.sum`.
+    fn split(&mut self, ni: usize, sc: &mut MaximusScratch) {
         let rate_b = self.rate * self.f() as f64;
         let limit = s(44100.0 / rate_b * 0.001);
         let jump = self.jump;
@@ -1077,11 +1105,11 @@ impl Maximus {
         let tl = target(LOW);
         let tm = target(MID);
         let th = target(HIGH);
-        let [xl, xr] = &mut self.xi;
-        let [sl, sr] = &mut self.sum;
-        let [ml, mr] = &mut self.mid;
-        let [hl, hr] = &mut self.high;
-        let [ul, ur] = &mut self.un;
+        let [xl, xr] = &mut sc.xi;
+        let [sl, sr] = &mut sc.sum;
+        let [ml, mr] = &mut sc.mid;
+        let [hl, hr] = &mut sc.high;
+        let [ul, ur] = &mut sc.un;
         let (xl, xr, sl, sr, ml, mr, hl, hr, ul, ur) = (&mut xl[..ni], &mut xr[..ni], &mut sl[..ni], &mut sr[..ni], &mut ml[..ni], &mut mr[..ni], &mut hl[..ni], &mut hr[..ni], &mut ul[..ni], &mut ur[..ni]);
         if trig {
             ul.copy_from_slice(xl);
@@ -1195,13 +1223,32 @@ impl Maximus {
 impl Effect for Maximus {
     fn process(&mut self, buf: &mut [f32]) {
         let n = buf.len() / 2;
-        let mut l: Vec<f32> = buf.iter().step_by(2).copied().collect();
-        let mut r: Vec<f32> = buf.iter().skip(1).step_by(2).copied().collect();
+        let (mut l, mut r) = MAXIMUS_SCRATCH.with(|cell| {
+            let mut sc = cell.borrow_mut();
+            (std::mem::take(&mut sc.interleaved_l), std::mem::take(&mut sc.interleaved_r))
+        });
+        l.clear();
+        r.clear();
+        l.reserve(n);
+        r.reserve(n);
+        for chunk in buf[..2 * n].chunks_exact(2) {
+            l.push(chunk[0]);
+            r.push(chunk[1]);
+        }
         self.process_planar(&mut l[..n], &mut r[..n]);
         for i in 0..n {
             buf[2 * i] = l[i];
             buf[2 * i + 1] = r[i];
         }
+        MAXIMUS_SCRATCH.with(|cell| {
+            let mut sc = cell.borrow_mut();
+            if l.capacity() > sc.interleaved_l.capacity() {
+                sc.interleaved_l = l;
+            }
+            if r.capacity() > sc.interleaved_r.capacity() {
+                sc.interleaved_r = r;
+            }
+        });
     }
 
     fn reset(&mut self) {

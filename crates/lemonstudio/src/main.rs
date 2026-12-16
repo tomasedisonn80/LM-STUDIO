@@ -99,6 +99,9 @@ struct Shell {
     key_on: Option<app::Win>,
     /// The finger or pen that stands in for the mouse, where it last was, and which button it pressed.
     touch: Option<(u64, (f64, f64), MouseButton)>,
+    /// Whether cold pages and freed heap memory have been trimmed since the last active period.
+    idle_trimmed: bool,
+    last_trim: Instant,
 }
 
 /// Frame timing for tuning (`OS_FRAMES=<file>`): per frame the time, what was repainted (`full` or the number of
@@ -528,10 +531,7 @@ impl Shell {
     /// Ticks the app, asks for a frame when one is due and sets the next wake-up: from `about_to_wait`, or from a
     /// watchdog wake while a modal loop holds up winit's (`held`, see `stall`).
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
-        // Animate while playing; otherwise match the CPU panel's idle cadence (input/MIDI/audio events wake immediately).
-        let ms = if self.app.animating() { 16 } else { 250 };
         let now = Instant::now();
-        let mut wake = now + Duration::from_millis(ms);
         // Unsaved changes were answered (or there were none): the window closes.
         if self.app.want_exit {
             el.exit();
@@ -598,6 +598,33 @@ impl Shell {
                 log.line(format_args!("held"));
             }
         }
+        let deep_idle = self.shown && self.splash.is_none() && !self.pending && self.app.idle_deep();
+        if deep_idle {
+            if !self.idle_trimmed && self.painted.elapsed() >= Duration::from_millis(150) && self.last_trim.elapsed() >= Duration::from_millis(500) {
+                if let Some(c) = &mut self.canvas {
+                    c.release_idle();
+                }
+                self.app.release_idle();
+                os_app::mem::trim_idle_memory();
+                self.app.state.cpu.sync_memory();
+                self.idle_trimmed = true;
+                self.last_trim = now;
+            }
+        } else {
+            self.idle_trimmed = false;
+        }
+        // Animate while playing; otherwise match the CPU panel's idle cadence (2 s once completely quiescent and
+        // trimmed; input/MIDI/audio events wake the event loop immediately).
+        let ms = if self.app.animating() {
+            16
+        } else if deep_idle && self.idle_trimmed {
+            2000
+        } else if deep_idle {
+            150
+        } else {
+            250
+        };
+        let mut wake = now + Duration::from_millis(ms);
         // winit stops dispatching after each frame and comes back here: asking for the next frame at once would keep
         // our WM_PAINT pending forever while playing, and the plugin windows would never paint (see `FRAME`).
         if self.pending {
@@ -629,13 +656,21 @@ impl ApplicationHandler for Shell {
             // Layouts are measured at 1920x1080 and are not responsive yet; below this they break.
             .with_min_inner_size(LogicalSize::new(1024.0, 600.0))
             .with_maximized(true);
-        // macOS: the restored size (the window's size once un-maximized) fits the screen; a Mac's screen is often
-        // smaller than 1920 x 1080 points, and AppKit would leave the window hanging off it.
+        // Fit the initial window to the primary monitor so smaller screens (laptops, headless displays) neither
+        // hang off-screen nor allocate oversized off-screen backbuffers.
         #[cfg(target_os = "macos")]
         let attrs = match el.primary_monitor() {
             Some(m) => {
                 let screen = m.size().to_logical::<f64>(m.scale_factor());
                 attrs.with_inner_size(LogicalSize::new((screen.width * 0.9).clamp(1024.0, 1920.0), (screen.height * 0.85).clamp(600.0, 1080.0)))
+            }
+            None => attrs,
+        };
+        #[cfg(not(target_os = "macos"))]
+        let attrs = match el.primary_monitor() {
+            Some(m) => {
+                let screen = m.size().to_logical::<f64>(m.scale_factor());
+                attrs.with_inner_size(LogicalSize::new(screen.width.clamp(1024.0, 1920.0), screen.height.clamp(600.0, 1080.0)))
             }
             None => attrs,
         };
@@ -1290,6 +1325,7 @@ impl ApplicationHandler for Shell {
                     }
                 }
                 self.painted = Instant::now();
+                self.idle_trimmed = false;
                 // The main window shows its first frame: the splash finishes once the project has loaded (`step`).
                 self.shown = true;
                 if let Some(log) = &mut self.frames {
@@ -1676,6 +1712,7 @@ fn screenshot(args: &[String]) {
     }
     // No "Opened <path>" in the title: the frame shows the project, not where it lives on disk.
     app.state.message = None;
+    os_app::mem::trim_idle_memory();
     let (w, h) = size.unwrap_or(((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32));
     // A still frame: what clicks open (menus fade in) shows as it settles, not at its first animation frame.
     os_app::anim::set_level(os_app::anim::Level::Off);
@@ -1875,44 +1912,21 @@ fn name_audio_streams() {
     }
 }
 
-/// Linux (glibc): keep per-thread malloc arenas compact, release freed heap pages promptly, and disable speculative
-/// kernel read-ahead (`MADV_RANDOM`) on our own binary's read-only/executable mappings so unused built-in plugins and
-/// export codecs are not prefaulted into `RssFile`.
-#[cfg(target_os = "linux")]
-fn tune_allocator() {
-    #[cfg(target_env = "gnu")]
-    unsafe {
-        libc::mallopt(libc::M_ARENA_MAX, 2);
-        libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
-        libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
-    }
-    if let (Ok(exe), Ok(maps)) = (std::fs::read_link("/proc/self/exe"), std::fs::read_to_string("/proc/self/maps")) {
-        let exe_s = exe.to_string_lossy();
-        for line in maps.lines() {
-            if !line.ends_with(exe_s.as_ref()) {
-                continue;
-            }
-            let mut parts = line.split_whitespace();
-            let (Some(range), Some(perms)) = (parts.next(), parts.next()) else { continue };
-            if perms != "r-xp" && perms != "r--p" {
-                continue;
-            }
-            let Some((a, b)) = range.split_once('-') else { continue };
-            let (Ok(start), Ok(end)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) else { continue };
-            if end > start {
-                // SAFETY: `start..end` is our own process's read-only/executable file mapping from `/proc/self/maps`.
-                unsafe {
-                    libc::madvise(start as *mut libc::c_void, end - start, libc::MADV_RANDOM);
-                }
-            }
-        }
-    }
-}
-
 /// The program: what `lemonstudio` runs.
 pub fn run() {
-    #[cfg(target_os = "linux")]
-    tune_allocator();
+    os_app::mem::tune_allocator();
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", not(test)))]
+    {
+        unsafe extern "C" {
+            static __rodata_rel_start: u8;
+            static __rodata_rel_end: u8;
+        }
+        os_app::mem::register_clean_rodata_rel(
+            (&raw const __rodata_rel_start) as usize,
+            (&raw const __rodata_rel_end) as usize,
+        );
+    }
+    os_app::mem::advise_random_code();
     #[cfg(target_os = "linux")]
     name_audio_streams();
     #[cfg(windows)]
@@ -2022,7 +2036,7 @@ pub fn run() {
     // Linux: the cards the sound server gave up on while a run before this one had them through ALSA (one that
     // crashed, or ended with a plugin) are given back (`device::heal_sound_server`).
     #[cfg(target_os = "linux")]
-    std::thread::spawn(device::heal_sound_server);
+    let _ = std::thread::Builder::new().name("heal-audio".into()).stack_size(128 * 1024).spawn(device::heal_sound_server);
     let start = path.is_none();
     splash::step(&splash, splash::SETTINGS, if start { "Reading settings" } else { "Opening project" });
     let mut app = App::new(path);
@@ -2103,6 +2117,8 @@ pub fn run() {
         detached: Vec::new(),
         key_on: None,
         touch: None,
+        idle_trimmed: false,
+        last_trim: Instant::now() - Duration::from_secs(10),
     };
     #[cfg(unix)]
     stop_signal::install();

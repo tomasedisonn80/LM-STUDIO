@@ -15,12 +15,31 @@ use os_ui::{kit, Canvas, Font, Rect};
 use crate::loading::*;
 
 pub fn paint(c: &mut Canvas, t: &os_theme::Palette, l: &Loading) {
-    panel(c, t, "Loading project", &format!("{}   {}", l.status(), l.label), l.progress());
+    if !c.visible(panel_rect(c.size()).outset(2.0)) {
+        return;
+    }
+    let st = l.status();
+    let lb = l.label.as_str();
+    let total = st.len() + 3 + lb.len();
+    if total <= 128 {
+        let mut buf = [0u8; 128];
+        buf[..st.len()].copy_from_slice(st.as_bytes());
+        buf[st.len()..st.len() + 3].copy_from_slice(b"   ");
+        buf[st.len() + 3..total].copy_from_slice(lb.as_bytes());
+        if let Ok(text) = std::str::from_utf8(&buf[..total]) {
+            panel(c, t, "Loading project", text, l.progress());
+            return;
+        }
+    }
+    panel(c, t, "Loading project", &format!("{st}   {lb}"), l.progress());
 }
 
 /// The progress panel with a title, a status line and a bar at `progress` (0..1); an export shows it too.
 pub fn panel(c: &mut Canvas, t: &os_theme::Palette, title: &str, status: &str, progress: f32) {
     let r = panel_rect(c.size());
+    if !c.visible(r.outset(2.0)) {
+        return;
+    }
     kit::popup(c, t, r);
     let x = r.x + 16.0;
     c.text(Font::new(17), x, r.y + 10.0, t.text, title);

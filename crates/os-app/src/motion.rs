@@ -470,6 +470,22 @@ impl Motion {
         !self.live.is_empty() || self.tag.as_ref().is_some_and(|t| t.pend.moving())
     }
 
+    /// True when no animation, hover fade, flash, sweep, ripple, glide, menu ghost, or drop glow is active.
+    pub fn is_quiescent(&self) -> bool {
+        self.live.is_empty()
+            && self.ghosts.is_empty()
+            && self.takes.is_empty()
+            && self.glows.is_empty()
+            && self.hovers.is_empty()
+            && self.flash.is_none()
+            && self.sweeps.is_none()
+            && self.ripples.is_empty()
+            && self.clip_glides.is_empty()
+            && self.tag.is_none()
+            && self.fall.is_none()
+            && self.menus.iter().all(Option::is_none)
+    }
+
     // ------------------------------------------------------------------------------------------------ menus
 
     /// Row `r` (window px) of the menu in `slot` was chosen. If that closes the menu, the row stays a moment as a

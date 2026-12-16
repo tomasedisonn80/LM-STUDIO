@@ -12,6 +12,7 @@
 //! the engine (with `try_lock`).
 // spec: plugins/plugin-formats.md (hosting inside Lemon Studio)
 
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -702,11 +703,45 @@ fn param_mod(time: u32, param: u32, id: i32, key: u8, amount: f64) -> clap_event
     }
 }
 
+thread_local! {
+    /// Reentrant per-thread pool of stereo input copies for `HostedEffect::process` (avoids per-instance `fx_in`).
+    static FX_IN_POOL: RefCell<Vec<(Vec<f32>, Vec<f32>)>> = const { RefCell::new(Vec::new()) };
+    /// Reentrant per-thread pool of channel scratch buffers for mono/multi-bus CLAP plugins.
+    static SCRATCH_POOL: RefCell<Vec<Vec<f32>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn take_fx_in() -> (Vec<f32>, Vec<f32>) {
+    FX_IN_POOL.with(|p| p.borrow_mut().pop().unwrap_or_default())
+}
+
+fn put_fx_in(buf: (Vec<f32>, Vec<f32>)) {
+    FX_IN_POOL.with(|p| {
+        let mut pool = p.borrow_mut();
+        if pool.len() < 2 {
+            pool.push(buf);
+        }
+    });
+}
+
+fn take_scratch() -> Vec<f32> {
+    SCRATCH_POOL.with(|p| p.borrow_mut().pop().unwrap_or_default())
+}
+
+fn put_scratch(buf: Vec<f32>) {
+    SCRATCH_POOL.with(|p| {
+        let mut pool = p.borrow_mut();
+        if pool.len() < 2 {
+            pool.push(buf);
+        }
+    });
+}
+
 /// A plugin instance.
 pub struct Plugin {
     pub desc: Descriptor,
     plugin: *const clap_plugin,
-    gui: *const clap_plugin_gui,
+    /// Lazily queried `CLAP_EXT_GUI` extension so headless renders and closed-editor instances never construct plugin editors.
+    gui: Cell<Option<*const clap_plugin_gui>>,
     state: *const clap_plugin_state,
     params: *const clap_plugin_params,
     latency: *const clap_plugin_latency,
@@ -796,8 +831,6 @@ pub struct Plugin {
     /// Device pixels per unit of the open editor's sizes: 1, except on macOS, where editors measure in points
     /// (`open_editor`).
     editor_scale: f32,
-    /// Input copies for effect processing (mixer slots).
-    fx_in: (Vec<f32>, Vec<f32>),
     /// The audio-ports extension, if the plugin has one.
     audio_ports: *const clap_plugin_audio_ports,
     /// Channels of the main input and output ports, read at activation: 0 without such a port. A plugin without the
@@ -813,20 +846,13 @@ pub struct Plugin {
     aux_outs: Vec<usize>,
     /// The names of the auxiliary output ports (`extra_output_names`).
     aux_out_names: Vec<String>,
-    /// Buffers for channels the host has no audio for (a mono input's mix of both sides, channels beyond two, the
-    /// other ports), the channel pointers and the port buffers of the current process call: sized at activation, so
-    /// the audio thread never allocates.
-    scratch: Vec<f32>,
-    scratch_stride: usize,
+    /// Channel pointers and port buffers of the current process call: sized at activation, so the audio thread never allocates.
     in_ptrs: Vec<*mut f32>,
     out_ptrs: Vec<*mut f32>,
     in_bufs: Vec<clap_audio_buffer>,
     out_bufs: Vec<clap_audio_buffer>,
-    /// Parameter ranges in list order (id, min, max, stepped), read after init and on a rescan (values cross the
-    /// hosting layer normalized).
-    ranges: Vec<params::Range>,
-    /// `ranges`' places by parameter id (`params::by_id`).
-    range_of: Vec<(u32, usize)>,
+    /// Shared parameter ranges and id index table (re-read per instance on rescan).
+    param_table: Arc<params::ParamRangeTable>,
     /// Host parameter changes (id, plain value) for the next process call or flush.
     param_queue: Vec<(u32, f64)>,
     /// Automation values (frame offset, id, plain value) for the next process call (`params.rs`).
@@ -1101,7 +1127,6 @@ impl Plugin {
                 return Err(format!("{id}: init failed"));
             }
             let ext = |name: &CStr| (*plugin).get_extension.map_or(ptr::null(), |g| g(plugin, name.as_ptr()));
-            let gui = ext(CLAP_EXT_GUI) as *const clap_plugin_gui;
             let state = ext(CLAP_EXT_STATE) as *const clap_plugin_state;
             let params = ext(CLAP_EXT_PARAMS) as *const clap_plugin_params;
             let latency = ext(CLAP_EXT_LATENCY) as *const clap_plugin_latency;
@@ -1111,7 +1136,7 @@ impl Plugin {
             let note_ports = ext(CLAP_EXT_NOTE_PORTS) as *const clap_plugin_note_ports;
             let bend = (!takes_clap_notes(note_ports, plugin)).then(os_engine::TuningBend::default);
             let (note_outputs, note_output_ports) = note_output_ports(note_ports, plugin);
-            let ranges = params::read_ranges(params, plugin);
+            let param_table = params::ParamRangeTable::shared(&lib.path, id, params, plugin);
             #[cfg(all(unix, not(target_os = "macos")))]
             std::mem::forget(run_guard);
             let clocked_effect = desc.is_effect() && desc.features.iter().any(|f| f == "lemonstudio:clocked-effect");
@@ -1120,7 +1145,7 @@ impl Plugin {
                 linked: lib._lib.is_none(),
                 desc,
                 plugin,
-                gui,
+                gui: Cell::new(None),
                 state,
                 params,
                 _host: host,
@@ -1173,7 +1198,6 @@ impl Plugin {
                 dbg_frames: 0,
                 editor: false,
                 editor_scale: 1.0,
-                fx_in: (Vec::new(), Vec::new()),
                 audio_ports,
                 ins: 2,
                 outs: 2,
@@ -1183,8 +1207,6 @@ impl Plugin {
                 aux_in_names: Vec::new(),
                 aux_outs: Vec::new(),
                 aux_out_names: Vec::new(),
-                scratch: Vec::new(),
-                scratch_stride: 0,
                 in_ptrs: Vec::new(),
                 out_ptrs: Vec::new(),
                 in_bufs: Vec::new(),
@@ -1197,8 +1219,7 @@ impl Plugin {
                 voice_info,
                 ledger: VoiceLedger::new(),
                 bend,
-                range_of: params::by_id(&ranges),
-                ranges,
+                param_table,
                 param_queue: Vec::new(),
                 auto: Vec::new(),
                 processed: false,
@@ -1333,8 +1354,6 @@ impl Plugin {
             if name.is_empty() { format!("Output {}", i + 1) } else { name.into() }
         }).collect();
         let (aux_in, aux_out): (usize, usize) = (self.aux_ins.iter().sum(), self.aux_outs.iter().sum());
-        self.scratch = Vec::new();
-        self.scratch_stride = 0;
         self.in_ptrs = Vec::with_capacity(self.ins + aux_in);
         self.out_ptrs = Vec::with_capacity(self.outs + aux_out);
         self.in_bufs = Vec::with_capacity(ins.len());
@@ -1483,7 +1502,8 @@ impl Plugin {
 
     /// (min, max) of parameter `id`.
     fn range(&self, id: u32) -> Option<(f64, f64)> {
-        params::place(&self.range_of, id).map(|i| (self.ranges[i].1, self.ranges[i].2))
+        params::place(&self.param_table.range_of, id)
+            .map(|i| (self.param_table.ranges[i].1, self.param_table.ranges[i].2))
     }
 
     fn normalize(&self, id: u32, plain: f64) -> f64 {
@@ -1631,11 +1651,14 @@ impl Plugin {
         // The editor asked for a new size: it gets it (its own adjustment wins), and the frame follows `editor_size`.
         let resize = self.host_data.resize.lock().ok().and_then(|mut r| r.take());
         if let (Some((w, h)), true) = (resize, self.editor) {
-            unsafe {
-                let g = &*self.gui;
-                let (mut w, mut h) = (w, h);
-                g.adjust_size.map(|f| f(self.plugin, &mut w, &mut h));
-                g.set_size.map(|f| f(self.plugin, w, h));
+            let gui = self.gui_ext();
+            if !gui.is_null() {
+                unsafe {
+                    let g = &*gui;
+                    let (mut w, mut h) = (w, h);
+                    g.adjust_size.map(|f| f(self.plugin, &mut w, &mut h));
+                    g.set_size.map(|f| f(self.plugin, w, h));
+                }
             }
         }
         self.idle_params();
@@ -1649,6 +1672,21 @@ impl Plugin {
             self.read_latency();
         }
         self.refresh_audio_setup();
+    }
+
+    /// Queries `CLAP_EXT_GUI` on first editor inspection so headless and closed-editor instances stay lightweight.
+    fn gui_ext(&self) -> *const clap_plugin_gui {
+        if let Some(g) = self.gui.get() {
+            return g;
+        }
+        let g = unsafe {
+            (*self.plugin)
+                .get_extension
+                .map_or(ptr::null(), |f| f(self.plugin, CLAP_EXT_GUI.as_ptr()))
+                as *const clap_plugin_gui
+        };
+        self.gui.set(Some(g));
+        g
     }
 
     /// Services requested activation and port changes on the main thread.
@@ -1669,7 +1707,8 @@ impl Plugin {
     }
 
     pub fn has_editor(&self) -> bool {
-        !self.gui.is_null() && unsafe { (*self.gui).is_api_supported.is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), false)) }
+        let gui = self.gui_ext();
+        !gui.is_null() && unsafe { (*gui).is_api_supported.is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), false)) }
     }
 
     pub fn editor_open(&self) -> bool {
@@ -1688,8 +1727,9 @@ impl Plugin {
         }
         self.close_editor();
         self.editor_scale = if cfg!(target_os = "macos") && scale > 0.0 { scale } else { 1.0 };
+        let gui = self.gui_ext();
         unsafe {
-            let g = &*self.gui;
+            let g = &*gui;
             let api = WINDOW_API.as_ptr();
             if !g.create.is_some_and(|c| c(self.plugin, api, false)) {
                 return Err("the plugin could not create its editor".into());
@@ -1716,8 +1756,9 @@ impl Plugin {
         if !self.editor {
             return None;
         }
+        let gui = self.gui_ext();
         let (mut w, mut h) = (0u32, 0u32);
-        unsafe { (*self.gui).get_size.is_some_and(|f| f(self.plugin, &mut w, &mut h)) }.then(|| self.to_px((w, h)))
+        unsafe { (*gui).get_size.is_some_and(|f| f(self.plugin, &mut w, &mut h)) }.then(|| self.to_px((w, h)))
     }
 
     /// An editor size as the plugin gives it (points on macOS) in pixels.
@@ -1728,8 +1769,9 @@ impl Plugin {
 
     pub fn close_editor(&mut self) {
         if self.editor {
+            let gui = self.gui_ext();
             unsafe {
-                let g = &*self.gui;
+                let g = &*gui;
                 g.hide.map(|f| f(self.plugin));
                 g.destroy.map(|d| d(self.plugin));
             }
@@ -1823,20 +1865,20 @@ impl Plugin {
         restored
     }
 
-    /// Copies the output ports after the main one, as the chunk of `n` frames just processed left them in scratch, to
+    /// Copies the output ports after the main one, as the chunk of `n` frames just processed left them in `scratch`, to
     /// frame `at` of `extra` (`Instrument::process_extra`'s layout): a mono port on both sides, a port of more than two
     /// channels by its first two (spec: audio/multi-output.md).
     /// `frames` is the whole block's length (`left.len()` of `process_extra`).
-    fn take_extra(&self, extra: &mut [f32], frames: usize, at: usize, n: usize) {
-        if extra.is_empty() || frames == 0 || self.scratch_stride < n {
+    fn take_extra(&self, scratch: &[f32], stride: usize, extra: &mut [f32], frames: usize, at: usize, n: usize) {
+        if extra.is_empty() || frames == 0 || stride < n {
             return;
         }
-        let max = self.scratch_stride;
+        let max = stride;
         let mut ch = self.ins + self.outs + self.aux_ins.iter().sum::<usize>();
         for (k, &channels) in self.aux_outs.iter().enumerate() {
             let Some(pair) = extra.get_mut(2 * k * frames..2 * (k + 1) * frames) else { break };
             let (l, r) = pair.split_at_mut(frames);
-            let side = |c: usize| &self.scratch[(ch + c) * max..(ch + c) * max + n];
+            let side = |c: usize| &scratch[(ch + c) * max..(ch + c) * max + n];
             if channels > 0 {
                 l[at..at + n].copy_from_slice(side(0));
                 r[at..at + n].copy_from_slice(side(if channels > 1 { 1 } else { 0 }));
@@ -1859,8 +1901,18 @@ impl Plugin {
     }
 
     /// Processes a chunk with its queued events and optional audio input. `aux` holds each auxiliary bus for the
-    /// whole block and `at` is this chunk's start in it. Returns whether this chunk's outputs are valid.
-    fn process_chunk_in(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&mut [f32], &mut [f32])>, aux: &[Option<os_engine::EffectInput<'_>>], at: usize) -> bool {
+    /// whole block and `at` is this chunk's start in it. Copies any extra output ports into `extra` (`total_frames` per
+    /// channel) and returns whether this chunk's outputs are valid.
+    fn process_chunk_in(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        input: Option<(&mut [f32], &mut [f32])>,
+        aux: &[Option<os_engine::EffectInput<'_>>],
+        extra: &mut [f32],
+        total_frames: usize,
+        at: usize,
+    ) -> bool {
         let n = left.len() as u32;
         // This block answers a request to be processed; one made while it runs asks for the next.
         self.host_data.process.store(false, Ordering::Release);
@@ -2124,13 +2176,17 @@ impl Plugin {
         let needs_scratch = self.outs > 2
             || aux_out_total > 0
             || (input.is_some() && (self.ins == 1 || self.ins > 2 || aux_in_total > 0));
-        if needs_scratch && (self.scratch_stride < frames || self.scratch.len() < total_ch * self.scratch_stride) {
+        let mut scratch = if needs_scratch { take_scratch() } else { Vec::new() };
+        let max = if needs_scratch {
             let stride = frames.next_power_of_two().max(64).min(self.max_frames as usize).max(frames);
-            self.scratch_stride = stride;
-            self.scratch.resize(total_ch * stride, 0.0);
-        }
-        let max = self.scratch_stride;
-        let base = self.scratch.as_mut_ptr();
+            if scratch.len() < total_ch * stride {
+                scratch.resize(total_ch * stride, 0.0);
+            }
+            stride
+        } else {
+            0
+        };
+        let base = scratch.as_mut_ptr();
         // SAFETY: when `needs_scratch` is true, scratch holds `max >= frames` floats for every channel.
         let spare = |k: usize| unsafe {
             let s = base.add(k * max);
@@ -2242,12 +2298,18 @@ impl Plugin {
                     && ((self.outs != 0 && left.iter().chain(right.iter()).any(|v| v.abs() > QUIET))
                         || (aux_out_total > 0
                             && (aux_out_at..aux_out_at + aux_out_total)
-                                .any(|c| self.scratch[c * max..c * max + frames].iter().any(|v| v.abs() > QUIET)))));
+                                .any(|c| scratch[c * max..c * max + frames].iter().any(|v| v.abs() > QUIET)))));
+            if needs_scratch {
+                self.take_extra(&scratch, max, extra, total_frames, at, frames);
+            }
             self.take_note_ends(before, Some(u32::try_from(at).unwrap_or(u32::MAX)));
         } else {
             // A failed process call has no usable output. Leave the events from earlier, successful chunks alone.
             self.param_out.truncate(before);
             self.sounding = false;
+        }
+        if needs_scratch {
+            put_scratch(scratch);
         }
         self.steady += i64::from(n);
         if !self.sounding {
@@ -2770,10 +2832,9 @@ impl Plugin {
         while at < left.len() {
             let n = (left.len() - at).min(max);
             self.chunk_song = song.map(|s| s.advanced(at as u64, rate));
+            let total_frames = left.len();
             let (l, r) = (&mut left[at..at + n], &mut right[at..at + n]);
-            if self.process_chunk_in(l, r, None, &[], at) {
-                self.take_extra(extra, left.len(), at, n);
-            } else {
+            if !self.process_chunk_in(l, r, None, &[], extra, total_frames, at) {
                 l.fill(0.0);
                 r.fill(0.0);
             }
@@ -2875,7 +2936,7 @@ impl Plugin {
             self.steady += left.len() as i64;
             return true;
         }
-        let (mut il, mut ir) = std::mem::take(&mut self.fx_in);
+        let (mut il, mut ir) = take_fx_in();
         let song = self.song.take();
         let max = self.max_frames as usize;
         let mut at = 0;
@@ -2883,24 +2944,24 @@ impl Plugin {
         if !left.is_empty() {
             self.needs_effect_block = false;
         }
-        while at < left.len() {
-            let n = (left.len() - at).min(max);
+        let total_frames = left.len();
+        while at < total_frames {
+            let n = (total_frames - at).min(max);
             self.chunk_song = song.map(|s| s.advanced(at as u64, rate));
             il.clear();
             ir.clear();
             il.extend_from_slice(&left[at..at + n]);
             ir.extend_from_slice(&right[at..at + n]);
             let (l, r) = (&mut left[at..at + n], &mut right[at..at + n]);
-            if self.process_chunk_in(l, r, Some((&mut il, &mut ir)), aux, at) {
+            if self.process_chunk_in(l, r, Some((&mut il, &mut ir)), aux, extra, total_frames, at) {
                 processed = true;
-                self.take_extra(extra, left.len(), at, n);
             } else {
                 l.copy_from_slice(&il);
                 r.copy_from_slice(&ir);
             }
             at += n;
         }
-        self.fx_in = (il, ir);
+        put_fx_in((il, ir));
         processed
     }
 }
@@ -4880,7 +4941,7 @@ mod tests {
         p.use_param_aliases(&[(FAR, 0)]);
         p.automate(0, FAR, 0.5);
         assert_eq!(p.auto.len(), 1, "reaches parameter 0");
-        assert_eq!(p.auto[0].id, p.ranges[0].0);
+        assert_eq!(p.auto[0].id, p.param_table.ranges[0].0);
     }
 
     /// The channel's levels (`use_channel_levels`): Lemon Sampler is sent the volume and pan as the host-link message,

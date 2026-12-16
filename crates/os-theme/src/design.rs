@@ -92,7 +92,7 @@ impl Default for Style {
 }
 
 /// How a design re-colours the measured (Classic) colours, by role.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 pub struct DesignMap {
     /// Surface lightness: (classic lightness, design lightness) points, ascending input.
     pub ramp: &'static [(f32, f32)],
@@ -105,6 +105,19 @@ pub struct DesignMap {
     /// Text: the design's text colour and the surface it is read on (dimmer classic text moves toward it).
     pub text: Color,
     pub text_bg: Color,
+}
+
+impl PartialEq for DesignMap {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.tint == other.tint
+            && self.accent == other.accent
+            && self.highlight == other.highlight
+            && self.mute == other.mute
+            && self.text == other.text
+            && self.text_bg == other.text_bg
+            && (std::ptr::eq(self.ramp, other.ramp) || self.ramp == other.ramp)
+    }
 }
 
 /// Classic text and its toolbar background (the reference for `DesignMap::text_of`).

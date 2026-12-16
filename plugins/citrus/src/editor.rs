@@ -2225,8 +2225,9 @@ mod tests {
         l.cycle_file(0, CycleFile::Export, &output);
         let written = os_engine::sample::load(&output).unwrap();
         assert_eq!(written.frames(), crate::wave::N);
-        assert_eq!(written.left, written.right);
-        assert!(written.left.iter().any(|x| x.abs() > 0.9));
+        let (wl, wr) = written.to_stereo_f32();
+        assert_eq!(wl, wr);
+        assert!(wl.iter().any(|x| x.abs() > 0.9));
         std::fs::remove_file(input).unwrap();
         std::fs::remove_file(output).unwrap();
     }

@@ -1318,7 +1318,8 @@ pub fn wav_bytes(s: &os_engine::Sample, float: bool) -> Vec<u8> {
     v.extend_from_slice(b"data");
     v.extend_from_slice(&data.to_le_bytes());
     for i in 0..n {
-        for x in [s.left[i], s.right[i]] {
+        let (l, r) = s.frame(i);
+        for x in [l, r] {
             if float {
                 v.extend_from_slice(&x.to_le_bytes());
             } else {
@@ -1366,8 +1367,8 @@ impl Shown {
             Shown::None => None,
             Shown::Ram(s) => Some(Wave::of(s)),
             Shown::Disk { played, summary, near } => {
-                let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames { left: &s.left, right: &s.right, first: 0, step: s.step });
-                let near = near.as_ref().map_or(whole, |n| Frames { left: &n.left, right: &n.right, first: n.first, step: 1 });
+                let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames::slices(&s.left, &s.right, 0, s.step));
+                let near = near.as_ref().map_or(whole, |n| Frames::slices(&n.left, &n.right, n.first, 1));
                 let stereo = summary.as_ref().map_or(played.disk().layout().channels > 1, |s| s.stereo);
                 Some(Wave { frames: played.frames(), rate: played.rate(), stereo: Some(stereo), on_disk: true, near, whole })
             }
@@ -1486,7 +1487,7 @@ pub struct ToneCache {
 impl ToneCache {
     pub fn get(&mut self, version: u64, s: &os_engine::Sample) -> &os_dsp::tone::Tones {
         if self.key != Some(version) {
-            self.tones = os_dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
+            self.tones = s.analyse_tones();
             self.key = Some(version);
         }
         &self.tones
@@ -2942,8 +2943,8 @@ mod tests {
         let l = logic(0);
         let rate = 44100u32;
         let sine: Vec<f32> = (0..rate).map(|i| (std::f32::consts::TAU * 100.0 * i as f32 / rate as f32).sin() * 0.8).collect();
-        let s = os_engine::Sample { rate, left: sine.clone(), right: sine };
-        let tones = os_dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate);
+        let s = os_engine::Sample::mono(rate, sine);
+        let tones = s.analyse_tones();
         let waves = Waves::new(Mode::Multiband, &[]);
         let draw = |tones: Option<(&os_dsp::tone::Tones, &Waves)>| {
             let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
@@ -3045,7 +3046,7 @@ mod tests {
     fn picking_a_realtime_method_sets_time_to_the_sample() {
         let shared = Arc::new(Shared::default());
         // 6.4 s at 130 BPM: 2662.4 / 192 beats, stored as 2662.
-        *shared.raw.lock().unwrap() = Some(Arc::new(os_engine::Sample { rate: 1000, left: vec![0.0; 6400], right: vec![0.0; 6400] }));
+        *shared.raw.lock().unwrap() = Some(Arc::new(os_engine::Sample::mono(1000, vec![0.0; 6400])));
         shared.set_tempo(130.0);
         let mut l = Logic::new(Arc::new(SamplerParams::default()), shared, None);
         paint(&mut l);
@@ -3151,7 +3152,7 @@ mod tests {
         let mut editor = logic(0);
         let (x, y) = centre(&editor, &Target::Wave(view::wave_area()));
         let mut engine = crate::dsp::Engine::new(48000.0);
-        engine.sample = Some(Arc::new(os_engine::Sample { rate: 48000, left: vec![0.25; 512], right: vec![-0.125; 512] }));
+        engine.sample = Some(Arc::new(os_engine::Sample::new(48000, vec![0.25; 512], vec![-0.125; 512])));
         engine.looped = Some((96, 127));
         let block = crate::dsp::Block { loop_on: true, ..Default::default() };
         let apply_preview = |engine: &mut crate::dsp::Engine, actions| {
@@ -3302,7 +3303,7 @@ mod tests {
     #[test]
     fn waveform_hint_has_no_negative_zero() {
         let l = logic(0);
-        let s = os_engine::Sample { rate: 1000, left: vec![0.0; 1000], right: vec![0.0; 1000] };
+        let s = os_engine::Sample::mono(1000, vec![0.0; 1000]);
         let sv = SampleView { sample: Some(Wave::of(&s)), path: "x.wav", bits: 16, spectrum: None, tones: None };
         let area = view::wave_area();
         let t = Target::Wave(area);

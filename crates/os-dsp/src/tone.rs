@@ -75,7 +75,8 @@ impl Tones {
         Tones::analyse_with(n, rate, |i| 0.5 * (left[i] + right[i]))
     }
 
-    fn analyse_with(frames: usize, rate: u32, at: impl Fn(usize) -> f32) -> Tones {
+    /// Analyses a sound of `frames` frames using `at(i)` to fetch each mono sample on demand.
+    pub fn analyse_with(frames: usize, rate: u32, mut at: impl FnMut(usize) -> f32) -> Tones {
         let fft = Fft::new(BLOCK);
         let window: Vec<f32> = (0..BLOCK).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / BLOCK as f32).cos()).collect();
         let (mut re, mut im) = (vec![0f32; BLOCK], vec![0f32; BLOCK]);

@@ -517,22 +517,38 @@ fn moved_by(r: Rect, dx: f64, dy: f64) -> Rect {
     Rect::new(r.x + dx as f32, r.y + dy as f32, r.w, r.h)
 }
 
-/// The parts of `a` outside `b`: up to four rects (above, below, left and right of their overlap).
-fn rect_minus(a: Rect, b: Rect) -> Vec<Rect> {
+/// The parts of `a` outside `b` into a fixed stack array (up to four rects: above, below, left, right of overlap).
+#[inline]
+fn rect_minus_into(a: Rect, b: Rect) -> ([Rect; 4], usize) {
+    let mut out = [Rect::default(); 4];
     let o = a.intersect(&b);
     if o.is_empty() {
-        return if a.is_empty() { Vec::new() } else { vec![a] };
+        if a.is_empty() {
+            return (out, 0);
+        }
+        out[0] = a;
+        return (out, 1);
     }
     let ltrb = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::new(x0, y0, x1 - x0, y1 - y0);
-    [
+    let mut n = 0usize;
+    for r in [
         ltrb(a.x, a.y, a.right(), o.y),
         ltrb(a.x, o.bottom(), a.right(), a.bottom()),
         ltrb(a.x, o.y, o.x, o.bottom()),
         ltrb(o.right(), o.y, a.right(), o.bottom()),
-    ]
-    .into_iter()
-    .filter(|r| !r.is_empty())
-    .collect()
+    ] {
+        if !r.is_empty() {
+            out[n] = r;
+            n += 1;
+        }
+    }
+    (out, n)
+}
+
+/// The parts of `a` outside `b`: up to four rects (above, below, left and right of their overlap).
+fn rect_minus(a: Rect, b: Rect) -> Vec<Rect> {
+    let (arr, n) = rect_minus_into(a, b);
+    arr[..n].to_vec()
 }
 
 /// Something drawn over the playlist (`App::playlist_covers`): what it may paint or hit, the window it is (None for
@@ -541,7 +557,7 @@ fn rect_minus(a: Rect, b: Rect) -> Vec<Rect> {
 struct Cover {
     bounds: Rect,
     win: Option<Win>,
-    solid: Option<Rect>,
+    solid: [Option<Rect>; 2],
 }
 
 /// A canvas area a paint moved instead of repainting it (a playlist scroll): by `dx`, `dy` device pixels right and
@@ -567,8 +583,9 @@ fn add_damage(v: &mut Vec<Rect>, r: Rect) {
     loop {
         let mut merged = false;
         v.retain(|o| {
+            let near = o.x <= r.right() + 4.0 && r.x <= o.right() + 4.0 && o.y <= r.bottom() + 4.0 && r.y <= o.bottom() + 4.0;
             let u = o.union(&r);
-            if area(&u) <= area(o) + area(&r) + 2048.0 {
+            if near && area(&u) <= area(o) + area(&r) + 2048.0 {
                 r = u;
                 merged = true;
                 false
@@ -602,8 +619,10 @@ fn add_damage(v: &mut Vec<Rect>, r: Rect) {
 pub enum Live {
     /// The song position display.
     Clock,
-    /// Lights for the notes sounding now (rack select slots, piano-roll keys).
+    /// Lights for the notes sounding now (piano-roll keys).
     Sounding,
+    /// Single channel rack activity slot (damaged only when that channel's sounding state toggles).
+    SoundingCh(u16),
     /// Mixer peak meters.
     Meter,
 }
@@ -688,8 +707,14 @@ pub enum Seg {
     Browser,
     Win(Win),
     Toolbar,
+    /// One toolbar panel (inside `Toolbar`: clock/CPU/meter updates skip the other 17 panels).
+    ToolbarPanel(u8),
     /// The playlist's clip source list (inside `Win(Playlist)`: a scroll of the grid leaves it alone).
     PlPicker,
+    /// The playlist's overview/horizontal scrollbar bar (skipped on playhead-only ticks).
+    PlOverview,
+    /// The playlist's track headers column (skipped on playhead ticks and horizontal scrolls).
+    PlHeads,
 }
 
 /// What each part registered and where it drew in the last paint, so a partial repaint can keep the hits of the parts
@@ -746,6 +771,18 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
     /// Paint one part of the frame, or, when it has painted before and `area` (where it paints now) and where it
     /// drew last time both miss the clip, keep last paint's hits for it instead.
     pub fn part(&mut self, seg: Seg, area: Rect, paint: impl FnOnce(&mut Self)) {
+        if self.paint_only {
+            if !self.c.visible(area.outset(2.0)) {
+                return;
+            }
+            let before = self.c.begin_drawn();
+            paint(self);
+            let drawn = self.c.end_drawn(before).map_or(area, |d| d.union(&area));
+            if let Some(out) = self.band_drawn.as_deref_mut() {
+                out.push((seg, drawn));
+            }
+            return;
+        }
         let (h0, b0, l0) = (self.hits.len(), self.bars.len(), self.live.len());
         let old = self.keep.parts.iter().position(|p| p.seg == seg);
         let keep = !self.keep.full
@@ -786,6 +823,9 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
 
     /// Register a region whose look follows playback (repainted while playing, see `Live`).
     pub fn live(&mut self, kind: Live, r: Rect) {
+        if self.paint_only {
+            return;
+        }
         self.live.push((kind, r));
     }
 
@@ -836,6 +876,9 @@ pub struct Ui<'a> {
     pub motion: &'a std::cell::RefCell<crate::motion::Motion>,
     /// How many of the window's px one of the canvas's is now (`scaled`).
     pub k: f32,
+    /// True on the parallel Band 2 worker canvas: skips hit/bar/live/motion writes and only records drawn areas.
+    pub paint_only: bool,
+    pub(crate) band_drawn: Option<&'a mut Vec<(Seg, Rect)>>,
 }
 
 impl Ui<'_> {
@@ -852,12 +895,18 @@ impl Ui<'_> {
     /// How far the hover look of what is `key`, drawn in `r`, has come, 0 to 1: it fades in over `times.0` s and out
     /// over `times.1` s (spec: ui/animations.md §4.6), at once at Off.
     pub fn hover_fade(&self, key: u64, on: bool, r: Rect, times: (f64, f64)) -> f32 {
+        if self.paint_only {
+            return if on { 1.0 } else { 0.0 };
+        }
         let k = self.k;
         self.motion.borrow_mut().hover_timed(key, on, Rect::new(r.x * k, r.y * k, r.w * k, r.h * k), times)
     }
 
     /// As `hover_fade`, going at an even pace.
     pub fn hover_linear(&self, key: u64, on: bool, r: Rect, times: (f64, f64)) -> f32 {
+        if self.paint_only {
+            return if on { 1.0 } else { 0.0 };
+        }
         let k = self.k;
         self.motion.borrow_mut().hover_linear(key, on, Rect::new(r.x * k, r.y * k, r.w * k, r.h * k), times)
     }
@@ -895,7 +944,9 @@ impl Ui<'_> {
     /// Register a hit region; returns whether it is hovered (topmost last frame).
     pub fn hit(&mut self, rect: Rect, action: Action, hint: impl Into<Cow<'static, str>>) -> bool {
         let hovered = self.hover.is_some() && rect.contains(self.mouse.0, self.mouse.1) && self.hover.as_ref() == Some(&action);
-        self.hits.push(Hit { rect, action, hint: hint.into(), win: self.win, menu: 0, reveal: None });
+        if !self.paint_only {
+            self.hits.push(Hit { rect, action, hint: hint.into(), win: self.win, menu: 0, reveal: None });
+        }
         hovered
     }
 
@@ -921,6 +972,9 @@ impl Ui<'_> {
 
     /// Marks the hit just registered as a row of menu `menu` (1 or more) that the wheel steps to.
     pub fn menu_row(&mut self, menu: u8) {
+        if self.paint_only {
+            return;
+        }
         if let Some(h) = self.hits.last_mut() {
             h.menu = menu;
         }
@@ -929,6 +983,9 @@ impl Ui<'_> {
     /// A row of menu `menu` in a column scrolled out of view, for the wheel to step to: the menu's scroll `reveal` shows
     /// it at `rect`. Its hit has no height, so the pointer never finds it.
     pub fn hidden_menu_row(&mut self, rect: Rect, action: Action, menu: u8, reveal: usize) {
+        if self.paint_only {
+            return;
+        }
         let rect = Rect::new(rect.x, rect.cy(), rect.w, 0.0);
         self.hits.push(Hit { rect, action, hint: Cow::Borrowed(""), win: self.win, menu, reveal: Some(reveal) });
     }
@@ -936,8 +993,12 @@ impl Ui<'_> {
     /// A control that is drawn but does nothing yet: its hit only explains that (hint and click message), so it never
     /// lights up, toggles or acts. Draw the control greyed out: `kit::State::disabled`, `menu_pop_dim` text, or `veil`.
     pub fn off(&mut self, rect: Rect, name: &'static str) {
+        if self.paint_only {
+            return;
+        }
         let hint = match name {
             "Track audio input" => Cow::Borrowed("Track audio input (not yet available)"),
+            "Tags" => Cow::Borrowed("Tags: not available yet"),
             _ => Cow::Owned(off_text(name)),
         };
         self.hits.push(Hit { rect, action: Action::Placeholder(name), hint, win: self.win, menu: 0, reveal: None });
@@ -1262,7 +1323,7 @@ pub struct State {
     /// the folder's name.
     pub browser_names: std::collections::BTreeMap<PathBuf, String>,
     /// Directory listings of dropped folders, until reread.
-    pub browser_dirs: std::cell::RefCell<std::collections::HashMap<PathBuf, std::rc::Rc<Vec<views::browser::Entry>>>>,
+    pub browser_dirs: std::sync::Mutex<std::collections::HashMap<PathBuf, std::sync::Arc<Vec<views::browser::Entry>>>>,
     /// The mixer's routing cables, hung by the mixer view as it paints and swung on the tick.
     pub cables: std::cell::RefCell<crate::cable::Cables>,
     /// The interface's motions between frames (menus appearing, the drag tag, hover fades, flashes), moved as they
@@ -1286,13 +1347,13 @@ pub struct State {
     pub browser_w: f32,
     pub browser_split_click: Option<std::time::Instant>,
     /// The hovered row whose label is scrolling, as last painted (spec: ui/browser.md §9).
-    pub browser_marquee: std::cell::RefCell<Option<views::browser::Marquee>>,
+    pub browser_marquee: std::sync::Mutex<Option<views::browser::Marquee>>,
     /// The browser's sample preview while it sounds, for the waveform panel's cursor and button (spec: ui/browser.md
     /// §7b), and the panel's place as last painted.
     pub browser_play: Option<crate::browser::Play>,
     pub browser_wave_rect: std::cell::Cell<Option<Rect>>,
     /// The WAV facts of the sample the waveform panel last showed (its path, read once).
-    pub browser_facts: std::cell::RefCell<Option<(String, std::rc::Rc<crate::wav_facts::WavFacts>)>>,
+    pub browser_facts: std::sync::Mutex<Option<(String, std::sync::Arc<crate::wav_facts::WavFacts>)>>,
     /// Favorite files (spec: ui/browser.md §10) and the index of the browser's disk folders (§11).
     pub browser_favs: Vec<crate::browser::Fav>,
     pub browser_index: crate::browser_index::Index,
@@ -1533,6 +1594,19 @@ enum PianoControlPaint {
 enum PianoWheelEdit {
     Time,
     Property { fine: bool },
+}
+
+struct Band2Scratch {
+    hits: Vec<Hit>,
+    bars: Vec<Bar>,
+    live: Vec<(Live, Rect)>,
+    keep: Keep,
+    motion: std::cell::RefCell<crate::motion::Motion>,
+    drawn: Vec<(Seg, Rect)>,
+}
+
+thread_local! {
+    static B2_SCRATCH: std::cell::RefCell<Option<Band2Scratch>> = const { std::cell::RefCell::new(None) };
 }
 
 pub struct App {
@@ -3649,50 +3723,67 @@ impl App {
         v
     }
 
-    /// What is drawn over the playlist: the drawn windows above it and the toolbar.
-    fn playlist_covers(&self) -> Vec<Cover> {
+    /// Populates `out` with what is drawn over the playlist (the drawn windows above it and the toolbar), reusing `out`.
+    fn fill_playlist_covers(&self, out: &mut Vec<Cover>) {
+        out.clear();
         let s = &self.state;
-        let mut v: Vec<_> = s
+        for &w in s
             .z
             .iter()
             .skip_while(|&&w| w != Win::Playlist)
             .skip(1)
             .filter(|&&w| matches!(w, Win::Mixer | Win::PianoRoll) || crate::floating::placed(w).is_some())
-            .map(|&w| Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) })
-            .collect();
+        {
+            out.push(Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) });
+        }
         if !s.toolbar.hidden {
-            v.push(Cover { bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0), win: None, solid: None });
+            out.push(Cover { bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0), win: None, solid: [None, None] });
         }
         // The toolbar editor's palette (spec: ui/toolbar-menu.md §8).
         if let Some(p) = views::palette_rect(s) {
-            v.push(Cover { bounds: p.outset(1.0), win: None, solid: None });
+            out.push(Cover { bounds: p.outset(1.0), win: None, solid: [None, None] });
         }
         // The floating hint bar (spec: ui/toolbar-menu.md §4).
         if s.toolbar.hint_bar {
-            v.push(Cover { bounds: views::toolbar::hint_bar_rect(s).outset(1.0), win: None, solid: None });
+            out.push(Cover { bounds: views::toolbar::hint_bar_rect(s).outset(1.0), win: None, solid: [None, None] });
         }
+    }
+
+    /// What is drawn over the playlist: the drawn windows above it and the toolbar.
+    fn playlist_covers(&self) -> Vec<Cover> {
+        let mut v = Vec::new();
+        self.fill_playlist_covers(&mut v);
         v
     }
 
-    /// The part of window `w` its frame fills with opaque colour first, when it floats: the pixels there depend
-    /// on the window alone, not on what is under it.
-    fn win_solid(&self, w: Win) -> Option<Rect> {
+    /// The parts of window `w` its frame fills with opaque colour first, when it floats: the pixels there depend
+    /// on the window alone, not on what is under it. For rounded frames, two overlapping cross rects exclude only the
+    /// four small corner squares so the left/right edges do not force a full window repaint on every scroll.
+    fn win_solid(&self, w: Win) -> [Option<Rect>; 2] {
         let s = &self.state;
-        let r = match w {
+        let Some(r) = (match w {
             // The channel window without a channel draws no frame.
             Win::Plugin if s.session.project.channels.get(s.plugin_channel).is_none() => None,
             w if crate::floating::placed(w).is_some() => crate::floating::placed(w).map(|p| (p.rect)(s)),
             w => {
-                let ws = &s.wins[w.slot()?];
+                let Some(slot) = w.slot() else { return [None, None] };
+                let ws = &s.wins[slot];
                 let r = s.win_rect(w);
                 (!ws.maxed && !ws.mini && r.h >= 2.0 * TITLE_H).then_some(r)
             }
-        }?;
-        // Rounded frames (Lemon, spec: ui/lemon-design.md §3): the corners show what is under the window. Leaving out
-        // a radius-wide band at the left and right leaves out all four corners.
+        }) else {
+            return [None, None];
+        };
         let st = self.theme.colors.style;
         let k = st.radius_panel;
-        Some(if st.lemon() { Rect::new(r.x + k, r.y, (r.w - 2.0 * k).max(0.0), r.h) } else { r })
+        if st.lemon() {
+            [
+                Some(Rect::new(r.x + k, r.y, (r.w - 2.0 * k).max(0.0), r.h)),
+                Some(Rect::new(r.x, r.y + k, r.w, (r.h - 2.0 * k).max(0.0))),
+            ]
+        } else {
+            [Some(r), None]
+        }
     }
 
     /// Before a paint: turn the pending playlist scroll into canvas moves (`shifts`) and the damage they leave: the
@@ -3731,14 +3822,14 @@ impl App {
         // painted where it draws (`views::paint_area`: its resize zones are hits only) and where those pixels moved.
         // A window that moved or changed is painted where it was and where it is, with all it may paint.
         let now = self.playlist_covers();
-        let mut covers: Vec<(Rect, Option<Rect>)> = now
+        let mut covers: Vec<(Rect, [Option<Rect>; 2])> = now
             .iter()
             .map(|c| match (c.win, c.solid) {
-                (Some(w), Some(solid)) if self.pl_covers.contains(c) => (views::paint_area(&self.state, w), Some(solid)),
-                _ => (c.bounds, None),
+                (Some(w), solid) if solid[0].is_some() && self.pl_covers.contains(c) => (views::paint_area(&self.state, w), solid),
+                _ => (c.bounds, [None, None]),
             })
             .collect();
-        covers.extend(self.pl_covers.iter().filter(|c| !now.contains(c)).map(|c| (c.bounds, None)));
+        covers.extend(self.pl_covers.iter().filter(|c| !now.contains(c)).map(|c| (c.bounds, [None, None])));
         for (r, sx, sy) in self.scroll_moves(d) {
             if sx.abs() >= f64::from(r.w) || sy.abs() >= f64::from(r.h) {
                 self.damage_rect(r);
@@ -3752,7 +3843,12 @@ impl App {
                 paint.push(c.intersect(&r));
                 paint.push(moved_by(c, sx, sy).intersect(&r));
             }
-            let keep: Vec<Rect> = covers.iter().filter_map(|c| c.1).map(|s| s.intersect(&r)).filter(|k| !k.is_empty()).collect();
+            let keep: Vec<Rect> = covers
+                .iter()
+                .flat_map(|c| c.1.into_iter().flatten())
+                .map(|s| s.intersect(&r))
+                .filter(|k| !k.is_empty())
+                .collect();
             self.shifts.push(Moved { area: r, dx: (sx * k) as i32, dy: (sy * k) as i32, keep: keep.clone() });
             let (sx, sy) = (sx as f32, sy as f32);
             // The strips scrolled into view (damage reaches out to whole device pixels, past the moved area's rounded edge).
@@ -3779,8 +3875,12 @@ impl App {
             }
         }
         let parts = views::playlist::scroll_parts(&self.state, grid);
-        self.damage_rect(parts.overview);
-        self.damage_rect(parts.vbar);
+        if d.0 != 0.0 {
+            self.damage_rect(parts.overview);
+        }
+        if d.1 != 0.0 {
+            self.damage_rect(parts.vbar);
+        }
     }
 
     /// Repaint window `w` only (with its resize zones), or everything when it is not shown.
@@ -4470,9 +4570,11 @@ impl App {
 
     /// Repaint the live regions of `kind` from the last paint.
     fn damage_live(&mut self, kind: Live) {
-        let rs: Vec<Rect> = self.live.iter().filter(|(k, _)| *k == kind).map(|(_, r)| *r).collect();
-        for r in rs {
-            self.damage_rect(r);
+        for i in 0..self.live.len() {
+            if self.live[i].0 == kind {
+                let r = self.live[i].1;
+                self.damage_rect(r);
+            }
         }
     }
 
@@ -4525,37 +4627,85 @@ impl App {
 
     /// `playback_damage` for a given state (tests and the paint benchmark play without a device).
     pub fn show_playback(&mut self, now: Shown) {
-        let old = std::mem::replace(&mut self.shown, now.clone());
+        let (now_playing, now_paused, now_song, now_tick, now_tempo) = (now.playing, now.paused, now.song, now.tick, now.tempo);
+        let old = std::mem::replace(&mut self.shown, now);
         self.damage_event_playhead(&old);
         // The song looped back to its start: the initial values again (spec: ui/settings-choices.md "Advanced:
         // Initialize controls automatically"). The engine sets them itself there; the project follows, so the controls
         // show them.
-        let looped = now.playing && old.playing && now.song && old.song && !now.paused && now.tick < old.tick;
+        let looped = now_playing && old.playing && now_song && old.song && !now_paused && now_tick < old.tick;
         if looped && crate::init::apply(&mut self.state.session) {
             self.invalidate();
         }
-        if now.playing != old.playing || now.paused != old.paused || now.song != old.song {
+        if now_playing != old.playing || now_paused != old.paused || now_song != old.song {
             self.auto_scroll();
             return self.invalidate();
         }
-        if now.tempo != old.tempo {
+        if now_tempo != old.tempo {
             self.damage_band(TEMPO_RECT);
         }
-        if !now.playing {
+        if !now_playing {
             return;
         }
-        if now.tick != old.tick {
+        if now_tick != old.tick {
             self.damage_live(Live::Clock);
             let (pl, piano, rack) = (self.state.shown(Win::Playlist), self.state.shown(Win::PianoRoll), self.state.shown(Win::ChannelRack));
-            if now.song && pl {
+            if now_song && pl {
                 if let Some(g) = self.pl_grid {
                     let pg = crate::playlist::PGeom::new(&self.state, g);
-                    // The playhead line and the ruler's song-position triangle (and the marker lane between them).
+                    // Split into the ruler/marker flag strip (14 px wide) and the 1.5 px grid playhead line (5.5 px),
+                    // subtracting opaque windows floating above the playlist so they don't repaint when the playhead
+                    // passes behind them (100% bit-exact to full repaint).
                     let top = g.y - 22.0 - crate::playlist::MARKER_H;
-                    for t in [old.tick, now.tick] {
-                        // The flag's outline reaches x + 10.5 (views/playlist.rs ruler_paint).
+                    let can_occlude = crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) != 1
+                        && !self.state.motion.get_mut().over_frame(None);
+                    let mut solid_covers: [(f32, f32, f32, f32); 16] = [(0.0, 0.0, 0.0, 0.0); 16];
+                    let mut n_covers = 0usize;
+                    if can_occlude {
+                        let sc = self.px_scale;
+                        for cov in &self.pl_covers {
+                            for sr in cov.solid.into_iter().flatten() {
+                                let k = os_ui::inner_rect(sr, sc);
+                                if !k.is_empty() && n_covers < solid_covers.len() {
+                                    solid_covers[n_covers] = (k.x, k.y, k.w, k.h);
+                                    n_covers += 1;
+                                }
+                            }
+                        }
+                    }
+                    let mut strips: [Rect; 32] = [Rect::default(); 32];
+                    let mut next_strips: [Rect; 32] = [Rect::default(); 32];
+                    for t in [old.tick, now_tick] {
                         let x = pg.x_of(t as f32);
-                        self.damage_rect(Rect::new(x - 8.0, top, 20.0, g.bottom() - top));
+                        for raw in [Rect::new(x - 2.0, top, 14.0, g.y - top), Rect::new(x - 2.0, g.y, 5.5, g.h)] {
+                            if n_covers == 0 {
+                                self.damage_rect(raw);
+                                continue;
+                            }
+                            strips[0] = raw;
+                            let mut count = 1usize;
+                            for &(cx, cy, cw, ch) in &solid_covers[..n_covers] {
+                                let k = Rect::new(cx, cy, cw, ch);
+                                let mut n_next = 0usize;
+                                for &p in &strips[..count] {
+                                    let (pieces, np) = rect_minus_into(p, k);
+                                    for &piece in &pieces[..np] {
+                                        if n_next < next_strips.len() {
+                                            next_strips[n_next] = piece;
+                                            n_next += 1;
+                                        }
+                                    }
+                                }
+                                strips[..n_next].copy_from_slice(&next_strips[..n_next]);
+                                count = n_next;
+                                if count == 0 {
+                                    break;
+                                }
+                            }
+                            for &p in &strips[..count] {
+                                self.damage_rect(p);
+                            }
+                        }
                     }
                 }
             }
@@ -4563,8 +4713,8 @@ impl App {
                 if let Some(g) = self.piano_geom() {
                     let grid = g.grid;
                     // In song mode the piano roll's playhead is where its pattern plays, while a clip of it does.
-                    let at = |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
-                    let xs: Vec<f32> = [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
+                    let at = |t: f64| if now_song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
+                    let xs: Vec<f32> = [at(old.tick), at(now_tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
                     for &x in &xs {
                         self.damage_rect(Rect::new(x - 2.0, grid.y, 5.0, grid.h));
                     }
@@ -4576,15 +4726,58 @@ impl App {
                     }
                 }
             }
-            if !now.song && rack {
-                for r in views::rack::step_columns(&self.state, old.tick, now.tick) {
+            if !now_song && rack {
+                for r in views::rack::step_columns(&self.state, old.tick, now_tick) {
                     self.damage_rect(r);
                 }
             }
             self.auto_scroll();
         }
-        if now.sounding != old.sounding {
+        if self.shown.sounding != old.sounding {
             self.damage_live(Live::Sounding);
+            let mut old_bits = [0u64; 4];
+            let mut now_bits = [0u64; 4];
+            let mut has_high = false;
+            for &(ch, _) in &old.sounding {
+                let idx = usize::from(ch);
+                if idx < 256 {
+                    old_bits[idx >> 6] |= 1u64 << (idx & 63);
+                } else {
+                    has_high = true;
+                }
+            }
+            for &(ch, _) in &self.shown.sounding {
+                let idx = usize::from(ch);
+                if idx < 256 {
+                    now_bits[idx >> 6] |= 1u64 << (idx & 63);
+                } else {
+                    has_high = true;
+                }
+            }
+            for (w, (&ob, &nb)) in old_bits.iter().zip(&now_bits).enumerate() {
+                let mut diff = ob ^ nb;
+                while diff != 0 {
+                    let tz = diff.trailing_zeros() as usize;
+                    self.damage_live(Live::SoundingCh(((w << 6) + tz) as u16));
+                    diff &= diff - 1;
+                }
+            }
+            if has_high {
+                let mut high = Vec::new();
+                for &(ch, _) in &old.sounding {
+                    if ch >= 256 && !self.shown.sounding.iter().any(|&(c, _)| c == ch) {
+                        high.push(ch);
+                    }
+                }
+                for &(ch, _) in &self.shown.sounding {
+                    if ch >= 256 && !old.sounding.iter().any(|&(c, _)| c == ch) {
+                        high.push(ch);
+                    }
+                }
+                for ch in high {
+                    self.damage_live(Live::SoundingCh(ch));
+                }
+            }
         }
     }
 
@@ -4656,9 +4849,53 @@ impl App {
             || self.smooth.running()
             || !self.state.session.ext_pending.is_empty()
             || self.remote.busy()
-            || self.state.browser_marquee.borrow().is_some()
+            || self.state.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()).is_some()
             || self.state.browser_play.is_some()
             || self.state.cpu.fps_view
+    }
+
+    /// True when the app is completely idle (no animation, playback, scan, load, export, or active perf monitor),
+    /// allowing the event loop to relax its periodic wakeups and trim cold pages.
+    pub fn idle_deep(&self) -> bool {
+        !self.animating()
+            && !self.has_damage()
+            && self.sweep.is_none()
+            && self.state.session.export.is_none()
+            && self.state.session.zipping.is_none()
+            && !self.state.shown(Win::Perf)
+            && self.state.cpu.is_idle()
+    }
+
+    /// Releases transient frame/cache scratch memory when entering deep idle.
+    pub fn release_idle(&mut self) {
+        self.hits.shrink_to_fit();
+        self.bars.shrink_to_fit();
+        self.live.shrink_to_fit();
+        self.keep.parts.shrink_to_fit();
+        self.keep.next.clear();
+        self.keep.next.shrink_to_fit();
+        self.keep.prev.clear();
+        self.keep.prev.shrink_to_fit();
+        self.keep.prev_bars.clear();
+        self.keep.prev_bars.shrink_to_fit();
+        self.keep.prev_live.clear();
+        self.keep.prev_live.shrink_to_fit();
+        self.shifts.clear();
+        self.shifts.shrink_to_fit();
+        self.moved.clear();
+        self.moved.shrink_to_fit();
+        *self.state.browser_facts.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut dirs = self.state.browser_dirs.lock().unwrap_or_else(|e| e.into_inner());
+        dirs.clear();
+        dirs.shrink_to_fit();
+        if !self.state.settings.open {
+            self.state.plugdb.release_table();
+        }
+        os_ui::run_on_worker_if_alive(|| {
+            B2_SCRATCH.with(|cell| {
+                *cell.borrow_mut() = None;
+            });
+        });
     }
 
     /// Linux: a plugin window is open (its X11 events and the editor's run loop are served on the tick).
@@ -5138,6 +5375,8 @@ impl App {
                 flat: app.state.toolbar.flat,
                 motion: &app.state.motion,
                 k: 1.0,
+                paint_only: false,
+                band_drawn: None,
             };
             let overlays = views::paint_detached(&mut ui, &app.state, &info, w);
             app.keep.next.clear();
@@ -5195,6 +5434,179 @@ impl App {
         self.live.clear();
         self.keep.full = damage.is_none();
         let info = self.frame_info();
+
+        let par_bounds = match damage {
+            None => Some(None),
+            Some([r]) if !self.keep.parts.is_empty() => Some(Some(*r)),
+            _ => None,
+        };
+        let mut split_y = if let Some(bounds) = par_bounds
+            && self.hover.is_none()
+            && self.pressed.is_none()
+            && self.drag.is_none()
+            && self.state.browser_drag.is_none()
+            && self.state.drag_on.is_none()
+            && self.state.motion.borrow().is_quiescent()
+        {
+            let (pw, ph) = canvas.pixel_size();
+            views::can_paint_two_bands(&self.state, pw, ph, canvas.scale, bounds)
+        } else {
+            None
+        };
+        if split_y.is_some()
+            && self.state.shown(Win::ChannelRack)
+            && !self.state.is_detached(Win::ChannelRack)
+            && !crate::anim::instant()
+        {
+            let r = views::rack::rect(&self.state);
+            let _ = self.state.knob_in(crate::knobs::KnobId::Swing, r);
+            for i in 0..self.state.session.project.channels.len() {
+                let _ = self.state.knob_in(crate::knobs::KnobId::ChanPan(i), r);
+                let _ = self.state.knob_in(crate::knobs::KnobId::ChanVol(i), r);
+            }
+            if !self.state.motion.borrow().is_quiescent() {
+                split_y = None;
+            }
+        }
+
+        let mut par_done = false;
+        let mut loading_in_band2 = false;
+        if let Some(sy) = split_y {
+            /// Narrow read-only view of `&State` sent to Band 2 (`views::paint_band2`).
+            /// SAFETY: Band 2 runs with `ui.paint_only = true` strictly inside `Browser`, `Playlist`, and `ChannelRack`;
+            /// every interior-mutable field it touches (`browser_dirs`, `browser_facts`, `browser_marquee`, `browser_index`,
+            /// `session.samples.{waves, tones}`, `Wave::timing`) uses `Mutex`/`OnceLock`/`Arc`, while non-`Sync` fields
+            /// (`motion`, `cables`, `browser_wave_rect`, `tempo_digits`) are never touched by Band 2.
+            #[derive(Clone, Copy)]
+            struct ParStateRef(*const State);
+            impl ParStateRef {
+                #[inline]
+                unsafe fn as_ref(&self) -> &State {
+                    unsafe { &*self.0 }
+                }
+            }
+            unsafe impl Send for ParStateRef {}
+            unsafe impl Sync for ParStateRef {}
+
+            loading_in_band2 = self.state.session.loading.is_some()
+                && !views::has_active_overlays(&self.state)
+                && (crate::loading_ui::panel_rect(canvas.size()).y - 2.0) * canvas.scale >= sy as f32;
+            let state_ref = ParStateRef(&self.state);
+            let theme = &self.theme.colors;
+            let info_ref = &info;
+            let mouse = self.mouse;
+            let flat = self.state.toolbar.flat;
+            let hover_ref = &self.hover;
+            let pressed_ref = &self.pressed;
+            #[cfg(any(test, feature = "test-util"))]
+            let test_store = crate::settings_file::store();
+            #[cfg(test)]
+            let test_anim = crate::anim::level();
+
+            let hits = &mut self.hits;
+            let bars = &mut self.bars;
+            let live = &mut self.live;
+            let keep = &mut self.keep;
+            let state_b1 = &self.state;
+
+            if let Some(((), (b2_drawn_arr, b2_drawn_len))) = canvas.paint_two_bands(
+                sy,
+                |c1| {
+                    let mut ui1 = Ui {
+                        c: c1,
+                        t: theme,
+                        hits,
+                        bars,
+                        hover: hover_ref,
+                        pressed: pressed_ref,
+                        mouse,
+                        win: None,
+                        keep,
+                        live,
+                        flat,
+                        motion: &state_b1.motion,
+                        k: 1.0,
+                        paint_only: false,
+                        band_drawn: None,
+                    };
+                    views::paint_base(&mut ui1, state_b1, info_ref);
+                },
+                move |c2| {
+                    let run_band2 = |c2: &mut Canvas| -> ([(Seg, Rect); 16], usize) {
+                        B2_SCRATCH.with(|cell| {
+                            let mut slot = cell.borrow_mut();
+                            let sc = slot.get_or_insert_with(|| Band2Scratch {
+                                hits: Vec::new(),
+                                bars: Vec::new(),
+                                live: Vec::new(),
+                                keep: Keep::default(),
+                                motion: std::cell::RefCell::new(crate::motion::Motion::default()),
+                                drawn: Vec::with_capacity(16),
+                            });
+                            sc.hits.clear();
+                            sc.bars.clear();
+                            sc.live.clear();
+                            sc.drawn.clear();
+                            // SAFETY: `state_ref` borrows `self.state` immutably for the duration of `paint_two_bands`
+                            // which joins before returning.
+                            let s2 = unsafe { state_ref.as_ref() };
+                            let none_act: Option<Action> = None;
+                            let mut ui2 = Ui {
+                                c: c2,
+                                t: theme,
+                                hits: &mut sc.hits,
+                                bars: &mut sc.bars,
+                                hover: &none_act,
+                                pressed: &none_act,
+                                mouse,
+                                win: None,
+                                keep: &mut sc.keep,
+                                live: &mut sc.live,
+                                flat,
+                                motion: &sc.motion,
+                                k: 1.0,
+                                paint_only: true,
+                                band_drawn: Some(&mut sc.drawn),
+                            };
+                            views::paint_band2(&mut ui2, s2, info_ref);
+                            if loading_in_band2 {
+                                if let Some(l) = &s2.session.loading {
+                                    crate::loading_ui::paint(c2, theme, l);
+                                }
+                            }
+                            let mut out = [(Seg::Browser, Rect::default()); 16];
+                            let n = sc.drawn.len().min(out.len());
+                            out[..n].copy_from_slice(&sc.drawn[..n]);
+                            (out, n)
+                        })
+                    };
+                    #[cfg(test)]
+                    {
+                        let prev = crate::anim::level();
+                        crate::anim::set_level(test_anim);
+                        let out = crate::settings_file::with_store(test_store, || run_band2(c2));
+                        crate::anim::set_level(prev);
+                        out
+                    }
+                    #[cfg(all(not(test), feature = "test-util"))]
+                    {
+                        crate::settings_file::with_store(test_store, || run_band2(c2))
+                    }
+                    #[cfg(not(any(test, feature = "test-util")))]
+                    {
+                        run_band2(c2)
+                    }
+                },
+            ) {
+                for &(seg, area) in &b2_drawn_arr[..b2_drawn_len] {
+                    if let Some(p) = self.keep.next.iter_mut().find(|p| p.seg == seg) {
+                        p.area = p.area.union(&area);
+                    }
+                }
+                par_done = true;
+            }
+        }
+
         let mut ui = Ui {
             c: canvas,
             t: &self.theme.colors,
@@ -5209,17 +5621,25 @@ impl App {
             flat: self.state.toolbar.flat,
             motion: &self.state.motion,
             k: 1.0,
+            paint_only: false,
+            band_drawn: None,
         };
-        let overlays = views::paint(&mut ui, &self.state, &info);
+        let overlays = if par_done {
+            views::paint_overlays(&mut ui, &self.state, &info)
+        } else {
+            views::paint(&mut ui, &self.state, &info)
+        };
         if self.state.cables.get_mut().take_slowed() {
             self.state.message = Some("Mixer cables hang still: the mixer is too slow to redraw them swinging (they try again with a new route or another current track)".into());
             self.damage_win(Win::Mixer);
         }
-        self.keep.parts = std::mem::take(&mut self.keep.next);
+        std::mem::swap(&mut self.keep.parts, &mut self.keep.next);
+        self.keep.next.clear();
         self.keep.prev.clear();
         self.keep.prev_bars.clear();
         self.keep.prev_live.clear();
-        self.overlays = self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect).collect();
+        self.overlays.clear();
+        self.overlays.extend(self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect));
         // Remember where the piano roll's regions are, for mouse mapping and damage.
         let (mut piano_grid, mut piano_panel, mut pl_grid) = (None, None, None);
         for h in &self.hits {
@@ -5233,14 +5653,18 @@ impl App {
         self.piano_grid = piano_grid;
         self.piano_panel = piano_panel;
         self.pl_grid = pl_grid;
-        self.pl_covers = self.playlist_covers();
+        let mut covers = std::mem::take(&mut self.pl_covers);
+        self.fill_playlist_covers(&mut covers);
+        self.pl_covers = covers;
         self.piano_win = match (self.piano_grid, self.piano_panel) {
             // The window below its title bar: overview, ruler, keyboard, grid, velocity panel.
             (Some(g), Some(p)) => Some(Rect::new(g.x - 73.0, g.y - 41.0, g.w + 96.0, p.bottom() - g.y + 41.0)),
             _ => None,
         };
-        if let Some(l) = &self.state.session.loading {
-            crate::loading_ui::paint(canvas, &self.theme.colors, l);
+        if !(par_done && loading_in_band2) {
+            if let Some(l) = &self.state.session.loading {
+                crate::loading_ui::paint(canvas, &self.theme.colors, l);
+            }
         }
         if let Some(s) = &self.state.session.missing.search {
             crate::missing_ui::paint(canvas, &self.theme.colors, s);
@@ -5817,6 +6241,9 @@ impl App {
         if tab == views::settings::MIDI {
             self.midi_page_opened();
         }
+        if tab == views::settings::PLUGINS {
+            self.state.plugdb.ensure_table(&self.state.session.plugins);
+        }
         // General ▸ System's association check shows what Windows says now (`crate::file_assoc`).
         #[cfg(windows)]
         self.assoc_read();
@@ -6274,6 +6701,9 @@ impl App {
                 }
                 if i == views::settings::MIDI {
                     self.midi_page_opened();
+                }
+                if i == views::settings::PLUGINS {
+                    self.state.plugdb.ensure_table(&self.state.session.plugins);
                 }
             }
             // Opt in / out of the experimental native host and scan again so the effect lists follow (spec
@@ -16506,7 +16936,7 @@ mod tests {
             let path = crate::plugins::resolve_sample(&reopened.state.session.settings, sample);
             let wave = os_engine::sample::load(std::path::Path::new(&path)).unwrap();
             assert_eq!(wave.frames(), 16 * 250);
-            assert_eq!((wave.left[100], wave.right[100]), if channel.mixer_track == 1 { (0.25, 0.0) } else { (0.0, -0.125) });
+            assert_eq!(wave.frame(100), if channel.mixer_track == 1 { (0.25, 0.0) } else { (0.0, -0.125) });
         }
         let mut library = os_engine::sample::SampleLibrary::default();
         let mut engine = Engine::new(project, &mut library, 48_000, PlayMode::Song);
@@ -18702,7 +19132,7 @@ mod tests {
         let reopened = App::new(Some(version));
         assert_eq!(reopened.state.tempo(), 141.0);
         let stored = reopened.state.session.project.channels[0].sample_path.as_deref().unwrap();
-        assert_eq!(os_engine::sample::load_shared(std::path::Path::new(stored)).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(std::path::Path::new(stored)).unwrap().left_at(0), 0.25);
         os_engine::sample::set_thread_search_folders(Vec::new());
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -22592,20 +23022,20 @@ mod tests {
         let long = at(&app, "A very long");
         app.mouse_move(long.cx(), long.cy());
         frame(&mut app, &mut c, None);
-        let m = app.state.browser_marquee.borrow().clone().expect("scrolling");
+        let m = app.state.browser_marquee.lock().unwrap().clone().expect("scrolling");
         assert!(m.over > 0.0 && m.off == 0.0, "still at first: {m:?}");
         assert!(app.animating());
         // Two seconds on, its rect is repainted and the label has moved.
-        app.state.browser_marquee.get_mut().as_mut().unwrap().since -= std::time::Duration::from_secs(2);
+        app.state.browser_marquee.get_mut().unwrap().as_mut().unwrap().since -= std::time::Duration::from_secs(2);
         app.take_damage();
         app.marquee_tick(std::time::Instant::now());
         assert!(app.has_damage());
         frame(&mut app, &mut c, None);
-        assert!(app.state.browser_marquee.borrow().as_ref().unwrap().off > 0.0);
+        assert!(app.state.browser_marquee.lock().unwrap().as_ref().unwrap().off > 0.0);
         let short = at(&app, "Short");
         app.mouse_move(short.cx(), short.cy());
         frame(&mut app, &mut c, None);
-        assert!(app.state.browser_marquee.borrow().is_none());
+        assert!(app.state.browser_marquee.lock().unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -26349,7 +26779,7 @@ mod tests {
         let second = os_engine::sample::load(&second).unwrap();
         assert_eq!(first.frames(), second.frames());
         assert!(first.frames() > 456);
-        assert!(second.left.iter().any(|sample| sample.abs() > 0.01));
+        assert!(second.left_vec().iter().any(|sample| sample.abs() > 0.01));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -26404,7 +26834,7 @@ mod tests {
         let (first, second) = (wav("01 Track 1.wav"), wav("02 Track 2.wav"));
         assert_eq!(first.frames(), second.frames());
         for wave in [first, second] {
-            assert!(wave.left.iter().any(|s| s.abs() > 0.01));
+            assert!(wave.left_vec().iter().any(|s| s.abs() > 0.01));
         }
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -26437,7 +26867,7 @@ mod tests {
     #[test]
     fn playlist_renders_play_hosted_plugins() {
         use crate::playlist as pl;
-        let loud = |s: &os_engine::sample::Sample| s.left.iter().any(|v| v.abs() > 0.01);
+        let loud = |s: &os_engine::sample::Sample| s.left_vec().iter().any(|v| v.abs() > 0.01);
         let (mut app, ppq) = plugin_clip_app();
         let root = std::env::temp_dir().join(format!("lemon-playlist-hosted-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
@@ -26533,8 +26963,8 @@ mod tests {
         let ClipSource::Channel(take_channel) = take.source else { panic!("the writer placed an audio take"); };
         let sample = s.project.channel(take_channel).unwrap().sample_path.clone().unwrap();
         let recorded = os_engine::sample::load(std::path::Path::new(&sample)).unwrap();
-        assert_eq!(recorded.left.len(), 24_000);
-        assert_eq!((recorded.left[10], recorded.right[10]), (0.25, 0.125));
+        assert_eq!(recorded.frames(), 24_000);
+        assert_eq!(recorded.frame(10), (0.25, 0.125));
 
         let fx = crate::plugins::fx_key(1, 0);
         assert_eq!(s.plugins.descriptor(fx).unwrap().name, "Lemon Balance");
@@ -26608,15 +27038,17 @@ mod tests {
         let stem_path = root.join("Rendered/Session tracks").join(format!("{:02} {take_name}.wav", take_row + 1));
         let stem = os_engine::sample::load(&stem_path).unwrap();
         assert_eq!(mix.rate, stem.rate);
-        assert_eq!(mix.left.len(), stem.left.len());
-        for (frame, (mix, stem)) in mix.left.iter().zip(&mix.right).zip(stem.left.iter().zip(&stem.right)).enumerate() {
+        assert_eq!(mix.frames(), stem.frames());
+        let (ml, mr) = mix.to_stereo_f32();
+        let (sl, sr) = stem.to_stereo_f32();
+        for (frame, (mix, stem)) in ml.iter().zip(&mr).zip(sl.iter().zip(&sr)).enumerate() {
             assert_eq!(mix, stem, "mix and stem stereo samples at frame {frame}");
         }
-        assert_eq!(mix.left.len(), mix.rate as usize / 2);
+        assert_eq!(ml.len(), mix.rate as usize / 2);
         let eighth = mix.rate as usize / 8;
-        assert!(mix.left[eighth] > 0.05 && mix.right[eighth].abs() < 1e-6);
-        assert!(mix.left[eighth * 3].abs() < 1e-6 && mix.right[eighth * 3] > 0.05);
-        let onset = (eighth..eighth * 3).find(|&frame| mix.right[frame] > 0.001).unwrap();
+        assert!(ml[eighth] > 0.05 && mr[eighth].abs() < 1e-6);
+        assert!(ml[eighth * 3].abs() < 1e-6 && mr[eighth * 3] > 0.05);
+        let onset = (eighth..eighth * 3).find(|&frame| mr[frame] > 0.001).unwrap();
         let nominal = mix.rate as usize * 47 / 192; // The curve samples one tick ahead.
         assert!(onset.abs_diff(nominal) <= mix.rate as usize / 192, "hold transition at frame {onset}");
         let kept = &app.state.session.plugins.hosted[&fx].plugin;
@@ -26673,16 +27105,18 @@ mod tests {
             os_engine::sample::load(&root.join(format!("{name}.wav"))).unwrap()
         };
         let equal = |a: &os_engine::sample::Sample, b: &os_engine::sample::Sample| {
-            assert_eq!(a.left.len(), b.left.len());
-            for (frame, (a, b)) in a.left.iter().zip(&a.right).zip(b.left.iter().zip(&b.right)).enumerate() {
+            assert_eq!(a.frames(), b.frames());
+            let ((al, ar), (bl, br)) = (a.to_stereo_f32(), b.to_stereo_f32());
+            for (frame, (a, b)) in al.iter().zip(&ar).zip(bl.iter().zip(&br)).enumerate() {
                 assert_eq!(a, b, "stereo filter sample at frame {frame}");
             }
         };
 
         start(&mut app, "First");
         let first = finish(&mut app, "First");
+        let first_l = first.left_vec();
         let rms = |start, end| {
-            let energy = first.left[start..end].iter().map(|&sample| sample * sample).sum::<f32>();
+            let energy = first_l[start..end].iter().map(|&sample| sample * sample).sum::<f32>();
             (energy / (end - start) as f32).sqrt()
         };
         let eighth = first.rate as usize / 8;
@@ -26712,8 +27146,9 @@ mod tests {
 
         start(&mut app, "After edit");
         let edited = finish(&mut app, "After edit");
-        assert_ne!(edited.left[12], first.left[12], "the next job starts from the changed live parameter");
-        assert!(edited.left[eighth * 3..].iter().zip(&first.left[eighth * 3..]).all(|(a, b)| (a - b).abs() < 1e-5));
+        let edited_l = edited.left_vec();
+        assert_ne!(edited_l[12], first_l[12], "the next job starts from the changed live parameter");
+        assert!(edited_l[eighth * 3..].iter().zip(&first_l[eighth * 3..]).all(|(a, b)| (a - b).abs() < 1e-5));
 
         // A missing factory for a loaded stock effect must report failure without publishing an unfiltered file.
         let factories = std::mem::take(&mut app.state.session.plugins.effects);
@@ -26761,15 +27196,17 @@ mod tests {
         pl::run(&mut app, pl::Cmd::ExportTracks).unwrap();
         assert!(finish_playlist_render(&mut app).starts_with("Exported 1 track"));
         let stem = os_engine::sample::load(&dir.join("Rendered/Effects tracks/01 Track 1.wav")).unwrap();
-        assert!(peak(&stem.left) < 1e-6 && peak(&stem.right) > 0.02, "master effect applies to stems");
+        let (sl, sr) = stem.to_stereo_f32();
+        assert!(peak(&sl) < 1e-6 && peak(&sr) > 0.02, "master effect applies to stems");
 
         app.state.playlist.sel = vec![0];
         pl::run(&mut app, pl::Cmd::Consolidate).unwrap();
         let message = finish_playlist_render(&mut app);
         let output = message.strip_prefix("Consolidated to ").expect(&message);
         let clip = os_engine::sample::load(std::path::Path::new(output)).unwrap();
-        assert!(peak(&clip.left) > 0.01, "the master effect was left live");
-        assert!((peak(&clip.right) / peak(&clip.left) - 2.0).abs() < 0.1, "hosted insert was rendered");
+        let (cl, cr) = clip.to_stereo_f32();
+        assert!(peak(&cl) > 0.01, "the master effect was left live");
+        assert!((peak(&cr) / peak(&cl) - 2.0).abs() < 0.1, "hosted insert was rendered");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -26860,7 +27297,7 @@ mod tests {
         app.start_export_of(reference_job, song, true);
         assert!(finish_playlist_render(&mut app).starts_with("Exported"));
         let reference = os_engine::sample::load(&reference_path).unwrap();
-        let level = |s: &os_engine::sample::Sample, time: f64| s.left[(time * f64::from(s.rate)) as usize];
+        let level = |s: &os_engine::sample::Sample, time: f64| s.left_at((time * f64::from(s.rate)) as usize);
         assert!((level(&reference, 0.1) - 0.4).abs() < 0.025, "music at unity");
         assert!((level(&reference, 0.35) - 0.2).abs() < 0.025, "key ducks music");
         assert!(level(&reference, 0.85) < 0.25, "controller turns music down");
@@ -26938,8 +27375,9 @@ mod tests {
                 live.extend(samples.chunks_exact(2).map(|frame| frame[0]));
             }
         }
-        assert_eq!(live.len(), wave.left.len());
-        assert!(live.iter().zip(&wave.left).all(|(live, written)| (live - written).abs() < 1e-4));
+        let wave_l = wave.left_vec();
+        assert_eq!(live.len(), wave_l.len());
+        assert!(live.iter().zip(&wave_l).all(|(live, written)| (live - written).abs() < 1e-4));
         assert_eq!(crate::history_ui::undo(&mut app.state).as_deref(), Some("Consolidate"));
         assert_eq!(pl::clips(&app.state.session).len(), 2);
         assert!(!pl::clips(&app.state.session)[0].muted);
@@ -27115,7 +27553,7 @@ mod tests {
         assert_eq!(crate::history_ui::redo(&mut app.state).as_deref(), Some(pl::ARRANGER_EDIT));
         assert!(pl::clips(&app.state.session).iter().any(|c| c.id.0 == right.id.0 && *c == right));
         let rendered = os_engine::sample::load(sample).unwrap();
-        assert_eq!(rendered.left.len(), 2 * rendered.rate as usize);
+        assert_eq!(rendered.frames(), 2 * rendered.rate as usize);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -27150,7 +27588,7 @@ mod tests {
         let read = |name: &str| os_engine::sample::load(&dir.join(name)).expect(name);
         let (t1, t3) = (read("01 Track 1.wav"), read("03 Track 3.wav"));
         assert!(t1.frames() >= os_engine::laws::tick_to_frame(f64::from(3 * bar - 3), 96, app.state.tempo(), 44100) as usize);
-        let loud = |s: &os_engine::sample::Sample, a: usize, b: usize| s.left[a..b.min(s.frames())].iter().any(|v| v.abs() > 0.01);
+        let loud = |s: &os_engine::sample::Sample, a: usize, b: usize| (a..b.min(s.frames())).any(|i| s.left_at(i).abs() > 0.01);
         let f = |t: u32| os_engine::laws::tick_to_frame(f64::from(t), 96, app.state.tempo(), 44100) as usize;
         assert!(loud(&t1, f(step), f(step + ppq)) && !loud(&t3, f(step), f(step + ppq)), "track 1's clip only in its file");
         assert!(loud(&t3, f(2 * bar), f(2 * bar + ppq)), "track 3's clip in its file");
@@ -27711,7 +28149,7 @@ mod tests {
         assert_eq!((cl.window, cl.gain(), cl.length), (None, 1.0, len / 2));
         let made = app.state.session.project.channels.last().unwrap().sample_path.clone().unwrap();
         let smp = os_engine::sample::load(std::path::Path::new(&made)).expect("the new sample");
-        let peak = smp.left.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let peak = smp.left_vec().iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(smp.frames() > smp.rate as usize / 2, "about a second: {} frames at {}", smp.frames(), smp.rate);
         assert!(peak > 0.2 && peak < 0.5 * 1.05, "half gain of a ramp ending near 1: {peak}");
         app.key(&crate::keys::Key::Character("z".into()), true, false);
@@ -29070,7 +29508,7 @@ mod tests {
         audio.sample_path = Some("shot.wav".into());
         let peaks = (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
         let wave = pl::Wave::new(44100, 400 * 64, 64, peaks);
-        app.state.session.samples.waves.borrow_mut().insert("shot.wav".into(), Some(std::rc::Rc::new(wave)));
+        app.state.session.samples.waves.lock().unwrap().insert("shot.wav".into(), Some(std::sync::Arc::new(wave)));
         for design in [Design::Citrus, Design::Lemon] {
             app.set_design(design, false);
             for (kind, list) in [(pl::PickKind::Pattern, "patterns"), (pl::PickKind::Audio, "audio"), (pl::PickKind::Automation, "automation")] {
@@ -33958,5 +34396,36 @@ mod detach_tests {
         assert_ne!(probe(&app), before, "it scrolled");
         app.mouse_up_from(Some(Win::Mixer));
         assert!(!app.cursor_locked());
+    }
+
+    #[test]
+    fn parallel_two_bands_full_paint_matches_sequential() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.show_browser = true;
+        app.state.raise(Win::Playlist);
+        app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
+        app.state.raise(Win::ChannelRack);
+        let Ok(mut c_seq) = Canvas::new(1440, 800, 1.0) else { return };
+        let Ok(mut c_par) = Canvas::new(1440, 800, 1.0) else { return };
+        let Ok(mut c_part) = Canvas::new(1440, 800, 1.0) else { return };
+        let seq_halves = [Rect::new(0.0, 0.0, 720.0, 800.0), Rect::new(720.0, 0.0, 720.0, 800.0)];
+        // Warm once so Motion::drawn is settled, then compare 2-rect sequential vs damage=None and single-rect 2-band parallel.
+        app.paint_region(&mut c_seq, Some(&seq_halves));
+        app.paint_region(&mut c_seq, Some(&seq_halves));
+        let seq_hits = app.hits.len();
+        let seq_bars = app.bars.len();
+        let seq_live = app.live.len();
+        assert!(views::can_paint_two_bands(&app.state, 1440, 800, 1.0, None).is_some(), "workspace must be eligible for 2-band paint");
+        app.paint_region(&mut c_par, None);
+        assert_eq!(c_seq.pixmap.data(), c_par.pixmap.data(), "2-band parallel full paint must be pixel-identical to sequential");
+        assert_eq!(app.hits.len(), seq_hits, "hit count must match");
+        assert_eq!(app.bars.len(), seq_bars, "bar count must match");
+        assert_eq!(app.live.len(), seq_live, "live count must match");
+        let full_one = [Rect::new(0.0, 0.0, 1440.0, 800.0)];
+        assert!(views::can_paint_two_bands(&app.state, 1440, 800, 1.0, Some(full_one[0])).is_some(), "single-rect full must be eligible");
+        app.paint_region(&mut c_part, Some(&full_one));
+        assert_eq!(c_seq.pixmap.data(), c_part.pixmap.data(), "2-band parallel single-rect paint must be pixel-identical to sequential");
+        assert_eq!(app.hits.len(), seq_hits, "single-rect hit count must match");
     }
 }

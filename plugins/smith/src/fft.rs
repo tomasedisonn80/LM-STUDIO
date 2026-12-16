@@ -103,6 +103,63 @@ unsafe fn load_sparse_avx2(
     k
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn load_dense_pair_avx2(
+    spec: &[Cpx],
+    post_re: &[f32],
+    post_im: &[f32],
+    a_re: &mut [f32],
+    a_im: &mut [f32],
+    m: usize,
+    k_from: usize,
+    k_to: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    let sp = spec.as_ptr() as *const f32;
+    let prp = post_re.as_ptr();
+    let pip = post_im.as_ptr();
+    let arp = a_re.as_mut_ptr();
+    let aip = a_im.as_mut_ptr();
+    let mut k = k_from;
+    unsafe {
+        let rev = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+        while k + 8 <= k_to {
+            let s0 = _mm256_loadu_ps(sp.add(2 * k));
+            let s1 = _mm256_loadu_ps(sp.add(2 * k + 8));
+            let t0 = _mm256_permute2f128_ps::<0x20>(s0, s1);
+            let t1 = _mm256_permute2f128_ps::<0x31>(s0, s1);
+            let xr = _mm256_shuffle_ps::<0x88>(t0, t1);
+            let xi = _mm256_shuffle_ps::<0xDD>(t0, t1);
+
+            let dst = m - k - 7;
+            let u0 = _mm256_loadu_ps(sp.add(2 * dst));
+            let u1 = _mm256_loadu_ps(sp.add(2 * dst + 8));
+            let v0 = _mm256_permute2f128_ps::<0x20>(u0, u1);
+            let v1 = _mm256_permute2f128_ps::<0x31>(u0, u1);
+            let yr = _mm256_permutevar8x32_ps(_mm256_shuffle_ps::<0x88>(v0, v1), rev);
+            let yi = _mm256_permutevar8x32_ps(_mm256_shuffle_ps::<0xDD>(v0, v1), rev);
+
+            let er = _mm256_add_ps(xr, yr);
+            let ei = _mm256_sub_ps(xi, yi);
+            let dr = _mm256_sub_ps(xr, yr);
+            let di = _mm256_add_ps(xi, yi);
+
+            let pr = _mm256_loadu_ps(prp.add(k));
+            let pi = _mm256_loadu_ps(pip.add(k));
+            let or = _mm256_fnmadd_ps(di, pi, _mm256_mul_ps(dr, pr));
+            let oi = _mm256_fmadd_ps(di, pr, _mm256_mul_ps(dr, pi));
+
+            _mm256_storeu_ps(arp.add(k), _mm256_add_ps(er, or));
+            _mm256_storeu_ps(aip.add(k), _mm256_add_ps(ei, oi));
+            _mm256_storeu_ps(arp.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(er, or), rev));
+            _mm256_storeu_ps(aip.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(oi, ei), rev));
+            k += 8;
+        }
+    }
+    k
+}
+
 /// One transform in progress: load the spectrum, run passes until it is done, then take the wave.
 #[derive(Debug)]
 pub struct Ifft {
@@ -214,15 +271,219 @@ impl Ifft {
             self.sparse_k = k_lim;
         } else {
             let half = m / 2;
-            let at = |k: usize| if k > 0 && k < spec.len() { spec[k] } else { [0.0, 0.0] };
-            for k in 0..m {
-                let x = at(k);
-                let y = at(if k == 0 { 0 } else { m - k });
+            self.a_re[0] = 0.0;
+            self.a_im[0] = 0.0;
+            // Region 1: `k in 1..split` has `m - k >= k_lim` so `y = 0` (exact same formula as sparse load).
+            let split = (m - k_lim + 1).min(half);
+            #[cfg(target_arch = "x86_64")]
+            let avx2_fma = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+            #[cfg(target_arch = "x86_64")]
+            let k1_start = if avx2_fma && split >= 9 {
+                // SAFETY: `split <= half` and `split <= k_lim` (since `k_lim > half >= split`).
+                unsafe { load_sparse_avx2(spec, post_re, post_im, &mut self.a_re, &mut self.a_im, m, split) }
+            } else {
+                1
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let k1_start = 1;
+            for k in k1_start..split {
+                let x = spec[k];
+                let (pr, pi) = (post_re[k], post_im[k]);
+                let (or, oi) = mul_ri(x[0], x[1], pr, pi);
+                self.a_re[k] = x[0] + or;
+                self.a_im[k] = x[1] + oi;
+                let km = m - k;
+                self.a_re[km] = x[0] - or;
+                self.a_im[km] = oi - x[1];
+            }
+            // Region 2: `k in split..half` has both `spec[k]` and `spec[m - k]` in bounds.
+            #[cfg(target_arch = "x86_64")]
+            let k2_start = if avx2_fma && half >= split + 8 {
+                // SAFETY: for `k in split..half`, both `k < half < k_lim` and `m - k < k_lim`.
+                unsafe { load_dense_pair_avx2(spec, post_re, post_im, &mut self.a_re, &mut self.a_im, m, split, half) }
+            } else {
+                split
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let k2_start = split;
+            for k in k2_start..half {
+                let x = spec[k];
+                let km = m - k;
+                let y = spec[km];
                 let (er, ei) = (x[0] + y[0], x[1] - y[1]);
-                let (pr, pi) = if k <= half { (post_re[k], post_im[k]) } else { (post_re[m - k], -post_im[m - k]) };
+                let (pr, pi) = (post_re[k], post_im[k]);
                 let (or, oi) = mul_ri(x[0] - y[0], x[1] + y[1], pr, pi);
                 self.a_re[k] = er + or;
                 self.a_im[k] = ei + oi;
+                self.a_re[km] = er - or;
+                self.a_im[km] = oi - ei;
+            }
+            if half > 0 {
+                let x = if half < spec.len() { spec[half] } else { [0.0, 0.0] };
+                let (er, ei) = (x[0] + x[0], 0.0);
+                let (pr, pi) = (post_re[half], post_im[half]);
+                let (or, oi) = mul_ri(0.0, x[1] + x[1], pr, pi);
+                self.a_re[half] = er + or;
+                self.a_im[half] = ei + oi;
+            }
+            self.sparse_k = 0;
+        }
+        self.n = m;
+        self.s = 1;
+        self.in_a = true;
+    }
+
+    /// Fused Smith spectrum loader: computes `spec[k]` from amplitudes `a` and SoA phasors `(h_re, h_im)` (with
+    /// mirrored conjugated phasors above `middle`) directly into the IFFT working buffers without an intermediate
+    /// `Vec<Cpx>`.
+    pub fn load_smith(&mut self, a: &[f32], h_re: &[f32], h_im: &[f32], used: usize, middle: usize) {
+        let m = self.plan.len / 2;
+        let post_re = &self.plan.post_re;
+        let post_im = &self.plan.post_im;
+        let k_lim = (used + 1).min(m);
+        if k_lim <= 1 {
+            self.a_re.fill(0.0);
+            self.a_im.fill(0.0);
+            self.sparse_k = 1;
+        } else if k_lim <= m / 2 {
+            self.a_re[0] = 0.0;
+            self.a_im[0] = 0.0;
+            let low_hi = k_lim.min(middle);
+            #[cfg(target_arch = "x86_64")]
+            let avx2_fma = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+            #[cfg(target_arch = "x86_64")]
+            let k1 = if avx2_fma && low_hi >= 9 {
+                // SAFETY: `1..low_hi` has `k < middle <= h_re.len()` and `k < k_lim <= used + 1 <= a.len()`.
+                unsafe { load_smith_sparse_lo_avx2(a, h_re, h_im, post_re, post_im, &mut self.a_re, &mut self.a_im, m, 1, low_hi) }
+            } else {
+                1
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let k1 = 1;
+            for k in k1..low_hi {
+                let (xr, xi) = smith_spec_at(k, a, h_re, h_im, middle);
+                let (pr, pi) = (post_re[k], post_im[k]);
+                let (or, oi) = mul_ri(xr, xi, pr, pi);
+                self.a_re[k] = xr + or;
+                self.a_im[k] = xi + oi;
+                let km = m - k;
+                self.a_re[km] = xr - or;
+                self.a_im[km] = oi - xi;
+            }
+            if k_lim > middle {
+                // `k == middle`
+                let (xr, xi) = smith_spec_at(middle, a, h_re, h_im, middle);
+                let (pr, pi) = (post_re[middle], post_im[middle]);
+                let (or, oi) = mul_ri(xr, xi, pr, pi);
+                self.a_re[middle] = xr + or;
+                self.a_im[middle] = xi + oi;
+                let km = m - middle;
+                self.a_re[km] = xr - or;
+                self.a_im[km] = oi - xi;
+
+                let hi_lo = middle + 1;
+                let hi_hi = k_lim.min(2 * middle);
+                #[cfg(target_arch = "x86_64")]
+                let k2 = if avx2_fma && hi_hi >= hi_lo + 8 {
+                    // SAFETY: `hi_lo > middle`, `hi_hi <= 2 * middle`, `hi_hi <= k_lim <= a.len()`.
+                    unsafe { load_smith_sparse_hi_avx2(a, h_re, h_im, post_re, post_im, &mut self.a_re, &mut self.a_im, m, middle, hi_lo, hi_hi) }
+                } else {
+                    hi_lo
+                };
+                #[cfg(not(target_arch = "x86_64"))]
+                let k2 = hi_lo;
+                for k in k2..k_lim {
+                    let (xr, xi) = smith_spec_at(k, a, h_re, h_im, middle);
+                    let (pr, pi) = (post_re[k], post_im[k]);
+                    let (or, oi) = mul_ri(xr, xi, pr, pi);
+                    self.a_re[k] = xr + or;
+                    self.a_im[k] = xi + oi;
+                    let km = m - k;
+                    self.a_re[km] = xr - or;
+                    self.a_im[km] = oi - xi;
+                }
+            }
+            let z_end = m - k_lim + 1;
+            if k_lim < z_end {
+                if m >= 4 && 2 * k_lim <= m / 4 {
+                    self.a_re[m - k_lim] = 0.0;
+                    self.a_im[m - k_lim] = 0.0;
+                } else {
+                    self.a_re[k_lim..z_end].fill(0.0);
+                    self.a_im[k_lim..z_end].fill(0.0);
+                }
+            }
+            self.sparse_k = k_lim;
+        } else {
+            let half = m / 2;
+            self.a_re[0] = 0.0;
+            self.a_im[0] = 0.0;
+            let split = (m - k_lim + 1).min(half);
+            #[cfg(target_arch = "x86_64")]
+            let avx2_fma = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+            // Region 1: `1..split` (`m - k >= k_lim` so `y = 0`).
+            let r1_lo_hi = split.min(middle);
+            #[cfg(target_arch = "x86_64")]
+            let k1 = if avx2_fma && r1_lo_hi >= 9 {
+                unsafe { load_smith_sparse_lo_avx2(a, h_re, h_im, post_re, post_im, &mut self.a_re, &mut self.a_im, m, 1, r1_lo_hi) }
+            } else {
+                1
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let k1 = 1;
+            for k in k1..split {
+                let (xr, xi) = smith_spec_at(k, a, h_re, h_im, middle);
+                let (pr, pi) = (post_re[k], post_im[k]);
+                let (or, oi) = mul_ri(xr, xi, pr, pi);
+                self.a_re[k] = xr + or;
+                self.a_im[k] = xi + oi;
+                let km = m - k;
+                self.a_re[km] = xr - or;
+                self.a_im[km] = oi - xi;
+            }
+            // Region 2: `split..half` (both `k` and `m - k` are `< k_lim`).
+            #[cfg(target_arch = "x86_64")]
+            let mut cur = split;
+            #[cfg(not(target_arch = "x86_64"))]
+            let cur = split;
+            #[cfg(target_arch = "x86_64")]
+            if avx2_fma && half >= split + 8 {
+                // Fast path 1: `k < middle` and `m - k > middle` (covers all standard RICH 10..16 tables!).
+                let hi1 = half.min(middle).min(m.saturating_sub(middle));
+                if cur < hi1 && 2 * middle > m.saturating_sub(cur) && hi1 >= cur + 8 {
+                    let done = if 2 * middle == m {
+                        // SAFETY: `2*middle == m` implies `k < middle` <=> `m - k > middle`, mirror index == `k`.
+                        unsafe { load_smith_dense_sym_avx2(a, h_re, h_im, post_re, post_im, &mut self.a_re, &mut self.a_im, m, cur, hi1) }
+                    } else {
+                        // SAFETY: `cur..hi1` satisfies `k < middle`, `m - k > middle`, `2*middle - (m - k) >= 1`.
+                        unsafe { load_smith_dense_lomk_hi_avx2(a, h_re, h_im, post_re, post_im, &mut self.a_re, &mut self.a_im, m, middle, cur, hi1) }
+                    };
+                    cur = done;
+                }
+                // Fast path 2: `k < middle` and `m - k < middle` (e.g., `r <= 9` or `m < 2*middle` past `m - middle`).
+                if cur < half && cur > m.saturating_sub(middle) && half <= middle && half >= cur + 8 {
+                    cur = unsafe { load_smith_dense_both_lo_avx2(a, h_re, h_im, post_re, post_im, &mut self.a_re, &mut self.a_im, m, cur, half) };
+                }
+            }
+            for k in cur..half {
+                let (xr, xi) = smith_spec_at(k, a, h_re, h_im, middle);
+                let km = m - k;
+                let (yr, yi) = smith_spec_at(km, a, h_re, h_im, middle);
+                let (er, ei) = (xr + yr, xi - yi);
+                let (pr, pi) = (post_re[k], post_im[k]);
+                let (or, oi) = mul_ri(xr - yr, xi + yi, pr, pi);
+                self.a_re[k] = er + or;
+                self.a_im[k] = ei + oi;
+                self.a_re[km] = er - or;
+                self.a_im[km] = oi - ei;
+            }
+            if half > 0 {
+                let (xr, xi) = if half <= used { smith_spec_at(half, a, h_re, h_im, middle) } else { (0.0, 0.0) };
+                let (er, ei) = (xr + xr, 0.0);
+                let (pr, pi) = (post_re[half], post_im[half]);
+                let (or, oi) = mul_ri(0.0, xi + xi, pr, pi);
+                self.a_re[half] = er + or;
+                self.a_im[half] = ei + oi;
             }
             self.sparse_k = 0;
         }
@@ -323,11 +584,55 @@ impl Ifft {
         self.in_a = !self.in_a;
     }
 
-    /// Runs every pass left.
+    /// Runs every pass left, fusing the trailing passes (`n <= 256`, `s >= 8`) into a single L1-resident blocked pass.
     pub fn finish(&mut self) {
+        #[cfg(target_arch = "x86_64")]
+        let avx2_fma = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
         while !self.done() {
+            #[cfg(target_arch = "x86_64")]
+            if avx2_fma
+                && self.s >= 8
+                && self.n >= 16
+                && self.n <= 256
+                && !(self.sparse_k > 0 && 2 * self.sparse_k <= self.n / 4)
+            {
+                let m = self.plan.len / 2;
+                let (xr, xi, yr, yi): (&[f32], &[f32], &mut [f32], &mut [f32]) = if self.in_a {
+                    (&self.a_re, &self.a_im, &mut self.b_re, &mut self.b_im)
+                } else {
+                    (&self.b_re, &self.b_im, &mut self.a_re, &mut self.a_im)
+                };
+                // SAFETY: AVX2+FMA checked above; `self.n` is a power of 2 in 16..=256, `self.s` is a multiple of 8, `self.n * self.s == m`.
+                unsafe {
+                    finish_tail_blocked_avx2(xr, xi, yr, yi, &self.plan.tw_re, &self.plan.tw_im, self.n, self.s, m);
+                }
+                self.n = 1;
+                self.s = m;
+                self.sparse_k = 0;
+                self.in_a = !self.in_a;
+                return;
+            }
             self.pass();
         }
+    }
+
+    /// Peak absolute value of the finished wave without interleaving.
+    pub fn peak_abs(&self) -> f32 {
+        let (re, im) = if self.in_a { (&self.a_re, &self.a_im) } else { (&self.b_re, &self.b_im) };
+        #[cfg(target_arch = "x86_64")]
+        if re.len() >= 8 && std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 checked above; `re.len() == im.len()` is a multiple of 8.
+            return unsafe { peak_abs_pair_avx2(re, im) };
+        }
+        #[cfg(target_arch = "aarch64")]
+        if re.len() >= 4 {
+            return unsafe { peak_abs_pair_neon(re, im) };
+        }
+        let mut peak = 0.0f32;
+        for (&r, &i) in re.iter().zip(im.iter()) {
+            peak = peak.max(r.abs()).max(i.abs());
+        }
+        peak
     }
 
     /// Copies the finished wave into `out` (`len` points).
@@ -345,6 +650,36 @@ impl Ifft {
             out[2 * k] = re[k];
             out[2 * k + 1] = im[k];
         }
+    }
+
+    /// Interleaves and quantizes the finished wave directly into `out` (`len` `i16` points) scaled by `inv_scale`.
+    pub fn take_i16(&self, out: &mut [i16], inv_scale: f32) {
+        let (re, im) = if self.in_a { (&self.a_re, &self.a_im) } else { (&self.b_re, &self.b_im) };
+        let m = re.len();
+        debug_assert!(out.len() >= 2 * m);
+        #[cfg(target_arch = "x86_64")]
+        if m >= 8 && std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 checked above; `out` has at least `2 * m` i16s and `m` is a multiple of 8.
+            unsafe { interleave_quantize_i16_avx2(re, im, out, inv_scale) };
+            return;
+        }
+        for k in 0..m {
+            out[2 * k] = (re[k] * inv_scale).round().clamp(-32767.0, 32767.0) as i16;
+            out[2 * k + 1] = (im[k] * inv_scale).round().clamp(-32767.0, 32767.0) as i16;
+        }
+    }
+}
+
+#[inline(always)]
+fn smith_spec_at(k: usize, a: &[f32], h_re: &[f32], h_im: &[f32], middle: usize) -> (f32, f32) {
+    let v = 0.5 * a[k];
+    if k < middle {
+        (v * h_re[k], v * h_im[k])
+    } else if k == middle {
+        (v * h_re[0], -v * h_im[0])
+    } else {
+        let mk = (2 * middle).saturating_sub(k);
+        (v * h_re[mk], -v * h_im[mk])
     }
 }
 
@@ -1020,34 +1355,34 @@ unsafe fn pass_r4_avx2(
         while q < s {
             unsafe {
                 let ar = _mm256_loadu_ps(xrp.add(i0 + q));
-                let ai = _mm256_loadu_ps(xip.add(i0 + q));
-                let br = _mm256_loadu_ps(xrp.add(i1 + q));
-                let bi = _mm256_loadu_ps(xip.add(i1 + q));
                 let cr = _mm256_loadu_ps(xrp.add(i2 + q));
-                let ci = _mm256_loadu_ps(xip.add(i2 + q));
-                let dr = _mm256_loadu_ps(xrp.add(i3 + q));
-                let di = _mm256_loadu_ps(xip.add(i3 + q));
                 let apc_r = _mm256_add_ps(ar, cr);
-                let apc_i = _mm256_add_ps(ai, ci);
                 let amc_r = _mm256_sub_ps(ar, cr);
-                let amc_i = _mm256_sub_ps(ai, ci);
+                let br = _mm256_loadu_ps(xrp.add(i1 + q));
+                let dr = _mm256_loadu_ps(xrp.add(i3 + q));
                 let bpd_r = _mm256_add_ps(br, dr);
+                let jbd_i = _mm256_sub_ps(br, dr);
+                _mm256_storeu_ps(yrp.add(o0 + q), _mm256_add_ps(apc_r, bpd_r));
+                let t2r = _mm256_sub_ps(apc_r, bpd_r);
+
+                let ai = _mm256_loadu_ps(xip.add(i0 + q));
+                let ci = _mm256_loadu_ps(xip.add(i2 + q));
+                let apc_i = _mm256_add_ps(ai, ci);
+                let amc_i = _mm256_sub_ps(ai, ci);
+                let bi = _mm256_loadu_ps(xip.add(i1 + q));
+                let di = _mm256_loadu_ps(xip.add(i3 + q));
                 let bpd_i = _mm256_add_ps(bi, di);
                 let jbd_r = _mm256_sub_ps(di, bi);
-                let jbd_i = _mm256_sub_ps(br, dr);
-
-                _mm256_storeu_ps(yrp.add(o0 + q), _mm256_add_ps(apc_r, bpd_r));
                 _mm256_storeu_ps(yip.add(o0 + q), _mm256_add_ps(apc_i, bpd_i));
+                let t2i = _mm256_sub_ps(apc_i, bpd_i);
+
+                _mm256_storeu_ps(yrp.add(o2 + q), _mm256_fnmadd_ps(w2i, t2i, _mm256_mul_ps(w2r, t2r)));
+                _mm256_storeu_ps(yip.add(o2 + q), _mm256_fmadd_ps(w2r, t2i, _mm256_mul_ps(w2i, t2r)));
 
                 let t1r = _mm256_add_ps(amc_r, jbd_r);
                 let t1i = _mm256_add_ps(amc_i, jbd_i);
                 _mm256_storeu_ps(yrp.add(o1 + q), _mm256_fnmadd_ps(w1i, t1i, _mm256_mul_ps(w1r, t1r)));
                 _mm256_storeu_ps(yip.add(o1 + q), _mm256_fmadd_ps(w1r, t1i, _mm256_mul_ps(w1i, t1r)));
-
-                let t2r = _mm256_sub_ps(apc_r, bpd_r);
-                let t2i = _mm256_sub_ps(apc_i, bpd_i);
-                _mm256_storeu_ps(yrp.add(o2 + q), _mm256_fnmadd_ps(w2i, t2i, _mm256_mul_ps(w2r, t2r)));
-                _mm256_storeu_ps(yip.add(o2 + q), _mm256_fmadd_ps(w2r, t2i, _mm256_mul_ps(w2i, t2r)));
 
                 let t3r = _mm256_sub_ps(amc_r, jbd_r);
                 let t3i = _mm256_sub_ps(amc_i, jbd_i);
@@ -1288,6 +1623,624 @@ unsafe fn interleave_avx2(re: &[f32], im: &[f32], out: &mut [f32]) {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn peak_abs_pair_avx2(re: &[f32], im: &[f32]) -> f32 {
+    use std::arch::x86_64::*;
+    let m = re.len();
+    let rp = re.as_ptr();
+    let ip = im.as_ptr();
+    let mask = _mm256_set1_ps(-0.0);
+    let mut m0 = _mm256_setzero_ps();
+    let mut m1 = _mm256_setzero_ps();
+    let mut k = 0usize;
+    unsafe {
+        while k + 8 <= m {
+            let r = _mm256_andnot_ps(mask, _mm256_loadu_ps(rp.add(k)));
+            let i = _mm256_andnot_ps(mask, _mm256_loadu_ps(ip.add(k)));
+            m0 = _mm256_max_ps(m0, r);
+            m1 = _mm256_max_ps(m1, i);
+            k += 8;
+        }
+    }
+    let mut tmp = [0.0f32; 8];
+    unsafe { _mm256_storeu_ps(tmp.as_mut_ptr(), _mm256_max_ps(m0, m1)) };
+    let mut peak = 0.0f32;
+    for v in tmp {
+        peak = peak.max(v);
+    }
+    while k < m {
+        peak = peak.max(re[k].abs()).max(im[k].abs());
+        k += 1;
+    }
+    peak
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn peak_abs_pair_neon(re: &[f32], im: &[f32]) -> f32 {
+    use std::arch::aarch64::*;
+    let m = re.len();
+    let rp = re.as_ptr();
+    let ip = im.as_ptr();
+    let mut k = 0usize;
+    let mut peak = unsafe {
+        let mut m0 = vdupq_n_f32(0.0);
+        let mut m1 = vdupq_n_f32(0.0);
+        while k + 4 <= m {
+            m0 = vmaxq_f32(m0, vabsq_f32(vld1q_f32(rp.add(k))));
+            m1 = vmaxq_f32(m1, vabsq_f32(vld1q_f32(ip.add(k))));
+            k += 4;
+        }
+        vmaxvq_f32(vmaxq_f32(m0, m1))
+    };
+    while k < m {
+        peak = peak.max(re[k].abs()).max(im[k].abs());
+        k += 1;
+    }
+    peak
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn interleave_quantize_i16_avx2(re: &[f32], im: &[f32], out: &mut [i16], inv_scale: f32) {
+    use std::arch::x86_64::*;
+    let m = re.len();
+    let rp = re.as_ptr();
+    let ip = im.as_ptr();
+    let dp = out.as_mut_ptr();
+    let sc = _mm256_set1_ps(inv_scale);
+    let lo_b = _mm256_set1_ps(-32767.0);
+    let hi_b = _mm256_set1_ps(32767.0);
+    let mut k = 0usize;
+    unsafe {
+        while k + 8 <= m {
+            let rs = _mm256_min_ps(_mm256_max_ps(_mm256_mul_ps(_mm256_loadu_ps(rp.add(k)), sc), lo_b), hi_b);
+            let is = _mm256_min_ps(_mm256_max_ps(_mm256_mul_ps(_mm256_loadu_ps(ip.add(k)), sc), lo_b), hi_b);
+            // unpacklo = [r0,i0,r1,i1 | r4,i4,r5,i5], unpackhi = [r2,i2,r3,i3 | r6,i6,r7,i7]
+            // packs_epi32 combines per 128-bit lane -> [r0,i0,r1,i1,r2,i2,r3,i3 | r4,i4,r5,i5,r6,i6,r7,i7] directly!
+            let ilo = _mm256_cvtps_epi32(_mm256_unpacklo_ps(rs, is));
+            let ihi = _mm256_cvtps_epi32(_mm256_unpackhi_ps(rs, is));
+            _mm256_storeu_si256(dp.add(2 * k) as *mut __m256i, _mm256_packs_epi32(ilo, ihi));
+            k += 8;
+        }
+    }
+    while k < m {
+        out[2 * k] = (re[k] * inv_scale).round().clamp(-32767.0, 32767.0) as i16;
+        out[2 * k + 1] = (im[k] * inv_scale).round().clamp(-32767.0, 32767.0) as i16;
+        k += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn load_smith_sparse_lo_avx2(
+    a: &[f32],
+    h_re: &[f32],
+    h_im: &[f32],
+    post_re: &[f32],
+    post_im: &[f32],
+    a_re: &mut [f32],
+    a_im: &mut [f32],
+    m: usize,
+    k_from: usize,
+    k_to: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    let ap = a.as_ptr();
+    let hrp = h_re.as_ptr();
+    let hip = h_im.as_ptr();
+    let prp = post_re.as_ptr();
+    let pip = post_im.as_ptr();
+    let arp = a_re.as_mut_ptr();
+    let aip = a_im.as_mut_ptr();
+    let half = _mm256_set1_ps(0.5);
+    let rev = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+    let mut k = k_from;
+    unsafe {
+        while k + 8 <= k_to {
+            let v = _mm256_mul_ps(_mm256_loadu_ps(ap.add(k)), half);
+            let xr = _mm256_mul_ps(v, _mm256_loadu_ps(hrp.add(k)));
+            let xi = _mm256_mul_ps(v, _mm256_loadu_ps(hip.add(k)));
+            let pr = _mm256_loadu_ps(prp.add(k));
+            let pi = _mm256_loadu_ps(pip.add(k));
+            let or = _mm256_fnmadd_ps(xi, pi, _mm256_mul_ps(xr, pr));
+            let oi = _mm256_fmadd_ps(xi, pr, _mm256_mul_ps(xr, pi));
+            _mm256_storeu_ps(arp.add(k), _mm256_add_ps(xr, or));
+            _mm256_storeu_ps(aip.add(k), _mm256_add_ps(xi, oi));
+            let dst = m - k - 7;
+            _mm256_storeu_ps(arp.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(xr, or), rev));
+            _mm256_storeu_ps(aip.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(oi, xi), rev));
+            k += 8;
+        }
+    }
+    k
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn load_smith_sparse_hi_avx2(
+    a: &[f32],
+    h_re: &[f32],
+    h_im: &[f32],
+    post_re: &[f32],
+    post_im: &[f32],
+    a_re: &mut [f32],
+    a_im: &mut [f32],
+    m: usize,
+    middle: usize,
+    k_from: usize,
+    k_to: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    let ap = a.as_ptr();
+    let hrp = h_re.as_ptr();
+    let hip = h_im.as_ptr();
+    let prp = post_re.as_ptr();
+    let pip = post_im.as_ptr();
+    let arp = a_re.as_mut_ptr();
+    let aip = a_im.as_mut_ptr();
+    let half = _mm256_set1_ps(0.5);
+    let nhalf = _mm256_set1_ps(-0.5);
+    let rev = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+    let two_mid = 2 * middle;
+    let mut k = k_from;
+    unsafe {
+        while k + 8 <= k_to {
+            let av = _mm256_loadu_ps(ap.add(k));
+            let mk_lo = two_mid - (k + 7);
+            let hr = _mm256_permutevar8x32_ps(_mm256_loadu_ps(hrp.add(mk_lo)), rev);
+            let hi = _mm256_permutevar8x32_ps(_mm256_loadu_ps(hip.add(mk_lo)), rev);
+            let xr = _mm256_mul_ps(_mm256_mul_ps(av, half), hr);
+            let xi = _mm256_mul_ps(_mm256_mul_ps(av, nhalf), hi);
+            let pr = _mm256_loadu_ps(prp.add(k));
+            let pi = _mm256_loadu_ps(pip.add(k));
+            let or = _mm256_fnmadd_ps(xi, pi, _mm256_mul_ps(xr, pr));
+            let oi = _mm256_fmadd_ps(xi, pr, _mm256_mul_ps(xr, pi));
+            _mm256_storeu_ps(arp.add(k), _mm256_add_ps(xr, or));
+            _mm256_storeu_ps(aip.add(k), _mm256_add_ps(xi, oi));
+            let dst = m - k - 7;
+            _mm256_storeu_ps(arp.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(xr, or), rev));
+            _mm256_storeu_ps(aip.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(oi, xi), rev));
+            k += 8;
+        }
+    }
+    k
+}
+
+/// Fast path when `2 * middle == m`: `k < middle` and `mirror(m - k) == k`, so `x` and `y` share `(h_re[k], h_im[k])`!
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn load_smith_dense_sym_avx2(
+    a: &[f32],
+    h_re: &[f32],
+    h_im: &[f32],
+    post_re: &[f32],
+    post_im: &[f32],
+    a_re: &mut [f32],
+    a_im: &mut [f32],
+    m: usize,
+    k_from: usize,
+    k_to: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    let ap = a.as_ptr();
+    let hrp = h_re.as_ptr();
+    let hip = h_im.as_ptr();
+    let prp = post_re.as_ptr();
+    let pip = post_im.as_ptr();
+    let arp = a_re.as_mut_ptr();
+    let aip = a_im.as_mut_ptr();
+    let half = _mm256_set1_ps(0.5);
+    let rev = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+    let mut k = k_from;
+    unsafe {
+        while k + 8 <= k_to {
+            let dst = m - k - 7;
+            let ax = _mm256_mul_ps(_mm256_loadu_ps(ap.add(k)), half);
+            let ay = _mm256_mul_ps(_mm256_permutevar8x32_ps(_mm256_loadu_ps(ap.add(dst)), rev), half);
+            let hr = _mm256_loadu_ps(hrp.add(k));
+            let hi = _mm256_loadu_ps(hip.add(k));
+            // x = (ax * hr, ax * hi), y = (ay * hr, -ay * hi):
+            // er = xr + yr = (ax + ay) * hr, ei = xi - yi = (ax + ay) * hi
+            // dr = xr - yr = (ax - ay) * hr, di = xi + yi = (ax - ay) * hi
+            let s = _mm256_add_ps(ax, ay);
+            let d = _mm256_sub_ps(ax, ay);
+            let er = _mm256_mul_ps(s, hr);
+            let ei = _mm256_mul_ps(s, hi);
+            let dr = _mm256_mul_ps(d, hr);
+            let di = _mm256_mul_ps(d, hi);
+            let pr = _mm256_loadu_ps(prp.add(k));
+            let pi = _mm256_loadu_ps(pip.add(k));
+            let or = _mm256_fnmadd_ps(di, pi, _mm256_mul_ps(dr, pr));
+            let oi = _mm256_fmadd_ps(di, pr, _mm256_mul_ps(dr, pi));
+            _mm256_storeu_ps(arp.add(k), _mm256_add_ps(er, or));
+            _mm256_storeu_ps(aip.add(k), _mm256_add_ps(ei, oi));
+            _mm256_storeu_ps(arp.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(er, or), rev));
+            _mm256_storeu_ps(aip.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(oi, ei), rev));
+            k += 8;
+        }
+    }
+    k
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn load_smith_dense_lomk_hi_avx2(
+    a: &[f32],
+    h_re: &[f32],
+    h_im: &[f32],
+    post_re: &[f32],
+    post_im: &[f32],
+    a_re: &mut [f32],
+    a_im: &mut [f32],
+    m: usize,
+    middle: usize,
+    k_from: usize,
+    k_to: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    let ap = a.as_ptr();
+    let hrp = h_re.as_ptr();
+    let hip = h_im.as_ptr();
+    let prp = post_re.as_ptr();
+    let pip = post_im.as_ptr();
+    let arp = a_re.as_mut_ptr();
+    let aip = a_im.as_mut_ptr();
+    let half = _mm256_set1_ps(0.5);
+    let rev = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+    let two_mid = 2 * middle;
+    let mut k = k_from;
+    unsafe {
+        while k + 8 <= k_to {
+            let dst = m - k - 7;
+            let ax = _mm256_mul_ps(_mm256_loadu_ps(ap.add(k)), half);
+            let xr = _mm256_mul_ps(ax, _mm256_loadu_ps(hrp.add(k)));
+            let xi = _mm256_mul_ps(ax, _mm256_loadu_ps(hip.add(k)));
+            let ay = _mm256_mul_ps(_mm256_permutevar8x32_ps(_mm256_loadu_ps(ap.add(dst)), rev), half);
+            let idx_y = two_mid + k - m;
+            let yr = _mm256_mul_ps(ay, _mm256_loadu_ps(hrp.add(idx_y)));
+            // `yi = -ay * h_im[idx_y]`, so `ei = xi - yi = xi + ay*hy` and `di = xi + yi = xi - ay*hy`
+            let nyi = _mm256_mul_ps(ay, _mm256_loadu_ps(hip.add(idx_y)));
+            let er = _mm256_add_ps(xr, yr);
+            let ei = _mm256_add_ps(xi, nyi);
+            let dr = _mm256_sub_ps(xr, yr);
+            let di = _mm256_sub_ps(xi, nyi);
+            let pr = _mm256_loadu_ps(prp.add(k));
+            let pi = _mm256_loadu_ps(pip.add(k));
+            let or = _mm256_fnmadd_ps(di, pi, _mm256_mul_ps(dr, pr));
+            let oi = _mm256_fmadd_ps(di, pr, _mm256_mul_ps(dr, pi));
+            _mm256_storeu_ps(arp.add(k), _mm256_add_ps(er, or));
+            _mm256_storeu_ps(aip.add(k), _mm256_add_ps(ei, oi));
+            _mm256_storeu_ps(arp.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(er, or), rev));
+            _mm256_storeu_ps(aip.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(oi, ei), rev));
+            k += 8;
+        }
+    }
+    k
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn load_smith_dense_both_lo_avx2(
+    a: &[f32],
+    h_re: &[f32],
+    h_im: &[f32],
+    post_re: &[f32],
+    post_im: &[f32],
+    a_re: &mut [f32],
+    a_im: &mut [f32],
+    m: usize,
+    k_from: usize,
+    k_to: usize,
+) -> usize {
+    use std::arch::x86_64::*;
+    let ap = a.as_ptr();
+    let hrp = h_re.as_ptr();
+    let hip = h_im.as_ptr();
+    let prp = post_re.as_ptr();
+    let pip = post_im.as_ptr();
+    let arp = a_re.as_mut_ptr();
+    let aip = a_im.as_mut_ptr();
+    let half = _mm256_set1_ps(0.5);
+    let rev = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+    let mut k = k_from;
+    unsafe {
+        while k + 8 <= k_to {
+            let dst = m - k - 7;
+            let ax = _mm256_mul_ps(_mm256_loadu_ps(ap.add(k)), half);
+            let xr = _mm256_mul_ps(ax, _mm256_loadu_ps(hrp.add(k)));
+            let xi = _mm256_mul_ps(ax, _mm256_loadu_ps(hip.add(k)));
+            let ay = _mm256_mul_ps(_mm256_loadu_ps(ap.add(dst)), half);
+            let yr = _mm256_permutevar8x32_ps(_mm256_mul_ps(ay, _mm256_loadu_ps(hrp.add(dst))), rev);
+            let yi = _mm256_permutevar8x32_ps(_mm256_mul_ps(ay, _mm256_loadu_ps(hip.add(dst))), rev);
+            let er = _mm256_add_ps(xr, yr);
+            let ei = _mm256_sub_ps(xi, yi);
+            let dr = _mm256_sub_ps(xr, yr);
+            let di = _mm256_add_ps(xi, yi);
+            let pr = _mm256_loadu_ps(prp.add(k));
+            let pi = _mm256_loadu_ps(pip.add(k));
+            let or = _mm256_fnmadd_ps(di, pi, _mm256_mul_ps(dr, pr));
+            let oi = _mm256_fmadd_ps(di, pr, _mm256_mul_ps(dr, pi));
+            _mm256_storeu_ps(arp.add(k), _mm256_add_ps(er, or));
+            _mm256_storeu_ps(aip.add(k), _mm256_add_ps(ei, oi));
+            _mm256_storeu_ps(arp.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(er, or), rev));
+            _mm256_storeu_ps(aip.add(dst), _mm256_permutevar8x32_ps(_mm256_sub_ps(oi, ei), rev));
+            k += 8;
+        }
+    }
+    k
+}
+
+#[cfg(target_arch = "x86_64")]
+#[repr(align(32))]
+struct AlignedScratch256([[f32; 8]; 256]);
+
+/// Cache-blocked L1-resident tail execution for `Ifft::finish`: fuses all remaining Stockham passes from
+/// `(n_start, s_start)` (`16 <= n_start <= 256`, `s_start % 8 == 0`) to `(1, m)` by processing 8 independent
+/// `q`-columns at a time in 32 KB of aligned stack scratch (100% L1d hit rate, 1 read + 1 write of the full array).
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn finish_tail_blocked_avx2(
+    xr: &[f32],
+    xi: &[f32],
+    yr: &mut [f32],
+    yi: &mut [f32],
+    tw_re: &[f32],
+    tw_im: &[f32],
+    n_start: usize,
+    s_start: usize,
+    m: usize,
+) {
+    use std::arch::x86_64::*;
+    debug_assert!((16..=256).contains(&n_start) && n_start.is_power_of_two());
+    debug_assert_eq!(s_start % 8, 0);
+    debug_assert_eq!(n_start * s_start, m);
+
+    let xrp = xr.as_ptr();
+    let xip = xi.as_ptr();
+    let yrp = yr.as_mut_ptr();
+    let yip = yi.as_mut_ptr();
+    let twrp = tw_re.as_ptr();
+    let twip = tw_im.as_ptr();
+
+    let mut ta_r = AlignedScratch256([[0.0f32; 8]; 256]);
+    let mut ta_i = AlignedScratch256([[0.0f32; 8]; 256]);
+    let mut tb_r = AlignedScratch256([[0.0f32; 8]; 256]);
+    let mut tb_i = AlignedScratch256([[0.0f32; 8]; 256]);
+    let tar = ta_r.0.as_mut_ptr() as *mut f32;
+    let tai = ta_i.0.as_mut_ptr() as *mut f32;
+    let tbr = tb_r.0.as_mut_ptr() as *mut f32;
+    let tbi = tb_i.0.as_mut_ptr() as *mut f32;
+
+    let n1_first = n_start / 4;
+    let stride_first = n1_first * s_start;
+    let step_first = s_start; // m / n_start
+
+    let mut q = 0usize;
+    while q < s_start {
+        unsafe {
+            // Pass 1: read `(xr, xi)` directly into L1-resident `(tbr, tbi)` (local `sl = 1 -> 4`).
+            {
+                // p == 0: w = (1, 0)
+                let ar = _mm256_loadu_ps(xrp.add(q));
+                let cr = _mm256_loadu_ps(xrp.add(2 * stride_first + q));
+                let apc_r = _mm256_add_ps(ar, cr);
+                let amc_r = _mm256_sub_ps(ar, cr);
+                let br = _mm256_loadu_ps(xrp.add(stride_first + q));
+                let dr = _mm256_loadu_ps(xrp.add(3 * stride_first + q));
+                let bpd_r = _mm256_add_ps(br, dr);
+                let jbd_i = _mm256_sub_ps(br, dr);
+                let ai = _mm256_loadu_ps(xip.add(q));
+                let ci = _mm256_loadu_ps(xip.add(2 * stride_first + q));
+                let apc_i = _mm256_add_ps(ai, ci);
+                let amc_i = _mm256_sub_ps(ai, ci);
+                let bi = _mm256_loadu_ps(xip.add(stride_first + q));
+                let di = _mm256_loadu_ps(xip.add(3 * stride_first + q));
+                let bpd_i = _mm256_add_ps(bi, di);
+                let jbd_r = _mm256_sub_ps(di, bi);
+                _mm256_store_ps(tbr, _mm256_add_ps(apc_r, bpd_r));
+                _mm256_store_ps(tbi, _mm256_add_ps(apc_i, bpd_i));
+                _mm256_store_ps(tbr.add(8), _mm256_add_ps(amc_r, jbd_r));
+                _mm256_store_ps(tbi.add(8), _mm256_add_ps(amc_i, jbd_i));
+                _mm256_store_ps(tbr.add(16), _mm256_sub_ps(apc_r, bpd_r));
+                _mm256_store_ps(tbi.add(16), _mm256_sub_ps(apc_i, bpd_i));
+                _mm256_store_ps(tbr.add(24), _mm256_sub_ps(amc_r, jbd_r));
+                _mm256_store_ps(tbi.add(24), _mm256_sub_ps(amc_i, jbd_i));
+            }
+            for p in 1..n1_first {
+                let idx1 = p * step_first;
+                let (s1r, s1i) = (*twrp.add(idx1), *twip.add(idx1));
+                let (s2r, s2i, s3r, s3i) = tw_powers(s1r, s1i);
+                let i0 = p * s_start + q;
+                let ar = _mm256_loadu_ps(xrp.add(i0));
+                let cr = _mm256_loadu_ps(xrp.add(i0 + 2 * stride_first));
+                let apc_r = _mm256_add_ps(ar, cr);
+                let amc_r = _mm256_sub_ps(ar, cr);
+                let br = _mm256_loadu_ps(xrp.add(i0 + stride_first));
+                let dr = _mm256_loadu_ps(xrp.add(i0 + 3 * stride_first));
+                let bpd_r = _mm256_add_ps(br, dr);
+                let jbd_i = _mm256_sub_ps(br, dr);
+                let o0 = p * 32;
+                _mm256_store_ps(tbr.add(o0), _mm256_add_ps(apc_r, bpd_r));
+                let t2r = _mm256_sub_ps(apc_r, bpd_r);
+
+                let ai = _mm256_loadu_ps(xip.add(i0));
+                let ci = _mm256_loadu_ps(xip.add(i0 + 2 * stride_first));
+                let apc_i = _mm256_add_ps(ai, ci);
+                let amc_i = _mm256_sub_ps(ai, ci);
+                let bi = _mm256_loadu_ps(xip.add(i0 + stride_first));
+                let di = _mm256_loadu_ps(xip.add(i0 + 3 * stride_first));
+                let bpd_i = _mm256_add_ps(bi, di);
+                let jbd_r = _mm256_sub_ps(di, bi);
+                _mm256_store_ps(tbi.add(o0), _mm256_add_ps(apc_i, bpd_i));
+                let t2i = _mm256_sub_ps(apc_i, bpd_i);
+
+                let (w2r, w2i) = (_mm256_set1_ps(s2r), _mm256_set1_ps(s2i));
+                _mm256_store_ps(tbr.add(o0 + 16), _mm256_fnmadd_ps(w2i, t2i, _mm256_mul_ps(w2r, t2r)));
+                _mm256_store_ps(tbi.add(o0 + 16), _mm256_fmadd_ps(w2r, t2i, _mm256_mul_ps(w2i, t2r)));
+
+                let (w1r, w1i) = (_mm256_set1_ps(s1r), _mm256_set1_ps(s1i));
+                let t1r = _mm256_add_ps(amc_r, jbd_r);
+                let t1i = _mm256_add_ps(amc_i, jbd_i);
+                _mm256_store_ps(tbr.add(o0 + 8), _mm256_fnmadd_ps(w1i, t1i, _mm256_mul_ps(w1r, t1r)));
+                _mm256_store_ps(tbi.add(o0 + 8), _mm256_fmadd_ps(w1r, t1i, _mm256_mul_ps(w1i, t1r)));
+
+                let (w3r, w3i) = (_mm256_set1_ps(s3r), _mm256_set1_ps(s3i));
+                let t3r = _mm256_sub_ps(amc_r, jbd_r);
+                let t3i = _mm256_sub_ps(amc_i, jbd_i);
+                _mm256_store_ps(tbr.add(o0 + 24), _mm256_fnmadd_ps(w3i, t3i, _mm256_mul_ps(w3r, t3r)));
+                _mm256_store_ps(tbi.add(o0 + 24), _mm256_fmadd_ps(w3r, t3i, _mm256_mul_ps(w3i, t3r)));
+            }
+
+            // Interior L1-resident radix-4 passes while `cur_n > 4`.
+            let mut cur_n = n1_first;
+            let mut sl = 4usize;
+            let mut in_b = true;
+            while cur_n > 4 {
+                let n1 = cur_n / 4;
+                let step = m / cur_n;
+                let (sr, si, drp, dip) = if in_b { (tbr as *const f32, tbi as *const f32, tar, tai) } else { (tar as *const f32, tai as *const f32, tbr, tbi) };
+                let lstride = sl * n1 * 8;
+                let sl8 = sl * 8;
+                // p == 0: w = (1, 0)
+                for u in 0..sl {
+                    let u8 = u * 8;
+                    let ar = _mm256_load_ps(sr.add(u8));
+                    let cr = _mm256_load_ps(sr.add(u8 + 2 * lstride));
+                    let apc_r = _mm256_add_ps(ar, cr);
+                    let amc_r = _mm256_sub_ps(ar, cr);
+                    let br = _mm256_load_ps(sr.add(u8 + lstride));
+                    let dr = _mm256_load_ps(sr.add(u8 + 3 * lstride));
+                    let bpd_r = _mm256_add_ps(br, dr);
+                    let jbd_i = _mm256_sub_ps(br, dr);
+                    let ai = _mm256_load_ps(si.add(u8));
+                    let ci = _mm256_load_ps(si.add(u8 + 2 * lstride));
+                    let apc_i = _mm256_add_ps(ai, ci);
+                    let amc_i = _mm256_sub_ps(ai, ci);
+                    let bi = _mm256_load_ps(si.add(u8 + lstride));
+                    let di = _mm256_load_ps(si.add(u8 + 3 * lstride));
+                    let bpd_i = _mm256_add_ps(bi, di);
+                    let jbd_r = _mm256_sub_ps(di, bi);
+                    _mm256_store_ps(drp.add(u8), _mm256_add_ps(apc_r, bpd_r));
+                    _mm256_store_ps(dip.add(u8), _mm256_add_ps(apc_i, bpd_i));
+                    _mm256_store_ps(drp.add(u8 + sl8), _mm256_add_ps(amc_r, jbd_r));
+                    _mm256_store_ps(dip.add(u8 + sl8), _mm256_add_ps(amc_i, jbd_i));
+                    _mm256_store_ps(drp.add(u8 + 2 * sl8), _mm256_sub_ps(apc_r, bpd_r));
+                    _mm256_store_ps(dip.add(u8 + 2 * sl8), _mm256_sub_ps(apc_i, bpd_i));
+                    _mm256_store_ps(drp.add(u8 + 3 * sl8), _mm256_sub_ps(amc_r, jbd_r));
+                    _mm256_store_ps(dip.add(u8 + 3 * sl8), _mm256_sub_ps(amc_i, jbd_i));
+                }
+                for p in 1..n1 {
+                    let idx1 = p * step;
+                    let (s1r, s1i) = (*twrp.add(idx1), *twip.add(idx1));
+                    let (s2r, s2i, s3r, s3i) = tw_powers(s1r, s1i);
+                    let (w1r, w1i) = (_mm256_set1_ps(s1r), _mm256_set1_ps(s1i));
+                    let (w2r, w2i) = (_mm256_set1_ps(s2r), _mm256_set1_ps(s2i));
+                    let (w3r, w3i) = (_mm256_set1_ps(s3r), _mm256_set1_ps(s3i));
+                    let i0 = p * sl8;
+                    let o0 = p * 4 * sl8;
+                    for u in 0..sl {
+                        let u8 = u * 8;
+                        let ar = _mm256_load_ps(sr.add(i0 + u8));
+                        let cr = _mm256_load_ps(sr.add(i0 + u8 + 2 * lstride));
+                        let apc_r = _mm256_add_ps(ar, cr);
+                        let amc_r = _mm256_sub_ps(ar, cr);
+                        let br = _mm256_load_ps(sr.add(i0 + u8 + lstride));
+                        let dr = _mm256_load_ps(sr.add(i0 + u8 + 3 * lstride));
+                        let bpd_r = _mm256_add_ps(br, dr);
+                        let jbd_i = _mm256_sub_ps(br, dr);
+                        _mm256_store_ps(drp.add(o0 + u8), _mm256_add_ps(apc_r, bpd_r));
+                        let t2r = _mm256_sub_ps(apc_r, bpd_r);
+
+                        let ai = _mm256_load_ps(si.add(i0 + u8));
+                        let ci = _mm256_load_ps(si.add(i0 + u8 + 2 * lstride));
+                        let apc_i = _mm256_add_ps(ai, ci);
+                        let amc_i = _mm256_sub_ps(ai, ci);
+                        let bi = _mm256_load_ps(si.add(i0 + u8 + lstride));
+                        let di = _mm256_load_ps(si.add(i0 + u8 + 3 * lstride));
+                        let bpd_i = _mm256_add_ps(bi, di);
+                        let jbd_r = _mm256_sub_ps(di, bi);
+                        _mm256_store_ps(dip.add(o0 + u8), _mm256_add_ps(apc_i, bpd_i));
+                        let t2i = _mm256_sub_ps(apc_i, bpd_i);
+
+                        _mm256_store_ps(drp.add(o0 + u8 + 2 * sl8), _mm256_fnmadd_ps(w2i, t2i, _mm256_mul_ps(w2r, t2r)));
+                        _mm256_store_ps(dip.add(o0 + u8 + 2 * sl8), _mm256_fmadd_ps(w2r, t2i, _mm256_mul_ps(w2i, t2r)));
+
+                        let t1r = _mm256_add_ps(amc_r, jbd_r);
+                        let t1i = _mm256_add_ps(amc_i, jbd_i);
+                        _mm256_store_ps(drp.add(o0 + u8 + sl8), _mm256_fnmadd_ps(w1i, t1i, _mm256_mul_ps(w1r, t1r)));
+                        _mm256_store_ps(dip.add(o0 + u8 + sl8), _mm256_fmadd_ps(w1r, t1i, _mm256_mul_ps(w1i, t1r)));
+
+                        let t3r = _mm256_sub_ps(amc_r, jbd_r);
+                        let t3i = _mm256_sub_ps(amc_i, jbd_i);
+                        _mm256_store_ps(drp.add(o0 + u8 + 3 * sl8), _mm256_fnmadd_ps(w3i, t3i, _mm256_mul_ps(w3r, t3r)));
+                        _mm256_store_ps(dip.add(o0 + u8 + 3 * sl8), _mm256_fmadd_ps(w3r, t3i, _mm256_mul_ps(w3i, t3r)));
+                    }
+                }
+                in_b = !in_b;
+                cur_n = n1;
+                sl *= 4;
+            }
+
+            // Final pass (`cur_n == 4` or `cur_n == 2`, `p == 0`, `w = (1, 0)`): write directly to `(yr, yi)`.
+            let (sr, si) = if in_b { (tbr as *const f32, tbi as *const f32) } else { (tar as *const f32, tai as *const f32) };
+            let sl8 = sl * 8;
+            let o_stride = sl * s_start;
+            if cur_n == 4 {
+                for u in 0..sl {
+                    let u8 = u * 8;
+                    let ar = _mm256_load_ps(sr.add(u8));
+                    let cr = _mm256_load_ps(sr.add(u8 + 2 * sl8));
+                    let apc_r = _mm256_add_ps(ar, cr);
+                    let amc_r = _mm256_sub_ps(ar, cr);
+                    let br = _mm256_load_ps(sr.add(u8 + sl8));
+                    let dr = _mm256_load_ps(sr.add(u8 + 3 * sl8));
+                    let bpd_r = _mm256_add_ps(br, dr);
+                    let jbd_i = _mm256_sub_ps(br, dr);
+                    let ai = _mm256_load_ps(si.add(u8));
+                    let ci = _mm256_load_ps(si.add(u8 + 2 * sl8));
+                    let apc_i = _mm256_add_ps(ai, ci);
+                    let amc_i = _mm256_sub_ps(ai, ci);
+                    let bi = _mm256_load_ps(si.add(u8 + sl8));
+                    let di = _mm256_load_ps(si.add(u8 + 3 * sl8));
+                    let bpd_i = _mm256_add_ps(bi, di);
+                    let jbd_r = _mm256_sub_ps(di, bi);
+                    let out0 = u * s_start + q;
+                    _mm256_storeu_ps(yrp.add(out0), _mm256_add_ps(apc_r, bpd_r));
+                    _mm256_storeu_ps(yip.add(out0), _mm256_add_ps(apc_i, bpd_i));
+                    _mm256_storeu_ps(yrp.add(out0 + o_stride), _mm256_add_ps(amc_r, jbd_r));
+                    _mm256_storeu_ps(yip.add(out0 + o_stride), _mm256_add_ps(amc_i, jbd_i));
+                    _mm256_storeu_ps(yrp.add(out0 + 2 * o_stride), _mm256_sub_ps(apc_r, bpd_r));
+                    _mm256_storeu_ps(yip.add(out0 + 2 * o_stride), _mm256_sub_ps(apc_i, bpd_i));
+                    _mm256_storeu_ps(yrp.add(out0 + 3 * o_stride), _mm256_sub_ps(amc_r, jbd_r));
+                    _mm256_storeu_ps(yip.add(out0 + 3 * o_stride), _mm256_sub_ps(amc_i, jbd_i));
+                }
+            } else {
+                debug_assert_eq!(cur_n, 2);
+                for u in 0..sl {
+                    let u8 = u * 8;
+                    let ar = _mm256_load_ps(sr.add(u8));
+                    let ai = _mm256_load_ps(si.add(u8));
+                    let br = _mm256_load_ps(sr.add(u8 + sl8));
+                    let bi = _mm256_load_ps(si.add(u8 + sl8));
+                    let out0 = u * s_start + q;
+                    _mm256_storeu_ps(yrp.add(out0), _mm256_add_ps(ar, br));
+                    _mm256_storeu_ps(yip.add(out0), _mm256_add_ps(ai, bi));
+                    _mm256_storeu_ps(yrp.add(out0 + o_stride), _mm256_sub_ps(ar, br));
+                    _mm256_storeu_ps(yip.add(out0 + o_stride), _mm256_sub_ps(ai, bi));
+                }
+            }
+        }
+        q += 8;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1360,4 +2313,87 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn blocked_finish_matches_pass_by_pass_and_take_i16() {
+        for len in [128usize, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768] {
+            let plan = Plan::new(len);
+            let m = len / 2;
+            let spec: Vec<Cpx> = (0..m)
+                .map(|k| if k == 0 { [0.0, 0.0] } else { [((k * 19) % 11) as f32 * 0.01 - 0.05, ((k * 23) % 9) as f32 * 0.01 - 0.04] })
+                .collect();
+            let mut f_step = Ifft::new(plan.clone());
+            f_step.load(&spec);
+            while !f_step.done() {
+                f_step.pass();
+            }
+            let mut f_blk = Ifft::new(plan);
+            f_blk.load(&spec);
+            f_blk.finish();
+            let mut out_step = vec![0.0f32; len];
+            let mut out_blk = vec![0.0f32; len];
+            f_step.take(&mut out_step);
+            f_blk.take(&mut out_blk);
+            let mut max_diff = 0.0f32;
+            let mut ref_peak = 0.0f32;
+            for i in 0..len {
+                max_diff = max_diff.max((out_step[i] - out_blk[i]).abs());
+                ref_peak = ref_peak.max(out_blk[i].abs());
+            }
+            assert!(max_diff < 1e-4, "len={len}: max_diff={max_diff}");
+            assert!((f_blk.peak_abs() - ref_peak).abs() < 1e-6, "len={len}: peak mismatch");
+            let inv = 32767.0 / ref_peak.max(1e-6);
+            let mut q_out = vec![0i16; len];
+            f_blk.take_i16(&mut q_out, inv);
+            for i in 0..len {
+                let want = (out_blk[i] * inv).round().clamp(-32767.0, 32767.0) as i16;
+                assert!((q_out[i] as i32 - want as i32).abs() <= 1, "len={len} i={i}: {} vs {want}", q_out[i]);
+            }
+        }
+    }
+
+    #[test]
+    fn load_smith_matches_explicit_spec_load() {
+        let mut h_re = vec![1.0f32; 16385];
+        let mut h_im = vec![0.0f32; 16385];
+        for k in 1..h_re.len() {
+            let ang = (k as f64) * 1.618_033_988_75;
+            h_re[k] = ang.cos() as f32;
+            h_im[k] = ang.sin() as f32;
+        }
+        // Test sparse, dense sym (2*mid == m), dense mid < half, and dense mid > half.
+        for &(len, middle, used) in &[
+            (4096usize, 512usize, 200usize),
+            (4096, 512, 960),
+            (4096, 2048, 1200),
+            (8192, 2048, 3840),
+            (16384, 4096, 7680),
+            (32768, 8192, 15360),
+            (32768, 8192, 2000),
+            (32768, 8192, 9500),
+        ] {
+            let plan = Plan::new(len);
+            let mut a = vec![0.0f32; used + 1];
+            for k in 1..=used {
+                a[k] = if k == middle { 0.0 } else { ((k * 17) % 13) as f32 * 0.02 - 0.1 };
+            }
+            let mut spec = vec![[0.0f32; 2]; used + 1];
+            for k in 1..=used {
+                let (xr, xi) = smith_spec_at(k, &a, &h_re, &h_im, middle);
+                spec[k] = [xr, xi];
+            }
+            let mut f1 = Ifft::new(plan.clone());
+            f1.load(&spec);
+            f1.finish();
+            let mut f2 = Ifft::new(plan);
+            f2.load_smith(&a, &h_re, &h_im, used, middle);
+            f2.finish();
+            let (mut o1, mut o2) = (vec![0.0f32; len], vec![0.0f32; len]);
+            f1.take(&mut o1);
+            f2.take(&mut o2);
+            let max_diff = o1.iter().zip(&o2).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+            assert!(max_diff < 1e-4, "len={len} mid={middle} used={used}: max_diff={max_diff}");
+        }
+    }
 }
+

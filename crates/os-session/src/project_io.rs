@@ -417,13 +417,15 @@ pub fn host_tick(ses: &mut Session) {
     // the result, in the same order as the window's tick.
     let plan = crate::control::host::follow_plan(ses, true, false);
     crate::control::host::follow_apply(ses, plan);
-    if crate::loading::tick(ses, false) == Some(true) {
+    let just_loaded = crate::loading::tick(ses, false) == Some(true);
+    if just_loaded {
         if !ses.plugins.not_found.is_empty() {
             eprintln!("Unavailable plugins (kept in the project): {}", ses.plugins.not_found.join(", "));
         }
         for error in std::mem::take(&mut ses.missing.unreadable_samples) {
             eprintln!("Could not read project sample {error}");
         }
+        crate::mem::trim_cold_file_pages();
     }
     crate::lemon_midi_out::sync_midi_outs(ses);
     let _ = crate::edit::mixer::fx_requests_in(ses);
@@ -433,6 +435,9 @@ pub fn host_tick(ses: &mut Session) {
     if ses.loading.is_none() {
         crate::project_plugins::sync_effects(ses);
         crate::project_plugins::sync_wrapped(ses);
+        if just_loaded {
+            crate::mem::trim_cold_file_pages();
+        }
         crate::osc3::sync_osc3(ses);
         crate::citrus::sync_citrus(ses);
         crate::smith::sync_smith(ses);
@@ -492,6 +497,9 @@ pub fn open_for_render(ses: &mut Session, path: &Path) -> Result<String, String>
 
 fn open_headless_inner(ses: &mut Session, path: &Path, snapshot_saved: bool) -> Result<String, String> {
     let (file, project, converted) = read(path).map_err(|(e, _)| format!("Could not open {}: {e}", path.display()))?;
+    if !snapshot_saved {
+        crate::mem::trim_cold_file_pages();
+    }
     open_in(ses, file, project, path.to_path_buf());
     let origin = crate::project_files::physical_project_path(path);
     let parent = origin.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
@@ -510,6 +518,7 @@ fn open_headless_inner(ses: &mut Session, path: &Path, snapshot_saved: bool) -> 
         let control = &mut ses.control;
         ses.project.write_if(|p| control.settle(p));
         ses.plugin_edited = false;
+        crate::mem::trim_cold_file_pages();
     }
     start_loading(ses);
     let mut message = opened_message(path, converted);
@@ -783,7 +792,7 @@ mod tests {
             let path = ses.project.channels[0].sample_path.as_deref().unwrap();
             let resolved = crate::plugins::resolve_sample(&ses.settings, path);
             let decoded = os_engine::sample::load_shared(Path::new(&resolved)).unwrap();
-            assert_eq!(decoded.left[0], 0.25, "{path} resolved to {resolved}");
+            assert_eq!(decoded.left_at(0), 0.25, "{path} resolved to {resolved}");
         };
         open_headless(&mut ses, &first).unwrap();
         assert_audio(&ses);
@@ -940,8 +949,8 @@ mod tests {
             };
             ses.plugins.set_offline(false);
             result.unwrap();
-            let audio = os_engine::sample::load(&output).unwrap();
-            let peak = |from, to| audio.left[from..to].iter().fold(0.0f32, |peak, n| peak.max(n.abs()));
+            let audio = os_engine::sample::load(&output).unwrap().left_vec();
+            let peak = |from, to| audio[from..to].iter().fold(0.0f32, |peak, n| peak.max(n.abs()));
             (peak(1000, 3000), peak(9000, 11000))
         };
         let (quiet, automated) = render(&mut ses);

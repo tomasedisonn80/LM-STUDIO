@@ -94,9 +94,20 @@ pub fn import_group_in(p: &mut os_model::Project, name: &str, rows: impl IntoIte
     }
 }
 
+/// Visits the rows the rack shows, top to bottom, without allocating.
+pub fn for_each_shown(s: &crate::session::Session, mut f: impl FnMut(usize)) {
+    for r in 0..s.project.channels.len() {
+        if in_filter(s, r) {
+            f(r);
+        }
+    }
+}
+
 /// The rows the rack shows, top to bottom.
 pub fn shown(s: &crate::session::Session) -> Vec<usize> {
-    (0..s.project.channels.len()).filter(|&r| in_filter(s, r)).collect()
+    let mut out = Vec::new();
+    for_each_shown(s, |r| out.push(r));
+    out
 }
 
 /// Ticks per step.
@@ -135,19 +146,38 @@ pub fn max_steps(s: &crate::session::Session) -> u32 {
     MAX_STEPS.max(32 * bar_steps(s))
 }
 
-/// The current pattern's bars up to tick `end`, as `(start, end)` ticks (§6, §23): its own signature's from each
-/// marker on, the project's before the first; a marker cuts the bar it falls in.
-pub fn pattern_bars(s: &crate::session::Session, end: u32) -> Vec<(u32, u32)> {
+/// Visits the current pattern's bars up to tick `end` as `(start, end)` ticks without allocating in the common case
+/// (no per-pattern time-signature markers).
+pub fn pattern_bars_with(s: &crate::session::Session, end: u32, mut push: impl FnMut((u32, u32))) {
+    let has_sig = s
+        .project
+        .pattern(s.pattern())
+        .is_some_and(|p| p.markers.iter().any(|m| m.kind == os_model::TimeMarker::SIGNATURE));
+    if !has_sig {
+        let bar = s.project.bar_ticks().max(1);
+        let mut t = 0u32;
+        while t < end {
+            push((t, (t + bar).min(end)));
+            t += bar;
+        }
+        return;
+    }
     let regions = s.project.pattern_bars(s.pattern());
-    let mut bars = Vec::new();
     for (i, &(start, bar, _)) in regions.iter().enumerate() {
         let stop = regions.get(i + 1).map_or(end, |r| r.0.min(end));
         let mut t = start;
         while t < stop {
-            bars.push((t, (t + bar).min(stop)));
+            push((t, (t + bar).min(stop)));
             t += bar;
         }
     }
+}
+
+/// The current pattern's bars up to tick `end`, as `(start, end)` ticks (§6, §23): its own signature's from each
+/// marker on, the project's before the first; a marker cuts the bar it falls in.
+pub fn pattern_bars(s: &crate::session::Session, end: u32) -> Vec<(u32, u32)> {
+    let mut bars = Vec::new();
+    pattern_bars_with(s, end, |b| bars.push(b));
     bars
 }
 

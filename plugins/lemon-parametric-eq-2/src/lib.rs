@@ -99,8 +99,8 @@ pub struct LemonEq {
     params: Arc<EqParams>,
     shared: Arc<Shared>,
     sr: f64,
-    /// The original's processing (every mode), and the parameters it was last given as stored values.
-    eq: Equalizer,
+    /// The original's processing (every mode), lazily created on initialize/apply, and the last applied parameters.
+    eq: Option<Equalizer>,
     applied: [i32; PARAMS],
     /// The options read from the state image, and the delay last reported to the host.
     opts: Options,
@@ -121,7 +121,7 @@ impl Default for LemonEq {
             params,
             shared: Arc::new(Shared::default()),
             sr: 44100.0,
-            eq: Equalizer::new(44100.0, &applied, opts),
+            eq: None,
             applied,
             opts,
             latency: 0,
@@ -160,11 +160,14 @@ impl LemonEq {
             p[3 * BANDS + k] = audition_band(p[3 * BANDS + k], self.solo_bandpass);
             p[4 * BANDS + k] = -3;
         }
-        self.eq.set_options(opts);
-        for (i, (&new, old)) in p.iter().zip(self.applied.iter_mut()).enumerate() {
+        let sr = self.sr;
+        let applied = &mut self.applied;
+        let eq = self.eq.get_or_insert_with(|| Equalizer::new(sr, applied, opts));
+        eq.set_options(opts);
+        for (i, (&new, old)) in p.iter().zip(applied.iter_mut()).enumerate() {
             if new != *old {
                 *old = new;
-                self.eq.set_param(i, new);
+                eq.set_param(i, new);
             }
         }
     }
@@ -226,23 +229,27 @@ impl Plugin for LemonEq {
         self.extra_seen = u64::MAX;
         self.read_extra();
         self.applied = self.params.settings(self.opts.mask).params();
-        self.eq = Equalizer::new(self.sr, &self.applied, self.opts);
-        self.latency = self.eq.latency() as u32;
+        let eq = Equalizer::new(self.sr, &self.applied, self.opts);
+        self.latency = eq.latency() as u32;
+        self.eq = Some(eq);
         ctx.set_latency_samples(self.latency);
-        self.feed = Vec::with_capacity(config.max_buffer_size as usize);
+        self.feed = Vec::new();
         true
     }
 
     /// A new instance's state, with FL's silent buffers before a render already run (LIN starts at full level).
     fn reset(&mut self) {
-        self.eq.reset();
-        self.eq.preroll();
+        if let Some(eq) = &mut self.eq {
+            eq.reset();
+            eq.preroll();
+        }
     }
 
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         self.apply();
+        let eq = self.eq.as_mut().expect("applied");
         // The delay is looked at every block and reported when it has changed (LIN on or off, its size, HQ Enhanced).
-        let latency = self.eq.latency() as u32;
+        let latency = eq.latency() as u32;
         if latency != self.latency {
             self.latency = latency;
             ctx.set_latency_samples(latency);
@@ -257,7 +264,7 @@ impl Plugin for LemonEq {
             self.feed_scope(&out[0][..len], &out[1][..len]);
         }
         let (left, right) = out.split_at_mut(1);
-        self.eq.process(&mut left[0][..len], &mut right[0][..len]);
+        self.eq.as_mut().expect("applied").process(&mut left[0][..len], &mut right[0][..len]);
         if watch && self.monitor.0 == 2 {
             self.feed_scope(&out[0][..len], &out[1][..len]);
         }
@@ -273,17 +280,17 @@ mod tests {
     fn band_audition_uses_an_alternate_filter_without_changing_saved_options() {
         let mut plugin = LemonEq::default();
         plugin.apply();
-        let params = *plugin.eq.params();
+        let params = *plugin.eq.as_ref().unwrap().params();
         plugin.shared.solo.store(18000 << 3, Ordering::Relaxed);
         plugin.apply();
         assert_eq!(params[3 * BANDS], eq::LOW_SHELF);
-        assert_eq!(plugin.eq.params()[3 * BANDS], eq::LOW_PASS);
-        assert_eq!(plugin.eq.params()[2 * BANDS], 18000);
-        assert_eq!(plugin.eq.options().mask, 1);
+        assert_eq!(plugin.eq.as_ref().unwrap().params()[3 * BANDS], eq::LOW_PASS);
+        assert_eq!(plugin.eq.as_ref().unwrap().params()[2 * BANDS], 18000);
+        assert_eq!(plugin.eq.as_ref().unwrap().options().mask, 1);
         assert_eq!(plugin.opts.mask, 0x7f);
         plugin.shared.solo.store(NO_SOLO, Ordering::Relaxed);
         plugin.apply();
-        assert_eq!(*plugin.eq.params(), params);
+        assert_eq!(*plugin.eq.as_ref().unwrap().params(), params);
     }
 }
 

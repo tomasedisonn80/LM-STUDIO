@@ -213,7 +213,7 @@ mod tests {
                 let os_model::ClipSource::Channel(channel) = clip.source else { panic!("audio clip") };
                 let file = ses.project.channel(channel).unwrap().sample_path.as_ref().unwrap();
                 let wav = os_engine::sample::load(std::path::Path::new(file)).unwrap();
-                (clip.position, clip.timeline_length, wav.left.clone())
+                (clip.position, clip.timeline_length, wav.left_vec())
             }).collect::<Vec<_>>()
         };
         let takes = snapshots(&app.state.session);
@@ -299,8 +299,9 @@ mod tests {
                 let source = files.iter().find(|path| path.file_name().unwrap().to_str().unwrap().ends_with(leaf)).unwrap();
                 let pcm = os_engine::sample::load(source).unwrap();
                 assert_eq!(pcm.frames(), 4000);
-                assert!(pcm.left.iter().all(|&v| v == left));
-                assert!(pcm.right.iter().all(|&v| v == right));
+                let (pl, pr) = pcm.to_stereo_f32();
+                assert!(pl.iter().all(|&v| v == left));
+                assert!(pr.iter().all(|&v| v == right));
             }
             std::fs::remove_dir_all(dir).unwrap();
         }
@@ -492,7 +493,7 @@ mod tests {
         let start = split_frames[96];
         let end = split_frames[144];
         assert!(start > captured.frames() / 2 + 3000, "true tempo boundary {start}, window would interpolate from {}", captured.frames() / 2);
-        assert!((captured.left[start + 32] - 0.3).abs() < 0.01, "the captured source contains the ramp");
+        assert!((captured.left_at(start + 32) - 0.3).abs() < 0.01, "the captured source contains the ramp");
         crate::project_io::save(&mut app.state.session, &path).0.unwrap();
 
         let open = || {
@@ -520,9 +521,9 @@ mod tests {
         };
         let rendered = render(&reopened);
         for at in [start + 32, start + 1500, end - 32] {
-            assert!((rendered[at * 2] - captured.left[at]).abs() < 1e-4, "comp audio at frame {at}");
+            assert!((rendered[at * 2] - captured.left_at(at)).abs() < 1e-4, "comp audio at frame {at}");
         }
-        assert!((rendered[(end + 32) * 2] - other.left[end + 32]).abs() < 1e-4, "the next fragment also keeps the correct source offset");
+        assert!((rendered[(end + 32) * 2] - other.left_at(end + 32)).abs() < 1e-4, "the next fragment also keeps the correct source offset");
         crate::project_io::save(&mut reopened.state.session, &path).0.unwrap();
         assert_eq!(render(&open()), rendered, "the saved comp keeps the same samples");
         std::fs::remove_dir_all(dir).unwrap();

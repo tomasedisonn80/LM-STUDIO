@@ -361,10 +361,10 @@ mod tests {
         let opened = App::new(Some(saved));
         let stored = opened.state.session.project.channels[row].sample_path.as_deref().unwrap();
         let resolved = crate::plugins::resolve_sample(&opened.state.session.settings, stored);
-        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left_at(0), 0.25);
         assert_eq!(std::fs::read(&template).unwrap(), template_bytes);
         assert_eq!(std::fs::read(original).unwrap(), source_bytes);
-        assert_eq!(os_engine::sample::load_shared(&namesake).unwrap().left[0], -0.25);
+        assert_eq!(os_engine::sample::load_shared(&namesake).unwrap().left_at(0), -0.25);
         TEST_DIR.with(|p| *p.borrow_mut() = None);
         os_engine::sample::set_thread_search_folders(Vec::new());
         std::fs::remove_dir_all(dir).unwrap();

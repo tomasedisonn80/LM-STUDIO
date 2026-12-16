@@ -171,7 +171,7 @@ pub(crate) fn tick(app: &mut App) {
         Ok(Some(state)) => {
             insert(app, name, state);
             app.state.message = Some(format!("Created {}", target.display()));
-            app.state.browser_dirs.borrow_mut().clear();
+            app.state.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).clear();
             app.invalidate();
         }
         Ok(None) if restore_draft => app.show_form(Body::Project(form)),

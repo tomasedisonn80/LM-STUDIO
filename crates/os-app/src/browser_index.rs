@@ -6,11 +6,10 @@
 //! project's data folder, read on a worker thread, so that a search finds files in folders nobody opened.
 // spec: ui/browser.md §5, §11
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
 
 /// Entries one index holds at most; deeper or larger trees are cut off there (spec §11).
 pub const MAX_ENTRIES: usize = 200_000;
@@ -35,7 +34,7 @@ pub struct Built {
 }
 
 /// The query and "Search for folders" a set of folders holding a match was found for (`Index::match_dirs`).
-type Found = (String, bool, Rc<HashSet<PathBuf>>);
+type Found = (String, bool, Arc<HashSet<PathBuf>>);
 
 /// The finished index, a build running on a worker thread, and the folders that hold a match of the last query (for
 /// the finished index: dropped whenever it changes).
@@ -43,7 +42,7 @@ type Found = (String, bool, Rc<HashSet<PathBuf>>);
 pub struct Index {
     done: Option<Built>,
     job: Option<(Vec<PathBuf>, Receiver<Built>)>,
-    cache: RefCell<Option<Found>>,
+    cache: Mutex<Option<Found>>,
 }
 
 impl Index {
@@ -52,7 +51,7 @@ impl Index {
         if cfg!(test) {
             self.done = Some(build(&roots));
             self.job = None;
-            *self.cache.borrow_mut() = None;
+            *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
@@ -70,7 +69,7 @@ impl Index {
             Ok(b) => {
                 self.done = Some(b);
                 self.job = None;
-                *self.cache.borrow_mut() = None;
+                *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 true
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => false,
@@ -98,7 +97,7 @@ impl Index {
     pub fn clear(&mut self) {
         self.done = None;
         self.job = None;
-        *self.cache.borrow_mut() = None;
+        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// Number of entries in the finished index.
@@ -114,9 +113,9 @@ impl Index {
 
     /// The folders that hold, somewhere below them, an entry whose label contains `q` (lower case): the folders a
     /// search opens. `folders`: folders match too ("Search for folders"). `None` without a finished index.
-    pub fn match_dirs(&self, q: &str, folders: bool) -> Option<Rc<HashSet<PathBuf>>> {
+    pub fn match_dirs(&self, q: &str, folders: bool) -> Option<Arc<HashSet<PathBuf>>> {
         let b = self.done.as_ref()?;
-        if let Some((_, _, set)) = self.cache.borrow().as_ref().filter(|(cq, cf, _)| cq == q && *cf == folders) {
+        if let Some((_, _, set)) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|(cq, cf, _)| cq == q && *cf == folders) {
             return Some(set.clone());
         }
         let mut set = HashSet::new();
@@ -130,8 +129,8 @@ impl Index {
                 p = d.parent();
             }
         }
-        let set = Rc::new(set);
-        *self.cache.borrow_mut() = Some((q.to_string(), folders, set.clone()));
+        let set = Arc::new(set);
+        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((q.to_string(), folders, set.clone()));
         Some(set)
     }
 }

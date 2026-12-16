@@ -38,6 +38,15 @@ impl EditorSnap {
         }
     }
 
+    pub fn hint(self) -> &'static str {
+        match self {
+            EditorSnap::Main => "Snap: Main",
+            EditorSnap::Grid(sn) => sn.hint(),
+            EditorSnap::Events => "Snap: Events",
+            EditorSnap::Markers => "Snap: Markers",
+        }
+    }
+
     /// The grid setting with Main resolved to `global`; None for Events and Markers.
     pub fn grid(self, global: Snap) -> Option<Snap> {
         match self {

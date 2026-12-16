@@ -92,28 +92,43 @@ fn settings(values: &[i32]) -> Settings {
     }
 }
 
-struct VocalSound(VocalHarmony);
+struct VocalSound {
+    dsp: VocalHarmony,
+    quiet_frames: usize,
+}
 
 impl Sound for VocalSound {
     fn set(&mut self, values: &[i32]) {
-        self.0.settings = settings(values);
+        self.dsp.settings = settings(values);
     }
     fn set_sample_rate(&mut self, rate: u32) {
-        self.0 = VocalHarmony::new(rate, self.0.settings);
+        self.dsp = VocalHarmony::new(rate, self.dsp.settings);
+        self.quiet_frames = usize::MAX / 2;
     }
     fn reset(&mut self) {
-        self.0.reset();
+        self.dsp.reset();
+        self.quiet_frames = usize::MAX / 2;
     }
     fn latency(&self) -> u32 {
-        self.0.latency()
+        self.dsp.latency()
+    }
+    fn is_quiet(&self) -> bool {
+        self.quiet_frames >= (self.dsp.latency() as usize).saturating_mul(2).saturating_add(2048)
     }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.0.process(left, right);
+        const QUIET: f32 = 1e-7;
+        let in_quiet = left.iter().all(|v| v.abs() <= QUIET) && right.iter().all(|v| v.abs() <= QUIET);
+        self.dsp.process(left, right);
+        if in_quiet && left.iter().all(|v| v.abs() <= QUIET) && right.iter().all(|v| v.abs() <= QUIET) {
+            self.quiet_frames = self.quiet_frames.saturating_add(left.len().min(right.len()));
+        } else {
+            self.quiet_frames = 0;
+        }
     }
 }
 
 fn sound(rate: u32, values: &[i32]) -> Box<dyn Sound> {
-    Box::new(VocalSound(VocalHarmony::new(rate, settings(values))))
+    Box::new(VocalSound { dsp: VocalHarmony::new(rate, settings(values)), quiet_frames: usize::MAX / 2 })
 }
 
 pub struct VocalHarmonyKind;

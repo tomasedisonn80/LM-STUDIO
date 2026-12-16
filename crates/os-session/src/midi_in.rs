@@ -245,10 +245,26 @@ impl MidiIn {
         m.refresh(st);
         let changed = m.changed.clone();
         let (ins, outs) = (m.inputs.iter().map(|i| i.name.clone()).collect::<Vec<_>>(), m.outputs.clone());
-        let _ = std::thread::Builder::new().name("midi-watch".into()).spawn(move || {
+        let _ = std::thread::Builder::new().name("midi-watch".into()).stack_size(128 * 1024).spawn(move || {
             let mut last = (ins, outs);
+            #[cfg(target_os = "linux")]
+            let mut last_seq_state: Option<Vec<u8>> = std::fs::read("/proc/asound/seq/clients").ok();
             loop {
                 std::thread::sleep(WATCH);
+                #[cfg(target_os = "linux")]
+                {
+                    if !std::path::Path::new("/dev/snd/seq").exists() {
+                        if last.0.is_empty() && last.1.is_empty() {
+                            last_seq_state = None;
+                            continue;
+                        }
+                    } else if let Ok(seq_state) = std::fs::read("/proc/asound/seq/clients") {
+                        if last_seq_state.as_deref() == Some(seq_state.as_slice()) {
+                            continue;
+                        }
+                        last_seq_state = Some(seq_state);
+                    }
+                }
                 let now = (input_names(), output_names());
                 if now != last {
                     last = now;

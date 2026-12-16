@@ -2479,7 +2479,7 @@ mod slot_tests {
         assert_eq!(std::fs::metadata(&source).unwrap().modified().unwrap(), stamp);
         editor.reload(path, &params).unwrap();
         let from_editor = editor.whole().unwrap();
-        let reloaded = (from_editor.left[12], from_editor.right[12]);
+        let reloaded = from_editor.frame(12);
 
         let mut saved = Session::new(model, crate::transport::Transport::new(None), SettingsStore::memory());
         let project = dir.path().join("Externally edited.lemon");

@@ -169,6 +169,23 @@ impl Cpu {
         self.at.is_none_or(|t| now >= t + self.refresh.every())
     }
 
+    /// True once the initial reading has been taken and nothing on the panel is decaying or actively counting.
+    pub fn is_idle(&self) -> bool {
+        self.at.is_some()
+            && !self.fps_view
+            && !self.misc
+            && self.now.load == 0
+            && self.now.voices == 0
+            && self.lit_until.is_none()
+            && self.history.iter().all(|&h| h == 0)
+    }
+
+    /// Synchronizes the cached resident-memory reading after idle trimming so the next idle tick does not
+    /// trigger a redundant toolbar repaint that would immediately re-fault cold executable pages.
+    pub fn sync_memory(&mut self) {
+        self.now.mem_mb = memory_mb();
+    }
+
     /// Takes a reading when one is due: the engine's load (None: nothing plays), the voices playing and the dropouts
     /// so far. Returns whether the panel changed.
     pub fn update(&mut self, now: Instant, load: Option<f32>, voices: usize, dropouts: u64, heard: u64) -> bool {
@@ -199,6 +216,21 @@ impl Cpu {
         // Frames per second only matter while they are shown: else a repaint would cause the next one.
         let fps = if self.fps_view { fps } else { 0 };
         let lit = self.lit_until.is_some();
+        // While completely idle, ignore +-2 MB RSS jitter so a single background page fault does not trigger a
+        // toolbar repaint that pulls megabytes of cold executable pages back into RSS.
+        let idle_quiet = load == 0
+            && voices == 0
+            && !moved
+            && !self.fps_view
+            && misc.is_none()
+            && !lit
+            && dropouts == self.now.dropouts
+            && heard == self.now.heard
+            && self.plugin_late == self.now.plugin_late;
+        let mem_mb = match (idle_quiet, self.now.mem_mb, mem_mb) {
+            (true, Some(old), Some(new)) if new.abs_diff(old) <= 2 => Some(old),
+            _ => mem_mb,
+        };
         let r = Reading { load, voices, fps, mem_mb, dropouts, heard, lit, plugin_late: self.plugin_late, misc };
         let changed = moved || r != self.now;
         self.now = r;
@@ -327,7 +359,11 @@ pub fn memory_mb() -> Option<u64> {
 /// Memory the program uses (resident pages), MB.
 #[cfg(target_os = "linux")]
 pub fn memory_mb() -> Option<u64> {
-    let s = std::fs::read_to_string("/proc/self/statm").ok()?;
+    use std::io::Read;
+    let mut f = std::fs::File::open("/proc/self/statm").ok()?;
+    let mut buf = [0u8; 64];
+    let n = f.read(&mut buf).ok()?;
+    let s = std::str::from_utf8(&buf[..n]).ok()?;
     let pages: u64 = s.split_whitespace().nth(1)?.parse().ok()?;
     Some(pages * 4096 >> 20)
 }

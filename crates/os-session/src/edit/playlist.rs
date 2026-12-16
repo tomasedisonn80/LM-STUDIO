@@ -12,9 +12,8 @@
 
 use crate::icon::ICONS;
 use std::borrow::Cow;
-use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 use os_model::{
     target, AutoMode, AutoPoint, Arrangement, Automation, Channel, ChannelKind, Clip, ClipSource, PlaylistTrack, Rgb, TimeMarker,
 };
@@ -177,51 +176,79 @@ pub fn ref_bar(s: &crate::session::Session) -> u32 {
 /// (spec: ui/pattern-time-signature.md). Bar numbers count from 0.
 #[derive(Debug, Clone)]
 pub struct Bars {
-    /// (first tick, bar length in ticks), ascending; the first starts at 0.
-    segs: Vec<(u32, u32)>,
+    /// First segment `(0, bar length in ticks)` stored inline so projects without signature markers allocate nothing.
+    first: (u32, u32),
+    /// Additional signature-change segments `(first tick, bar length in ticks)`, ascending after `first`.
+    extra: Vec<(u32, u32)>,
 }
 
 impl Bars {
     pub fn new(s: &crate::session::Session) -> Bars {
+        let mut first = (0u32, s.project.bar_ticks());
+        let all = markers(s);
+        let has_sig = all.iter().any(|m| m.kind == TimeMarker::SIGNATURE && m.numerator > 0 && m.denominator > 0);
+        if !has_sig {
+            return Bars { first, extra: Vec::new() };
+        }
         let ppq = u32::from(s.project.ppq.max(1));
-        let mut marks: Vec<&TimeMarker> = markers(s).iter().filter(|m| m.kind == TimeMarker::SIGNATURE && m.numerator > 0 && m.denominator > 0).collect();
+        let mut marks: Vec<&TimeMarker> = all.iter().filter(|m| m.kind == TimeMarker::SIGNATURE && m.numerator > 0 && m.denominator > 0).collect();
         marks.sort_by_key(|m| m.position);
-        let mut segs = vec![(0, s.project.bar_ticks())];
+        let mut extra: Vec<(u32, u32)> = Vec::with_capacity(marks.len());
         for m in marks {
             let len = (ppq * 4 * u32::from(m.numerator) / u32::from(m.denominator)).max(1);
-            match segs.last_mut() {
-                Some(l) if l.0 == m.position => l.1 = len,
-                _ => segs.push((m.position, len)),
+            if m.position == 0 {
+                first.1 = len;
+            } else {
+                match extra.last_mut() {
+                    Some(l) if l.0 == m.position => l.1 = len,
+                    _ => extra.push((m.position, len)),
+                }
             }
         }
-        Bars { segs }
+        Bars { first, extra }
     }
 
+    #[inline]
+    fn len(&self) -> usize {
+        1 + self.extra.len()
+    }
+
+    #[inline]
+    fn get(&self, i: usize) -> Option<(u32, u32)> {
+        if i == 0 { Some(self.first) } else { self.extra.get(i - 1).copied() }
+    }
+
+    #[inline]
+    fn at(&self, i: usize) -> (u32, u32) {
+        if i == 0 { self.first } else { self.extra[i - 1] }
+    }
+
+    #[inline]
     fn seg(&self, t: u32) -> usize {
-        self.segs.partition_point(|&(st, _)| st <= t).saturating_sub(1)
+        if self.extra.is_empty() { 0 } else { self.extra.partition_point(|&(st, _)| st <= t) }
     }
 
     /// How many bars segment `i` holds (the last one cut short counts), `None` for the open-ended last segment.
     fn count(&self, i: usize) -> Option<u32> {
-        let (st, len) = self.segs[i];
-        self.segs.get(i + 1).map(|n| (n.0 - st).div_ceil(len))
+        let (st, len) = self.at(i);
+        self.get(i + 1).map(|n| (n.0 - st).div_ceil(len))
     }
 
     /// The start of the bar `t` is in.
     pub fn floor(&self, t: u32) -> u32 {
-        let (st, len) = self.segs[self.seg(t)];
+        let (st, len) = self.at(self.seg(t));
         st + (t - st) / len * len
     }
 
     /// The grid line after `tick`. A signature marker starts a new grid at its exact position.
     pub fn next_grid(&self, tick: u32, unit: Option<u32>) -> Option<u32> {
         let segment = self.seg(tick);
-        let (start, len) = self.segs[segment];
+        let (start, len) = self.at(segment);
         let bar = start + (tick - start) / len * len;
         let step = unit.unwrap_or(len).max(1);
         let within = step - (tick - bar) % step;
         let next_bar = len - (tick - bar);
-        let delta = self.segs.get(segment + 1).map_or(within.min(next_bar), |&(marker, _)| {
+        let delta = self.get(segment + 1).map_or(within.min(next_bar), |(marker, _)| {
             within.min(next_bar).min(marker - tick)
         });
         tick.checked_add(delta)
@@ -232,8 +259,8 @@ impl Bars {
         let t = t.max(0.0);
         let f = self.floor(t as u32);
         let i = self.seg(f);
-        let (_, len) = self.segs[i];
-        let next = self.segs.get(i + 1).map_or(f + len, |n| (f + len).min(n.0));
+        let (_, len) = self.at(i);
+        let next = self.get(i + 1).map_or(f + len, |n| (f + len).min(n.0));
         if t - f as f32 >= (next - f) as f32 / 2.0 { next } else { f }
     }
 
@@ -241,17 +268,17 @@ impl Bars {
     pub fn index(&self, t: u32) -> i32 {
         let i = self.seg(t);
         let before: u32 = (0..i).filter_map(|k| self.count(k)).sum();
-        (before + (t - self.segs[i].0) / self.segs[i].1) as i32
+        let (st, len) = self.at(i);
+        (before + (t - st) / len) as i32
     }
 
-    /// The bars that overlap `t0..t1`: (number, first tick, length).
-    pub fn lines(&self, t0: u32, t1: u32) -> Vec<(i32, u32, u32)> {
-        let mut out = Vec::new();
+    /// Visits each bar overlapping `t0..t1` as `(number, first tick, length)` without allocating.
+    pub fn for_each_line(&self, t0: u32, t1: u32, mut f: impl FnMut(i32, u32, u32)) {
         let first = self.seg(t0);
         let mut before: u32 = (0..first).filter_map(|k| self.count(k)).sum();
-        for i in first..self.segs.len() {
-            let (st, len) = self.segs[i];
-            let end = self.segs.get(i + 1).map(|n| n.0);
+        for i in first..self.len() {
+            let (st, len) = self.at(i);
+            let end = self.get(i + 1).map(|n| n.0);
             if st >= t1 {
                 break;
             }
@@ -261,11 +288,17 @@ impl Bars {
                 if at >= t1 || end.is_some_and(|e| at >= e) {
                     break;
                 }
-                out.push(((before + k) as i32, at, end.map_or(len, |e| len.min(e - at))));
+                f((before + k) as i32, at, end.map_or(len, |e| len.min(e - at)));
                 k += 1;
             }
             before += self.count(i).unwrap_or(0);
         }
+    }
+
+    /// The bars that overlap `t0..t1`: (number, first tick, length).
+    pub fn lines(&self, t0: u32, t1: u32) -> Vec<(i32, u32, u32)> {
+        let mut out = Vec::new();
+        self.for_each_line(t0, t1, |b, at, len| out.push((b, at, len)));
         out
     }
 }
@@ -1157,17 +1190,17 @@ pub fn plugin_cpu(s: &crate::session::Session, key: usize) -> Option<os_model::P
 #[derive(Debug, Default)]
 pub struct Samples {
     /// Waveform cache by sample path (`None` = could not be loaded).
-    pub waves: RefCell<HashMap<String, Option<Rc<Wave>>>>,
+    pub waves: Mutex<HashMap<String, Option<Arc<Wave>>>>,
     /// Tones of the same samples for colourful waveforms, analysed when first needed (`tones`).
-    pub tones: RefCell<HashMap<String, Option<Rc<os_dsp::tone::Tones>>>>,
+    pub tones: Mutex<HashMap<String, Option<Arc<os_dsp::tone::Tones>>>>,
     /// A project is loading and its files decode off the UI thread: waveforms wait (spec: ui/project-loading.md).
     pub wait: bool,
 }
 
 impl Samples {
     /// The waveform of a sample path (loaded and summarised once).
-    pub fn wave(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<Wave>> {
-        if let Some(w) = self.waves.borrow().get(path) {
+    pub fn wave(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Arc<Wave>> {
+        if let Some(w) = self.waves.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
             return w.clone();
         }
         if self.wait {
@@ -1179,48 +1212,37 @@ impl Samples {
         let p = std::path::Path::new(&file);
         let per = 64usize;
         let w = if !os_engine::sample::held(p) {
-            os_engine::sample::wav_peaks(p, per).map(|(rate, frames, peaks)| Rc::new(Wave::new(rate, frames, per, peaks)))
+            os_engine::sample::wav_peaks(p, per).map(|(rate, frames, peaks)| Arc::new(Wave::new(rate, frames, per, peaks)))
         } else {
             None
         }
         .or_else(|| {
             os_engine::sample::load_shared(p).ok().map(|s| {
-                let peaks = s
-                    .left
-                    .chunks(per)
-                    .zip(s.right.chunks(per))
-                    .map(|(l, r)| {
-                        // The chunk's own range (a DC sample is one value, not a band from zero; §9a signed waveforms).
-                        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-                        for (a, b) in l.iter().zip(r) {
-                            let v = (a + b) * 0.5;
-                            lo = lo.min(v);
-                            hi = hi.max(v);
-                        }
-                        (lo, hi)
-                    })
-                    .collect();
-                Rc::new(Wave::new(s.rate, s.frames(), per, peaks))
+                let peaks = s.peaks_f32(per);
+                s.advise_dontneed();
+                Arc::new(Wave::new(s.rate, s.frames(), per, peaks))
             })
         });
-        self.waves.borrow_mut().insert(path.to_string(), w.clone());
+        self.waves.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_string(), w.clone());
         w
     }
 
     /// The tones of a sample path, block by block (spec: ui/settings-choices.md "Display: Colorful waveforms
     /// (2026-10-16)"): analysed once, the first time a waveform is drawn in colour, and kept with the peaks.
-    pub fn tones(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<os_dsp::tone::Tones>> {
-        if let Some(t) = self.tones.borrow().get(path) {
+    pub fn tones(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Arc<os_dsp::tone::Tones>> {
+        if let Some(t) = self.tones.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
             return t.clone();
         }
         if self.wait {
             return None;
         }
         let file = crate::plugins::resolve_sample(st, path);
-        let t = os_engine::sample::load_shared(std::path::Path::new(&file))
-            .ok()
-            .map(|s| Rc::new(os_dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate)));
-        self.tones.borrow_mut().insert(path.to_string(), t.clone());
+        let t = os_engine::sample::load_shared(std::path::Path::new(&file)).ok().map(|s| {
+            let tones = s.analyse_tones();
+            s.advise_dontneed();
+            Arc::new(tones)
+        });
+        self.tones.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_string(), t.clone());
         t
     }
 }
@@ -1237,26 +1259,122 @@ pub enum PickKind {
     Automation,
 }
 
-/// A waveform summary for drawing audio clips: min/max per `per` frames (left channel + right mixed).
+/// A waveform summary for drawing audio clips: min/max per `per` frames (left channel + right mixed),
+/// stored as scaled `i16` pairs (4 bytes/bucket, 2× smaller than `(f32, f32)` with < 0.0001 dB error).
 #[derive(Debug, Clone)]
 pub struct Wave {
     pub rate: u32,
     pub frames: usize,
     pub per: usize,
-    pub peaks: Vec<(f32, f32)>,
-    timing: OnceCell<Option<Rc<crate::capture::TakeTiming>>>,
+    peaks: Vec<(i16, i16)>,
+    scale: f32,
+    timing: OnceLock<Option<Arc<crate::capture::TakeTiming>>>,
 }
 
 impl Wave {
     pub fn new(rate: u32, frames: usize, per: usize, peaks: Vec<(f32, f32)>) -> Self {
-        Self { rate, frames, per, peaks, timing: OnceCell::new() }
+        let max_abs = peaks.iter().fold(0.0f32, |m, &(lo, hi)| m.max(lo.abs()).max(hi.abs()));
+        let (scale, compact) = if max_abs > 0.0 && max_abs.is_finite() {
+            let inv = 32767.0 / max_abs;
+            let mut v = Vec::with_capacity(peaks.len());
+            for (lo, hi) in peaks {
+                let qlo = (lo * inv).round().clamp(-32767.0, 32767.0) as i16;
+                let qhi = (hi * inv).round().clamp(-32767.0, 32767.0) as i16;
+                v.push((qlo, qhi));
+            }
+            (max_abs / 32767.0, v)
+        } else {
+            (0.0, vec![(0i16, 0i16); peaks.len()])
+        };
+        Self { rate, frames, per, peaks: compact, scale, timing: OnceLock::new() }
     }
 
-    pub(crate) fn take_timing(&self, settings: &crate::settings_file::SettingsStore, path: &str) -> Option<Rc<crate::capture::TakeTiming>> {
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.peaks.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.peaks.is_empty()
+    }
+
+    #[inline]
+    pub fn peak(&self, i: usize) -> (f32, f32) {
+        let (lo, hi) = self.peaks[i];
+        (f32::from(lo) * self.scale, f32::from(hi) * self.scale)
+    }
+
+    /// Min/max waveform envelope over bucket range `a..b` (folded in `i16` before scaling once).
+    #[inline]
+    pub fn range_minmax(&self, a: usize, b: usize) -> (f32, f32) {
+        let a = a.min(self.peaks.len());
+        let b = b.min(self.peaks.len());
+        if a >= b {
+            return (0.0, 0.0);
+        }
+        let mut lo = i16::MAX;
+        let mut hi = i16::MIN;
+        for &(x, y) in &self.peaks[a..b] {
+            if x < lo {
+                lo = x;
+            }
+            if y > hi {
+                hi = y;
+            }
+        }
+        (f32::from(lo) * self.scale, f32::from(hi) * self.scale)
+    }
+
+    /// Strided min/max envelope over bucket range `a..b` (for zoomed-out playlist columns).
+    #[inline]
+    pub fn range_minmax_strided(&self, a: usize, b: usize, stride: usize) -> (f32, f32) {
+        let a = a.min(self.peaks.len());
+        let b = b.min(self.peaks.len());
+        if a >= b {
+            return (0.0, 0.0);
+        }
+        let step = stride.max(1);
+        let mut lo = i16::MAX;
+        let mut hi = i16::MIN;
+        let mut idx = a;
+        while idx < b {
+            let (x, y) = self.peaks[idx];
+            if x < lo {
+                lo = x;
+            }
+            if y > hi {
+                hi = y;
+            }
+            idx += step;
+        }
+        (f32::from(lo) * self.scale, f32::from(hi) * self.scale)
+    }
+
+    /// Maximum absolute amplitude over bucket range `a..b`.
+    #[inline]
+    pub fn range_max_abs(&self, a: usize, b: usize) -> f32 {
+        let a = a.min(self.peaks.len());
+        let b = b.min(self.peaks.len());
+        let mut m = 0u16;
+        for &(lo, hi) in &self.peaks[a..b] {
+            let a_abs = lo.unsigned_abs();
+            let b_abs = hi.unsigned_abs();
+            if a_abs > m {
+                m = a_abs;
+            }
+            if b_abs > m {
+                m = b_abs;
+            }
+        }
+        f32::from(m) * self.scale
+    }
+
+    pub(crate) fn take_timing(&self, settings: &crate::settings_file::SettingsStore, path: &str) -> Option<Arc<crate::capture::TakeTiming>> {
         // A waveform reload after a media replacement also discards this file's timing map.
         self.timing.get_or_init(|| {
             let file = crate::plugins::resolve_sample(settings, path);
-            crate::capture::TakeTiming::read(std::path::Path::new(&file), self.rate, self.frames).map(Rc::new)
+            crate::capture::TakeTiming::read(std::path::Path::new(&file), self.rate, self.frames).map(Arc::new)
         }).clone()
     }
 

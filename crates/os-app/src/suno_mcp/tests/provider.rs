@@ -128,7 +128,7 @@ fn provider_clip_ids_flow_through_status_confirmed_export_and_local_audio() {
     let downloaded = app.state.suno.downloaded[0].as_ref().unwrap();
     assert_eq!(downloaded.path.extension().unwrap(), "wav");
     let sample = os_engine::sample::load(&downloaded.path).unwrap();
-    assert_eq!((sample.frames(), sample.rate, sample.left[0], sample.right[0]), (4096, 48_000, 0.25, -0.125));
+    assert_eq!((sample.frames(), sample.rate, sample.left_at(0), sample.right_at(0)), (4096, 48_000, 0.25, -0.125));
     app.state.session.song_pos = 384;
     app.act(Action::Suno(Act::Insert));
     assert_eq!(playlist::clips(&app.state.session)[0].position, 384);

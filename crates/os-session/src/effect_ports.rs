@@ -455,8 +455,8 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         opened.plugins.set_offline(false);
-        let audio = os_engine::sample::load(&output).unwrap();
-        let [own, source, room] = tone_amplitudes(audio.left[8820..17640].iter());
+        let audio = os_engine::sample::load(&output).unwrap().left_vec();
+        let [own, source, room] = tone_amplitudes(audio[8820..17640].iter());
         assert!(own < 0.001 && source > 0.05 && (source / room - 2.0).abs() < 0.02,
             "the two aux signals mix 2:1, with the main signal absent: {own} / {source} / {room}");
         std::fs::remove_dir_all(dir).unwrap();

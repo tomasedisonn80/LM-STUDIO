@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use os_ui::{Color, Rect};
 
@@ -368,8 +368,8 @@ pub struct Entry {
 
 /// The listing of `dir`: subfolders, then files, each sorted by name, hidden/system entries left out
 /// (spec §6). Cached until the structure is reread (Ctrl+R).
-pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
-    if let Some(v) = s.browser_dirs.borrow().get(dir) {
+pub fn list_dir(s: &State, dir: &Path) -> Arc<Vec<Entry>> {
+    if let Some(v) = s.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).get(dir) {
         return v.clone();
     }
     let mut v: Vec<Entry> = std::fs::read_dir(dir)
@@ -384,8 +384,8 @@ pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
         })
         .unwrap_or_default();
     crate::browser_pick::sort(s, &mut v);
-    let v = Rc::new(v);
-    s.browser_dirs.borrow_mut().insert(dir.to_path_buf(), v.clone());
+    let v = Arc::new(v);
+    s.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).insert(dir.to_path_buf(), v.clone());
     v
 }
 
@@ -829,15 +829,17 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     let t = ui.t;
     ui.c.fill_rect(slot, t.browser_tabs);
     let outer = Rect::new(list.x, slot.y + 4.0, list.w, WAVE_H);
-    s.browser_wave_rect.set(Some(outer));
+    if !ui.paint_only {
+        s.browser_wave_rect.set(Some(outer));
+    }
     let inner = Rect::new(outer.x + 1.0, outer.y + 1.0, outer.w - 2.0, outer.h - 2.0);
     let file = crate::plugins::resolve_sample(&s.session.settings, sample);
     let facts = {
-        let mut cache = s.browser_facts.borrow_mut();
+        let mut cache = s.browser_facts.lock().unwrap_or_else(|e| e.into_inner());
         match cache.as_ref() {
             Some((p, f)) if p == sample => f.clone(),
             _ => {
-                let f = std::rc::Rc::new(crate::wav_facts::read(Path::new(&file)));
+                let f = Arc::new(crate::wav_facts::read(Path::new(&file)));
                 *cache = Some((sample.to_string(), f.clone()));
                 f
             }
@@ -858,8 +860,9 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
         let amp = (inner.h / 2.0 - 1.0).floor();
         let n = inner.w as usize;
         for i in 0..n {
-            let (a, b) = (i * w.peaks.len() / n.max(1), ((i + 1) * w.peaks.len() / n.max(1)).max(i * w.peaks.len() / n.max(1) + 1));
-            let (lo, hi) = w.peaks[a.min(w.peaks.len())..b.min(w.peaks.len())].iter().fold((0.0f32, 0.0f32), |(lo, hi), &(l, h)| (lo.min(l), hi.max(h)));
+            let (a, b) = (i * w.len() / n.max(1), ((i + 1) * w.len() / n.max(1)).max(i * w.len() / n.max(1) + 1));
+            let (lo, hi) = w.range_minmax(a, b);
+            let (lo, hi) = (lo.min(0.0), hi.max(0.0));
             let (y0, y1) = ((mid - hi.clamp(-1.0, 1.0) * amp).round(), (mid - lo.clamp(-1.0, 1.0) * amp).round());
             ui.c.fill_rect(Rect::new(inner.x + i as f32, y0, 1.0, (y1 - y0).max(1.0)), col);
         }
@@ -1037,75 +1040,107 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let bw = r.w - SPLITTER;
     ui.hit(r, Action::Swallow, "");
     // Title bar.
-    ui.c.fill_rect(Rect::span(0.0, bw - 1.0, 83.0 + dy, 105.0 + dy), t.browser_title);
-    let at = menu_at(s);
-    let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
-    let mhov = ui.hit(Rect::new(2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, "Browser options");
-    if mhov || menu_open {
-        ui.c.stroke_rrect(Rect::new(3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
-    }
-    icons::draw(ui.c, Icon::ArrowRight, Rect::new(5.0, 87.0 + dy, 12.0, 14.0), if mhov || menu_open { t.glyph } else { t.text_dim });
-    // Collapse structure and Reread structure (spec §4, "Title-bar icons"): outlined like the ▸ while hovered.
-    for (r, icon, action, hint) in [
-        (Rect::new(17.0, 85.0 + dy, 16.0, 18.0), Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
-        (Rect::new(33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
-    ] {
-        let hov = ui.hit(r, action, hint);
-        if hov {
-            ui.c.stroke_rrect(Rect::new(r.x + 1.0, 86.0 + dy, r.w - 1.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
+    let title_r = Rect::span(0.0, bw - 1.0, 83.0 + dy, 105.0 + dy);
+    let title_vis = ui.c.visible(title_r.outset(2.0));
+    if !ui.paint_only || title_vis {
+        if title_vis {
+            ui.c.fill_rect(title_r, t.browser_title);
         }
-        icons::draw(ui.c, icon, Rect::new(r.x + 1.0, 87.0 + dy, 12.0, 14.0), if hov { t.glyph } else { t.text_dim });
+        let at = menu_at(s);
+        let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
+        let mhov = ui.hit(Rect::new(2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, "Browser options");
+        if title_vis {
+            if mhov || menu_open {
+                ui.c.stroke_rrect(Rect::new(3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
+            }
+            icons::draw(ui.c, Icon::ArrowRight, Rect::new(5.0, 87.0 + dy, 12.0, 14.0), if mhov || menu_open { t.glyph } else { t.text_dim });
+        }
+        // Collapse structure and Reread structure (spec §4, "Title-bar icons"): outlined like the ▸ while hovered.
+        for (r, icon, action, hint) in [
+            (Rect::new(17.0, 85.0 + dy, 16.0, 18.0), Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
+            (Rect::new(33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
+        ] {
+            let hov = ui.hit(r, action, hint);
+            if title_vis {
+                if hov {
+                    ui.c.stroke_rrect(Rect::new(r.x + 1.0, 86.0 + dy, r.w - 1.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
+                }
+                icons::draw(ui.c, icon, Rect::new(r.x + 1.0, 87.0 + dy, 12.0, 14.0), if hov { t.glyph } else { t.text_dim });
+            }
+        }
+        // Level with the arrows before it (their middle is y 94).
+        if title_vis {
+            ui.c.text_mid(os_ui::Font::new(14), 52.0, 94.0 + dy, t.text_dim, "Browser");
+        }
     }
-    // Level with the arrows before it (their middle is y 94).
-    ui.c.text_mid(os_ui::Font::new(14), 52.0, 94.0 + dy, t.text_dim, "Browser");
     // Tabs (spec ui/browser.md §1): FL's five without Online content, sharing the strip.
-    ui.c.fill_rect(Rect::span(0.0, bw - 1.0, 106.0 + dy, 141.0 + dy), t.browser_tabs);
-    const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
-    // Show icons and text on tabs ▸ (§4): names share the strip's width; Auto shows them once every name fits its
-    // tab, icons otherwise.
-    let tab_font = os_ui::Font::new(13);
-    let tab_w = (bw - 4.0) / 4.0;
-    let fits = TIPS.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w);
-    let names = match tabs_mode(s) {
-        1 => false,
-        2 => true,
-        _ => fits,
-    };
-    for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
-        let cx = if names { 2.0 + tab_w * (i as f32 + 0.5) } else { 25.0 + 50.0 * i as f32 };
-        let rr = if names { Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0) } else { Rect::new(cx - 18.0, 108.0 + dy, 36.0, 30.0) };
-        let hov = ui.hit(rr, Action::BrowserTab(i), TIPS[i]);
-        if i == s.browser_tab {
-            ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline);
+    let tabs_r = Rect::span(0.0, bw - 1.0, 106.0 + dy, 141.0 + dy);
+    let tabs_vis = ui.c.visible(tabs_r.outset(2.0));
+    if !ui.paint_only || tabs_vis {
+        if tabs_vis {
+            ui.c.fill_rect(tabs_r, t.browser_tabs);
         }
-        let c = if hov || i == s.browser_tab { t.glyph } else { t.glyph.shade(-0.1) };
-        if names {
-            let w = ui.c.text_width(tab_font, TIPS[i]).min(rr.w - 6.0);
-            ui.c.push_clip(rr.inset(2.0));
-            ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, TIPS[i]);
-            ui.c.pop_clip();
-        } else {
-            icons::draw(ui.c, icon, Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0), c);
+        const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
+        // Show icons and text on tabs ▸ (§4): names share the strip's width; Auto shows them once every name fits its
+        // tab, icons otherwise.
+        let tab_font = os_ui::Font::new(13);
+        let tab_w = (bw - 4.0) / 4.0;
+        let names = match tabs_mode(s) {
+            1 => false,
+            2 => true,
+            _ => TIPS.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w),
+        };
+        for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
+            let cx = if names { 2.0 + tab_w * (i as f32 + 0.5) } else { 25.0 + 50.0 * i as f32 };
+            let rr = if names { Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0) } else { Rect::new(cx - 18.0, 108.0 + dy, 36.0, 30.0) };
+            let hov = ui.hit(rr, Action::BrowserTab(i), TIPS[i]);
+            if !tabs_vis {
+                continue;
+            }
+            if i == s.browser_tab {
+                ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline);
+            }
+            let c = if hov || i == s.browser_tab { t.glyph } else { t.glyph.shade(-0.1) };
+            if names {
+                let w = ui.c.text_width(tab_font, TIPS[i]).min(rr.w - 6.0);
+                ui.c.push_clip(rr.inset(2.0));
+                ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, TIPS[i]);
+                ui.c.pop_clip();
+            } else {
+                icons::draw(ui.c, icon, Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0), c);
+            }
         }
     }
     // List.
     let top = list_top(s);
     let search_on_top = opt(s, OPT_TOP);
     if search_on_top {
-        ui.c.fill_rect(Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW), t.browser_footer);
-        search_box(ui, s, Rect::new(13.0, LIST_Y + dy + 4.0, bw - 38.0, 20.0));
+        let sr = Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW);
+        if !ui.paint_only || ui.c.visible(sr.outset(2.0)) {
+            ui.c.fill_rect(sr, t.browser_footer);
+            search_box(ui, s, Rect::new(13.0, LIST_Y + dy + 4.0, bw - 38.0, 20.0));
+        }
     }
-    let rows = rows(s);
-    let info = info_path(&rows, s);
-    let wave = wave_of(&rows, s);
-    let ih = info_h(&rows, s);
+    let skip_rows = ui.paint_only
+        && s.browser_sel.is_none()
+        && s.browser_tab == 0
+        && s.browser_search.is_empty()
+        && s.browser_folders.is_empty()
+        && !s.browser_open.iter().any(|k| k.starts_with("0:"))
+        && ui.c.paint_bounds().is_some_and(|b| b.y > top + ROOTS.len() as f32 * ROW_H + 1.0);
+    let rows = if skip_rows { Vec::new() } else { rows(s) };
+    let info = if skip_rows { None } else { info_path(&rows, s) };
+    let wave = if skip_rows { None } else { wave_of(&rows, s) };
+    let ih = if skip_rows { 0.0 } else { info_h(&rows, s) };
     let list = Rect::span(13.0, bw - 1.0, top, r.bottom() - FOOTER_H - ih);
-    ui.c.fill_rect(Rect::new(0.0, top, 13.0, list.h), t.browser_tabs.shade(0.02));
-    ui.c.fill_rect(list, t.browser_list);
+    if ui.c.visible(Rect::new(0.0, top, bw, list.h)) {
+        ui.c.fill_rect(Rect::new(0.0, top, 13.0, list.h), t.browser_tabs.shade(0.02));
+        ui.c.fill_rect(list, t.browser_list);
+    }
     ui.hit(Rect::new(0.0, top, bw, list.h), Action::BrowserList, "");
     ui.c.push_clip(Rect::new(0.0, top, bw, list.h));
     let cats: [Color; 2] = [t.cat_project, t.cat_plugin_db];
-    let scroll = s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0);
+    let scroll = if skip_rows { 0.0 } else { s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0) };
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
     for (i, row) in rows.iter().enumerate() {
@@ -1115,12 +1150,23 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         }
         let x = 13.0 + INDENT * f32::from(row.depth);
         let rect = Rect::new(13.0, y, bw - 13.0, ROW_H);
+        let row_vis = ui.c.visible(rect.outset(1.0));
+        if ui.paint_only && !row_vis {
+            continue;
+        }
         // A parameter row's hint carries its value (spec: plugins/plugin-parameters.md §6); read for the hovered row only.
-        let hint = match row.item {
-            Item::Param(key, index) if ui.hovering(rect) => crate::params_ui::row_hint(s, key, index),
-            _ => row.label.clone(),
+        let hov = if ui.paint_only {
+            false
+        } else {
+            let hint = match row.item {
+                Item::Param(key, index) if ui.hovering(rect) => crate::params_ui::row_hint(s, key, index),
+                _ => row.label.clone(),
+            };
+            ui.hit(rect, Action::BrowserRow(i), hint)
         };
-        let hov = ui.hit(rect, Action::BrowserRow(i), hint);
+        if !row_vis {
+            continue;
+        }
         if sel == Some(row.key.as_str()) || hov || crate::browser_pick::selected(s, &row.key) {
             ui.c.fill_rect(rect, t.browser_row_hi);
         }
@@ -1155,23 +1201,31 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let (f, w) = (os_ui::Font::new(17), bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 });
         // The label level with the icon (both are centred on the row).
         let ty = y + ROW_H / 2.0 - ui.c.cap_mid(f);
-        let over = ui.c.text_width(f, &row.label) - w;
         // Hovered, a label that does not fit scrolls (§9) rather than being cut.
-        if hov && over > 0.0 {
-            let now = crate::anim::now();
-            let since = s.browser_marquee.borrow().as_ref().filter(|m| m.key == row.key).map_or(now, |m| m.since);
-            let off = marquee_offset(now.duration_since(since).as_secs_f32(), over);
-            let lr = Rect::new(x + 25.0, y, w, ROW_H);
-            ui.c.push_clip(lr);
-            ui.c.text(f, lr.x - off, ty, c, &row.label);
-            ui.c.pop_clip();
-            marquee = Some(Marquee { key: row.key.clone(), since, rect: lr, over, off });
-            continue;
+        if hov {
+            let over = ui.c.text_width(f, &row.label) - w;
+            if over > 0.0 {
+                let now = crate::anim::now();
+                let since = s.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|m| m.key == row.key).map_or(now, |m| m.since);
+                let off = marquee_offset(now.duration_since(since).as_secs_f32(), over);
+                let lr = Rect::new(x + 25.0, y, w, ROW_H);
+                ui.c.push_clip(lr);
+                ui.c.text(f, lr.x - off, ty, c, &row.label);
+                ui.c.pop_clip();
+                marquee = Some(Marquee { key: row.key.clone(), since, rect: lr, over, off });
+                continue;
+            }
         }
-        let label = if row.path.is_some() { middle_cut(ui, f, &row.label, w) } else { row.label.clone() };
-        ui.c.text_clip(f, x + 25.0, ty, w, c, &label);
+        if row.path.is_some() {
+            let label = middle_cut(ui, f, &row.label, w);
+            ui.c.text_clip(f, x + 25.0, ty, w, c, &label);
+        } else {
+            ui.c.text_clip(f, x + 25.0, ty, w, c, &row.label);
+        }
     }
-    *s.browser_marquee.borrow_mut() = marquee;
+    if !ui.paint_only {
+        *s.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()) = marquee;
+    }
     let indexing = opt(s, OPT_INDEX) && s.browser_index.building();
     let empty: &[&str] = if s.browser_search.is_empty() {
         &["No favorites yet: right-click a", "file or a plugin, tick Favorite"]
@@ -1189,39 +1243,61 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     if let Some(sample) = &wave {
         paint_wave(ui, s, sample, Rect::new(0.0, list.bottom(), bw, ih), list);
     } else if let Some(p) = &info {
-        s.browser_wave_rect.set(None);
+        if !ui.paint_only {
+            s.browser_wave_rect.set(None);
+        }
         paint_info(ui, s, p, Rect::new(0.0, list.bottom(), bw, ih));
-    } else {
+    } else if !ui.paint_only {
         s.browser_wave_rect.set(None);
     }
     // Footer: the search field takes the width the splitter adds.
     let fy = r.bottom() - 27.0;
-    ui.c.fill_rect(Rect::new(0.0, fy, bw, 27.0), t.browser_footer);
-    // Tags: not available yet, greyed out.
-    let tags = Rect::new(13.0, fy + 4.0, 41.0, 20.0);
-    ui.off(tags, "Tags");
-    ui.c.fill_rrect(tags, 3.0, t.sunken);
-    ui.c.text_center(os_ui::Font::condensed(11, 6).bold(), tags, ui.t.tx(0xc0c8cc), "TAGS");
-    ui.veil(tags, t.browser_footer);
-    let field = Rect::new(57.0, fy + 4.0, bw - 82.0, 20.0);
-    if !search_on_top {
-        search_box(ui, s, field);
-    } else {
-        ui.c.fill_rrect(field, 3.0, t.sunken);
-    }
-    icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint);
-    let glass = Rect::new(bw - 23.0, fy + 3.0, 21.0, 21.0);
-    // With text in the box the magnifier becomes a cross that clears it (§5).
-    if s.browser_search.is_empty() {
-        let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-        icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
-    } else {
-        let hov = ui.hit(glass, Action::BrowserClear, "Clear the search");
-        icons::draw(ui.c, Icon::Close, Rect::new(glass.x + 3.0, fy + 6.0, 15.0, 15.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+    let footer_r = Rect::new(0.0, fy, bw, 27.0);
+    let footer_vis = ui.c.visible(footer_r.outset(2.0));
+    if !ui.paint_only || footer_vis {
+        if footer_vis {
+            ui.c.fill_rect(footer_r, t.browser_footer);
+        }
+        // Tags: not available yet, greyed out.
+        let tags = Rect::new(13.0, fy + 4.0, 41.0, 20.0);
+        ui.off(tags, "Tags");
+        if footer_vis {
+            ui.c.fill_rrect(tags, 3.0, t.sunken);
+            ui.c.text_center(os_ui::Font::condensed(11, 6).bold(), tags, ui.t.tx(0xc0c8cc), "TAGS");
+            ui.veil(tags, t.browser_footer);
+        }
+        let field = Rect::new(57.0, fy + 4.0, bw - 82.0, 20.0);
+        if !search_on_top {
+            if footer_vis {
+                search_box(ui, s, field);
+            } else {
+                ui.hit(field, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
+            }
+        } else if footer_vis {
+            ui.c.fill_rrect(field, 3.0, t.sunken);
+        }
+        if footer_vis {
+            icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint);
+        }
+        let glass = Rect::new(bw - 23.0, fy + 3.0, 21.0, 21.0);
+        // With text in the box the magnifier becomes a cross that clears it (§5).
+        if s.browser_search.is_empty() {
+            let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
+            if footer_vis {
+                icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+            }
+        } else {
+            let hov = ui.hit(glass, Action::BrowserClear, "Clear the search");
+            if footer_vis {
+                icons::draw(ui.c, Icon::Close, Rect::new(glass.x + 3.0, fy + 6.0, 15.0, 15.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+            }
+        }
     }
     // Splitter: drags the browser's width (§9).
-    ui.c.fill_rect(Rect::new(bw, r.y, 6.0, r.h), t.splitter);
-    ui.c.fill_rect(Rect::new(bw + 6.0, r.y, 2.0, r.h), t.splitter_dark);
+    if ui.c.visible(Rect::new(bw, r.y, SPLITTER, r.h)) {
+        ui.c.fill_rect(Rect::new(bw, r.y, 6.0, r.h), t.splitter);
+        ui.c.fill_rect(Rect::new(bw + 6.0, r.y, 2.0, r.h), t.splitter_dark);
+    }
     ui.hit(Rect::new(bw, r.y, SPLITTER, r.h), Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
 }
 
@@ -1291,6 +1367,9 @@ pub fn paint_ghost(ui: &mut Ui, s: &State) {
 /// The glow on where a browser drag would drop in window `win` (spec: ui/animations.md §4.6): a faint wash of the
 /// accent colour with an outline, drawn with the window so that what covers the window covers it.
 pub fn paint_drop_glows(ui: &mut Ui, s: &State, win: crate::app::Win) {
+    if ui.paint_only {
+        return;
+    }
     let glows = s.motion.borrow_mut().drop_glows(s.drop_on, win);
     for (r, a) in glows {
         let c = ui.t.accent;

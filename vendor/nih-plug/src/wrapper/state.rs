@@ -82,9 +82,9 @@ pub(crate) fn make_params_getter<'a>(
 /// allow passing the raw object directly to the plugin. The parameters are not pulled directly from
 /// `plugin_params` by default to avoid unnecessary allocations in the `.param_map()` method, as the
 /// plugin wrappers will already have a list of parameters handy. See [`make_params_iter()`].
-pub(crate) unsafe fn serialize_object<'a, P: Plugin>(
+pub(crate) unsafe fn serialize_object<P: Plugin>(
     plugin_params: Arc<dyn Params>,
-    params_iter: impl IntoIterator<Item = (&'a String, ParamPtr)>,
+    params_iter: impl IntoIterator<Item = (impl AsRef<str>, ParamPtr)>,
 ) -> PluginState {
     // We'll serialize parameter values as a simple `string_param_id: display_value` map.
     // NOTE: If the plugin is being modulated (and the plugin is a CLAP plugin in Bitwig Studio),
@@ -93,22 +93,22 @@ pub(crate) unsafe fn serialize_object<'a, P: Plugin>(
         .into_iter()
         .map(|(param_id_str, param_ptr)| match param_ptr {
             ParamPtr::FloatParam(p) => (
-                param_id_str.clone(),
+                param_id_str.as_ref().to_owned(),
                 ParamValue::F32((*p).unmodulated_plain_value()),
             ),
             ParamPtr::IntParam(p) => (
-                param_id_str.clone(),
+                param_id_str.as_ref().to_owned(),
                 ParamValue::I32((*p).unmodulated_plain_value()),
             ),
             ParamPtr::BoolParam(p) => (
-                param_id_str.clone(),
+                param_id_str.as_ref().to_owned(),
                 ParamValue::Bool((*p).unmodulated_plain_value()),
             ),
             ParamPtr::EnumParam(p) => (
                 // Enums are either serialized based on the active variant's index (which may not be
                 // the same as the discriminator), or a custom set stable string ID. The latter
                 // allows the variants to be reordered.
-                param_id_str.clone(),
+                param_id_str.as_ref().to_owned(),
                 match (*p).unmodulated_plain_id() {
                     Some(id) => ParamValue::String(id.to_owned()),
                     None => ParamValue::I32((*p).unmodulated_plain_value()),
@@ -131,9 +131,9 @@ pub(crate) unsafe fn serialize_object<'a, P: Plugin>(
 /// Serialize a plugin's state to a vector containing JSON data. This can (and should) be shared
 /// across plugin formats. If the `zstd` feature is enabled, then the state will be compressed using
 /// Zstandard.
-pub(crate) unsafe fn serialize_json<'a, P: Plugin>(
+pub(crate) unsafe fn serialize_json<P: Plugin>(
     plugin_params: Arc<dyn Params>,
-    params_iter: impl IntoIterator<Item = (&'a String, ParamPtr)>,
+    params_iter: impl IntoIterator<Item = (impl AsRef<str>, ParamPtr)>,
 ) -> Result<Vec<u8>> {
     let plugin_state = serialize_object::<P>(plugin_params, params_iter);
     let json = serde_json::to_vec(&plugin_state).context("Could not format as JSON")?;

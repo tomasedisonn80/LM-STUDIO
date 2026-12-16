@@ -72,19 +72,27 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
     window_body(ui, r);
     let outer = r;
-    let arr = pl::arrangement_name(&s.session);
-    let title = format!("Arranger - {arr}  \u{203a}  {}  \u{203a}", pl::source_name(&s.session, pl::source(s)));
-    // The grid covers most of the window and is painted all over (rows and gaps): the frame skips it.
     let (fr, fc) = super::frame_rects(s, Win::Playlist, r);
+    let title_vis = ui.c.visible(Rect::new(fr.x, fr.y, fr.w, 24.0));
+    let arr = if title_vis { pl::arrangement_name(&s.session) } else { String::new() };
+    let title = if title_vis {
+        format!("Arranger - {arr}  \u{203a}  {}  \u{203a}", pl::source_name(&s.session, pl::source(s)))
+    } else {
+        String::new()
+    };
+    // The client area below the title bar is covered by opaque picker, grid, overview, ruler and vcol;
+    // skip the full-client window_title fill and paint only the narrow uncovered frame margins below.
+    let collapsed = fr.h < 2.0 * crate::app::TITLE_H;
     let cover = grid_rect(s, fr, fc);
-    ui.c.set_cover((fr.h >= 2.0 * crate::app::TITLE_H).then_some(cover));
+    ui.c.set_cover((!collapsed).then_some(fc));
     let (r, client) = super::framed(ui, s, Win::Playlist, r, &title, 281.0, true);
     ui.c.set_cover(None);
     // The arrangement name opens the arrangement menu; hovered it turns orange with a down arrow (§12, as FL).
-    {
+    if title_vis || ui.hovering(Rect::new(r.x + 280.0, r.y, super::title_room(r, true).max(0.0), 23.0)) {
+        let arr_name = if arr.is_empty() { pl::arrangement_name(&s.session) } else { arr };
         let f = Font::new(17);
         let x0 = r.x + 281.0 + ui.c.text_width(f, "Arranger - ");
-        let w = ui.c.text_width(f, &arr);
+        let w = ui.c.text_width(f, &arr_name);
         let arrow_w = ui.c.text_width(f, "  \u{203a}  ");
         // Short of the window buttons, as the title (a narrow window cuts it).
         let room = Rect::new(r.x, r.y, super::title_room(r, true).max(0.0), 23.0);
@@ -94,7 +102,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             let bg = ui.t.window_title;
             ui.c.fill_rect(Rect::new(x0 - 1.0, r.y + 1.0, w + arrow_w * 0.7, 20.0), bg);
             let hot = ui.t.h(0xf7a94c);
-            ui.c.text(f, x0, r.y + 1.0, hot, &arr);
+            ui.c.text(f, x0, r.y + 1.0, hot, &arr_name);
             let ax = x0 + w + arrow_w * 0.35;
             ui.c.fill_polygon(&[(ax - 4.0, r.y + 9.0), (ax + 4.0, r.y + 9.0), (ax, r.y + 14.0)], hot);
         }
@@ -103,34 +111,67 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Title-bar tools: ▸ options, snap magnet, then the nine tools (§1, §3).
     let ty = r.y + 2.0;
+    let tools_vis = ui.c.visible(Rect::new(r.x, ty - 2.0, 275.0, 22.0));
     let b = Rect::new(r.x + 13.0 - 9.0, ty, 18.0, 18.0);
     let hov = ui.hit(b, Action::PlOptions, "Arranger options");
-    icons::draw(ui.c, Icon::ArrowRight, b, if hov { t.glyph } else { t.text });
+    if tools_vis {
+        icons::draw(ui.c, Icon::ArrowRight, b, if hov { t.glyph } else { t.text });
+    }
     let b = Rect::new(r.x + 33.0 - 9.0, ty, 18.0, 18.0);
-    let hov = ui.hit(b, Action::PlSnap, format!("Snap: {}", s.playlist.snap.label()));
-    icons::draw(ui.c, Icon::Magnet, b, if hov || pl::grid_snap(s) != pl::Snap::None { t.glyph } else { t.text });
+    let hov = ui.hit(b, Action::PlSnap, s.playlist.snap.hint());
+    if tools_vis {
+        icons::draw(ui.c, Icon::Magnet, b, if hov || pl::grid_snap(s) != pl::Snap::None { t.glyph } else { t.text });
+    }
     for ((tool, icon), cx) in PlTool::ALL.into_iter().zip(TOOL_ICONS).zip(TOOL_X) {
         let b = Rect::new(r.x + cx - 9.0, ty, 18.0, 18.0);
         let on = s.playlist.tool == tool;
         let hov = ui.hit(b, Action::PlTool(tool), tool.hint());
-        let ink = tool_face(ui, b, on, hov);
-        icons::draw(ui.c, icon, b, ink);
+        if tools_vis {
+            let ink = tool_face(ui, b, on, hov);
+            icons::draw(ui.c, icon, b, ink);
+        }
     }
     // Stretch mode (Shift+M, §9b): |<->| after the tools, lit while on.
     {
         let b = Rect::new(r.x + 254.0 - 9.0, ty, 18.0, 18.0);
         let hov = ui.hit(b, Action::PlStretch, if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" });
-        let on = s.playlist.stretch;
-        let col = tool_face(ui, b, on, hov);
-        let (cx, cy) = (b.cx(), b.cy());
-        ui.c.fill_rect(Rect::new(cx - 7.0, cy - 5.0, 1.2, 10.0), col);
-        ui.c.fill_rect(Rect::new(cx + 5.8, cy - 5.0, 1.2, 10.0), col);
-        ui.c.line(cx - 5.0, cy, cx + 4.0, cy, 1.2, col);
-        ui.c.fill_polygon(&[(cx - 5.5, cy), (cx - 2.5, cy - 2.5), (cx - 2.5, cy + 2.5)], col);
-        ui.c.fill_polygon(&[(cx + 4.5, cy), (cx + 1.5, cy - 2.5), (cx + 1.5, cy + 2.5)], col);
+        if tools_vis {
+            let on = s.playlist.stretch;
+            let col = tool_face(ui, b, on, hov);
+            let (cx, cy) = (b.cx(), b.cy());
+            ui.c.fill_rect(Rect::new(cx - 7.0, cy - 5.0, 1.2, 10.0), col);
+            ui.c.fill_rect(Rect::new(cx + 5.8, cy - 5.0, 1.2, 10.0), col);
+            ui.c.line(cx - 5.0, cy, cx + 4.0, cy, 1.2, col);
+            ui.c.fill_polygon(&[(cx - 5.5, cy), (cx - 2.5, cy - 2.5), (cx - 2.5, cy + 2.5)], col);
+            ui.c.fill_polygon(&[(cx + 4.5, cy), (cx + 1.5, cy - 2.5), (cx + 1.5, cy + 2.5)], col);
+        }
     }
     if r.h < 2.0 * crate::app::TITLE_H {
         return; // collapsed to the title bar
+    }
+
+    // Paint only the thin `window_title` margins uncovered by picker, grid, overview, ruler and vcol.
+    let grid = grid_rect(s, r, client);
+    debug_assert_eq!(grid, cover);
+    let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
+    let (hbar, vbar) = bar_sizes();
+    let over = Rect::new(grid_x, client.y + 1.0, grid_w, hbar);
+    let ruler = ruler_rect(s, grid);
+    // Margin between picker and grid (one contiguous AVX2 fill is faster than 40 per-header corner strips).
+    let head_x = r.x + 162.0;
+    let head_w = 98.0;
+    ui.c.set_cover(super::lemon(ui).then_some(Rect::new(head_x, grid_y, head_w, grid.h)));
+    ui.c.fill_rect(Rect::span(r.x + 160.0, grid_x, client.y, client.bottom()), t.window_title);
+    ui.c.set_cover(None);
+    // 1 px top strip above overview/vcol, 3 px gap between overview and ruler, and gap between ruler/grid and vcol
+    ui.c.fill_rect(Rect::span(grid_x, client.right(), client.y, client.y + 1.0), t.window_title);
+    ui.c.fill_rect(Rect::span(grid_x, grid_x + grid_w, over.bottom(), ruler.y), t.window_title);
+    if grid_y > ruler.bottom() {
+        ui.c.fill_rect(Rect::span(grid_x, grid_x + grid_w, ruler.bottom(), grid_y), t.window_title);
+    }
+    ui.c.fill_rect(Rect::span(grid_x + grid_w, grid_x + grid_w + 4.0, client.y + 1.0, client.bottom()), t.window_title);
+    if grid_x + grid_w + 4.0 + vbar < client.right() {
+        ui.c.fill_rect(Rect::span(grid_x + grid_w + 4.0 + vbar, client.right(), client.y + 1.0, client.bottom()), t.window_title);
     }
 
     // A part of its own: a repaint of the grid alone (a scroll) skips it.
@@ -139,24 +180,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Track-header strip: add button and the NOTE / CHAN / PAT filters.
     let strip = Rect::new(r.x + 162.0, client.y + 1.0, 108.0, 38.0);
-    if super::lemon(ui) {
-        ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
-    } else {
-        ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
-    }
-    icons::draw(ui.c, Icon::Plus, Rect::new(strip.x + 6.0, client.y + 20.0, 16.0, 16.0), t.glyph);
-    for (i, (icon, label)) in [(Icon::Wave, "NOTE"), (Icon::Slide, "CHAN"), (Icon::PianoRoll, "PAT")].into_iter().enumerate() {
-        let cx = strip.x + 45.0 + 26.0 * i as f32;
-        icons::draw(ui.c, icon, Rect::new(cx - 8.0, client.y + 3.0, 16.0, 16.0), if i == 2 { t.glyph } else { t.text_faint });
-        ui.c.text_center(Font::condensed(8, 4).bold(), Rect::new(cx - 14.0, client.y + 25.0, 28.0, 10.0), if i == 2 { t.glyph } else { t.text_faint }, label);
+    if ui.c.visible(strip) {
+        if super::lemon(ui) {
+            ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
+        } else {
+            ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
+        }
+        icons::draw(ui.c, Icon::Plus, Rect::new(strip.x + 6.0, client.y + 20.0, 16.0, 16.0), t.glyph);
+        for (i, (icon, label)) in [(Icon::Wave, "NOTE"), (Icon::Slide, "CHAN"), (Icon::PianoRoll, "PAT")].into_iter().enumerate() {
+            let cx = strip.x + 45.0 + 26.0 * i as f32;
+            icons::draw(ui.c, icon, Rect::new(cx - 8.0, client.y + 3.0, 16.0, 16.0), if i == 2 { t.glyph } else { t.text_faint });
+            ui.c.text_center(Font::condensed(8, 4).bold(), Rect::new(cx - 14.0, client.y + 25.0, 28.0, 10.0), if i == 2 { t.glyph } else { t.text_faint }, label);
+        }
     }
 
     // Arrangement geometry.
-    let head_x = r.x + 162.0;
-    let head_w = 98.0;
-    let grid = grid_rect(s, r, client);
-    debug_assert_eq!(grid, cover);
-    let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
     let has_markers = !pl::markers(&s.session).is_empty();
     let lane_y = client.y + 42.0;
     let g = PGeom::new(s, grid);
@@ -169,25 +207,27 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
-    let last = pl::clips(&s.session).iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
-    let bars = (last.ceil() + 16.0).max(100.0) * proj_bar / bar_t;
-    let (hbar, vbar) = bar_sizes();
-    let over = Rect::new(grid_x, client.y + 1.0, grid_w, hbar);
     debug_assert_eq!(over, overview_rect(s, grid));
-    super::scrollbar(ui, over, false, sx, grid_w, bars * bar_w, crate::app::Scroll::PlaylistX);
-    // High visibility: two lighter edges at the top and bottom of the track, around the thumb (spec:
-    // ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility").
-    if crate::high_visibility::on() && over.h >= 6.0 {
-        for (i, hex) in crate::high_visibility::PLAYLIST_EDGES.into_iter().enumerate() {
-            let k = i as f32;
-            ui.c.fill_rect(Rect::new(over.x, over.y + k, over.w, 1.0), t.s(hex));
-            ui.c.fill_rect(Rect::new(over.x, over.bottom() - 1.0 - k, over.w, 1.0), t.s(hex));
+    ui.part(Seg::PlOverview, over, |ui| {
+        let last = pl::clips(&s.session).iter().map(|c| c.end() as f32 / proj_bar).fold(0.0, f32::max);
+        let bars = (last.ceil() + 16.0).max(100.0) * proj_bar / bar_t;
+        super::scrollbar(ui, over, false, sx, grid_w, bars * bar_w, crate::app::Scroll::PlaylistX);
+        // High visibility: two lighter edges at the top and bottom of the track, around the thumb (spec:
+        // ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility").
+        if crate::high_visibility::on() && over.h >= 6.0 {
+            for (i, hex) in crate::high_visibility::PLAYLIST_EDGES.into_iter().enumerate() {
+                let k = i as f32;
+                ui.c.fill_rect(Rect::new(over.x, over.y + k, over.w, 1.0), t.s(hex));
+                ui.c.fill_rect(Rect::new(over.x, over.bottom() - 1.0 - k, over.w, 1.0), t.s(hex));
+            }
         }
-    }
-    overview(ui, s, over, bars * bar_t);
-    let ruler = ruler_rect(s, grid);
+        overview(ui, s, over, bars * bar_t);
+    });
     ruler_paint(ui, s, &g, ruler, f);
-    ui.c.fill_rect(Rect::new(grid_x + grid_w + 4.0, client.y + 1.0, vbar, client.h), t.scrollbar);
+    let vcol = Rect::new(grid_x + grid_w + 4.0, client.y + 1.0, vbar, client.h);
+    if ui.c.visible(vcol) {
+        ui.c.fill_rect(vcol, t.scrollbar);
+    }
     let vtrack = Rect::new(grid_x + grid_w + 4.0, grid_y, vbar, (r.bottom() - grid_y).max(0.0));
     super::scrollbar(ui, vtrack, true, sy, vtrack.h, g.rows.total(), crate::app::Scroll::PlaylistY);
     if has_markers {
@@ -196,124 +236,276 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Grid background and lines; rows follow the track layout (collapsed groups' members are strips, §6a).
     ui.hit(grid, Action::PlaylistArea, "Arranger");
-    let mut visible = Vec::new();
+    let mut vis_stack = [0u16; 64];
+    let mut vis_len = 0usize;
+    let mut vis_heap: Vec<u16> = Vec::new();
     let mut row = g.track_at(grid.y);
     while row < TRACKS && g.y_of(row) < grid.bottom() {
-        visible.push(row);
+        if !vis_heap.is_empty() {
+            vis_heap.push(row);
+        } else if vis_len < vis_stack.len() {
+            vis_stack[vis_len] = row;
+            vis_len += 1;
+        } else {
+            vis_heap.extend_from_slice(&vis_stack);
+            vis_heap.push(row);
+        }
         row += 1;
     }
-    let gap_of = |row: u16| if g.rows.strip(row) { 1.0 } else { 3.0 };
-    ui.c.push_clip(grid);
-    // Rows, vertical grid tints/lines and row gaps in a single scanline-template pass (bit-exact with fill_rect).
-    let mut bands = Vec::with_capacity(visible.len() * 2 + 1);
-    let mut post_bands = Vec::with_capacity(visible.len());
-    let end = visible.last().map_or(grid.y, |&r| g.y_of(r) + g.rows.height(r));
-    if end < grid.bottom() {
-        bands.push(GridBand { y: end, h: grid.bottom() - end, bg: t.grid_gap });
-    }
-    let gap_line = t.pl_line(t.grid_gap);
-    for &row in &visible {
-        let (y, h) = (g.y_of(row), g.rows.height(row));
-        let gap = gap_of(row);
-        let c = if pl::track_on(&s.session, row) { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
-        let c = if g.rows.strip(row) { c.mix(t.grid_gap, 0.5) } else { c };
-        bands.push(GridBand { y, h: h - gap, bg: c });
-        // Under the gap line, which a theme's line strength may make see-through.
-        bands.push(GridBand { y: y + h - gap, h: gap, bg: t.grid });
-        // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-        post_bands.push(GridBand { y: y + h - gap, h: gap, bg: gap_line });
-    }
-    let mut overlays = Vec::with_capacity(64);
-    let start = pl::start_marker(&s.session);
-    if let Some(p) = start {
-        let x = g.x_of(p as f32).clamp(grid_x, grid.right());
-        if x > grid_x {
-            overlays.push(GridOverlay { x: grid_x, w: x - grid_x, c: t.s(0x000000).with_alpha(70) });
+    let visible: &[u16] = if !vis_heap.is_empty() { &vis_heap } else { &vis_stack[..vis_len] };
+    if ui.c.visible(grid) {
+        let gap_of = |row: u16| if g.rows.strip(row) { 1.0 } else { 3.0 };
+        ui.c.push_clip(grid);
+        // Rows, vertical grid tints/lines and row gaps in a single scanline-template pass (bit-exact with fill_rect).
+        let zero_band = GridBand { y: 0.0, h: 0.0, bg: Color::rgb(0) };
+        let mut bands_stack = [zero_band; 128];
+        let mut bands_len = 0usize;
+        let mut bands_heap: Vec<GridBand> = Vec::new();
+        let mut post_stack = [zero_band; 64];
+        let mut post_len = 0usize;
+        let mut post_heap: Vec<GridBand> = Vec::new();
+        let push_band = |b: GridBand, stack: &mut [GridBand], len: &mut usize, heap: &mut Vec<GridBand>| {
+            if !heap.is_empty() {
+                heap.push(b);
+            } else if *len < stack.len() {
+                stack[*len] = b;
+                *len += 1;
+            } else {
+                heap.extend_from_slice(stack);
+                heap.push(b);
+            }
+        };
+        let pb_y = ui.c.paint_bounds().map(|b| (b.y - 1.0, b.bottom() + 1.0));
+        let gap_line = t.pl_line(t.grid_gap);
+        let end = visible.last().map_or(grid.y, |&r| g.y_of(r) + g.rows.height(r));
+        // When every visible band has bg == t.grid (1 template in fill_grid) and no trailing grid_gap band exists,
+        // `post_bands` overwrites each semi-transparent gap via `PostBandKind::Template(0)` without reading the canvas,
+        // so pushing the underlying gap band into `bands` would write those rows twice.
+        let skip_gap_base = gap_line.a == 255
+            || (end >= grid.bottom()
+                && visible.iter().all(|&row| {
+                    let (y, h) = (g.y_of(row), g.rows.height(row));
+                    pb_y.is_some_and(|(py0, py1)| y + h < py0 || y > py1)
+                        || (pl::track_on(&s.session, row) && !g.rows.strip(row))
+                }));
+        for &row in visible {
+            let (y, h) = (g.y_of(row), g.rows.height(row));
+            if let Some((py0, py1)) = pb_y && (y + h < py0 || y > py1) {
+                continue;
+            }
+            let gap = gap_of(row);
+            let c = if pl::track_on(&s.session, row) { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
+            let c = if g.rows.strip(row) { c.mix(t.grid_gap, 0.5) } else { c };
+            push_band(GridBand { y, h: h - gap, bg: c }, &mut bands_stack, &mut bands_len, &mut bands_heap);
+            // Under the gap line when see-through and not overwritten by single-template post-band.
+            if !skip_gap_base {
+                push_band(GridBand { y: y + h - gap, h: gap, bg: t.grid }, &mut bands_stack, &mut bands_len, &mut bands_heap);
+            }
+            // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
+            push_band(GridBand { y: y + h - gap, h: gap, bg: gap_line }, &mut post_stack, &mut post_len, &mut post_heap);
         }
-    }
-    let bars = pl::Bars::new(&s.session);
-    grid_overlays(ui, s, &g, &bars, start_bar(&bars, start), &mut overlays);
-    ui.c.fill_grid(grid, &bands, &overlays, &post_bands);
-    // Time selection (§7).
-    if let Some((a, b)) = s.playlist.range {
-        let (x0, x1) = (g.x_of(a as f32), g.x_of(b as f32));
-        ui.c.fill_rect(Rect::span(x0, x1, grid.y, grid.bottom()), ui.t.tx(0xffffff).with_alpha(18));
-        ui.c.fill_rect(Rect::new(x0, grid.y, 1.0, grid.h), t.playhead.with_alpha(90));
-        ui.c.fill_rect(Rect::new(x1, grid.y, 1.0, grid.h), t.playhead.with_alpha(90));
-    }
-    // Clips reaching the painted part of the grid (a scrolled-in strip is a small part, see `App::playlist_scrolled`);
-    // a clip draws inside its own rect.
-    let gliding = s.motion.borrow().clips_gliding();
-    let count = pl::clips(&s.session).len();
-    for (i, c) in pl::clips(&s.session).iter().enumerate() {
-        let c = &pl::automation_preview(s, *c);
-        let glide = if gliding { s.motion.borrow_mut().clip_glide(pl::glide_key(i, count)) } else { None };
-        if let Some(at) = glide {
-            clip_gliding(ui, s, &g, i, c, at);
-        } else if ui.c.visible(g.clip_rect(c).outset(2.0)) {
-            clip_paint(ui, s, &g, i, c);
+        if end < grid.bottom() {
+            push_band(GridBand { y: end, h: grid.bottom() - end, bg: t.grid_gap }, &mut bands_stack, &mut bands_len, &mut bands_heap);
         }
-    }
-    stack_edges(ui, s, &g, grid);
-    ripples(ui, s, &g);
-    // Performance mode: the part of the zone the MIDI channel's notes reach (spec: ui/performance-mode.md §3).
-    if let Some((tr, n, a, b)) = crate::perform_ui::grid_area(s) {
-        let (y0, y1) = (g.y_of(tr), g.y_of(tr + n));
-        ui.c.stroke_rrect(Rect::span(g.x_of(a as f32), g.x_of(b as f32), y0, y1), 0.0, 1.0, t.playhead.with_alpha(140));
-    }
-    // Performance mode: a launched clip's zone clip is outlined and filled as far as its pass has played (spec:
-    // ui/performance-mode.md §3).
-    if f.playing && f.song && s.playlist.perf_clip_progress {
-        for (i, k) in crate::perform_ui::progress(s, f.tick.max(0.0) as u32) {
-            let r = g.clip_rect(&pl::clips(&s.session)[i]);
-            ui.c.fill_rect(Rect::new(r.x, r.y, r.w * k, r.h), t.playhead.with_alpha(60));
-            ui.c.stroke_rrect(r, 0.0, 1.0, t.playhead);
+        let bands: &[GridBand] = if !bands_heap.is_empty() { &bands_heap } else { &bands_stack[..bands_len] };
+        let post_bands: &[GridBand] = if !post_heap.is_empty() { &post_heap } else { &post_stack[..post_len] };
+        let zero_ov = GridOverlay { x: 0.0, w: 0.0, c: Color::rgb(0) };
+        let mut ov_stack = [zero_ov; 128];
+        let mut ov_len = 0usize;
+        let mut ov_heap: Vec<GridOverlay> = Vec::new();
+        let mut push_ov = |o: GridOverlay| {
+            if !ov_heap.is_empty() {
+                ov_heap.push(o);
+            } else if ov_len < ov_stack.len() {
+                ov_stack[ov_len] = o;
+                ov_len += 1;
+            } else {
+                ov_heap.extend_from_slice(&ov_stack);
+                ov_heap.push(o);
+            }
+        };
+        let start = pl::start_marker(&s.session);
+        if let Some(p) = start {
+            let x = g.x_of(p as f32).clamp(grid_x, grid.right());
+            if x > grid_x {
+                push_ov(GridOverlay { x: grid_x, w: x - grid_x, c: t.s(0x000000).with_alpha(70) });
+            }
         }
-    }
-    // Overlays.
-    match s.playlist.overlay {
-        Some(Overlay::Marquee(m)) => {
-            ui.c.fill_rect(m, Color::rgb(0xff5050).with_alpha(30));
-            ui.c.stroke_rrect(m, 0.0, 1.0, Color::rgb(0xff6060));
+        let bars = pl::Bars::new(&s.session);
+        grid_overlays(ui, s, &g, &bars, start_bar(&bars, start), &mut push_ov);
+        let overlays: &[GridOverlay] = if !ov_heap.is_empty() { &ov_heap } else { &ov_stack[..ov_len] };
+        ui.c.fill_grid(grid, bands, overlays, post_bands);
+        // Time selection (§7).
+        if let Some((a, b)) = s.playlist.range {
+            let (x0, x1) = (g.x_of(a as f32), g.x_of(b as f32));
+            ui.c.fill_rect(Rect::span(x0, x1, grid.y, grid.bottom()), ui.t.tx(0xffffff).with_alpha(18));
+            ui.c.fill_rect(Rect::new(x0, grid.y, 1.0, grid.h), t.playhead.with_alpha(90));
+            ui.c.fill_rect(Rect::new(x1, grid.y, 1.0, grid.h), t.playhead.with_alpha(90));
         }
-        Some(Overlay::ZoomBox(m)) => {
-            ui.c.fill_rect(m, ui.t.tx(0xffffff).with_alpha(20));
-            ui.c.stroke_rrect(m, 0.0, 1.0, ui.t.tx(0xd0d8dc));
+        // Clips reaching the painted part of the grid (a scrolled-in strip is a small part, see `App::playlist_scrolled`);
+        // a clip draws inside its own rect.
+        let gliding = !ui.paint_only && s.motion.borrow().clips_gliding();
+        let clips = pl::clips(&s.session);
+        let count = clips.len();
+        let has_auto_preview = pl::has_auto_preview(s);
+        let (min_row, max_row, min_tick, max_tick) = if !gliding && !has_auto_preview {
+            match ui.c.paint_bounds() {
+                Some(pb) => {
+                    let y0 = (pb.y - 3.0).max(grid.y);
+                    let y1 = (pb.bottom() + 3.0).min(grid.bottom());
+                    let r0 = g.track_at(y0);
+                    let r1 = g.track_at(y1);
+                    let (t0, t1) = if g.ppt > 0.0 {
+                        let a = ((pb.x - 6.0 - g.grid.x + g.scroll_x) / g.ppt).floor().max(0.0);
+                        let b = ((pb.right() + 6.0 - g.grid.x + g.scroll_x) / g.ppt).ceil().max(0.0);
+                        (a.min(u32::MAX as f32) as u32, b.min(u32::MAX as f32) as u32)
+                    } else {
+                        (0, u32::MAX)
+                    };
+                    (r0, r1, t0, t1)
+                }
+                None => (u16::MAX, 0, u32::MAX, 0),
+            }
+        } else {
+            (0, u16::MAX, 0, u32::MAX)
+        };
+        let mut key_cache = PatKeyCache::new();
+        for (i, c) in clips.iter().enumerate() {
+            if !gliding && !has_auto_preview && (c.track < min_row || c.track > max_row || c.end() < min_tick || c.position > max_tick) {
+                continue;
+            }
+            let c_owned;
+            let c = if has_auto_preview {
+                c_owned = pl::automation_preview(s, *c);
+                &c_owned
+            } else {
+                c
+            };
+            let glide = if gliding { s.motion.borrow_mut().clip_glide(pl::glide_key(i, count)) } else { None };
+            if let Some(at) = glide {
+                clip_gliding(ui, s, &g, i, c, at, &mut key_cache);
+            } else {
+                let full_r = g.clip_rect(c);
+                if ui.c.visible(full_r.outset(2.0)) {
+                    clip_paint(ui, s, &g, i, c, full_r, &mut key_cache);
+                }
+            }
         }
-        Some(Overlay::Slice { tick, t0, t1 }) => {
-            let x = g.x_of(tick as f32);
-            let (y0, y1) = (g.y_of(t0.min(t1)), g.y_of(t0.max(t1)) + g.rows.height(t0.max(t1)) - 3.0);
-            ui.c.fill_rect(Rect::new(x - 0.5, y0, 1.5, y1 - y0), Color::rgb(0xff7a5a));
+        stack_edges(ui, s, &g, grid);
+        ripples(ui, s, &g);
+        // Performance mode: the part of the zone the MIDI channel's notes reach (spec: ui/performance-mode.md §3).
+        if let Some((tr, n, a, b)) = crate::perform_ui::grid_area(s) {
+            let (y0, y1) = (g.y_of(tr), g.y_of(tr + n));
+            ui.c.stroke_rrect(Rect::span(g.x_of(a as f32), g.x_of(b as f32), y0, y1), 0.0, 1.0, t.playhead.with_alpha(140));
         }
-        None => {}
+        // Performance mode: a launched clip's zone clip is outlined and filled as far as its pass has played (spec:
+        // ui/performance-mode.md §3).
+        if f.playing && f.song && s.playlist.perf_clip_progress {
+            for (i, k) in crate::perform_ui::progress(s, f.tick.max(0.0) as u32) {
+                let r = g.clip_rect(&pl::clips(&s.session)[i]);
+                ui.c.fill_rect(Rect::new(r.x, r.y, r.w * k, r.h), t.playhead.with_alpha(60));
+                ui.c.stroke_rrect(r, 0.0, 1.0, t.playhead);
+            }
+        }
+        // Overlays.
+        match s.playlist.overlay {
+            Some(Overlay::Marquee(m)) => {
+                ui.c.fill_rect(m, Color::rgb(0xff5050).with_alpha(30));
+                ui.c.stroke_rrect(m, 0.0, 1.0, Color::rgb(0xff6060));
+            }
+            Some(Overlay::ZoomBox(m)) => {
+                ui.c.fill_rect(m, ui.t.tx(0xffffff).with_alpha(20));
+                ui.c.stroke_rrect(m, 0.0, 1.0, ui.t.tx(0xd0d8dc));
+            }
+            Some(Overlay::Slice { tick, t0, t1 }) => {
+                let x = g.x_of(tick as f32);
+                let (y0, y1) = (g.y_of(t0.min(t1)), g.y_of(t0.max(t1)) + g.rows.height(t0.max(t1)) - 3.0);
+                ui.c.fill_rect(Rect::new(x - 0.5, y0, 1.5, y1 - y0), Color::rgb(0xff7a5a));
+            }
+            None => {}
+        }
+        // Playhead.
+        if f.playing && f.song {
+            let x = g.x_of(f.tick as f32);
+            ui.c.fill_rect(Rect::new(x, grid.y, 1.5, grid.h), t.playhead);
+        }
+        ui.c.pop_clip();
     }
-    // Playhead.
-    if f.playing && f.song {
-        let x = g.x_of(f.tick as f32);
-        ui.c.fill_rect(Rect::new(x, grid.y, 1.5, grid.h), t.playhead);
-    }
-    ui.c.pop_clip();
 
-    // Track headers (§6, §6a).
+    // Track headers (§6, §6a): a part of their own so playhead ticks and horizontal scrolls skip them entirely.
     let heads = Rect::new(head_x, grid_y, head_w, grid.h);
     debug_assert!({
         let p = scroll_parts(s, grid);
         p.ruler == ruler && p.heads == heads && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
     });
-    ui.c.push_clip(heads);
-    for &row in &visible {
-        header(ui, s, &g, row, heads);
-    }
-    // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
-    if f.playing && f.song && s.playlist.perf_track_progress {
-        for (row, k) in crate::perform_ui::track_progress(s, f.tick.max(0.0) as u32) {
-            if visible.contains(&row) {
-                let y = g.y_of(row) + g.rows.height(row) - 6.0;
-                ui.c.fill_rect(Rect::new(head_x + 2.0, y, (head_w - 4.0) * k, 3.0), ui.t.playhead);
+    ui.part(Seg::PlHeads, heads, |ui| {
+        ui.c.push_clip(heads);
+        let lemon = super::lemon(ui);
+        let rad = lk::r_btn(ui.t) + 1.0;
+        let mut bg_rows = [0u16; 64];
+        let mut n_bg = 0usize;
+        if lemon && ui.c.visible(heads) {
+            let mut gap_rects = [Rect::default(); 64];
+            let mut n_gaps = 0usize;
+            for &row in visible {
+                if n_bg == bg_rows.len() || s.playlist.track == row || g.rows.strip(row) {
+                    continue;
+                }
+                let (y, h) = (g.y_of(row), g.rows.height(row));
+                let bh = h - 3.0;
+                if bh < 2.0 * rad || !ui.c.visible(Rect::new(heads.x, y, heads.w, h).outset(1.0)) {
+                    continue;
+                }
+                let info = pl::track_info(&s.session, row);
+                if info.is_some_and(|i| !i.enabled || i.grouped || i.color.is_some())
+                    || pl::track_info(&s.session, row + 1).is_some_and(|x| x.grouped)
+                {
+                    continue;
+                }
+                ui.c.fill_rrect_on_bg(Rect::new(heads.x, y, heads.w, bh), rad, ui.t.track_header, ui.t.window_title);
+                gap_rects[n_gaps] = Rect::new(heads.x, y + bh, heads.w, 3.0);
+                n_gaps += 1;
+                bg_rows[n_bg] = row;
+                n_bg += 1;
+            }
+            if n_gaps > 0 {
+                ui.c.fill_solid_rects(&gap_rects[..n_gaps], ui.t.window_title);
+            }
+            if visible.is_empty() {
+                ui.c.fill_rect(heads, ui.t.window_title);
+            } else {
+                let first_y = g.y_of(visible[0]);
+                if first_y > heads.y {
+                    ui.c.fill_rect(Rect::span(heads.x, heads.right(), heads.y, first_y), ui.t.window_title);
+                }
+                let last = *visible.last().unwrap();
+                let end_y = g.y_of(last) + g.rows.height(last);
+                if end_y < heads.bottom() {
+                    ui.c.fill_rect(Rect::span(heads.x, heads.right(), end_y, heads.bottom()), ui.t.window_title);
+                }
             }
         }
-    }
-    ui.c.pop_clip();
+        let mut bg_cursor = 0usize;
+        for &row in visible {
+            let skip_bg = if bg_cursor < n_bg && bg_rows[bg_cursor] == row {
+                bg_cursor += 1;
+                true
+            } else {
+                false
+            };
+            header(ui, s, &g, row, heads, skip_bg);
+        }
+        // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
+        if f.playing && f.song && s.playlist.perf_track_progress {
+            for (row, k) in crate::perform_ui::track_progress(s, f.tick.max(0.0) as u32) {
+                if visible.contains(&row) {
+                    let y = g.y_of(row) + g.rows.height(row) - 6.0;
+                    ui.c.fill_rect(Rect::new(head_x + 2.0, y, (head_w - 4.0) * k, 3.0), ui.t.playhead);
+                }
+            }
+        }
+        ui.c.pop_clip();
+    });
     resize_zones(ui, s, Win::Playlist, outer);
 }
 
@@ -396,7 +588,18 @@ fn source_icon(s: &State, src: ClipSource, kind: PickKind) -> Icon {
 /// Picker panel: kind tabs, then the list of clip sources of that kind (§1).
 fn picker(ui: &mut Ui, s: &State, p: Rect) {
     let t = ui.t;
+    let cur = pl::source(s);
+    // spec: ui/playlist.md §1a (picker panel, measured from FL): framed list + 15 px scroll bar, 19 px footer with "+".
+    let bottom = p.bottom() - FOOT_H;
+    let mut top = p.y + 44.0;
+    let show_pat_filter = s.playlist.picker == PickKind::Pattern
+        && (*crate::patterns::picker_filter(s) != crate::patterns::PatternFilter::All
+            || s.session.project.patterns.iter().any(|p| p.group.is_some()));
+    let bx_top = if show_pat_filter { top + 24.0 } else { top };
+    let bx = Rect::span(p.x, p.right() - 6.0, bx_top, bottom);
+    ui.c.set_cover((bx.h >= 8.0).then_some(bx));
     ui.c.fill_rect(p, t.picker);
+    ui.c.set_cover(None);
     for (i, (kind, hint)) in [(PickKind::Pattern, "Patterns (right-click for groups)"), (PickKind::Audio, "Audio clips"), (PickKind::Automation, "Automation clips")].into_iter().enumerate() {
         let icon = kind_icon(kind);
         let cx = p.x + 23.0 + 47.0 * i as f32;
@@ -405,28 +608,28 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
         let on = s.playlist.picker == kind;
         icons::draw(ui.c, icon, Rect::new(cx - 10.0, p.y + 15.0, 20.0, 20.0), if on { t.glyph } else if hov { t.text } else { t.text_faint });
     }
-    let items: Vec<ClipSource> = pick_items(s);
-    let cur = pl::source(s);
-    // spec: ui/playlist.md §1a (picker panel, measured from FL): framed list + 15 px scroll bar, 19 px footer with "+".
-    let bottom = p.bottom() - FOOT_H;
-    let mut top = p.y + 44.0;
-    if s.playlist.picker == PickKind::Pattern {
+    if show_pat_filter {
         let filter = crate::patterns::picker_filter(s);
-        if *filter != crate::patterns::PatternFilter::All || !crate::patterns::groups(s).is_empty() {
-            let field = Rect::span(p.x + 2.0, p.right() - 8.0, top, top + 21.0);
-            let hot = ui.hit(field, Action::PlPatternGroups, "Filter patterns by group");
-            os_ui::kit::button(ui.c, t, field, os_ui::kit::State::hover(hot));
-            ui.c.text_clip(Font::new(13), field.x + 7.0, field.y + 2.0, field.w - 23.0, t.text, filter.label());
-            ui.c.text_mid(Font::new(13), field.right() - 14.0, field.cy(), t.text_dim, "▾");
-            top = field.bottom() + 3.0;
-        }
+        let field = Rect::span(p.x + 2.0, p.right() - 8.0, top, top + 21.0);
+        let hot = ui.hit(field, Action::PlPatternGroups, "Filter patterns by group");
+        os_ui::kit::button(ui.c, t, field, os_ui::kit::State::hover(hot));
+        ui.c.text_clip(Font::new(13), field.x + 7.0, field.y + 2.0, field.w - 23.0, t.text, filter.label());
+        ui.c.text_mid(Font::new(13), field.right() - 14.0, field.cy(), t.text_dim, "▾");
+        top = field.bottom() + 3.0;
     }
-    let bx = Rect::span(p.x, p.right() - 6.0, top, bottom);
+    let _ = top;
     if bx.h < 8.0 {
         return;
     }
-    ui.c.fill_rect(bx, ui.t.s(0x131718));
+    let mut items_stack = [ClipSource::Pattern(0); 64];
+    let mut items_len = 0usize;
+    let mut items_heap: Vec<ClipSource> = Vec::new();
+    pick_items_into(s, &mut items_stack, &mut items_len, &mut items_heap);
+    let items: &[ClipSource] = if !items_heap.is_empty() { &items_heap } else { &items_stack[..items_len] };
     let list = Rect::span(bx.x + 1.0, bx.right() - 16.0, bx.y + 1.0, bx.bottom() - 1.0);
+    ui.c.set_cover(Some(list));
+    ui.c.fill_rect(bx, ui.t.s(0x131718));
+    ui.c.set_cover(None);
     ui.c.fill_rect(list, ui.t.s(0x202527));
     ui.hit(list, Action::PlPickList, "");
     // Each list keeps its own item size (a right-drag on the scroll bar, spec: ui/scroll-bars.md §3).
@@ -435,7 +638,7 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
     let scroll = s.playlist.pick_scroll.min((total - list.h).max(0.0)).max(0.0);
     ui.c.push_clip(list);
     let mut y = list.y + 3.0 - scroll;
-    for src in items {
+    for &src in items {
         if y > list.bottom() {
             break;
         }
@@ -449,6 +652,10 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
         let title = if tall { Rect::new(row.x, row.y, row.w, PICK_TITLE) } else { row };
         let body = if tall { Rect::span(row.x + 3.0, row.right() - 3.0, title.bottom(), row.bottom() - 3.0) } else { row.inset(3.0) };
         let hov = ui.hit_in(list, row, Action::PlPick(src), "Select clip source (right-click for its menu)");
+        if !ui.c.visible(row.outset(1.0)) {
+            y += pitch;
+            continue;
+        }
         let filled = pick_used(s, src);
         let k = if hov { 0.05 } else { 0.0 };
         let lemon = super::lemon(ui);
@@ -490,7 +697,8 @@ fn picker(ui: &mut Ui, s: &State, p: Rect) {
         icons::draw(ui.c, source_icon(s, src, pl::source_kind(&s.session, src)), Rect::new(row.x + 4.0, title.cy() - 6.0, 12.0, 12.0), ic);
         let nf = Font::new(14);
         let ty = title.cy() - ui.c.cap_mid(nf);
-        ui.c.text_clip(nf, row.x + 20.0, ty, row.w - 23.0, ic, &pl::source_name(&s.session, src));
+        let name = source_name_ref(&s.session, src);
+        ui.c.text_clip(nf, row.x + 20.0, ty, row.w - 23.0, ic, &name);
         if src == cur {
             let ax = list.x - 1.0;
             let mark = if lemon { ui.t.accent } else { Color::rgb(0xe64363) };
@@ -540,10 +748,106 @@ fn classic_pick_bar(ui: &mut Ui, tr: Rect, scroll: f32, view: f32, total: f32) {
     };
     ui.c.fill_rect(th.inset(1.0), face);
     ui.c.fill_rect(Rect::new(th.cx() - 1.0, th.cy() - 2.5, 2.0, 5.0), ui.t.s(0x000000));
-    ui.bars.push(crate::app::Bar { target: crate::app::Scroll::PlPick, track: tr, vertical: true, max, view, thumb });
+    if !ui.paint_only {
+        ui.bars.push(crate::app::Bar { target: crate::app::Scroll::PlPick, track: tr, vertical: true, max, view, thumb });
+    }
 }
 
 const FOOT_H: f32 = 19.0;
+
+/// Zero-allocation version of [`pick_items`] writing into a caller-supplied stack buffer (overflowing to `heap`).
+fn pick_items_into(s: &State, stack: &mut [ClipSource], len: &mut usize, heap: &mut Vec<ClipSource>) {
+    let mut push = |src: ClipSource| {
+        if !heap.is_empty() {
+            heap.push(src);
+        } else if *len < stack.len() {
+            stack[*len] = src;
+            *len += 1;
+        } else {
+            heap.extend_from_slice(stack);
+            heap.push(src);
+        }
+    };
+    match s.playlist.picker {
+        PickKind::Pattern => {
+            // Fast O(1) deduplicating bitset for pattern numbers 0..1024 (zero heap alloc and zero sort for 99.9% of songs).
+            let mut bits = [0u64; 16];
+            let mut hi_heap: Vec<u16> = Vec::new();
+            let mut mark = |n: u16| {
+                let idx = usize::from(n);
+                if idx < 1024 {
+                    bits[idx >> 6] |= 1u64 << (idx & 63);
+                } else {
+                    hi_heap.push(n);
+                }
+            };
+            for p in &s.session.project.patterns {
+                if crate::patterns::used(p) {
+                    mark(p.number);
+                }
+            }
+            for c in pl::clips(&s.session) {
+                if let ClipSource::Pattern(n) = c.source {
+                    mark(n);
+                }
+            }
+            if let Some(ClipSource::Pattern(n)) = s.playlist.source {
+                mark(n);
+            }
+            let filter = crate::patterns::picker_filter(s);
+            let mut emit_num = |n: u16| {
+                let keep = match filter {
+                    crate::patterns::PatternFilter::All => true,
+                    crate::patterns::PatternFilter::Ungrouped => s.session.project.pattern(n).and_then(|p| p.group.as_deref()).is_none(),
+                    crate::patterns::PatternFilter::Group(name) => s.session.project.pattern(n).and_then(|p| p.group.as_deref()) == Some(name.as_str()),
+                };
+                if keep {
+                    push(ClipSource::Pattern(n));
+                }
+            };
+            for (word_i, &word) in bits.iter().enumerate() {
+                let mut w = word;
+                while w != 0 {
+                    let tz = w.trailing_zeros();
+                    emit_num(((word_i << 6) as u16) + tz as u16);
+                    w &= w - 1;
+                }
+            }
+            if !hi_heap.is_empty() {
+                hi_heap.sort_unstable();
+                let mut prev: Option<u16> = None;
+                for n in hi_heap {
+                    if prev != Some(n) {
+                        prev = Some(n);
+                        emit_num(n);
+                    }
+                }
+            }
+            drop(emit_num);
+            drop(push);
+            if *len == 0 && heap.is_empty() && *filter == crate::patterns::PatternFilter::All {
+                if !stack.is_empty() {
+                    stack[0] = ClipSource::Pattern(1);
+                    *len = 1;
+                } else {
+                    heap.push(ClipSource::Pattern(1));
+                }
+            }
+        }
+        PickKind::Audio => {
+            for c in &s.session.project.channels {
+                if c.kind == os_model::ChannelKind::AudioClip {
+                    push(ClipSource::Channel(c.index));
+                }
+            }
+        }
+        PickKind::Automation => {
+            for a in &s.session.project.automations {
+                push(ClipSource::Channel(a.channel));
+            }
+        }
+    }
+}
 
 /// Sources listed in the picker: used patterns only (scrolling the selector must not add rows).
 pub fn pick_items(s: &State) -> Vec<ClipSource> {
@@ -585,34 +889,61 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
     match (pl::source_kind(&s.session, src), src) {
         (PickKind::Pattern, ClipSource::Pattern(n)) => {
             let Some(p) = s.session.project.pattern(n) else { return };
+            if p.notes.is_empty() {
+                return;
+            }
+            let Some(area) = ui.c.paint_bounds() else { return };
+            let (x_min, x_max) = (area.x.max(r.x), area.right().min(r.right()));
+            if x_min > x_max {
+                return;
+            }
             let len = crate::piano::pattern_length(&s.session, n).max(1) as f32;
-            let lo = p.notes.iter().map(|n| n.key).min().unwrap_or(0);
-            let hi = p.notes.iter().map(|n| n.key).max().unwrap_or(0);
+            let (lo, hi) = p.notes.iter().fold((u16::MAX, 0u16), |(lo, hi), n| (lo.min(n.key), hi.max(n.key)));
             let span = f32::from(hi - lo + 1).max(6.0);
             let c = if tall { cc(t, NOTE) } else { t.s(0x5a6268) };
+            let step = s.session.project.ppq as u32 / 4;
+            let inv_len_w = r.w / len;
+            let inv_span_h = (r.h - 2.0) / span;
+            let mut batch = [Rect::default(); 128];
+            let mut n_batch = 0usize;
             for note in &p.notes {
-                let x = r.x + note.position as f32 / len * r.w;
-                let w = (note.length.max(s.session.project.ppq as u32 / 4) as f32 / len * r.w).max(2.0);
-                let y = r.bottom() - 2.0 - f32::from(note.key - lo + 1) / span * (r.h - 2.0);
-                ui.c.fill_rect(Rect::new(x, y, w.min(r.right() - x).max(0.0), 2.0), c);
+                let x = r.x + note.position as f32 * inv_len_w;
+                if x > x_max {
+                    continue;
+                }
+                let w = (note.length.max(step) as f32 * inv_len_w).max(2.0);
+                let rw = w.min(r.right() - x).max(0.0);
+                if x + rw < x_min {
+                    continue;
+                }
+                let y = r.bottom() - 2.0 - f32::from(note.key - lo + 1) * inv_span_h;
+                batch[n_batch] = Rect::new(x, y, rw, 2.0);
+                n_batch += 1;
+                if n_batch == batch.len() {
+                    ui.c.fill_solid_rects(&batch, c);
+                    n_batch = 0;
+                }
+            }
+            if n_batch > 0 {
+                ui.c.fill_solid_rects(&batch[..n_batch], c);
             }
         }
         (PickKind::Audio, ClipSource::Channel(ch)) if tall => {
             let Some(path) = s.session.project.channel(ch).and_then(|c| c.sample_path.clone()) else { return };
             let Some(w) = s.session.samples.wave(&s.session.settings, &path) else { return };
-            if w.peaks.is_empty() {
+            if w.is_empty() {
                 return;
             }
             // The whole sample: each pixel column spans its peaks' minimum to maximum.
             let wave = pl::clip_tint(&s.session, src).map(rgb).map_or(cc(t, WAVE), |c| offset(c, 80));
             let (mid, amp) = (r.cy(), r.h / 2.0 - 1.0);
             let n = r.w.floor().max(1.0) as usize;
-            let per = w.peaks.len() as f32 / n as f32;
+            let per = w.len() as f32 / n as f32;
             let (mut top, mut bottom) = (Vec::with_capacity(n), Vec::with_capacity(n));
             for i in 0..n {
                 let a = (i as f32 * per) as usize;
-                let b = (((i + 1) as f32 * per) as usize).clamp(a + 1, w.peaks.len());
-                let (lo, hi) = w.peaks[a.min(w.peaks.len() - 1)..b].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &(x, y)| (lo.min(x), hi.max(y)));
+                let b = (((i + 1) as f32 * per) as usize).clamp(a + 1, w.len());
+                let (lo, hi) = w.range_minmax(a.min(w.len() - 1), b);
                 let x = r.x + i as f32 + 0.5;
                 top.push((x, mid - hi.clamp(-1.0, 1.0) * amp - 0.35));
                 bottom.push((x, mid - lo.clamp(-1.0, 1.0) * amp + 0.35));
@@ -647,14 +978,34 @@ fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
     let cs = pl::clips(&s.session);
     let k = over.w / total_ticks.max(1.0);
     if !cs.is_empty() {
-        let top = cs.iter().map(|c| c.track).min().unwrap_or(0);
-        let bottom = cs.iter().map(|c| c.track).max().unwrap_or(0);
+        let (mut top, mut bottom) = (u16::MAX, 0u16);
+        for c in cs {
+            top = top.min(c.track);
+            bottom = bottom.max(c.track);
+        }
         let span = f32::from(bottom - top + 1).max(1.0);
         let row_h = ((over.h - 6.0) / span).clamp(1.0, 3.0);
+        let scale_y = (over.h - 6.0) / span;
+        let def_col = ui.t.clip.shade(0.2).with_alpha(170);
+        let mut batch = [Rect::default(); 64];
+        let mut batch_len = 0usize;
+        let mut batch_col = def_col;
         for c in cs {
-            let col = pl::source_color(&s.session, c.source).map(rgb).unwrap_or(ui.t.clip).shade(0.2);
-            let y = over.y + 3.0 + f32::from(c.track - top) / span * (over.h - 6.0);
-            ui.c.fill_rect(Rect::new(over.x + c.position as f32 * k, y, (c.length as f32 * k).max(1.0), row_h), col.with_alpha(170));
+            let col = match pl::source_color(&s.session, c.source) {
+                Some(sc) => rgb(sc).shade(0.2).with_alpha(170),
+                None => def_col,
+            };
+            if batch_len > 0 && (col != batch_col || batch_len == batch.len()) {
+                ui.c.fill_solid_rects(&batch[..batch_len], batch_col);
+                batch_len = 0;
+            }
+            batch_col = col;
+            let y = over.y + 3.0 + f32::from(c.track - top) * scale_y;
+            batch[batch_len] = Rect::new(over.x + c.position as f32 * k, y, (c.length as f32 * k).max(1.0), row_h);
+            batch_len += 1;
+        }
+        if batch_len > 0 {
+            ui.c.fill_solid_rects(&batch[..batch_len], batch_col);
         }
     }
     // A flag per time marker (§7a "Look"): a 5 x 5 px right triangle with its upright edge on the marker's place, in its
@@ -682,8 +1033,11 @@ fn start_bar(bars: &pl::Bars, start: Option<u32>) -> i32 {
 /// Bar numbers, time selection, song position (§7).
 fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     let t = ui.t;
-    ui.c.fill_rect(ruler, t.ruler);
     ui.hit(ruler, Action::PlRuler, "Song position (right-drag: time selection)");
+    if !ui.c.visible(ruler) {
+        return;
+    }
+    ui.c.fill_rect(ruler, t.ruler);
     ui.c.push_clip(ruler);
     if let Some((a, b)) = s.playlist.range {
         ui.c.fill_rect(Rect::span(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom()), t.playhead.with_alpha(60));
@@ -701,25 +1055,36 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     let every = label_step(s.session.project.bar_ticks() as f32 * g.ppt);
     // From the bars whose numbers still reach into view (a number is up to ~40 px wide): which labels are drawn must
     // not depend on the scroll position, or a scrolled ruler would differ from a repainted one.
-    let t0 = ((g.scroll_x - 48.0) / g.ppt).max(0.0) as u32;
-    let t1 = ((g.scroll_x + ruler.w) / g.ppt).max(0.0) as u32 + 1;
-    for (b, tick, _) in bars.lines(t0, t1) {
-        let n = b - sb;
-        if n < 0 || n % every != 0 {
-            continue;
-        }
-        let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
-        let size = if n % (every * 4) == 0 { 15.0 } else { 13.0 };
-        // Along the ruler's bottom 17 px (all of it unless thin scroll bars made it taller).
-        ui.c.text(super::fnt(size), x + 2.0, ruler.bottom() - 17.0 + (16.0 - size), t.ruler_text, &format!("{}", n + 1));
+    if let Some(pb) = ui.c.paint_bounds() {
+        let lo_x = (pb.x - ruler.x - 48.0).max(-48.0);
+        let hi_x = (pb.right() - ruler.x + 2.0).min(ruler.w);
+        let t0 = ((g.scroll_x + lo_x) / g.ppt).max(0.0) as u32;
+        let t1 = ((g.scroll_x + hi_x) / g.ppt).max(0.0) as u32 + 1;
+        let mut num_buf = [0u8; 16];
+        bars.for_each_line(t0, t1, |b, tick, _| {
+            let n = b - sb;
+            if n < 0 || n % every != 0 {
+                return;
+            }
+            let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
+            if !ui.c.visible(Rect::new(x, ruler.y, 48.0, ruler.h)) {
+                return;
+            }
+            let size = if n % (every * 4) == 0 { 15.0 } else { 13.0 };
+            let label = fmt_i32(n + 1, &mut num_buf);
+            // Along the ruler's bottom 17 px (all of it unless thin scroll bars made it taller).
+            ui.c.text(super::fnt(size), x + 2.0, ruler.bottom() - 17.0 + (16.0 - size), t.ruler_text, label);
+        });
     }
     // Song position: a flag ◤ on the playhead while playing the song, else on the start position (§7: its left edge
     // on the position, its top along the ruler's top).
     let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
     let x = g.x_of(tick);
     let (y0, k) = (ruler.y + 0.5, 9.0);
-    ui.c.fill_polygon(&[(x - 0.5, y0 - 0.5), (x + k + 1.0, y0 - 0.5), (x - 0.5, y0 + k + 1.0)], t.s(0x0b1114));
-    ui.c.fill_polygon(&[(x, y0), (x + k, y0), (x, y0 + k)], t.playhead);
+    if ui.c.visible(Rect::new(x - 1.0, y0 - 1.0, k + 2.0, k + 2.0)) {
+        ui.c.fill_polygon(&[(x - 0.5, y0 - 0.5), (x + k + 1.0, y0 - 0.5), (x - 0.5, y0 + k + 1.0)], t.s(0x0b1114));
+        ui.c.fill_polygon(&[(x, y0), (x + k, y0), (x, y0 + k)], t.playhead);
+    }
     ui.c.pop_clip();
 }
 
@@ -734,8 +1099,11 @@ fn label_step(bar_w: f32) -> i32 {
 
 fn markers_paint(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
     let t = ui.t;
-    ui.c.fill_rect(lane, t.ruler.shade(0.03));
     ui.hit(lane, Action::PlMarkers, "Time marker (click: song position, drag moves, right-click: menu)");
+    if !ui.c.visible(lane) {
+        return;
+    }
+    ui.c.fill_rect(lane, t.ruler.shade(0.03));
     ui.c.push_clip(lane);
     // A tab per marker (§7a): flat left edge on its position, rounded top-right corner, slanted right edge; its action's
     // icon, then its name.
@@ -830,7 +1198,7 @@ pub fn marker_label(m: &TimeMarker) -> String {
 
 /// Vertical lines: grid units (dim), beats, bars (bright); every fourth bar group tinted, counted from bar `sb` (the
 /// Start marker's, §7a).
-fn grid_overlays(ui: &Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, out: &mut Vec<GridOverlay>) {
+fn grid_overlays(ui: &Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, out: &mut impl FnMut(GridOverlay)) {
     let t = ui.t;
     let grid = g.grid;
     let bar_w = g.bar_w;
@@ -852,27 +1220,46 @@ fn grid_overlays(ui: &Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, out: &
     let ref_t = g.ppq * 4;
     // Content x of `tick` (`PGeom::xs`): the same exact products as bars counted from 0 in 4/4.
     let tick_x = |tick: u32, d: f32| g.xs(f64::from(tick) * f64::from(bar_w) / f64::from(ref_t) + f64::from(d));
-    let t0 = (g.scroll_x / g.ppt).max(0.0) as u32;
-    let t1 = ((g.scroll_x + grid.w) / g.ppt).max(0.0) as u32 + 1;
-    for (b, at, len) in bars.lines(t0, t1) {
+    let (lo_x, hi_x) = match ui.c.paint_bounds() {
+        Some(pb) => ((pb.x - grid.x - bar_stroke - 2.0).max(0.0), (pb.right() - grid.x + bar_stroke + 2.0).min(grid.w)),
+        None => return,
+    };
+    if lo_x >= hi_x {
+        return;
+    }
+    let raw_t0 = ((g.scroll_x + lo_x) / g.ppt).max(0.0) as u32;
+    // Step back by `bar_step` bars so multi-bar alt tints starting left of `lo_x` still cover `lo_x`.
+    let t0 = raw_t0.saturating_sub(s.session.project.bar_ticks().saturating_mul(bar_step as u32));
+    let t1 = ((g.scroll_x + hi_x) / g.ppt).max(0.0) as u32 + 1;
+    let clip_x0 = grid.x + lo_x;
+    let clip_x1 = grid.x + hi_x;
+    bars.for_each_line(t0, t1, |b, at, len| {
         if b.rem_euclid(bar_step) != 0 {
-            continue;
+            return;
         }
         let x = tick_x(at, 0.0);
         if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
             let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            out.push(GridOverlay { x, w: tick_x(next, 0.0) - x, c: alt_tint });
+            let w = tick_x(next, 0.0) - x;
+            if x + w > clip_x0 && x < clip_x1 {
+                out(GridOverlay { x, w, c: alt_tint });
+            }
         }
         if bar_step == 1 && unit_t < ref_t {
             let mut q = 1;
             while q * unit_t < len {
-                let c = if (q * unit_t) % g.ppq == 0 { beat } else { sub_beat };
-                out.push(GridOverlay { x: tick_x(at, q as f32 * unit), w: stroke, c });
+                let lx = tick_x(at, q as f32 * unit);
+                if lx + stroke > clip_x0 && lx < clip_x1 {
+                    let c = if (q * unit_t) % g.ppq == 0 { beat } else { sub_beat };
+                    out(GridOverlay { x: lx, w: stroke, c });
+                }
                 q += 1;
             }
         }
-        out.push(GridOverlay { x, w: bar_stroke, c: bar_line });
-    }
+        if x + bar_stroke > clip_x0 && x < clip_x1 {
+            out(GridOverlay { x, w: bar_stroke, c: bar_line });
+        }
+    });
 }
 
 /// `c` with `d` added to each component, clamped (spec: ui/playlist.md §2, "Channel-colour rule").
@@ -883,7 +1270,7 @@ fn offset(c: Color, d: i16) -> Color {
 
 /// A clip on its way to where the magnet put it: its left edge, right edge and top are `at` px from their places
 /// (spec: ui/animations.md §4.10). Only the drawing moves: the clip is already there.
-fn clip_gliding(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, (left, right, down): (f32, f32, f32)) {
+fn clip_gliding(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, (left, right, down): (f32, f32, f32), key_cache: &mut PatKeyCache) {
     let r = g.clip_rect(c);
     let drawn = Rect::span(r.x + left, r.right() + right, r.y + down, r.bottom() + down);
     s.motion.borrow_mut().live(r.union(&drawn).outset(2.0).intersect(&g.grid));
@@ -894,15 +1281,21 @@ fn clip_gliding(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, (left, ri
     at.scroll_y -= down;
     if (left - right).abs() < 0.01 {
         at.scroll_x -= left;
-        clip_paint(ui, s, &at, i, c);
+        let full_r = at.clip_rect(c);
+        clip_paint(ui, s, &at, i, c, full_r, key_cache);
     } else {
-        clip_paint(ui, s, &at, i, &pl::with_edges(&s.session, g, c, left, right));
+        let adjusted = pl::with_edges(&s.session, g, c, left, right);
+        let full_r = at.clip_rect(&adjusted);
+        clip_paint(ui, s, &at, i, &adjusted, full_r, key_cache);
     }
 }
 
 /// Deleted clips rippling away (spec: ui/animations.md §4.10): a rounded shape in the clip's title colour, lifted
 /// toward white, whose fill fades quickly while its outline grows a little and fades slowly.
 fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
+    if ui.paint_only {
+        return;
+    }
     let list = s.motion.borrow_mut().ripples();
     if list.is_empty() {
         return;
@@ -949,40 +1342,114 @@ fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
 fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
     const LAYER: f32 = 3.0;
     const MOST: usize = 3;
-    let t = ui.t;
-    // Clips in view, by track, in painting order (a collapsed group's strip shows none).
-    let mut tracks: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
-    for c in pl::clips(&s.session).iter().filter(|c| !g.rows.strip(c.track)) {
+    let Some(pb) = ui.c.paint_bounds() else { return };
+    let clips = pl::clips(&s.session);
+    if clips.len() < 2 {
+        return;
+    }
+    // Stage 1: zero-alloc visibility pre-check. A visible stack edge inside [vis_x0, vis_x1] requires two
+    // overlapping clips on the same track that BOTH intersect [vis_x0, vis_x1] and [vis_y0, vis_y1].
+    let vis_y0 = (pb.y - 1.0).max(grid.y);
+    let vis_y1 = (pb.bottom() + LAYER * MOST as f32 + 1.0).min(grid.bottom());
+    let vis_x0 = (pb.x - 1.0).max(grid.x);
+    let vis_x1 = (pb.right() + 1.0).min(grid.right());
+    if vis_y0 >= vis_y1 || vis_x0 >= vis_x1 {
+        return;
+    }
+    let min_row = g.track_at(vis_y0);
+    let max_row = g.track_at(vis_y1);
+    let (min_tick, max_tick) = if g.ppt > 0.0 {
+        let t0 = ((vis_x0 - 6.0 - g.grid.x + g.scroll_x) / g.ppt).floor().max(0.0);
+        let t1 = ((vis_x1 + 6.0 - g.grid.x + g.scroll_x) / g.ppt).ceil().max(0.0);
+        (t0.min(u32::MAX as f32) as u32, t1.min(u32::MAX as f32) as u32)
+    } else {
+        (0, u32::MAX)
+    };
+    let mut vis_stack: [(u16, Rect); 32] = [(0, Rect::default()); 32];
+    let mut n_vis = 0usize;
+    let mut vis_overflow: Vec<(u16, Rect)> = Vec::new();
+    let mut has_overlap = false;
+    for c in clips {
+        if c.track < min_row || c.track > max_row || c.end() < min_tick || c.position > max_tick || g.rows.strip(c.track) {
+            continue;
+        }
         let r = g.clip_rect(c);
-        if r.right() > grid.x && r.x < grid.right() && r.bottom() > grid.y && r.y < grid.bottom() {
-            tracks.entry(c.track).or_default().push(r);
+        if r.bottom() <= vis_y0 || r.y >= vis_y1 || r.right() <= vis_x0 || r.x >= vis_x1 {
+            continue;
+        }
+        let slice = if !vis_overflow.is_empty() { &vis_overflow[..] } else { &vis_stack[..n_vis] };
+        for &(tr, prev) in slice {
+            if tr == c.track && r.x.max(prev.x) + 1.0 <= r.right().min(prev.right()) - 2.0 {
+                has_overlap = true;
+                break;
+            }
+        }
+        if has_overlap {
+            break;
+        }
+        if !vis_overflow.is_empty() {
+            vis_overflow.push((c.track, r));
+        } else if n_vis < vis_stack.len() {
+            vis_stack[n_vis] = (c.track, r);
+            n_vis += 1;
+        } else {
+            vis_overflow.extend_from_slice(&vis_stack);
+            vis_overflow.push((c.track, r));
         }
     }
+    if !has_overlap {
+        return;
+    }
+    // Stage 2: exact overlap pass (only reached when overlapping clips actually exist in view) so off-screen
+    // overlaps on the same clip still contribute to its layer count.
+    let mut items: Vec<(u16, Rect)> = Vec::with_capacity(n_vis + 8);
+    for c in clips {
+        if c.track < min_row || c.track > max_row || g.rows.strip(c.track) {
+            continue;
+        }
+        let r = g.clip_rect(c);
+        if r.bottom() <= vis_y0 || r.y >= vis_y1 {
+            continue;
+        }
+        items.push((c.track, r));
+    }
+    let t = ui.t;
     let (rim, face) = (cc(t, CLIP_BORDER), cc(t, TITLE_TOP));
-    for rects in tracks.values().filter(|v| v.len() > 1) {
-        for (a, r) in rects.iter().enumerate() {
-            let mut layer = 0;
-            for under in rects[..a].iter().rev() {
-                let (x0, x1) = (r.x.max(under.x) + 1.0, r.right().min(under.right()) - 1.0);
-                if x1 - x0 < 1.0 {
-                    continue;
-                }
-                layer += 1;
+    for (a, &(tr, r)) in items.iter().enumerate() {
+        if r.right() <= vis_x0 || r.x >= vis_x1 {
+            continue;
+        }
+        let mut layer = 0;
+        for &(utr, under) in items[..a].iter().rev() {
+            if utr != tr {
+                continue;
+            }
+            let (x0, x1) = (r.x.max(under.x) + 1.0, r.right().min(under.right()) - 1.0);
+            if x1 - x0 < 1.0 {
+                continue;
+            }
+            layer += 1;
+            if x1 > vis_x0 && x0 < vis_x1 {
                 let y = r.y - LAYER * layer as f32;
                 ui.c.fill_rect(Rect::new(x0, y, x1 - x0, 1.0), rim);
                 ui.c.fill_rect(Rect::new(x0, y + 1.0, x1 - x0, LAYER - 1.0), face);
-                if layer == MOST {
-                    break;
-                }
+            }
+            if layer == MOST {
+                break;
             }
         }
     }
 }
 
-fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
+#[allow(clippy::too_many_arguments)]
+fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, full_r: Rect, key_cache: &mut PatKeyCache) {
     let t = ui.t;
-    let (r, clip_x) = g.clip_draw_rect(c);
-    let full_w = g.clip_rect(c).w;
+    const FAR: f64 = 2048.0;
+    let clip_x = g.x64(f64::from(c.position));
+    let x0 = clip_x.max(f64::from(g.grid.x) - FAR);
+    let x1 = (clip_x + f64::from(full_r.w)).min(f64::from(g.grid.right()) + FAR);
+    let r = Rect::new(x0 as f32, full_r.y, (x1 - x0).max(0.0) as f32, full_r.h);
+    let full_w = full_r.w;
     // On a collapsed group's strip a clip is a bar in its colour (§6a).
     if g.rows.strip(c.track) {
         let col = if s.playlist.sel.contains(&i) {
@@ -1000,10 +1467,11 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     }
     let kind = pl::source_kind(&s.session, c.source);
     let selected = s.playlist.sel.contains(&i);
-    let track_on = pl::track_on(&s.session, c.track);
+    let track_info = pl::track_info(&s.session, c.track);
+    let track_on = track_info.is_none_or(|tr| tr.enabled);
     let dim = |col: Color| if track_on { col } else { col.mix(t.grid, 0.5) };
     // Body colour: the track's colour, else the source's (§2 "Body colour source").
-    let color = pl::track_info(&s.session, c.track).and_then(|t| t.color).or_else(|| pl::source_color(&s.session, c.source)).map(rgb);
+    let color = track_info.and_then(|tr| tr.color).or_else(|| pl::source_color(&s.session, c.source)).map(rgb);
     let darken = |c: Color| c.mix(ui.t.s(0x000000), 0.55);
     let tint = pl::clip_tint(&s.session, c.source).map(rgb);
 
@@ -1032,16 +1500,59 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     let side = if narrow { 0.0 } else { 1.0 };
     let inner = Rect::new(r.x + side, r.y + 1.0, (r.w - 2.0 * side).max(1.0), r.h - 2.0);
     let title_h = TITLE_H - 2.0;
-    let body_r = g.body(c);
-    let body_r = Rect::new(inner.x, body_r.y, inner.w, inner.bottom() - body_r.y);
+    let body_y = full_r.y + TITLE_H;
+    let body_r = Rect::new(inner.x, body_y, inner.w, inner.bottom() - body_y);
     // The content is measured from the body's true edges (the drawn ones may be pulled in, `clip_draw_rect`).
     let body_at = Body { r: body_r, x: clip_x + f64::from(side), w: f64::from((full_w - 2.0 * side).max(1.0)) };
     let ir = (lk::r_btn(t) - 1.0).min(inner.w / 2.0).min(inner.h / 2.0);
     if kind == PickKind::Automation {
         // One see-through fill: the outline under it is see-through too, and two would darken the clip behind.
-        if lemon {
+        let top_c = dim(top);
+        let body_see = see(dim(body));
+        let pad = ir.ceil();
+        if lemon
+            && top_c.a == 255
+            && body_r.h > pad
+            && inner.w > 2.0 * pad + 2.0
+            && inner.h > 2.0 * pad + 2.0
+            && body_r.y >= inner.y + pad
+        {
+            // Punch out the opaque interior from the translucent outline, then replace translucent body over opaque
+            // `top_c` with the exact pre-blended opaque color (only the 2 bottom `pad x pad` corners stay translucent).
+            let out_rad = lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0);
+            let inner_cov = inner.inset(pad);
+            ui.c.set_cover(Some(inner_cov));
+            ui.c.fill_rrect(r, out_rad, see(outline));
+            ui.c.set_cover(None);
+
+            let sa = u32::from(body_see.a);
+            let inv = 255 - sa;
+            let div = |x: u32| ((x * 0x8081) >> 23) as u8;
+            let auto_body = Color {
+                r: div(u32::from(body_see.r) * sa + u32::from(top_c.r) * inv),
+                g: div(u32::from(body_see.g) * sa + u32::from(top_c.g) * inv),
+                b: div(u32::from(body_see.b) * sa + u32::from(top_c.b) * inv),
+                a: 255,
+            };
+            let body_top_h = (body_r.h - pad).max(0.0);
+            let body_mid = Rect::new(body_r.x, body_r.y, body_r.w, body_top_h);
+            ui.c.set_cover((body_mid.h > 0.0).then_some(body_mid));
+            ui.c.fill_rrect(inner, ir, top_c);
+            ui.c.set_cover(None);
+            if body_mid.h > 0.0 {
+                ui.c.fill_rect(body_mid, auto_body);
+            }
+            let by = body_r.y + body_top_h;
+            let bh = body_r.bottom() - by;
+            if bh > 0.0 {
+                ui.c.fill_rect(Rect::new(body_r.x + pad, by, body_r.w - 2.0 * pad, bh), auto_body);
+                ui.c.fill_rect(Rect::new(body_r.x, by, pad, bh), body_see);
+                ui.c.fill_rect(Rect::new(body_r.right() - pad, by, pad, bh), body_see);
+            }
+        } else if lemon {
             ui.c.fill_rrect(r, lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0), see(outline));
-            ui.c.fill_rrect(inner, ir, dim(top));
+            ui.c.fill_rrect(inner, ir, top_c);
+            ui.c.fill_rect(body_r, body_see);
         } else {
             ui.c.fill_rect(r, see(outline));
             let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
@@ -1056,48 +1567,14 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
             }
             if inner.w > 3.0 {
                 ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
-                ui.c.fill_rect_gradient(Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0), dim(top), dim(bottom), 0.0);
+                ui.c.fill_rect_gradient(Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0), top_c, dim(bottom), 0.0);
             }
+            ui.c.fill_rect(body_r, body_see);
         }
-        ui.c.fill_rect(body_r, see(dim(body)));
     } else if lemon {
-        // Lemon (spec: ui/lemon-design.md §7): a rounded tile with a flat title strip.
-        // Paint only the visible border around the opaque title + body instead of filling the full clip 3x over.
+        // Lemon (spec: ui/lemon-design.md §7): single-pass outlined rounded tile split between title and body.
         let out_rad = lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0);
-        let cap_h = (body_r.y - r.y).max(out_rad * 2.0).min(r.h);
-        let bot_h = (out_rad * 2.0 + 2.0).min(r.h);
-        if cap_h + bot_h >= r.h {
-            ui.c.fill_rrect(r, out_rad, outline);
-        } else {
-            ui.c.fill_rrect(Rect::new(r.x, r.y, r.w, cap_h), out_rad, outline);
-            ui.c.fill_rrect(Rect::new(r.x, r.bottom() - bot_h, r.w, bot_h), out_rad, outline);
-            if side > 0.0 {
-                let mid_y = r.y + cap_h - out_rad;
-                let mid_h = (r.bottom() - bot_h + out_rad - mid_y).max(0.0);
-                if mid_h > 0.0 {
-                    ui.c.fill_rect(Rect::new(r.x, mid_y, side, mid_h), outline);
-                    ui.c.fill_rect(Rect::new(r.right() - side, mid_y, side, mid_h), outline);
-                }
-            }
-        }
-        let title_cap = ((body_r.y - inner.y) + ir).min(inner.h);
-        if title_cap > 0.0 {
-            ui.c.fill_rrect(Rect::new(inner.x, inner.y, inner.w, title_cap), ir, dim(top));
-        }
-        if body_r.h > 0.0 {
-            let body_col = dim(body);
-            let br_bot = (ir * 2.0 + 1.0).min(body_r.h);
-            let flat_h = (body_r.h - ir).max(0.0);
-            if flat_h > 0.0 {
-                ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, flat_h), body_col);
-            }
-            if br_bot > 0.0 {
-                ui.c.fill_rrect(Rect::new(body_r.x, body_r.bottom() - br_bot, body_r.w, br_bot), ir, body_col);
-                if flat_h == 0.0 {
-                    ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), body_col);
-                }
-            }
-        }
+        ui.c.fill_split_rrect_outlined(r, out_rad, outline, inner, ir, body_r.y, dim(top), dim(body));
     } else {
         // Classic: 1 px border around opaque title + body (zero interior overdraw).
         let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
@@ -1136,7 +1613,7 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     // Type icon (✕ when muted) and name; a narrow clip shows only its strip.
     let (ix, iy) = (inner.x + 3.0, inner.y + 2.0);
     let ic = dim(text);
-    if r.w >= 12.0 {
+    if r.w >= 12.0 && ui.c.visible(Rect::new(ix - 1.0, iy - 1.0, 12.0, 12.0)) {
         if c.muted {
             ui.c.line(ix, iy + 1.0, ix + 7.0, iy + 8.0, 1.2, ic);
             ui.c.line(ix + 7.0, iy + 1.0, ix, iy + 8.0, 1.2, ic);
@@ -1145,22 +1622,24 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
             icons::draw(ui.c, source_icon(s, c.source, kind), Rect::new((ix - 0.5).round(), iy.round(), 10.0, 10.0), ic);
         }
     }
-    if r.w > 16.0 {
+    if r.w > 16.0 && ui.c.visible(Rect::new(inner.x + 14.0, inner.y, (inner.w - 16.0).max(0.0), title_h + 2.0)) {
         // Level with the icon (its middle is iy + 5).
         let nf = Font::new(12);
         let ty = iy + 5.0 - ui.c.cap_mid(nf);
-        let mut name = pl::source_name(&s.session, c.source);
+        let base_name = source_name_ref(&s.session, c.source);
         // An audio clip's own pitch after its name (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
         if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
-            name = format!("{name} {p}");
+            let full = format!("{base_name} {p}");
+            ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &full);
+        } else {
+            ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &base_name);
         }
-        ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &name);
     }
     // Content.
     let content = if c.muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
-    if !(c.muted && kind == PickKind::Pattern) {
+    if !(c.muted && kind == PickKind::Pattern) && ui.c.visible(body_r.outset(1.0)) {
         match (kind, c.source) {
-            (PickKind::Pattern, ClipSource::Pattern(n)) => pattern_notes(ui, s, g, c, n, body_at, content),
+            (PickKind::Pattern, ClipSource::Pattern(n)) => pattern_notes(ui, s, g, c, n, body_at, content, key_cache),
             (PickKind::Audio, ClipSource::Channel(ch)) => {
                 // The channel colour lifted by 80 (§2); without one the measured default.
                 let wave = tint.map_or(cc(t, WAVE), |c| offset(c, 80));
@@ -1186,10 +1665,43 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip) {
     flash(ui, s, g, c, r, if lemon { lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0) } else { 0.0 });
 }
 
+fn source_name_ref(s: &os_session::session::Session, src: ClipSource) -> std::borrow::Cow<'_, str> {
+    match src {
+        ClipSource::Pattern(n) => match s.project.pattern(n).and_then(|p| p.name.as_deref()) {
+            Some(name) => std::borrow::Cow::Borrowed(name),
+            None => std::borrow::Cow::Owned(format!("Pattern {n}")),
+        },
+        ClipSource::Channel(c) => match pl::channel_of(s, c).and_then(|ch| ch.name.as_deref()) {
+            Some(name) => std::borrow::Cow::Borrowed(name),
+            None => std::borrow::Cow::Owned(format!("Channel {}", c + 1)),
+        },
+    }
+}
+
+fn fmt_i32(mut v: i32, buf: &mut [u8; 16]) -> &str {
+    let neg = v < 0;
+    let mut n = v.unsigned_abs();
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    if neg {
+        pos -= 1;
+        buf[pos] = b'-';
+    }
+    let _ = &mut v;
+    std::str::from_utf8(&buf[pos..]).unwrap_or("")
+}
+
 /// An audio clip whose sample is still loading (spec: ui/project-loading.md): a soft highlight sweeps across its body
 /// every 1.2 s, hidden at Animations Off (spec: ui/animations.md §4.8).
 fn loading(ui: &mut Ui, s: &State, body: Rect) {
-    if body.w < 8.0 {
+    if body.w < 8.0 || ui.paint_only {
         return;
     }
     let Some(u) = s.motion.borrow_mut().sweep(body) else { return };
@@ -1211,6 +1723,9 @@ fn loading(ui: &mut Ui, s: &State, body: Rect) {
 /// A clip sharing the source of the clip just double-clicked flashes: a white tint up to 60 % and back over 400 ms,
 /// held still at Animations Off (spec: ui/animations.md §4.7).
 fn flash(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, r: Rect, radius: f32) {
+    if ui.paint_only {
+        return;
+    }
     let a = s.motion.borrow_mut().flash_of(pl::source_key(c.source), r);
     if a > 0.0 {
         ui.c.push_clip(r.intersect(&g.grid));
@@ -1229,26 +1744,72 @@ struct Body {
     w: f64,
 }
 
-fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body, col: Color) {
+/// Per-frame stack cache of `(pattern_number, min_key, max_key)` so repeated clips of the same pattern don't rescan
+/// every note to recompute `(lo, hi)`.
+struct PatKeyCache {
+    entries: [(u16, u16, u16); 16],
+    len: usize,
+}
+
+impl PatKeyCache {
+    #[inline]
+    fn new() -> Self {
+        Self { entries: [(0, 0, 0); 16], len: 0 }
+    }
+
+    #[inline]
+    fn get_or_compute(&mut self, n: u16, notes: &[os_model::Note]) -> (u16, u16) {
+        for &(pn, lo, hi) in &self.entries[..self.len] {
+            if pn == n {
+                return (lo, hi);
+            }
+        }
+        let (lo, hi) = notes.iter().fold((u16::MAX, 0u16), |(lo, hi), note| (lo.min(note.key), hi.max(note.key)));
+        if self.len < self.entries.len() {
+            self.entries[self.len] = (n, lo, hi);
+            self.len += 1;
+        }
+        (lo, hi)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body, col: Color, key_cache: &mut PatKeyCache) {
     let Some(p) = s.session.project.pattern(n) else { return };
     if p.notes.is_empty() {
         return;
     }
     let br = body.r;
-    let (w0, wl) = pl::window(&s.session, c);
-    let (lo, hi) = p.notes.iter().fold((u16::MAX, 0u16), |(lo, hi), n| (lo.min(n.key), hi.max(n.key)));
-    let span = f32::from(hi - lo + 1);
-    let h = ((br.h - 4.0) / span).clamp(1.0, 3.0);
-    let usable = br.h - 4.0 - h;
-    let step = (g.ppq / 4).max(1);
     // Only the notes reaching the painted part of the body.
     let Some(area) = ui.c.paint_bounds() else { return };
     let (x_min, x_max) = (area.x.max(br.x), area.right().min(br.right()));
+    if x_min > x_max {
+        return;
+    }
+    let (w0, wl) = pl::window(&s.session, c);
     let ppt = f64::from(g.ppt);
+    let inv_ppt = if ppt > 0.0 { 1.0 / ppt } else { 0.0 };
+    // Coarse tick pre-filter with a 2 px safety margin to skip off-strip notes before per-note snap/key math.
+    let vis_t0 = w0 + ((f64::from(x_min) - 2.0 - body.x) * inv_ppt).max(0.0);
+    let vis_t1 = w0 + ((f64::from(x_max) + 2.0 - body.x) * inv_ppt).min(wl);
+    if vis_t0 >= w0 + wl || vis_t1 <= w0 {
+        return;
+    }
+    let (lo, hi) = key_cache.get_or_compute(n, &p.notes);
+    let span = f32::from(hi - lo + 1);
+    let h = ((br.h - 4.0) / span).clamp(1.0, 3.0);
+    let usable = br.h - 4.0 - h;
+    let inv_span_m1 = if span <= 1.0 { 0.0 } else { 1.0 / (span - 1.0) };
+    let step = (g.ppq / 4).max(1);
+    let br_y_base = f64::from(br.y) + 2.0;
+    let h_f64 = f64::from(h);
+    let mut key_yh = [(f32::NAN, 0.0f32); 128];
+    let mut batch = [Rect::default(); 128];
+    let mut n_batch = 0usize;
     for note in &p.notes {
         let pos = f64::from(note.position);
         let len = f64::from(if note.length == 0 { step } else { note.length });
-        if pos + len <= w0 || pos >= w0 + wl {
+        if pos + len <= vis_t0 || pos >= vis_t1 {
             continue;
         }
         let a = pos.max(w0) - w0;
@@ -1258,10 +1819,31 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
         if x1 < x_min || x0 > x_max {
             continue;
         }
-        let k = if span <= 1.0 { 0.5 } else { f32::from(note.key - lo) / (span - 1.0) };
-        let y = pl::snap(f64::from(br.y) + 2.0 + f64::from(usable * (1.0 - k)));
-        let y1 = pl::snap(f64::from(y) + f64::from(h));
-        ui.c.fill_rect(Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), y1 - y), col);
+        let dk = usize::from(note.key - lo);
+        let (y, dy) = if dk < key_yh.len() {
+            let entry = &mut key_yh[dk];
+            if entry.0.is_nan() {
+                let k = if span <= 1.0 { 0.5 } else { dk as f32 * inv_span_m1 };
+                let y = pl::snap(br_y_base + f64::from(usable * (1.0 - k)));
+                let y1 = pl::snap(f64::from(y) + h_f64);
+                *entry = (y, y1 - y);
+            }
+            *entry
+        } else {
+            let k = if span <= 1.0 { 0.5 } else { f32::from(note.key - lo) * inv_span_m1 };
+            let y = pl::snap(br_y_base + f64::from(usable * (1.0 - k)));
+            let y1 = pl::snap(f64::from(y) + h_f64);
+            (y, y1 - y)
+        };
+        batch[n_batch] = Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), dy);
+        n_batch += 1;
+        if n_batch == batch.len() {
+            ui.c.fill_solid_rects(&batch, col);
+            n_batch = 0;
+        }
+    }
+    if n_batch > 0 {
+        ui.c.fill_solid_rects(&batch[..n_batch], col);
     }
 }
 
@@ -1332,26 +1914,13 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
         }
         let fa = a.max(0.0) as usize / w.per;
         let fb = (b.max(0.0) as usize / w.per).max(fa + 1);
-        if fa >= w.peaks.len() {
+        if fa >= w.len() {
             return None;
         }
-        let fb = fb.min(w.peaks.len());
+        let fb = fb.min(w.len());
         // Cap the work per column when zoomed far out.
         let stride = ((fb - fa) / 16).max(1);
-        let mut lo = f32::MAX;
-        let mut hi = f32::MIN;
-        let mut idx = fa;
-        while idx < fb {
-            let (a, b) = w.peaks[idx];
-            if a < lo {
-                lo = a;
-            }
-            if b > hi {
-                hi = b;
-            }
-            idx += stride;
-        }
-        Some((lo, hi))
+        Some(w.range_minmax_strided(fa, fb, stride))
     };
     let sc = ui.c.scale.max(1.0);
     let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
@@ -1439,7 +2008,11 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
     // and out (spec: ui/animations.md §4.6).
     let area = body.outset(8.0);
     // Not lasting past a change in the list: the next clip would take this one's place, handles and all.
-    let shown = s.motion.borrow_mut().hover(crate::motion::key(("clip handles", i, crate::playlist::clips(&s.session).len())), hovered, area);
+    let shown = if ui.paint_only {
+        if hovered { 1.0 } else { 0.0 }
+    } else {
+        s.motion.borrow_mut().hover(crate::motion::key(("clip handles", i, crate::playlist::clips(&s.session).len())), hovered, area)
+    };
     if shown <= 0.0 {
         return;
     }
@@ -1544,20 +2117,70 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
     let clip_x = g.x64(f64::from(c.position));
     let beat = |x: f64| w0 + (x - clip_x) / f64::from(g.ppt) / f64::from(g.ppq);
     let point = |x: f64| (pl::snap(x), pl::value_y(body, a.value_at(beat(x)).unwrap_or(0.0)));
-    let mut pts = Vec::new();
-    let mut k = k0;
-    while edges.x + 2.0 * k <= x1 {
-        pts.push(point(edges.x + 2.0 * k));
-        k += 1.0;
+    let linear = a.lfo.switch == 0 && a.points.iter().all(|p| p.mode == os_model::AutoMode::Single && p.tension == 0.0);
+    if linear && a.points.len() <= 14 {
+        let (ex0, ex1) = (pl::snap(edges.x), pl::snap(edges.x + edges.w));
+        let (lo_f, hi_f) = (lo as f32, hi as f32);
+        let mut all = [(0.0f32, 0.0f32); 16];
+        let mut n_all = 0usize;
+        all[n_all] = (ex0, pl::value_y(body, a.value_at(beat(edges.x)).unwrap_or(0.0)));
+        n_all += 1;
+        for p in &a.points {
+            let px = pl::point_x(&s.session, g, c, p.beat);
+            if px > ex0 && px < ex1 {
+                all[n_all] = (px, pl::value_y(body, p.value));
+                n_all += 1;
+            }
+        }
+        all[n_all] = (ex1, pl::value_y(body, a.value_at(beat(edges.x + edges.w)).unwrap_or(0.0)));
+        n_all += 1;
+        let all_s = &all[..n_all];
+        let first = all_s.partition_point(|&(x, _)| x < lo_f).saturating_sub(1);
+        let last = (all_s.partition_point(|&(x, _)| x <= hi_f) + 1).min(n_all);
+        let pts = &all_s[first..last.max(first + 1)];
+        let (ax0, ax1) = (pts.first().map_or(pl::snap(x0), |p| p.0), pts.last().map_or(pl::snap(x1), |p| p.0));
+        let mut area = [(0.0f32, 0.0f32); 18];
+        area[..pts.len()].copy_from_slice(pts);
+        area[pts.len()] = (ax1, body.bottom());
+        area[pts.len() + 1] = (ax0, body.bottom());
+        ui.c.fill_polygon(&area[..pts.len() + 2], bg.shade(0.07));
+        ui.c.polyline(pts, 1.5, col);
+    } else {
+        let pts = if linear {
+            // Keep exact clip/point vertices spanning [lo, hi] (not clipped to transient paint_bounds x0/x1)
+            // so scrolled-pixel moves match full repaints on shallow diagonal anti-aliased edges.
+            let (ex0, ex1) = (pl::snap(edges.x), pl::snap(edges.x + edges.w));
+            let (lo_f, hi_f) = (lo as f32, hi as f32);
+            let mut all = Vec::with_capacity(a.points.len() + 2);
+            all.push((ex0, pl::value_y(body, a.value_at(beat(edges.x)).unwrap_or(0.0))));
+            for p in &a.points {
+                let px = pl::point_x(&s.session, g, c, p.beat);
+                if px > ex0 && px < ex1 {
+                    all.push((px, pl::value_y(body, p.value)));
+                }
+            }
+            all.push((ex1, pl::value_y(body, a.value_at(beat(edges.x + edges.w)).unwrap_or(0.0))));
+            let first = all.partition_point(|&(x, _)| x < lo_f).saturating_sub(1);
+            let last = (all.partition_point(|&(x, _)| x <= hi_f) + 1).min(all.len());
+            all[first..last.max(first + 1)].to_vec()
+        } else {
+            let mut pts = Vec::new();
+            let mut k = k0;
+            while edges.x + 2.0 * k <= x1 {
+                pts.push(point(edges.x + 2.0 * k));
+                k += 1.0;
+            }
+            pts.push(point(x1));
+            with_points(pts, a, (x0 as f32, x1 as f32), |b| pl::point_x(&s.session, g, c, b), |v| pl::value_y(body, v))
+        };
+        let (ax0, ax1) = (pts.first().map_or(pl::snap(x0), |p| p.0), pts.last().map_or(pl::snap(x1), |p| p.0));
+        let mut area = Vec::with_capacity(pts.len() + 2);
+        area.extend_from_slice(&pts);
+        area.push((ax1, body.bottom()));
+        area.push((ax0, body.bottom()));
+        ui.c.fill_polygon(&area, bg.shade(0.07));
+        ui.c.polyline(&pts, 1.5, col);
     }
-    pts.push(point(x1));
-    let pts = with_points(pts, a, (x0 as f32, x1 as f32), |b| pl::point_x(&s.session, g, c, b), |v| pl::value_y(body, v));
-    let (x0, x1) = (pl::snap(x0), pl::snap(x1));
-    let mut area = pts.clone();
-    area.push((x1, body.bottom()));
-    area.push((x0, body.bottom()));
-    ui.c.fill_polygon(&area, bg.shade(0.07));
-    ui.c.polyline(&pts, 1.5, col);
     // Points and tension handles while the mouse is over the clip (§8).
     if s.playlist.hover_clip == Some(i) {
         for (k, p) in a.points.iter().enumerate() {
@@ -1578,44 +2201,93 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
 /// in its group track's colour: the group track spans the width with a collapse arrow, its members are indented;
 /// a collapsed group's members are bare strips. `heads` is the header column: a row scrolled part way out of it takes
 /// clicks only inside it (issue #411: a tall track's header took the title bar's).
-fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
+fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, skip_bg: bool) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     const RADIUS: f32 = 4.0;
     let t = ui.t;
     let (y, h) = (g.y_of(row), g.rows.height(row));
-    let strip = g.rows.strip(row);
-    let leader = pl::group_track(&s.session, row);
-    let lead = pl::is_group_track(&s.session, row);
-    let member = leader.is_some();
-    let next_member = pl::track_info(&s.session, row + 1).is_some_and(|x| x.grouped);
-    let joins_below = (lead || member) && next_member;
-    let on = pl::track_on(&s.session, row);
-    // A member takes its group track's colour, so the block reads as one.
-    let colored = pl::track_info(&s.session, leader.unwrap_or(row)).and_then(|i| i.color).map(rgb);
-    let base = colored.unwrap_or(t.track_header);
-    let base = if s.playlist.track == row { base.shade(0.1) } else { base };
-    let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
+    let vis = ui.c.visible(Rect::new(x, y, w, h).outset(1.0));
+    if ui.paint_only && !vis {
+        return;
+    }
+    let (strip, leader, lead, member, joins_below) = if skip_bg {
+        (false, None, false, false, false)
+    } else {
+        let strip = g.rows.strip(row);
+        let leader = pl::group_track(&s.session, row);
+        let lead = pl::is_group_track(&s.session, row);
+        let member = leader.is_some();
+        let next_member = pl::track_info(&s.session, row + 1).is_some_and(|x| x.grouped);
+        (strip, leader, lead, member, (lead || member) && next_member)
+    };
     let (bx, bw) = if member { (x + INDENT, w - INDENT) } else { (x, w) };
     let gap = if strip { 1.0 } else { 3.0 };
     let bh = if joins_below { h } else { h - gap };
     let hr = Rect::new(bx, y, bw, bh);
-    if member {
-        // The indent beside the members: a dark strip (FL dithers it).
-        ui.c.fill_rect(Rect::new(x, y, INDENT, bh), t.s(0x2b3439));
-    }
-    let (top, bottom) = if super::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
-    let k = if super::lemon(ui) { lk::r_btn(t) + 1.0 } else { RADIUS }.min(bh / 2.0);
-    ui.c.fill_rect_gradient(hr, top, bottom, k);
-    // Square the corners that continue into the rows above / below.
-    if member {
-        ui.c.fill_rect(Rect::new(hr.x, hr.y, hr.w, k), top);
-    }
-    if joins_below {
-        let left = if lead { hr.x + k } else { hr.x };
-        ui.c.fill_rect(Rect::new(left, hr.bottom() - k, hr.right() - left, k), bottom);
-    }
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
+    if !vis {
+        if strip {
+            return;
+        }
+        let led = Rect::new(hr.right() - 19.0, (h - gap - 15.0).max(1.0) + hr.y, 14.0, 14.0);
+        ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
+        let link = crate::track_links::link(&s.session, row);
+        let badge_hint = match link.kind {
+            os_model::TrackLink::AUDIO => Some("Audio track: its audio clips play through its mixer track (Track mode in the menu)"),
+            os_model::TrackLink::INSTRUMENT => Some("Instrument track: linked to a channel (Track mode in the menu)"),
+            _ => None,
+        };
+        if let Some(hint) = badge_hint {
+            ui.hit_in(heads, Rect::new(hr.x + 3.0, hr.y + 4.0, 11.0, 11.0), Action::PlHeader(row), hint);
+        }
+        let info = pl::track_info(&s.session, row);
+        if info.is_some_and(|i| i.clip_lock.is_some()) {
+            let lx = if lead { led.x - 34.0 } else { led.x - 16.0 };
+            ui.hit_in(heads, Rect::new(lx, led.y + 1.0, 12.0, 12.0), Action::PlHeader(row), "Locked to its clips: Draw and Paint place this source (TOOLS: Unlock all tracks)");
+        }
+        if lead {
+            ui.hit_in(heads, Rect::new(led.x - 18.0, led.y, 14.0, 14.0), Action::PlGroupArrow(row), "Collapse / expand the group");
+        }
+        return;
+    }
+    let (on, colored, base) = if skip_bg {
+        (true, None, t.track_header)
+    } else {
+        let on = pl::track_on(&s.session, row);
+        // A member takes its group track's colour, so the block reads as one.
+        let colored = pl::track_info(&s.session, leader.unwrap_or(row)).and_then(|i| i.color).map(rgb);
+        let base = colored.unwrap_or(t.track_header);
+        let base = if s.playlist.track == row { base.shade(0.1) } else { base };
+        let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
+        let lemon = super::lemon(ui);
+        let (top, bottom) = if lemon { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
+        let k = if lemon { lk::r_btn(t) + 1.0 } else { RADIUS }.min(bh / 2.0);
+        if lemon && !member && !joins_below {
+            ui.c.fill_rrect_on_bg(hr, k, base, t.window_title);
+            if h > bh {
+                ui.c.fill_rect(Rect::new(x, y + bh, w, h - bh), t.window_title);
+            }
+        } else {
+            if lemon {
+                ui.c.fill_rect(Rect::new(x, y, w, h), t.window_title);
+            }
+            if member {
+                // The indent beside the members: a dark strip (FL dithers it).
+                ui.c.fill_rect(Rect::new(x, y, INDENT, bh), t.s(0x2b3439));
+            }
+            ui.c.fill_rect_gradient(hr, top, bottom, k);
+            // Square the corners that continue into the rows above / below.
+            if member {
+                ui.c.fill_rect(Rect::new(hr.x, hr.y, hr.w, k), top);
+            }
+            if joins_below {
+                let left = if lead { hr.x + k } else { hr.x };
+                ui.c.fill_rect(Rect::new(left, hr.bottom() - k, hr.right() - left, k), bottom);
+            }
+        }
+        (on, colored, base)
+    };
     if strip {
         return;
     }
@@ -1642,14 +2314,33 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect) {
         ui.hit_in(heads, b, Action::PlHeader(row), hint);
         name_x += 14.0;
     }
+    let info = pl::track_info(&s.session, row);
     if !editing {
         let name_w = if short { hr.w - 26.0 } else { hr.w - 4.0 } - (name_x - hr.x - 2.0);
-        ui.c.text_clip(Font::new(16), name_x, hr.y + 1.0, name_w, text, &pl::track_name(&s.session, row));
+        let custom = info.and_then(|i| i.name.as_deref()).filter(|n| !n.is_empty());
+        if let Some(name) = custom {
+            ui.c.text_clip(Font::new(16), name_x, hr.y + 1.0, name_w, text, name);
+        } else {
+            // Stack-format "Track N" with zero heap allocation.
+            let mut buf = [b'T', b'r', b'a', b'c', b'k', b' ', 0, 0, 0, 0, 0, 0];
+            let mut n = u32::from(row) + 1;
+            let mut digits = [0u8; 6];
+            let mut dn = 0usize;
+            while n > 0 {
+                digits[dn] = b'0' + (n % 10) as u8;
+                n /= 10;
+                dn += 1;
+            }
+            for k in 0..dn {
+                buf[6 + k] = digits[dn - 1 - k];
+            }
+            let s_name = std::str::from_utf8(&buf[..6 + dn]).unwrap_or("Track");
+            ui.c.text_clip(Font::new(16), name_x, hr.y + 1.0, name_w, text, s_name);
+        }
     }
     if !short {
         ui.c.text(Font::new(14), hr.x + 14.0, led.y - 6.0, text.shade(-0.2), "...");
     }
-    let info = pl::track_info(&s.session, row);
     if info.is_some_and(|i| i.clip_lock.is_some()) {
         // Locked to its clips (Lemon Studio's design, ui/playlist.md "Locking tracks to their clips"): a lock left of
         // the LED, and of the group arrow on a group's lead.

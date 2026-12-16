@@ -13,7 +13,10 @@
 pub mod coefs;
 pub mod state;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_4;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use os_dsp::curve::{map_table, Curve, Lfo, LfoShape, Walk, SYNCED};
 use os_dsp::glide::Glide;
@@ -77,7 +80,7 @@ struct Unit {
     lv: [f32; 3],
     mix: f32,
     gains: [f32; 4],
-    ws: Vec<i32>,
+    ws: Option<Arc<[i16]>>,
     arts: Vec<Art>,
     // The values worked out from the controls.
     c: f32,
@@ -101,6 +104,46 @@ struct Kind {
     alt: bool,
     ws: bool,
     bipolar: bool,
+}
+
+#[derive(Default)]
+struct LovePhilterScratch {
+    host: [Vec<f32>; 2],
+    xi: [Vec<f32>; 2],
+    sum: [Vec<f32>; 2],
+    cur: [Vec<f32>; 2],
+    prev: [Vec<f32>; 2],
+    z: [Vec<f32>; 2],
+    pat: [Vec<f32>; 4],
+    interleaved_l: Vec<f32>,
+    interleaved_r: Vec<f32>,
+}
+
+impl LovePhilterScratch {
+    fn grow(&mut self, ni: usize, tick: usize) {
+        for ch in 0..2 {
+            if self.xi[ch].len() < ni {
+                self.xi[ch].resize(ni, 0.0);
+            }
+            if self.host[ch].len() < ni {
+                self.host[ch].resize(ni, 0.0);
+            }
+            for b in [&mut self.sum[ch], &mut self.cur[ch], &mut self.prev[ch], &mut self.z[ch]] {
+                if b.len() < tick {
+                    b.resize(tick, 0.0);
+                }
+            }
+        }
+        for p in &mut self.pat {
+            if p.len() < tick {
+                p.resize(tick, 0.0);
+            }
+        }
+    }
+}
+
+thread_local! {
+    static LOVE_PHILTER_SCRATCH: RefCell<LovePhilterScratch> = RefCell::new(LovePhilterScratch::default());
 }
 
 pub struct LovePhilter {
@@ -138,15 +181,8 @@ pub struct LovePhilter {
     dc_c1: f32,
     dc_c2: f32,
     quiet: i64,
+    asleep: bool,
     jump: bool,
-    // Scratch.
-    host: [Vec<f32>; 2],
-    xi: [Vec<f32>; 2],
-    sum: [Vec<f32>; 2],
-    cur: [Vec<f32>; 2],
-    prev: [Vec<f32>; 2],
-    z: [Vec<f32>; 2],
-    pat: [Vec<f32>; 4],
 }
 
 /// The stepping pattern of the levels and the mix (spec "Glides"): pairs from `g` and `g + s` in steps of `2 s`,
@@ -193,22 +229,58 @@ pub fn pan_gains(pan: f32, vol: f32) -> [f32; 4] {
     [l * (1.0 - a), rg * (1.0 - b), l * a, rg * b]
 }
 
-/// The waveshaper's table: a guard, entries 0..=N, a guard.
-fn ws_table(c: &Curve, bipolar: u8) -> Vec<i32> {
+#[derive(Hash, PartialEq, Eq)]
+struct WsKey {
+    bipolar: u8,
+    flags: u8,
+    points: Vec<(u32, u32, u32, u8, u8)>,
+}
+
+impl WsKey {
+    fn new(c: &Curve, bipolar: u8) -> Self {
+        WsKey {
+            bipolar,
+            flags: c.flags,
+            points: c
+                .points
+                .iter()
+                .map(|p| (p.dist.to_bits(), p.level.to_bits(), p.tension.to_bits(), p.mode, p.step))
+                .collect(),
+        }
+    }
+}
+
+/// The waveshaper's table: a guard, entries 0..=N, a guard, stored losslessly as `i16` and deduplicated across instances.
+fn ws_table_shared(c: &Curve, bipolar: u8) -> Arc<[i16]> {
+    static CACHE: OnceLock<Mutex<HashMap<WsKey, Weak<[i16]>>>> = OnceLock::new();
+    let key = WsKey::new(c, bipolar);
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(arc) = guard.get(&key).and_then(Weak::upgrade) {
+            return arc;
+        }
+    }
     let bip = bipolar != 0;
     let n = if bip { 32767 } else { 16383 };
     let scale = if bip { 65535.0 } else { 32767.0 };
     let vals = map_table(c, f64::from(bipolar) * 0.5, f64::from(s(1.0 / n as f64)), n);
     let mut t = Vec::with_capacity(n + 3);
-    t.push(0);
-    t.extend(vals.iter().map(|&v| round(f64::from(s(f64::from(v) * scale))).clamp(-32768, 32767) as i32));
+    t.push(0i16);
+    t.extend(vals.iter().map(|&v| round(f64::from(s(f64::from(v) * scale))).clamp(-32768, 32767) as i16));
     t[0] = t[1];
     t.push(t[n + 1]);
-    t
+    let arc: Arc<[i16]> = Arc::from(t);
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() > 64 {
+            guard.retain(|_, w| w.strong_count() > 0);
+        }
+        guard.insert(key, Arc::downgrade(&arc));
+    }
+    arc
 }
 
 /// One sample through the waveshaper's table (spec "One sample").
-fn shape(t: &[i32], bip: bool, pre: f32, x: f32, interp: bool) -> f32 {
+fn shape(t: &[i16], bip: bool, pre: f32, x: f32, interp: bool) -> f32 {
     let n = (t.len() - 3) as i64;
     let nf = n as f64;
     let e = |j: i64| f64::from(t[(j + 1) as usize]);
@@ -287,14 +359,8 @@ impl LovePhilter {
             dc_c1: 0.0,
             dc_c2: s(0.96),
             quiet: 0,
+            asleep: false,
             jump: false,
-            host: Default::default(),
-            xi: Default::default(),
-            sum: Default::default(),
-            cur: Default::default(),
-            prev: Default::default(),
-            z: Default::default(),
-            pat: Default::default(),
         };
         lp.set_rate(f64::from(rate.max(1)));
         lp.apply(st);
@@ -304,10 +370,12 @@ impl LovePhilter {
 
     /// FL's silent buffers before a render, then the song-position change to the start.
     pub fn preroll(&mut self) {
-        let mut buf = vec![0.0f32; 2 * 2048];
+        let mut l = [0.0f32; 2048];
+        let mut r = [0.0f32; 2048];
         for _ in 0..4 {
-            self.process(&mut buf);
-            buf.fill(0.0);
+            self.process_planar(&mut l, &mut r);
+            l.fill(0.0);
+            r.fill(0.0);
         }
         self.reposition();
     }
@@ -448,7 +516,7 @@ impl LovePhilter {
                 lv: [0.0; 3],
                 mix: 0.0,
                 gains: old_gains,
-                ws: ws_table(&sf.ws_curve, sf.ws_bipolar),
+                ws: (sf.enabled && sf.ws).then(|| ws_table_shared(&sf.ws_curve, sf.ws_bipolar)),
                 arts,
                 c: 0.0,
                 r: 0.0,
@@ -469,6 +537,7 @@ impl LovePhilter {
             (self.fol_e, self.fol_peak, self.fol_pos) = (0.0, 0.0, 0);
         }
         self.fol_run = fol;
+        self.asleep = false;
         self.levels();
         self.follower_coefs();
         self.steps();
@@ -481,6 +550,7 @@ impl LovePhilter {
     /// again (at the song position while playing, as a reposition does).
     pub fn edit(&mut self, new: State) {
         let old = std::mem::replace(&mut self.st, new);
+        self.asleep = false;
         if old.oversampling() != self.st.oversampling() || old.hq_envelopes() != self.st.hq_envelopes() {
             self.hq_env = self.st.hq_envelopes();
             self.rates();
@@ -501,8 +571,10 @@ impl LovePhilter {
                 st0.q = if n.kind == CHOCOLATE { 1.0 } else { 0.1 };
                 u.st = [st0; 3];
             }
-            if o.ws_curve != n.ws_curve || o.ws_bipolar != n.ws_bipolar {
-                u.ws = ws_table(&n.ws_curve, n.ws_bipolar);
+            if !(n.enabled && n.ws) {
+                u.ws = None;
+            } else if u.ws.is_none() || o.ws_curve != n.ws_curve || o.ws_bipolar != n.ws_bipolar {
+                u.ws = Some(ws_table_shared(&n.ws_curve, n.ws_bipolar));
             }
             for t in 0..TARGETS {
                 let (oa, na) = (&o.arts[t], &n.arts[t]);
@@ -721,21 +793,114 @@ impl LovePhilter {
         follow(&mut self.fol_e, &mut self.fol_peak, [self.follow_level, self.att, self.rel], l, r);
     }
 
-    /// Internal samples `i0..i0 + n` (one chunk).
-    fn chunk(&mut self, i0: usize, n: usize) {
-        let mut sum = std::mem::take(&mut self.sum);
-        let mut cur = std::mem::take(&mut self.cur);
-        let mut prev = std::mem::take(&mut self.prev);
-        let mut z = std::mem::take(&mut self.z);
-        let mut pat = std::mem::take(&mut self.pat);
-        let xi = std::mem::take(&mut self.xi);
-        for ch in 0..2 {
-            sum[ch][..n].fill(0.0);
+    /// True if any enabled filter has a waveshaper whose zero-input output is non-zero.
+    fn has_ws_dc(&self) -> bool {
+        for (f, sf) in self.st.filters.iter().enumerate() {
+            if !sf.enabled || !sf.ws {
+                continue;
+            }
+            if let Some(ws) = self.units.get(f).and_then(|u| u.ws.as_deref()) {
+                let bip = sf.ws_bipolar != 0;
+                if shape(ws, bip, 1.0, 0.0, false) != 0.0 || shape(ws, bip, 1.0, 0.0, true) != 0.0 {
+                    return true;
+                }
+            }
         }
-        let (xl, xr) = (&xi[0][i0..i0 + n], &xi[1][i0..i0 + n]);
+        false
+    }
+
+    /// True if any running articulator has an unsynced pattern/LFO, or mod X/Y smoothing or follower hasn't settled.
+    fn has_free_mod(&self) -> bool {
+        if self.fol_e != 0.0 || self.fol_peak != 0.0 || self.fol_pos != 0 {
+            return true;
+        }
+        if self.st.smooth() {
+            let tx = self.st.mod_x() as f32;
+            let ty = self.st.mod_y() as f32;
+            if (self.mod_cur[0] - tx).abs() > 1e-4 || (self.mod_cur[1] - ty).abs() > 1e-4 {
+                return true;
+            }
+        }
+        let pat = self.pattern_index();
+        for (f, u) in self.units.iter().enumerate() {
+            for (t, a) in u.arts.iter().enumerate() {
+                if !a.running {
+                    continue;
+                }
+                let sa = &self.st.filters[f].arts[t];
+                let pc = &sa.patterns[pat];
+                if (pc.enabled && (pc.flags & SYNCED) == 0) || (sa.lfo.enabled && (sa.lfo.flags & SYNCED) == 0) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// True when all active filter stages, DC blockers, and envelope follower states are below the silence threshold.
+    fn stages_quiet(&self) -> bool {
+        const EPS: f64 = 1e-7;
+        const EPS32: f32 = 1e-7;
+        if self.fol_e.abs() >= EPS32 || self.fol_peak.abs() >= EPS32 {
+            return false;
+        }
+        for c in &self.dc {
+            if c[0].abs() >= EPS || c[1].abs() >= EPS {
+                return false;
+            }
+        }
+        for (f, u) in self.units.iter().enumerate() {
+            let sf = &self.st.filters[f];
+            if !sf.enabled {
+                continue;
+            }
+            for st in &u.st {
+                for ch in 0..2 {
+                    if st.a[ch].abs() >= EPS
+                        || st.b[ch].abs() >= EPS
+                        || st.x1[ch].abs() >= EPS
+                        || st.x2[ch].abs() >= EPS
+                        || st.y1[ch].abs() >= EPS
+                        || st.y2[ch].abs() >= EPS
+                        || st.phi[ch].abs() >= EPS32
+                        || st.p[ch].iter().any(|v| v.abs() >= EPS32)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn zero_sleep_state(&mut self) {
+        for u in &mut self.units {
+            for st in &mut u.st {
+                *st = Stage { f: st.f, q: st.q, ..Stage::default() };
+            }
+        }
+        for hb in self.up.iter_mut().chain(self.down.iter_mut()) {
+            *hb = [HalfBand::default(); 2];
+        }
+        self.dc = [[0.0; 2]; 2];
+        self.fol_e = 0.0;
+        self.fol_peak = 0.0;
+    }
+
+    /// True when the filter chain is asleep, produces zero output for zero input, and has no free-running unsynced modulation.
+    #[inline]
+    pub fn is_quiet(&self) -> bool {
+        self.asleep && !self.jump && !self.has_ws_dc() && !self.has_free_mod()
+    }
+
+    /// Internal samples `i0..i0 + n` (one chunk).
+    fn chunk(&mut self, i0: usize, n: usize, sc: &mut LovePhilterScratch) {
+        for ch in 0..2 {
+            sc.sum[ch][..n].fill(0.0);
+        }
         let follow1 = self.st.follow_filter1;
         if self.fol_run && !follow1 {
-            self.follow(xl, xr);
+            self.follow(&sc.xi[0][i0..i0 + n], &sc.xi[1][i0..i0 + n]);
         }
         let jump = std::mem::replace(&mut self.jump, false);
         let interp = self.st.hq_ws;
@@ -752,7 +917,9 @@ impl LovePhilter {
             let u = &self.units[f];
             let (inv, tn) = (u.input, if prev_on { prev_next } else { 0.0 });
             for ch in 0..2 {
-                let x = if ch == 0 { xl } else { xr };
+                let x = &sc.xi[ch][i0..i0 + n];
+                let prev = &sc.prev[ch][..n];
+                let cur = &mut sc.cur[ch][..n];
                 for i in 0..n {
                     let a = if inv == 0.0 {
                         None
@@ -764,11 +931,11 @@ impl LovePhilter {
                     let b = if tn == 0.0 {
                         None
                     } else if tn == 1.0 {
-                        Some(prev[ch][i])
+                        Some(prev[i])
                     } else {
-                        Some(prev[ch][i] * tn)
+                        Some(prev[i] * tn)
                     };
-                    cur[ch][i] = match (b, a) {
+                    cur[i] = match (b, a) {
                         (Some(b), Some(a)) => b + a,
                         (Some(v), None) | (None, Some(v)) => v,
                         (None, None) => 0.0,
@@ -778,13 +945,13 @@ impl LovePhilter {
             let rf = self.rf_filters;
             let limit = self.limit;
             let u = &mut self.units[f];
-            cascade(u, k, rf, limit, jump, &mut cur, n, &mut pat);
+            cascade(u, k, rf, limit, jump, &mut sc.cur, n, &mut sc.pat);
             if k.ws {
-                waveshape(u, k, limit, jump, interp, &mut cur, &mut z, n, &mut pat);
+                waveshape(u, k, limit, jump, interp, &mut sc.cur, &mut sc.z, n, &mut sc.pat);
             }
             let next = u.next;
             if f == 0 && follow1 && self.fol_run {
-                self.follow(&cur[0][..n], &cur[1][..n]);
+                self.follow(&sc.cur[0][..n], &sc.cur[1][..n]);
             }
             let u = &mut self.units[f];
             // Pan and volume.
@@ -802,50 +969,17 @@ impl LovePhilter {
                 u.gains[g] = gl.current;
             }
             for i in 0..n {
-                let (yl, yr) = (cur[0][i], cur[1][i]);
+                let (yl, yr) = (sc.cur[0][i], sc.cur[1][i]);
                 let [ll, rr, rl, lr] = [ramps[0].next(), ramps[1].next(), ramps[2].next(), ramps[3].next()];
-                sum[0][i] += yl * ll + yr * rl;
-                sum[1][i] += yr * rr + yl * lr;
+                sc.sum[0][i] += yl * ll + yr * rl;
+                sc.sum[1][i] += yr * rr + yl * lr;
             }
-            std::mem::swap(&mut cur, &mut prev);
+            std::mem::swap(&mut sc.cur, &mut sc.prev);
             prev_on = true;
             prev_next = next;
         }
         for ch in 0..2 {
-            self.sum_out(ch, i0, &sum[ch][..n]);
-        }
-        self.sum = sum;
-        self.cur = cur;
-        self.prev = prev;
-        self.z = z;
-        self.pat = pat;
-        self.xi = xi;
-    }
-
-    fn sum_out(&mut self, ch: usize, i0: usize, v: &[f32]) {
-        self.host[ch][i0..i0 + v.len()].copy_from_slice(v);
-    }
-
-    fn grow(&mut self, frames: usize) {
-        let ni = frames << self.stages;
-        let tick = self.tick;
-        for ch in 0..2 {
-            if self.xi[ch].len() < ni {
-                self.xi[ch].resize(ni, 0.0);
-            }
-            if self.host[ch].len() < ni {
-                self.host[ch].resize(ni, 0.0);
-            }
-            for b in [&mut self.sum[ch], &mut self.cur[ch], &mut self.prev[ch], &mut self.z[ch]] {
-                if b.len() < tick {
-                    b.resize(tick, 0.0);
-                }
-            }
-        }
-        for p in &mut self.pat {
-            if p.len() < tick {
-                p.resize(tick, 0.0);
-            }
+            sc.host[ch][i0..i0 + n].copy_from_slice(&sc.sum[ch][..n]);
         }
     }
 
@@ -855,7 +989,6 @@ impl LovePhilter {
         if n == 0 {
             return;
         }
-        self.grow(n);
         let ni = n << self.stages;
         // The silence test.
         let floor = s(1e-6);
@@ -865,75 +998,103 @@ impl LovePhilter {
             self.quiet -= n as i64;
         } else {
             self.quiet = round(self.ir / 5.0);
+            self.asleep = false;
         }
-        // Up.
-        let mut xi = std::mem::take(&mut self.xi);
-        let mut tmp = std::mem::take(&mut self.host);
-        for (ch, inp) in [&left[..n], &right[..n]].into_iter().enumerate() {
-            if self.stages == 0 {
-                xi[ch][..n].copy_from_slice(inp);
-            } else if skip_up {
-                xi[ch][..ni].fill(0.0);
-            } else {
-                xi[ch][..n].copy_from_slice(inp);
-                let mut len = n;
-                for st in 0..self.stages as usize {
-                    tmp[ch][..len].copy_from_slice(&xi[ch][..len]);
-                    for i in 0..len {
-                        let [a, b] = self.up[st][ch].up(tmp[ch][i]);
-                        xi[ch][2 * i] = a;
-                        xi[ch][2 * i + 1] = b;
+        // Fast sleep path: all filter/DC/follower states are already zero and no waveshaper emits DC at 0,
+        // so only the control-rate modulation ticks need to advance.
+        if self.asleep && skip_up && !self.jump && !self.has_ws_dc() {
+            let mut i = 0;
+            while i < ni {
+                if self.countdown == 0 {
+                    self.modulate();
+                    self.countdown = self.tick;
+                }
+                let len = self.countdown.min(ni - i);
+                self.countdown -= len;
+                i += len;
+            }
+            left[..n].fill(0.0);
+            right[..n].fill(0.0);
+            return;
+        }
+        let mut out_peak = 0.0f32;
+        LOVE_PHILTER_SCRATCH.with(|cell| {
+            let sc = &mut *cell.borrow_mut();
+            sc.grow(ni, self.tick);
+            // Up.
+            for (ch, inp) in [&left[..n], &right[..n]].into_iter().enumerate() {
+                if self.stages == 0 {
+                    sc.xi[ch][..n].copy_from_slice(inp);
+                } else if skip_up {
+                    sc.xi[ch][..ni].fill(0.0);
+                } else {
+                    sc.xi[ch][..n].copy_from_slice(inp);
+                    let mut len = n;
+                    for st in 0..self.stages as usize {
+                        sc.host[ch][..len].copy_from_slice(&sc.xi[ch][..len]);
+                        for i in 0..len {
+                            let [a, b] = self.up[st][ch].up(sc.host[ch][i]);
+                            sc.xi[ch][2 * i] = a;
+                            sc.xi[ch][2 * i + 1] = b;
+                        }
+                        self.up[st][ch].tidy();
+                        len *= 2;
                     }
-                    self.up[st][ch].tidy();
-                    len *= 2;
                 }
             }
-        }
-        self.xi = xi;
-        self.host = tmp;
-        // The chunks.
-        let mut i = 0;
-        while i < ni {
-            if self.countdown == 0 {
-                self.modulate();
-                self.countdown = self.tick;
-            }
-            let len = self.countdown.min(ni - i);
-            self.chunk(i, len);
-            self.countdown -= len;
-            i += len;
-        }
-        // Down.
-        let mut out = std::mem::take(&mut self.host);
-        for ch in 0..2 {
-            let mut len = ni;
-            for st in (0..self.stages as usize).rev() {
-                for j in 0..len / 2 {
-                    out[ch][j] = self.down[st][ch].down(out[ch][2 * j], out[ch][2 * j + 1]);
+            // The chunks.
+            let mut i = 0;
+            while i < ni {
+                if self.countdown == 0 {
+                    self.modulate();
+                    self.countdown = self.tick;
                 }
-                self.down[st][ch].tidy();
-                len /= 2;
+                let len = self.countdown.min(ni - i);
+                self.chunk(i, len, sc);
+                self.countdown -= len;
+                i += len;
             }
-        }
-        // DC removal.
-        let dc = self.st.dc();
-        for (ch, o) in [&mut *left, &mut *right].into_iter().enumerate() {
-            if dc {
-                let (c1, c2) = (f64::from(self.dc_c1), f64::from(self.dc_c2));
-                let [mut a, mut b] = self.dc[ch];
-                for j in 0..n {
-                    let x = f64::from(out[ch][j]);
-                    b += (x - a) * c1;
-                    a += b;
-                    b *= c2;
-                    o[j] = s(x - a);
+            // Down.
+            for ch in 0..2 {
+                let mut len = ni;
+                for st in (0..self.stages as usize).rev() {
+                    for j in 0..len / 2 {
+                        sc.host[ch][j] = self.down[st][ch].down(sc.host[ch][2 * j], sc.host[ch][2 * j + 1]);
+                    }
+                    self.down[st][ch].tidy();
+                    len /= 2;
                 }
-                self.dc[ch] = [flush_le(a), flush_le(b)];
-            } else {
-                o[..n].copy_from_slice(&out[ch][..n]);
             }
+            // DC removal.
+            let dc = self.st.dc();
+            for (ch, o) in [&mut *left, &mut *right].into_iter().enumerate() {
+                if dc {
+                    let (c1, c2) = (f64::from(self.dc_c1), f64::from(self.dc_c2));
+                    let [mut a, mut b] = self.dc[ch];
+                    for j in 0..n {
+                        let x = f64::from(sc.host[ch][j]);
+                        b += (x - a) * c1;
+                        a += b;
+                        b *= c2;
+                        let y = s(x - a);
+                        o[j] = y;
+                        out_peak = out_peak.max(y.abs());
+                    }
+                    self.dc[ch] = [flush_le(a), flush_le(b)];
+                } else {
+                    o[..n].copy_from_slice(&sc.host[ch][..n]);
+                    if skip_up {
+                        for &y in &o[..n] {
+                            out_peak = out_peak.max(y.abs());
+                        }
+                    }
+                }
+            }
+        });
+        if skip_up && out_peak < 1e-7 && !self.has_ws_dc() && self.stages_quiet() {
+            self.zero_sleep_state();
+            self.asleep = true;
         }
-        self.host = out;
     }
 }
 
@@ -1178,12 +1339,13 @@ fn waveshape(
     n: usize,
     pat: &mut [Vec<f32>; 4],
 ) {
+    let Some(ws) = u.ws.as_deref() else { return };
     let m = (u.arts[T_WSMIX].out * u.mix_v).clamp(0.0, 1.0);
     let (m0, dm) = glide(&mut u.mix, m, n, limit, jump);
     let pre = u.pre;
     for ch in 0..2 {
         for i in 0..n {
-            z[ch][i] = shape(&u.ws, k.bipolar, pre, buf[ch][i], interp);
+            z[ch][i] = shape(ws, k.bipolar, pre, buf[ch][i], interp);
         }
     }
     if dm != 0.0 {
@@ -1211,13 +1373,32 @@ fn waveshape(
 impl Effect for LovePhilter {
     fn process(&mut self, buf: &mut [f32]) {
         let n = buf.len() / 2;
-        let mut l: Vec<f32> = buf.iter().step_by(2).copied().collect();
-        let mut r: Vec<f32> = buf.iter().skip(1).step_by(2).copied().collect();
+        let (mut l, mut r) = LOVE_PHILTER_SCRATCH.with(|cell| {
+            let mut sc = cell.borrow_mut();
+            (std::mem::take(&mut sc.interleaved_l), std::mem::take(&mut sc.interleaved_r))
+        });
+        l.clear();
+        r.clear();
+        l.reserve(n);
+        r.reserve(n);
+        for chunk in buf[..2 * n].chunks_exact(2) {
+            l.push(chunk[0]);
+            r.push(chunk[1]);
+        }
         self.process_planar(&mut l[..n], &mut r[..n]);
         for i in 0..n {
             buf[2 * i] = l[i];
             buf[2 * i + 1] = r[i];
         }
+        LOVE_PHILTER_SCRATCH.with(|cell| {
+            let mut sc = cell.borrow_mut();
+            if l.capacity() > sc.interleaved_l.capacity() {
+                sc.interleaved_l = l;
+            }
+            if r.capacity() > sc.interleaved_r.capacity() {
+                sc.interleaved_r = r;
+            }
+        });
     }
 
     fn reset(&mut self) {

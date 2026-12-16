@@ -108,6 +108,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
 pub fn render(o: &Opts) -> Result<(), String> {
     // The audio thread must not open the user's audio device (an ASIO driver opens at start).
     crate::transport::headless();
+    crate::mem::trim_cold_file_pages();
     let mut ses = crate::session::Session::new(os_model::Project::default(), crate::transport::Transport::new(crate::factory_folder::dir(&crate::settings_file::store())), crate::settings_file::store());
     ses.plugins = match o.hosted {
         Hosted::Builtin => crate::plugins::Plugins::builtins(),
@@ -117,6 +118,7 @@ pub fn render(o: &Opts) -> Result<(), String> {
     };
     // Instances start at the render rate (`Plugins::create_with` activates at the current rate).
     ses.plugins.set_rate(o.rate);
+    crate::mem::trim_cold_file_pages();
     match crate::project_io::open_for_render(&mut ses, &o.project) {
         Ok(m) => eprintln!("OPEN {m}"),
         Err(e) => {
@@ -124,57 +126,67 @@ pub fn render(o: &Opts) -> Result<(), String> {
             return Err(format!("could not open {}", o.project.display()));
         }
     }
+    // The headless render never saves or compares dirty state: drop the raw FLP events and saved clone early.
+    ses.file = None;
+    ses.saved = Default::default();
+    crate::mem::trim_idle_memory();
     let t0 = Instant::now();
     while ses.loading.is_some() && t0.elapsed() < Duration::from_secs(300) {
         crate::project_io::host_tick(&mut ses);
-        std::thread::sleep(Duration::from_millis(5));
+        if ses.loading.is_some() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
-    // Effects, wrapped plugins and 3x Osc are hosted on the ticks after loading.
-    // Built-in plugins host synchronously across a few host_ticks; external scans settle quickly once counts stop changing.
+    crate::mem::trim_cold_file_pages();
+    // Effects, wrapped plugins and 3x Osc are hosted synchronously on the ticks after loading.
     let mut last = usize::MAX;
     let mut stable = 0u32;
-    let min_stable = if o.hosted == Hosted::Builtin { 2 } else { 20 };
     for _ in 0..400 {
         crate::project_io::host_tick(&mut ses);
         let n = ses.plugins.hosted.len();
         if n == last {
             stable += 1;
-            if stable >= min_stable && (o.hosted == Hosted::Builtin || t0.elapsed() > Duration::from_secs(2)) {
+            if stable >= 2 {
                 break;
             }
         } else {
             stable = 0;
             last = n;
         }
-        if o.hosted != Hosted::Builtin {
-            std::thread::sleep(Duration::from_millis(10));
-        }
     }
     eprintln!("HOSTED {} in {:.1} s", ses.plugins.hosted.len(), t0.elapsed().as_secs_f64());
     report(&ses);
 
     ses.plugins.set_offline(true);
+    // All project plugins are hosted: release the plugin scan catalog before creating the render Engine.
+    ses.plugins.available.clear();
+    ses.plugins.available.shrink_to_fit();
+    ses.plugins.effects.clear();
+    ses.plugins.effects.shrink_to_fit();
+    crate::mem::trim_idle_memory();
     let project = crate::rack::play_project_in(&ses);
-    // The headless render never saves or compares dirty state: drop the raw FLP events and saved clone now.
-    ses.file = None;
-    ses.saved = Default::default();
     let mut library = crate::transport::host_library(crate::factory_folder::dir(&crate::settings_file::store()));
     lemon_sampler::set_host_ticks(project.ppq);
     let mut e = Engine::with_instruments(&project, &mut library, o.rate, PlayMode::Song, &ses.plugins.instruments());
     crate::effect_ports::attach_effects(&mut e, &project, ses.plugins.effects());
     crate::effect_ports::attach_outputs(&mut e, &project);
+    drop(library);
     drop(project);
     ses.project = Default::default();
+    ses.control = Default::default();
     if o.from > 0 {
         e.seek_tick(o.from);
     } else {
         // As the export: from the start marker, jumping at skips (spec: audio/song-structure.md "Time markers").
         e.follow_markers();
     }
+    // Release freed load-time buffers and cold executable/rodata pages before rendering.
+    crate::mem::trim_idle_memory();
     let t1 = Instant::now();
     let rate = u64::from(o.rate);
     let streamed = render_audio_to_wav(&mut e, o.rate, o.seconds, &o.out);
     drop(e);
+    crate::mem::trim_cold_file_pages();
     if let Ok((frames, len, peak)) = &streamed {
         eprintln!(
             "RENDERED {:.2} s (song {:.2} s) at {} Hz in {:.1} s, peak {peak:.3}",
@@ -185,6 +197,7 @@ pub fn render(o: &Opts) -> Result<(), String> {
         );
     }
     crate::project_io::reset_hosted(&mut ses);
+    crate::mem::trim_cold_file_pages();
     // The instances let go are destroyed now, on this thread, as the window does at exit: left on the retired list
     // they were destroyed in the process's exit, after Windows had ended their threads, and a plugin that joins a
     // thread of its own in its destructor (Citrus) aborted the process: a render that had written its file exited 127.
@@ -207,7 +220,7 @@ fn render_audio_stream(
     let limit = seconds.map_or(u64::MAX, |seconds| (seconds.max(0.0) * f64::from(rate)) as u64);
     let mut song = engine.past_end().then_some(0u64);
     let mut cap = song.map_or(limit, |_| limit.min(tail));
-    let mut chunk = Vec::with_capacity(16384);
+    let mut chunk = Vec::with_capacity(4096);
     let mut total_frames = 0u64;
     let mut peak = 0.0f32;
     while total_frames < cap {
@@ -236,8 +249,9 @@ fn render_audio_stream(
 fn render_audio_to_wav(engine: &mut Engine, rate: u32, seconds: Option<f64>, out: &std::path::Path) -> std::io::Result<(u64, u64, f32)> {
     use std::io::{Seek, SeekFrom, Write};
     let mut file = std::fs::File::create(out)?;
-    let mut w = std::io::BufWriter::with_capacity(64 * 1024, &mut file);
+    let mut w = std::io::BufWriter::with_capacity(16 * 1024, &mut file);
     os_engine::wav::write_f32_stereo_header(&mut w, rate, 0)?;
+    crate::mem::trim_cold_file_pages();
     let (total_frames, song, peak) = render_audio_stream(engine, rate, seconds, |slice| {
         #[cfg(target_endian = "little")]
         {

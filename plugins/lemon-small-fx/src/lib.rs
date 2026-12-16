@@ -143,6 +143,8 @@ pub trait Sound: Send {
     fn reset(&mut self);
     /// Fixed processing latency, in frames at the initialized sample rate.
     fn latency(&self) -> u32 { 0 }
+    /// True when a ringing effect has drained to silence and has no free-running modulation needing wakeups.
+    fn is_quiet(&self) -> bool { false }
     /// The transport for effects that derive their phase from the project.
     fn follow_transport(&mut self, _transport: &Transport) {}
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
@@ -354,7 +356,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
             Some([aux_l, aux_r, ..]) => dsp.process_aux(left[0], right[0], aux_l, aux_r),
             _ => dsp.process(left[0], right[0]),
         }
-        if K::SPEC.rings { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+        if K::SPEC.rings && !dsp.is_quiet() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
     }
 }
 

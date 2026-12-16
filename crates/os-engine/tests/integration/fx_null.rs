@@ -127,14 +127,14 @@ fn run(case: &Case) -> Result<f64, String> {
         silence.fill(0.0);
         fx.process(&mut silence);
     }
-    let n = dry.left.len().min(fl.left.len());
+    let n = dry.frames().min(fl.frames());
     let mut clock = Clock::new(dry.rate, case.ppq, case.bpm);
     let (mut at, mut peak) = (0, 0.0f64);
     let mut buf = Vec::new();
     while at < n {
         let len = clock.advance().1.min(n - at);
         buf.clear();
-        buf.extend((at..at + len).flat_map(|i| [dry.left[i], dry.right[i]]));
+        buf.extend((at..at + len).flat_map(|i| { let (l, r) = dry.frame(i); [l, r] }));
         fx.process(&mut buf);
         // On the master the extra output is added to the buffer the effect worked on (spec: audio/sidechain.md "Extra
         // output").
@@ -146,8 +146,8 @@ fn run(case: &Case) -> Result<f64, String> {
             }
         }
         for (k, f) in buf.chunks_exact(2).enumerate() {
-            let i = at + k;
-            peak = peak.max(f64::from(f[0] - fl.left[i]).abs()).max(f64::from(f[1] - fl.right[i]).abs());
+            let (fl_l, fl_r) = fl.frame(at + k);
+            peak = peak.max(f64::from(f[0] - fl_l).abs()).max(f64::from(f[1] - fl_r).abs());
         }
         at += len;
     }

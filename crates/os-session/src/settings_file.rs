@@ -18,6 +18,7 @@
 //! (`crate::layout`), `factory_folder` (`crate::factory_folder`), the settings window's declared controls
 //! (`crate::prefs`), and `recent_project_1` .. `recent_project_50` (`crate::recent`).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex; // This code is a part of L e m o n S t u d i o.
 
 /// The file's lines as read: lines of keys this version does not know are written back as they were.
@@ -66,6 +67,7 @@ impl Store {
 #[derive(Clone, Debug, Default)]
 pub struct SettingsStore {
     store: std::sync::Arc<Mutex<Store>>,
+    rev: std::sync::Arc<AtomicU64>,
     file: Option<std::path::PathBuf>,
 }
 
@@ -74,7 +76,7 @@ impl SettingsStore {
     pub fn at(dir: impl Into<std::path::PathBuf>) -> SettingsStore {
         let file = dir.into().join("settings.txt");
         let store = std::fs::read_to_string(&file).map(|t| Store::parse(&t)).unwrap_or_default();
-        SettingsStore { store: std::sync::Arc::new(Mutex::new(store)), file: Some(file) }
+        SettingsStore { store: std::sync::Arc::new(Mutex::new(store)), rev: std::sync::Arc::new(AtomicU64::new(1)), file: Some(file) }
     }
 
     /// Kept in memory only, empty at the start.
@@ -85,6 +87,12 @@ impl SettingsStore {
     /// The user folder's (`os_paths::user_dir`), in memory when there is none.
     pub fn user() -> SettingsStore {
         os_paths::user_dir().map_or_else(SettingsStore::memory, SettingsStore::at)
+    }
+
+    /// Monotonic identity and write generation of the shared store backing this handle (for lock-free UI caching).
+    #[inline]
+    pub fn cache_stamp(&self) -> (usize, u64) {
+        (std::sync::Arc::as_ptr(&self.store) as usize, self.rev.load(Ordering::Acquire))
     }
 
     /// Runs `f` on the settings.
@@ -98,6 +106,7 @@ impl SettingsStore {
         let mut s = self.store.lock().unwrap_or_else(|e| e.into_inner());
         if s.get(key) != Some(value.as_str()) {
             s.set(key, &value);
+            self.rev.fetch_add(1, Ordering::Release);
             let _ = self.keep(&s);
         }
     }
@@ -114,6 +123,7 @@ impl SettingsStore {
         next.set(key, &value);
         self.keep(&next)?;
         *s = next;
+        self.rev.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -130,6 +140,7 @@ impl SettingsStore {
             }
         }
         if changed {
+            self.rev.fetch_add(1, Ordering::Release);
             let _ = self.keep(&s);
         }
     }

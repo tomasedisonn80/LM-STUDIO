@@ -53,6 +53,7 @@ pub mod lemon_state;
 pub mod loading;
 pub mod locked;
 pub mod logo;
+pub mod mem;
 pub mod meters;
 pub mod metronome;
 pub mod midi_cfg;

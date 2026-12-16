@@ -232,8 +232,12 @@ pub fn scroll_arrow_button(c: &mut Canvas, t: &Palette, r: Rect, dir: Dir, st: S
 
 /// Small up/down spin mark next to a number.
 pub fn spin_mark(c: &mut Canvas, x: f32, cy: f32, col: Color) {
-    c.polyline(&[(x - 1.5, cy - 6.0), (x + 1.0, cy - 4.0), (x - 1.5, cy - 2.0)], 1.0, col);
-    c.polyline(&[(x + 1.0, cy + 2.0), (x - 1.5, cy + 4.0), (x + 1.0, cy + 6.0)], 1.0, col);
+    let id = mix_col(26, col);
+    let ext = Rect::new(-3.0, -7.5, 6.0, 15.0);
+    c.cached_sprite(id, x, cy, ext, |c, x, cy| {
+        c.polyline(&[(x - 1.5, cy - 6.0), (x + 1.0, cy - 4.0), (x - 1.5, cy - 2.0)], 1.0, col);
+        c.polyline(&[(x + 1.0, cy + 2.0), (x - 1.5, cy + 4.0), (x + 1.0, cy + 6.0)], 1.0, col);
+    });
 }
 
 /// Dropdown combo: dark box, text, right arrow.

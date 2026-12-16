@@ -704,7 +704,7 @@ pub fn has_capture_clock(s: &Session, index: u16) -> bool {
     take_timing(s, index).is_some()
 }
 
-pub(crate) fn take_timing(s: &Session, index: u16) -> Option<std::rc::Rc<TakeTiming>> {
+pub(crate) fn take_timing(s: &Session, index: u16) -> Option<std::sync::Arc<TakeTiming>> {
     let channel = s.project.channel(index)?;
     let sound = &channel.sound;
     let fx = &sound.fx;
@@ -821,9 +821,9 @@ mod tests {
         assert_eq!(takes.iter().map(|take| (take.frames, take.lost_frames, take.timeline_ticks)).collect::<Vec<_>>(),
             [(750, 0, Some(3)), (750, 250, Some(3))]);
         let alternate = os_engine::sample::load(&takes[1].path).unwrap();
-        assert_eq!(alternate.left[0], 0.6);
-        assert_eq!(alternate.left[250], 0.0);
-        assert_eq!(alternate.left[500], 0.6);
+        assert_eq!(alternate.left_at(0), 0.6);
+        assert_eq!(alternate.left_at(250), 0.0);
+        assert_eq!(alternate.left_at(500), 0.6);
 
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
@@ -897,11 +897,12 @@ mod tests {
         assert_eq!((take.tick, take.timeline_ticks), (Some(0), Some(4)));
         let samples = os_engine::sample::load(&take.path).unwrap();
         assert_eq!(samples.frames(), 1000, "surviving PCM stays aligned with the captured clock");
-        assert!(samples.left[..250].iter().all(|&v| v == 0.2));
-        assert!(samples.left[250..500].iter().all(|&v| v == 0.0));
-        assert!(samples.left[500..750].iter().all(|&v| v == 0.6));
+        let sl = samples.left_vec();
+        assert!(sl[..250].iter().all(|&v| v == 0.2));
+        assert!(sl[250..500].iter().all(|&v| v == 0.0));
+        assert!(sl[500..750].iter().all(|&v| v == 0.6));
 
-        assert!(samples.left[750..].iter().all(|&v| v == 0.0));
+        assert!(sl[750..].iter().all(|&v| v == 0.0));
 
         let settings = crate::settings_file::SettingsStore::memory();
         let mut project = crate::projects::default_project(&settings);
@@ -995,8 +996,8 @@ mod tests {
             let audio = os_engine::sample::load(Path::new(&path)).unwrap();
             assert_eq!(audio.frames(), RATE as usize / 2);
             assert_eq!(playlist::window(&s, clip), (0.0, 500.0));
-            assert!((audio.left[0] - level).abs() < 1e-5);
-            assert!((audio.left[audio.frames() - 1] - level).abs() < 1e-5);
+            assert!((audio.left_at(0) - level).abs() < 1e-5);
+            assert!((audio.left_at(audio.frames() - 1) - level).abs() < 1e-5);
         }
 
         let render = |s: &Session| {
@@ -1177,7 +1178,8 @@ mod tests {
                 let wav = session.project.channel(channel).unwrap().sample_path.as_ref().unwrap();
                 let audio = os_engine::sample::load(std::path::Path::new(wav)).unwrap();
                 assert_eq!(audio.frames(), range.len(), "{name}: exact physical WAV duration");
-                let difference = audio.left.iter().zip(&audio.right).zip(played[2 * range.start..2 * range.end].chunks_exact(2))
+                let (al, ar) = audio.to_stereo_f32();
+                let difference = al.iter().zip(&ar).zip(played[2 * range.start..2 * range.end].chunks_exact(2))
                     .position(|((&l, &r), expected)| [l, r] != [expected[0], expected[1]]);
                 assert_eq!(difference, None, "{name}: recorded stereo PCM differs from the heard range {range:?}");
             }
@@ -1236,8 +1238,8 @@ mod tests {
                 assert!(name.starts_with("Session 夜") && name.contains("Vocals 🎙"));
                 assert!(name.len() <= 255);
                 let sample = os_engine::sample::load(file).unwrap();
-                assert_eq!(sample.left.len(), 500);
-                (file.to_path_buf(), sample.left[0], clip.timeline_length)
+                assert_eq!(sample.frames(), 500);
+                (file.to_path_buf(), sample.left_at(0), clip.timeline_length)
             }).collect::<Vec<_>>()
         };
         let captures = samples(&s);

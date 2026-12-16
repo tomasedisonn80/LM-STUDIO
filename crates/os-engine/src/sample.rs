@@ -22,17 +22,971 @@ use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-/// Decoded audio, always stereo (mono is duplicated, extra channels are dropped).
-#[derive(Debug, Clone, PartialEq)]
+/// Decoded or memory-mapped audio sample.
+///
+/// Uncompressed WAV files (`>= 64 KiB` on Unix) are memory-mapped read-only with zero `Private_Dirty` RAM overhead
+/// and demand-paged / evictable via [`Sample::advise_dontneed`]. Smaller integer WAVs and non-Unix loads stay in
+/// compact native PCM (`i16` / `i24` / mono `f32`) instead of expanding to 8 bytes/frame stereo `f32`.
+#[derive(Debug, Clone)]
 pub struct Sample {
     pub rate: u32,
-    pub left: Vec<f32>,
-    pub right: Vec<f32>,
+    data: SampleData,
+}
+
+#[derive(Debug, Clone)]
+enum SampleData {
+    StereoF32 { left: Vec<f32>, right: Vec<f32> },
+    MonoF32(Vec<f32>),
+    /// Interleaved stereo `i16` (`[L0, R0, L1, R1, ...]`), 4 B/frame (2x smaller than stereo `f32`).
+    StereoI16(Vec<i16>),
+    /// Mono `i16`, 2 B/frame (4x smaller than stereo `f32`).
+    MonoI16(Vec<i16>),
+    /// Packed little-endian signed 24-bit PCM (3 B/frame mono, 6 B/frame stereo).
+    Pcm24 { bytes: Vec<u8>, channels: u8, frames: usize },
+    /// Read-only memory-mapped uncompressed WAV payload (`0` bytes `Private_Dirty`).
+    #[cfg(unix)]
+    Mapped(Arc<MappedWav>),
+    /// Zero-copy reversed view over an existing sample (`0` bytes allocated).
+    Reversed(Arc<Sample>),
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+struct MappedWav {
+    map: crate::mmap::ReadOnlyMap,
+    data_offset: usize,
+    frames: usize,
+    fmt: WavFmt,
+    channels: usize,
+    block: usize,
+}
+
+#[cfg(unix)]
+impl MappedWav {
+    #[inline]
+    fn frame(&self, i: usize) -> (f32, f32) {
+        let base = self.data_offset + i * self.block;
+        let b = self.map.as_bytes();
+        let fr = &b[base..base + self.block];
+        match (self.fmt, self.channels) {
+            (WavFmt::I16, 2) => (
+                f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0),
+                f32::from(i16::from_le_bytes([fr[2], fr[3]])) * (1.0 / 32768.0),
+            ),
+            (WavFmt::I16, 1) => {
+                let v = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
+                (v, v)
+            }
+            (WavFmt::I24, 2) => (
+                (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * (1.0 / 8_388_608.0),
+                (i32::from_le_bytes([0, fr[3], fr[4], fr[5]]) >> 8) as f32 * (1.0 / 8_388_608.0),
+            ),
+            (WavFmt::I24, 1) => {
+                let v = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * (1.0 / 8_388_608.0);
+                (v, v)
+            }
+            (WavFmt::F32, 2) => (
+                f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]),
+                f32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]),
+            ),
+            (WavFmt::F32, 1) => {
+                let v = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                (v, v)
+            }
+            (_, ch) => {
+                let bps = self.fmt.bytes();
+                let l = self.fmt.sample(&fr[..bps]);
+                let r = if ch > 1 { self.fmt.sample(&fr[bps..2 * bps]) } else { l };
+                (l, r)
+            }
+        }
+    }
+
+    fn copy_range_f32(&self, start: usize, out_l: &mut [f32], out_r: &mut [f32]) {
+        let count = out_l.len().min(out_r.len());
+        if count == 0 {
+            return;
+        }
+        let base = self.data_offset + start * self.block;
+        let bytes = &self.map.as_bytes()[base..base + count * self.block];
+        match (self.fmt, self.channels) {
+            (WavFmt::I16, 2) => decode_stereo_i16_bytes(bytes, &mut out_l[..count], &mut out_r[..count]),
+            (WavFmt::I16, 1) => {
+                decode_mono_i16_bytes(bytes, &mut out_l[..count]);
+                out_r[..count].copy_from_slice(&out_l[..count]);
+            }
+            (WavFmt::I24, 2) => decode_stereo_i24_bytes(bytes, &mut out_l[..count], &mut out_r[..count]),
+            (WavFmt::I24, 1) => {
+                decode_mono_i24_bytes(bytes, &mut out_l[..count]);
+                out_r[..count].copy_from_slice(&out_l[..count]);
+            }
+            (WavFmt::F32, 2) => {
+                for (j, fr) in bytes.chunks_exact(8).enumerate() {
+                    out_l[j] = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                    out_r[j] = f32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]);
+                }
+            }
+            (WavFmt::F32, 1) => {
+                for (j, fr) in bytes.chunks_exact(4).enumerate() {
+                    let v = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                    out_l[j] = v;
+                    out_r[j] = v;
+                }
+            }
+            (_, ch) => {
+                let bps = self.fmt.bytes();
+                for (j, fr) in bytes.chunks_exact(self.block).enumerate() {
+                    let l = self.fmt.sample(&fr[..bps]);
+                    out_l[j] = l;
+                    out_r[j] = if ch > 1 { self.fmt.sample(&fr[bps..2 * bps]) } else { l };
+                }
+            }
+        }
+    }
+
+    fn copy_range_mono_f32(&self, start: usize, out: &mut [f32]) {
+        let count = out.len();
+        if count == 0 {
+            return;
+        }
+        let base = self.data_offset + start * self.block;
+        let bytes = &self.map.as_bytes()[base..base + count * self.block];
+        match (self.fmt, self.channels) {
+            (WavFmt::I16, 1) => decode_mono_i16_bytes(bytes, out),
+            (WavFmt::I24, 1) => decode_mono_i24_bytes(bytes, out),
+            (WavFmt::F32, 1) => {
+                for (j, fr) in bytes.chunks_exact(4).enumerate() {
+                    out[j] = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
+                }
+            }
+            _ => {
+                let bps = self.fmt.bytes();
+                for (j, fr) in bytes.chunks_exact(self.block).enumerate() {
+                    out[j] = self.fmt.sample(&fr[..bps]);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn decode_stereo_i16_bytes_avx2(bytes: &[u8], out_l: &mut [f32], out_r: &mut [f32]) {
+    use std::arch::x86_64::*;
+    let count = out_l.len().min(out_r.len());
+    let scale = _mm256_set1_ps(1.0 / 32768.0);
+    let bp = bytes.as_ptr();
+    let lp = out_l.as_mut_ptr();
+    let rp = out_r.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        while i + 16 <= count {
+            let v0 = _mm256_loadu_si256(bp.add(i * 4).cast::<__m256i>());
+            let v1 = _mm256_loadu_si256(bp.add(i * 4 + 32).cast::<__m256i>());
+            let l0 = _mm256_srai_epi32::<16>(_mm256_slli_epi32::<16>(v0));
+            let r0 = _mm256_srai_epi32::<16>(v0);
+            let l1 = _mm256_srai_epi32::<16>(_mm256_slli_epi32::<16>(v1));
+            let r1 = _mm256_srai_epi32::<16>(v1);
+            _mm256_storeu_ps(lp.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(l0), scale));
+            _mm256_storeu_ps(rp.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(r0), scale));
+            _mm256_storeu_ps(lp.add(i + 8), _mm256_mul_ps(_mm256_cvtepi32_ps(l1), scale));
+            _mm256_storeu_ps(rp.add(i + 8), _mm256_mul_ps(_mm256_cvtepi32_ps(r1), scale));
+            i += 16;
+        }
+        while i + 8 <= count {
+            let v = _mm256_loadu_si256(bp.add(i * 4).cast::<__m256i>());
+            let li = _mm256_srai_epi32::<16>(_mm256_slli_epi32::<16>(v));
+            let ri = _mm256_srai_epi32::<16>(v);
+            _mm256_storeu_ps(lp.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(li), scale));
+            _mm256_storeu_ps(rp.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(ri), scale));
+            i += 8;
+        }
+    }
+    while i < count {
+        let off = i * 4;
+        out_l[i] = f32::from(i16::from_le_bytes([bytes[off], bytes[off + 1]])) * (1.0 / 32768.0);
+        out_r[i] = f32::from(i16::from_le_bytes([bytes[off + 2], bytes[off + 3]])) * (1.0 / 32768.0);
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn decode_mono_i16_bytes_avx2(bytes: &[u8], out: &mut [f32]) {
+    use std::arch::x86_64::*;
+    let count = out.len();
+    let scale = _mm256_set1_ps(1.0 / 32768.0);
+    let bp = bytes.as_ptr();
+    let op = out.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        while i + 16 <= count {
+            let s0 = _mm256_cvtepi16_epi32(_mm_loadu_si128(bp.add(i * 2).cast::<__m128i>()));
+            let s1 = _mm256_cvtepi16_epi32(_mm_loadu_si128(bp.add(i * 2 + 16).cast::<__m128i>()));
+            _mm256_storeu_ps(op.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(s0), scale));
+            _mm256_storeu_ps(op.add(i + 8), _mm256_mul_ps(_mm256_cvtepi32_ps(s1), scale));
+            i += 16;
+        }
+        while i + 8 <= count {
+            let s16 = _mm_loadu_si128(bp.add(i * 2).cast::<__m128i>());
+            let s32 = _mm256_cvtepi16_epi32(s16);
+            _mm256_storeu_ps(op.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(s32), scale));
+            i += 8;
+        }
+    }
+    while i < count {
+        let off = i * 2;
+        out[i] = f32::from(i16::from_le_bytes([bytes[off], bytes[off + 1]])) * (1.0 / 32768.0);
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn decode_stereo_i24_bytes_avx2(bytes: &[u8], out_l: &mut [f32], out_r: &mut [f32]) {
+    use std::arch::x86_64::*;
+    const SCALE: f32 = 1.0 / 8_388_608.0;
+    let count = out_l.len().min(out_r.len());
+    let scale = _mm256_set1_ps(SCALE);
+    let shuf = _mm256_setr_epi8(
+        -1, 0, 1, 2, -1, 6, 7, 8, -1, 3, 4, 5, -1, 9, 10, 11,
+        -1, 0, 1, 2, -1, 6, 7, 8, -1, 3, 4, 5, -1, 9, 10, 11,
+    );
+    let bp = bytes.as_ptr();
+    let lp = out_l.as_mut_ptr();
+    let rp = out_r.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        // Requires 28 bytes readable from `i * 6`, guaranteed whenever `i + 5 <= count` (30 bytes).
+        while i + 5 <= count {
+            let off = i * 6;
+            let v0 = _mm_loadu_si128(bp.add(off).cast::<__m128i>());
+            let v1 = _mm_loadu_si128(bp.add(off + 12).cast::<__m128i>());
+            let v = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(v0), v1);
+            let s = _mm256_srai_epi32::<8>(_mm256_shuffle_epi8(v, shuf));
+            let f = _mm256_mul_ps(_mm256_cvtepi32_ps(s), scale);
+            let lo = _mm256_castps256_ps128(f);
+            let hi = _mm256_extractf128_ps::<1>(f);
+            _mm_storeu_ps(lp.add(i), _mm_movelh_ps(lo, hi));
+            _mm_storeu_ps(rp.add(i), _mm_movehl_ps(hi, lo));
+            i += 4;
+        }
+    }
+    while i < count {
+        let off = i * 6;
+        out_l[i] = (i32::from_le_bytes([0, bytes[off], bytes[off + 1], bytes[off + 2]]) >> 8) as f32 * SCALE;
+        out_r[i] = (i32::from_le_bytes([0, bytes[off + 3], bytes[off + 4], bytes[off + 5]]) >> 8) as f32 * SCALE;
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn decode_mono_i24_bytes_avx2(bytes: &[u8], out: &mut [f32]) {
+    use std::arch::x86_64::*;
+    const SCALE: f32 = 1.0 / 8_388_608.0;
+    let count = out.len();
+    let scale = _mm256_set1_ps(SCALE);
+    let shuf = _mm256_setr_epi8(
+        -1, 0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8, -1, 9, 10, 11,
+        -1, 0, 1, 2, -1, 3, 4, 5, -1, 6, 7, 8, -1, 9, 10, 11,
+    );
+    let bp = bytes.as_ptr();
+    let op = out.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        // Requires 28 bytes readable from `i * 3`, guaranteed whenever `i + 10 <= count` (30 bytes).
+        while i + 10 <= count {
+            let off = i * 3;
+            let v0 = _mm_loadu_si128(bp.add(off).cast::<__m128i>());
+            let v1 = _mm_loadu_si128(bp.add(off + 12).cast::<__m128i>());
+            let v = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(v0), v1);
+            let s = _mm256_srai_epi32::<8>(_mm256_shuffle_epi8(v, shuf));
+            _mm256_storeu_ps(op.add(i), _mm256_mul_ps(_mm256_cvtepi32_ps(s), scale));
+            i += 8;
+        }
+    }
+    while i < count {
+        let off = i * 3;
+        out[i] = (i32::from_le_bytes([0, bytes[off], bytes[off + 1], bytes[off + 2]]) >> 8) as f32 * SCALE;
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn decode_stereo_i16_bytes_neon(bytes: &[u8], out_l: &mut [f32], out_r: &mut [f32]) {
+    use std::arch::aarch64::*;
+    let count = out_l.len().min(out_r.len());
+    let bp = bytes.as_ptr();
+    let lp = out_l.as_mut_ptr();
+    let rp = out_r.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        let scale = vdupq_n_f32(1.0 / 32768.0);
+        while i + 8 <= count {
+            let pair = vld2q_s16(bp.add(i * 4).cast::<i16>());
+            let l0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(pair.0))), scale);
+            let l1 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(pair.0))), scale);
+            let r0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(pair.1))), scale);
+            let r1 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(pair.1))), scale);
+            vst1q_f32(lp.add(i), l0);
+            vst1q_f32(lp.add(i + 4), l1);
+            vst1q_f32(rp.add(i), r0);
+            vst1q_f32(rp.add(i + 4), r1);
+            i += 8;
+        }
+    }
+    while i < count {
+        let off = i * 4;
+        out_l[i] = f32::from(i16::from_le_bytes([bytes[off], bytes[off + 1]])) * (1.0 / 32768.0);
+        out_r[i] = f32::from(i16::from_le_bytes([bytes[off + 2], bytes[off + 3]])) * (1.0 / 32768.0);
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn decode_mono_i16_bytes_neon(bytes: &[u8], out: &mut [f32]) {
+    use std::arch::aarch64::*;
+    let count = out.len();
+    let bp = bytes.as_ptr();
+    let op = out.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        let scale = vdupq_n_f32(1.0 / 32768.0);
+        while i + 8 <= count {
+            let v = vld1q_s16(bp.add(i * 2).cast::<i16>());
+            let f0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(v))), scale);
+            let f1 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(v))), scale);
+            vst1q_f32(op.add(i), f0);
+            vst1q_f32(op.add(i + 4), f1);
+            i += 8;
+        }
+    }
+    while i < count {
+        let off = i * 2;
+        out[i] = f32::from(i16::from_le_bytes([bytes[off], bytes[off + 1]])) * (1.0 / 32768.0);
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn decode_stereo_i24_bytes_neon(bytes: &[u8], out_l: &mut [f32], out_r: &mut [f32]) {
+    use std::arch::aarch64::*;
+    const SCALE: f32 = 1.0 / 8_388_608.0;
+    let count = out_l.len().min(out_r.len());
+    let idx: [u8; 16] = [255, 0, 1, 2, 255, 6, 7, 8, 255, 3, 4, 5, 255, 9, 10, 11];
+    let bp = bytes.as_ptr();
+    let lp = out_l.as_mut_ptr();
+    let rp = out_r.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        let scale = vdupq_n_f32(SCALE);
+        let tbl_idx = vld1q_u8(idx.as_ptr());
+        while i + 5 <= count {
+            let off = i * 6;
+            let v0 = vld1q_u8(bp.add(off));
+            let v1 = vld1q_u8(bp.add(off + 12));
+            let s0 = vshrq_n_s32::<8>(vreinterpretq_s32_u8(vqtbl1q_u8(v0, tbl_idx)));
+            let s1 = vshrq_n_s32::<8>(vreinterpretq_s32_u8(vqtbl1q_u8(v1, tbl_idx)));
+            let f0 = vmulq_f32(vcvtq_f32_s32(s0), scale);
+            let f1 = vmulq_f32(vcvtq_f32_s32(s1), scale);
+            vst1q_f32(lp.add(i), vcombine_f32(vget_low_f32(f0), vget_low_f32(f1)));
+            vst1q_f32(rp.add(i), vcombine_f32(vget_high_f32(f0), vget_high_f32(f1)));
+            i += 4;
+        }
+    }
+    while i < count {
+        let off = i * 6;
+        out_l[i] = (i32::from_le_bytes([0, bytes[off], bytes[off + 1], bytes[off + 2]]) >> 8) as f32 * SCALE;
+        out_r[i] = (i32::from_le_bytes([0, bytes[off + 3], bytes[off + 4], bytes[off + 5]]) >> 8) as f32 * SCALE;
+        i += 1;
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn decode_mono_i24_bytes_neon(bytes: &[u8], out: &mut [f32]) {
+    use std::arch::aarch64::*;
+    const SCALE: f32 = 1.0 / 8_388_608.0;
+    let count = out.len();
+    let idx: [u8; 16] = [255, 0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11];
+    let bp = bytes.as_ptr();
+    let op = out.as_mut_ptr();
+    let mut i = 0;
+    unsafe {
+        let scale = vdupq_n_f32(SCALE);
+        let tbl_idx = vld1q_u8(idx.as_ptr());
+        while i + 6 <= count {
+            let v = vld1q_u8(bp.add(i * 3));
+            let s = vshrq_n_s32::<8>(vreinterpretq_s32_u8(vqtbl1q_u8(v, tbl_idx)));
+            vst1q_f32(op.add(i), vmulq_f32(vcvtq_f32_s32(s), scale));
+            i += 4;
+        }
+    }
+    while i < count {
+        let off = i * 3;
+        out[i] = (i32::from_le_bytes([0, bytes[off], bytes[off + 1], bytes[off + 2]]) >> 8) as f32 * SCALE;
+        i += 1;
+    }
+}
+
+#[inline]
+fn decode_stereo_i16_bytes(bytes: &[u8], out_l: &mut [f32], out_r: &mut [f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 detected above and `bytes.len() >= count * 4`.
+        unsafe { decode_stereo_i16_bytes_avx2(bytes, out_l, out_r) };
+        return;
+    }
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        unsafe { decode_stereo_i16_bytes_neon(bytes, out_l, out_r) };
+        return;
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    for (j, fr) in bytes.chunks_exact(4).enumerate() {
+        out_l[j] = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
+        out_r[j] = f32::from(i16::from_le_bytes([fr[2], fr[3]])) * (1.0 / 32768.0);
+    }
+}
+
+#[inline]
+fn decode_mono_i16_bytes(bytes: &[u8], out: &mut [f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 detected above and `bytes.len() >= out.len() * 2`.
+        unsafe { decode_mono_i16_bytes_avx2(bytes, out) };
+        return;
+    }
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        unsafe { decode_mono_i16_bytes_neon(bytes, out) };
+        return;
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    for (j, fr) in bytes.chunks_exact(2).enumerate() {
+        out[j] = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
+    }
+}
+
+#[inline]
+fn decode_stereo_i24_bytes(bytes: &[u8], out_l: &mut [f32], out_r: &mut [f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 detected above and `bytes.len() >= count * 6`.
+        unsafe { decode_stereo_i24_bytes_avx2(bytes, out_l, out_r) };
+        return;
+    }
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        unsafe { decode_stereo_i24_bytes_neon(bytes, out_l, out_r) };
+        return;
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        const SCALE: f32 = 1.0 / 8_388_608.0;
+        for (j, fr) in bytes.chunks_exact(6).enumerate() {
+            out_l[j] = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * SCALE;
+            out_r[j] = (i32::from_le_bytes([0, fr[3], fr[4], fr[5]]) >> 8) as f32 * SCALE;
+        }
+    }
+}
+
+#[inline]
+fn decode_mono_i24_bytes(bytes: &[u8], out: &mut [f32]) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 detected above and `bytes.len() >= out.len() * 3`.
+        unsafe { decode_mono_i24_bytes_avx2(bytes, out) };
+        return;
+    }
+    #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+    {
+        unsafe { decode_mono_i24_bytes_neon(bytes, out) };
+        return;
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_endian = "little")))]
+    {
+        const SCALE: f32 = 1.0 / 8_388_608.0;
+        for (j, fr) in bytes.chunks_exact(3).enumerate() {
+            out[j] = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * SCALE;
+        }
+    }
+}
+
+impl PartialEq for Sample {
+    fn eq(&self, other: &Self) -> bool {
+        if self.rate != other.rate || self.frames() != other.frames() {
+            return false;
+        }
+        match (&self.data, &other.data) {
+            (SampleData::StereoF32 { left: l1, right: r1 }, SampleData::StereoF32 { left: l2, right: r2 }) => l1 == l2 && r1 == r2,
+            (SampleData::MonoF32(a), SampleData::MonoF32(b)) => a == b,
+            (SampleData::StereoI16(a), SampleData::StereoI16(b)) => a == b,
+            (SampleData::MonoI16(a), SampleData::MonoI16(b)) => a == b,
+            (SampleData::Pcm24 { bytes: a, channels: ca, frames: fa }, SampleData::Pcm24 { bytes: b, channels: cb, frames: fb })
+                if ca == cb && fa == fb => a == b,
+            #[cfg(unix)]
+            (SampleData::Mapped(a), SampleData::Mapped(b)) if Arc::ptr_eq(a, b) => true,
+            (SampleData::Reversed(a), SampleData::Reversed(b)) if Arc::ptr_eq(a, b) => true,
+            _ => {
+                let n = self.frames();
+                let (mut al, mut ar, mut bl, mut br) = ([0.0f32; 512], [0.0f32; 512], [0.0f32; 512], [0.0f32; 512]);
+                let mut i = 0;
+                while i < n {
+                    let k = (n - i).min(512);
+                    self.copy_range_f32(i, &mut al[..k], &mut ar[..k]);
+                    other.copy_range_f32(i, &mut bl[..k], &mut br[..k]);
+                    if al[..k] != bl[..k] || ar[..k] != br[..k] {
+                        return false;
+                    }
+                    i += k;
+                }
+                true
+            }
+        }
+    }
 }
 
 impl Sample {
+    /// Creates a stereo `f32` sample.
+    pub fn new(rate: u32, left: Vec<f32>, right: Vec<f32>) -> Self {
+        debug_assert_eq!(left.len(), right.len());
+        Sample { rate, data: SampleData::StereoF32 { left, right } }
+    }
+
+    /// Creates a compact mono `f32` sample (half the memory of duplicated stereo).
+    pub fn mono(rate: u32, mono: Vec<f32>) -> Self {
+        Sample { rate, data: SampleData::MonoF32(mono) }
+    }
+
+    /// Number of frames in this sample.
+    #[inline]
     pub fn frames(&self) -> usize {
-        self.left.len()
+        match &self.data {
+            SampleData::StereoF32 { left, .. } => left.len(),
+            SampleData::MonoF32(m) => m.len(),
+            SampleData::StereoI16(s) => s.len() / 2,
+            SampleData::MonoI16(m) => m.len(),
+            SampleData::Pcm24 { frames, .. } => *frames,
+            #[cfg(unix)]
+            SampleData::Mapped(m) => m.frames,
+            SampleData::Reversed(inner) => inner.frames(),
+        }
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.frames() == 0
+    }
+
+    /// True when left and right channels are guaranteed identical (enables single-channel resampling).
+    #[inline]
+    pub fn is_mono(&self) -> bool {
+        match &self.data {
+            SampleData::MonoF32(_) | SampleData::MonoI16(_) => true,
+            SampleData::Pcm24 { channels, .. } => *channels == 1,
+            #[cfg(unix)]
+            SampleData::Mapped(m) => m.channels == 1,
+            SampleData::Reversed(inner) => inner.is_mono(),
+            SampleData::StereoF32 { .. } | SampleData::StereoI16(_) => false,
+        }
+    }
+
+    /// True when the sample is backed by a read-only file mapping.
+    #[inline]
+    pub fn is_mapped(&self) -> bool {
+        match &self.data {
+            #[cfg(unix)]
+            SampleData::Mapped(_) => true,
+            SampleData::Reversed(inner) => inner.is_mapped(),
+            _ => false,
+        }
+    }
+
+    /// Reads stereo frame `i`.
+    #[inline]
+    pub fn frame(&self, i: usize) -> (f32, f32) {
+        match &self.data {
+            SampleData::StereoF32 { left, right } => (left[i], right[i]),
+            SampleData::MonoF32(m) => {
+                let v = m[i];
+                (v, v)
+            }
+            SampleData::StereoI16(s) => (
+                f32::from(s[i * 2]) * (1.0 / 32768.0),
+                f32::from(s[i * 2 + 1]) * (1.0 / 32768.0),
+            ),
+            SampleData::MonoI16(m) => {
+                let v = f32::from(m[i]) * (1.0 / 32768.0);
+                (v, v)
+            }
+            SampleData::Pcm24 { bytes, channels, .. } => {
+                const SCALE: f32 = 1.0 / 8_388_608.0;
+                if *channels == 1 {
+                    let o = i * 3;
+                    let v = (i32::from_le_bytes([0, bytes[o], bytes[o + 1], bytes[o + 2]]) >> 8) as f32 * SCALE;
+                    (v, v)
+                } else {
+                    let o = i * 6;
+                    (
+                        (i32::from_le_bytes([0, bytes[o], bytes[o + 1], bytes[o + 2]]) >> 8) as f32 * SCALE,
+                        (i32::from_le_bytes([0, bytes[o + 3], bytes[o + 4], bytes[o + 5]]) >> 8) as f32 * SCALE,
+                    )
+                }
+            }
+            #[cfg(unix)]
+            SampleData::Mapped(m) => m.frame(i),
+            SampleData::Reversed(inner) => {
+                let n = inner.frames();
+                inner.frame(n - 1 - i)
+            }
+        }
+    }
+
+    #[inline]
+    pub fn left_at(&self, i: usize) -> f32 {
+        self.frame(i).0
+    }
+
+    #[inline]
+    pub fn right_at(&self, i: usize) -> f32 {
+        self.frame(i).1
+    }
+
+    /// Zero-copy planar `f32` stereo view when stored as uncompressed `f32` in RAM.
+    #[inline]
+    pub fn as_stereo_f32(&self) -> Option<(&[f32], &[f32])> {
+        match &self.data {
+            SampleData::StereoF32 { left, right } => Some((left, right)),
+            SampleData::MonoF32(m) => Some((m, m)),
+            _ => None,
+        }
+    }
+
+    /// Decodes frames `start .. start + out_l.len().min(out_r.len())` into planar `f32` slices.
+    pub fn copy_range_f32(&self, start: usize, out_l: &mut [f32], out_r: &mut [f32]) {
+        let count = out_l.len().min(out_r.len());
+        if count == 0 {
+            return;
+        }
+        let out_l = &mut out_l[..count];
+        let out_r = &mut out_r[..count];
+        match &self.data {
+            SampleData::StereoF32 { left, right } => {
+                out_l.copy_from_slice(&left[start..start + count]);
+                out_r.copy_from_slice(&right[start..start + count]);
+            }
+            SampleData::MonoF32(m) => {
+                out_l.copy_from_slice(&m[start..start + count]);
+                out_r.copy_from_slice(&m[start..start + count]);
+            }
+            SampleData::StereoI16(s) => {
+                let slice = &s[start * 2..(start + count) * 2];
+                #[cfg(target_endian = "little")]
+                {
+                    // SAFETY: `i16` slice has valid little-endian byte representation of length `slice.len() * 2`.
+                    let bytes = unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), slice.len() * 2) };
+                    decode_stereo_i16_bytes(bytes, out_l, out_r);
+                }
+                #[cfg(not(target_endian = "little"))]
+                for (j, fr) in slice.chunks_exact(2).enumerate() {
+                    out_l[j] = f32::from(fr[0]) * (1.0 / 32768.0);
+                    out_r[j] = f32::from(fr[1]) * (1.0 / 32768.0);
+                }
+            }
+            SampleData::MonoI16(m) => {
+                let slice = &m[start..start + count];
+                #[cfg(target_endian = "little")]
+                {
+                    let bytes = unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), slice.len() * 2) };
+                    decode_mono_i16_bytes(bytes, out_l);
+                    out_r.copy_from_slice(out_l);
+                }
+                #[cfg(not(target_endian = "little"))]
+                for (j, &s) in slice.iter().enumerate() {
+                    let v = f32::from(s) * (1.0 / 32768.0);
+                    out_l[j] = v;
+                    out_r[j] = v;
+                }
+            }
+            SampleData::Pcm24 { bytes, channels, .. } => {
+                if *channels == 1 {
+                    decode_mono_i24_bytes(&bytes[start * 3..(start + count) * 3], out_l);
+                    out_r.copy_from_slice(out_l);
+                } else {
+                    decode_stereo_i24_bytes(&bytes[start * 6..(start + count) * 6], out_l, out_r);
+                }
+            }
+            #[cfg(unix)]
+            SampleData::Mapped(m) => m.copy_range_f32(start, out_l, out_r),
+            SampleData::Reversed(inner) => {
+                let n = inner.frames();
+                let src_start = n - start - count;
+                inner.copy_range_f32(src_start, out_l, out_r);
+                out_l.reverse();
+                out_r.reverse();
+            }
+        }
+    }
+
+    /// Decodes frames `start .. start + out.len()` of a mono sample into `out` (faster than stereo copy).
+    pub fn copy_range_mono_f32(&self, start: usize, out: &mut [f32]) {
+        let count = out.len();
+        if count == 0 {
+            return;
+        }
+        match &self.data {
+            SampleData::MonoF32(m) => out.copy_from_slice(&m[start..start + count]),
+            SampleData::StereoF32 { left, .. } => out.copy_from_slice(&left[start..start + count]),
+            SampleData::MonoI16(m) => {
+                let slice = &m[start..start + count];
+                #[cfg(target_endian = "little")]
+                {
+                    let bytes = unsafe { std::slice::from_raw_parts(slice.as_ptr().cast::<u8>(), slice.len() * 2) };
+                    decode_mono_i16_bytes(bytes, out);
+                }
+                #[cfg(not(target_endian = "little"))]
+                for (j, &s) in slice.iter().enumerate() {
+                    out[j] = f32::from(s) * (1.0 / 32768.0);
+                }
+            }
+            SampleData::Pcm24 { bytes, channels: 1, .. } => {
+                decode_mono_i24_bytes(&bytes[start * 3..(start + count) * 3], out);
+            }
+            #[cfg(unix)]
+            SampleData::Mapped(m) if m.channels == 1 => m.copy_range_mono_f32(start, out),
+            SampleData::Reversed(inner) => {
+                let n = inner.frames();
+                let src_start = n - start - count;
+                inner.copy_range_mono_f32(src_start, out);
+                out.reverse();
+            }
+            _ => {
+                for (j, dst) in out.iter_mut().enumerate() {
+                    *dst = self.frame(start + j).0;
+                }
+            }
+        }
+    }
+
+    /// Decodes the entire sample to owned planar stereo `Vec<f32>` buffers.
+    pub fn to_stereo_f32(&self) -> (Vec<f32>, Vec<f32>) {
+        let n = self.frames();
+        let mut left = vec![0.0f32; n];
+        let mut right = vec![0.0f32; n];
+        self.copy_range_f32(0, &mut left, &mut right);
+        (left, right)
+    }
+
+    /// Owned left channel `Vec<f32>`.
+    pub fn left_vec(&self) -> Vec<f32> {
+        let n = self.frames();
+        let mut out = vec![0.0f32; n];
+        if self.is_mono() {
+            self.copy_range_mono_f32(0, &mut out);
+        } else {
+            let mut scratch_r = [0.0f32; 1024];
+            let mut i = 0;
+            while i < n {
+                let k = (n - i).min(1024);
+                self.copy_range_f32(i, &mut out[i..i + k], &mut scratch_r[..k]);
+                i += k;
+            }
+        }
+        out
+    }
+
+    /// Owned right channel `Vec<f32>`.
+    pub fn right_vec(&self) -> Vec<f32> {
+        if self.is_mono() {
+            return self.left_vec();
+        }
+        let n = self.frames();
+        let mut out = vec![0.0f32; n];
+        let mut scratch_l = [0.0f32; 1024];
+        let mut i = 0;
+        while i < n {
+            let k = (n - i).min(1024);
+            self.copy_range_f32(i, &mut scratch_l[..k], &mut out[i..i + k]);
+            i += k;
+        }
+        out
+    }
+
+    /// True if any frame has `left != right`.
+    pub fn is_stereo_distinct(&self) -> bool {
+        if self.is_mono() {
+            return false;
+        }
+        let n = self.frames();
+        let (mut l, mut r) = ([0.0f32; 512], [0.0f32; 512]);
+        let mut i = 0;
+        while i < n {
+            let k = (n - i).min(512);
+            self.copy_range_f32(i, &mut l[..k], &mut r[..k]);
+            if l[..k] != r[..k] {
+                return true;
+            }
+            i += k;
+        }
+        false
+    }
+
+    /// Zero-copy reversed view over an `Arc<Sample>`.
+    pub fn reversed_arc(self: &Arc<Self>) -> Arc<Self> {
+        if let SampleData::Reversed(inner) = &self.data {
+            return inner.clone();
+        }
+        Arc::new(Sample { rate: self.rate, data: SampleData::Reversed(self.clone()) })
+    }
+
+    /// Owned reversed copy (prefer [`Sample::reversed_arc`] when holding an `Arc<Sample>`).
+    pub fn reversed_copy(&self) -> Sample {
+        let (mut left, mut right) = self.to_stereo_f32();
+        left.reverse();
+        right.reverse();
+        if self.is_mono() {
+            Sample::mono(self.rate, left)
+        } else {
+            Sample::new(self.rate, left, right)
+        }
+    }
+
+    /// Truncates the sample to at most `frames` frames.
+    pub fn truncate(&mut self, frames: usize) {
+        if frames >= self.frames() {
+            return;
+        }
+        match &mut self.data {
+            SampleData::StereoF32 { left, right } => {
+                left.truncate(frames);
+                right.truncate(frames);
+            }
+            SampleData::MonoF32(m) => m.truncate(frames),
+            SampleData::StereoI16(s) => s.truncate(frames * 2),
+            SampleData::MonoI16(m) => m.truncate(frames),
+            SampleData::Pcm24 { bytes, channels, frames: f } => {
+                bytes.truncate(frames * usize::from(*channels) * 3);
+                *f = frames;
+            }
+            #[cfg(unix)]
+            SampleData::Mapped(_) => {
+                let (mut l, mut r) = self.to_stereo_f32();
+                l.truncate(frames);
+                r.truncate(frames);
+                self.data = SampleData::StereoF32 { left: l, right: r };
+            }
+            SampleData::Reversed(_) => {
+                let (mut l, mut r) = self.to_stereo_f32();
+                l.truncate(frames);
+                r.truncate(frames);
+                self.data = SampleData::StereoF32 { left: l, right: r };
+            }
+        }
+    }
+
+    /// Streams waveform min/max peaks per `per` frames without decoding the full sample into RAM.
+    pub fn peaks_f32(&self, per: usize) -> Vec<(f32, f32)> {
+        if per == 0 || self.is_empty() {
+            return Vec::new();
+        }
+        let n = self.frames();
+        let mut peaks = Vec::with_capacity(n.div_ceil(per));
+        let chunk_buckets = (4096 / per).max(1);
+        let chunk_frames = chunk_buckets * per;
+        let mut bl = vec![0.0f32; chunk_frames];
+        let mut br = if self.is_mono() { Vec::new() } else { vec![0.0f32; chunk_frames] };
+        let mut pos = 0;
+        while pos < n {
+            let take = (n - pos).min(chunk_frames);
+            if self.is_mono() {
+                self.copy_range_mono_f32(pos, &mut bl[..take]);
+                for slice in bl[..take].chunks(per) {
+                    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+                    for &v in slice {
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                    peaks.push((lo, hi));
+                }
+            } else {
+                self.copy_range_f32(pos, &mut bl[..take], &mut br[..take]);
+                for (ls, rs) in bl[..take].chunks(per).zip(br[..take].chunks(per)) {
+                    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+                    for (&a, &b) in ls.iter().zip(rs) {
+                        let v = (a + b) * 0.5;
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                    peaks.push((lo, hi));
+                }
+            }
+            pos += take;
+        }
+        self.advise_dontneed();
+        peaks
+    }
+
+    /// Analyses spectral tones block-by-block without decoding a mapped/compact sample into full stereo `Vec<f32>`.
+    pub fn analyse_tones(&self) -> os_dsp::tone::Tones {
+        let n = self.frames();
+        let mut bl = [0.0f32; os_dsp::tone::BLOCK];
+        let mut br = [0.0f32; os_dsp::tone::BLOCK];
+        let mut cached_block = usize::MAX;
+        let mono = self.is_mono();
+        let tones = os_dsp::tone::Tones::analyse_with(n, self.rate, |i| {
+            let blk = i / os_dsp::tone::BLOCK;
+            if blk != cached_block {
+                let start = blk * os_dsp::tone::BLOCK;
+                let take = (n - start).min(os_dsp::tone::BLOCK);
+                if mono {
+                    self.copy_range_mono_f32(start, &mut bl[..take]);
+                } else {
+                    self.copy_range_f32(start, &mut bl[..take], &mut br[..take]);
+                    for j in 0..take {
+                        bl[j] = 0.5 * (bl[j] + br[j]);
+                    }
+                }
+                cached_block = blk;
+            }
+            bl[i - blk * os_dsp::tone::BLOCK]
+        });
+        self.advise_dontneed();
+        tones
+    }
+
+    /// Releases clean resident OS pages of a memory-mapped sample back to the OS.
+    pub fn advise_dontneed(&self) {
+        match &self.data {
+            #[cfg(unix)]
+            SampleData::Mapped(m) => m.map.advise_dontneed_all(),
+            SampleData::Reversed(inner) => inner.advise_dontneed(),
+            _ => {}
+        }
+    }
+
+    /// Releases clean resident OS pages covering `[start_frame .. end_frame)` of a memory-mapped sample.
+    #[inline]
+    pub fn advise_dontneed_frames(&self, start_frame: usize, end_frame: usize) {
+        match &self.data {
+            #[cfg(unix)]
+            SampleData::Mapped(m) => {
+                if end_frame > start_frame {
+                    let start = m.data_offset + start_frame.min(m.frames) * m.block;
+                    let end = m.data_offset + end_frame.min(m.frames) * m.block;
+                    if end > start {
+                        m.map.advise_dontneed_range(start, end - start);
+                    }
+                }
+            }
+            SampleData::Reversed(inner) => {
+                let n = inner.frames();
+                let a = n.saturating_sub(end_frame);
+                let b = n.saturating_sub(start_frame);
+                inner.advise_dontneed_frames(a, b);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -120,7 +1074,7 @@ pub fn load_bounded(path: &Path, max_frames: usize) -> Result<Sample, SampleErro
     load_inner(path, DecodeLimit::Frames(max_frames))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WavFmt {
     U8,
     I16,
@@ -162,6 +1116,7 @@ struct WavPcm {
     rate: u32,
     block: usize,
     frames: usize,
+    data_offset: usize,
 }
 
 /// Parses an uncompressed PCM / IEEE-float RIFF WAVE header directly without allocating the audio body.
@@ -217,14 +1172,15 @@ fn parse_wav_header(f: &mut std::fs::File) -> Option<WavPcm> {
             }
             b"data" => {
                 let (fmt, channels, rate, block) = fmt_info?;
-                let data_offset = f.stream_position().ok()?;
-                let avail = file_len.saturating_sub(data_offset);
+                let data_offset_u64 = f.stream_position().ok()?;
+                let data_offset = usize::try_from(data_offset_u64).ok()?;
+                let avail = file_len.saturating_sub(data_offset_u64);
                 let data_bytes = len.min(avail) as usize;
                 let frames = data_bytes / block;
                 if frames == 0 {
                     return None;
                 }
-                return Some(WavPcm { fmt, channels, rate, block, frames });
+                return Some(WavPcm { fmt, channels, rate, block, frames, data_offset });
             }
             _ => {
                 f.seek(SeekFrom::Current((len + (len & 1)) as i64)).ok()?;
@@ -234,8 +1190,13 @@ fn parse_wav_header(f: &mut std::fs::File) -> Option<WavPcm> {
     None
 }
 
-/// Decodes uncompressed PCM/float WAV files in 64 KB chunks directly into exact-capacity stereo `Vec<f32>` buffers,
-/// avoiding both `std::fs::read` (full-file RAM copy) and Symphonia's packet/demux overhead.
+/// Minimum uncompressed WAV payload size (bytes) to back with read-only `mmap` on Unix.
+#[cfg(unix)]
+const MMAP_WAV_MIN_BYTES: usize = 16_384;
+
+/// Loads an uncompressed PCM/float WAV file without ever expanding it to 8 B/frame stereo `f32` when avoidable:
+/// - On Unix, payloads `>= 64 KiB` are memory-mapped read-only (`0` bytes `Private_Dirty`, pages evicted on open).
+/// - Otherwise, 16-bit and 24-bit integer WAVs stay packed (`i16`/`i24`), and mono float WAVs stay mono.
 fn try_load_wav(path: &Path, limit: DecodeLimit) -> Result<Option<Sample>, SampleError> {
     let mut f = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
     let Some(w) = parse_wav_header(&mut f) else { return Ok(None) };
@@ -249,8 +1210,89 @@ fn try_load_wav(path: &Path, limit: DecodeLimit) -> Result<Option<Sample>, Sampl
         }
         DecodeLimit::Prefix(dur) => w.frames.min((dur.as_secs_f64() * f64::from(w.rate)).ceil() as usize),
     };
+    if target_frames == 0 {
+        return Ok(None);
+    }
+    #[cfg(unix)]
+    {
+        let payload_bytes = target_frames.saturating_mul(w.block);
+        if payload_bytes >= MMAP_WAV_MIN_BYTES {
+            if let Ok(map) = crate::mmap::ReadOnlyMap::open(f) {
+                if w.data_offset.saturating_add(payload_bytes) <= map.len() {
+                    map.advise_dontneed_all();
+                    return Ok(Some(Sample {
+                        rate: w.rate,
+                        data: SampleData::Mapped(Arc::new(MappedWav {
+                            map,
+                            data_offset: w.data_offset,
+                            frames: target_frames,
+                            fmt: w.fmt,
+                            channels: w.channels,
+                            block: w.block,
+                        })),
+                    }));
+                }
+                // Fall through by reopening if header lied about length.
+                f = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
+                let _ = f.seek(SeekFrom::Start(w.data_offset as u64));
+            } else {
+                f = std::fs::File::open(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
+                let _ = f.seek(SeekFrom::Start(w.data_offset as u64));
+            }
+        }
+    }
+
+    // Compact native-precision RAM path (small files on Unix, all PCM WAVs on Windows).
+    match (w.fmt, w.channels) {
+        (WavFmt::I16, 1) => {
+            let mut raw = vec![0u8; target_frames * 2];
+            if f.read_exact(&mut raw).is_err() {
+                return Ok(None);
+            }
+            let mut out = Vec::with_capacity(target_frames);
+            for b in raw.chunks_exact(2) {
+                out.push(i16::from_le_bytes([b[0], b[1]]));
+            }
+            return Ok(Some(Sample { rate: w.rate, data: SampleData::MonoI16(out) }));
+        }
+        (WavFmt::I16, 2) => {
+            let mut raw = vec![0u8; target_frames * 4];
+            if f.read_exact(&mut raw).is_err() {
+                return Ok(None);
+            }
+            let mut out = Vec::with_capacity(target_frames * 2);
+            for b in raw.chunks_exact(2) {
+                out.push(i16::from_le_bytes([b[0], b[1]]));
+            }
+            return Ok(Some(Sample { rate: w.rate, data: SampleData::StereoI16(out) }));
+        }
+        (WavFmt::I24, 1 | 2) => {
+            let mut raw = vec![0u8; target_frames * w.block];
+            if f.read_exact(&mut raw).is_err() {
+                return Ok(None);
+            }
+            return Ok(Some(Sample {
+                rate: w.rate,
+                data: SampleData::Pcm24 { bytes: raw, channels: w.channels as u8, frames: target_frames },
+            }));
+        }
+        (WavFmt::F32, 1) => {
+            let mut raw = vec![0u8; target_frames * 4];
+            if f.read_exact(&mut raw).is_err() {
+                return Ok(None);
+            }
+            let mut out = Vec::with_capacity(target_frames);
+            for b in raw.chunks_exact(4) {
+                out.push(f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            }
+            return Ok(Some(Sample::mono(w.rate, out)));
+        }
+        _ => {}
+    }
+
+    let mono = w.channels == 1;
     let mut left = Vec::with_capacity(target_frames);
-    let mut right = Vec::with_capacity(target_frames);
+    let mut right = if mono { Vec::new() } else { Vec::with_capacity(target_frames) };
     let chunk_frames = (65536 / w.block).max(1).min(target_frames.max(1));
     let mut raw = vec![0u8; chunk_frames * w.block];
     let mut rem = target_frames;
@@ -262,51 +1304,20 @@ fn try_load_wav(path: &Path, limit: DecodeLimit) -> Result<Option<Sample>, Sampl
             break;
         }
         match (w.fmt, w.channels) {
-            (WavFmt::I16, 2) => {
-                for fr in bytes.chunks_exact(4) {
-                    left.push(f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0));
-                    right.push(f32::from(i16::from_le_bytes([fr[2], fr[3]])) * (1.0 / 32768.0));
-                }
-            }
-            (WavFmt::I16, 1) => {
-                for fr in bytes.chunks_exact(2) {
-                    let v = f32::from(i16::from_le_bytes([fr[0], fr[1]])) * (1.0 / 32768.0);
-                    left.push(v);
-                    right.push(v);
-                }
-            }
-            (WavFmt::I24, 2) => {
-                for fr in bytes.chunks_exact(6) {
-                    left.push((i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * (1.0 / 8_388_608.0));
-                    right.push((i32::from_le_bytes([0, fr[3], fr[4], fr[5]]) >> 8) as f32 * (1.0 / 8_388_608.0));
-                }
-            }
-            (WavFmt::I24, 1) => {
-                for fr in bytes.chunks_exact(3) {
-                    let v = (i32::from_le_bytes([0, fr[0], fr[1], fr[2]]) >> 8) as f32 * (1.0 / 8_388_608.0);
-                    left.push(v);
-                    right.push(v);
-                }
-            }
             (WavFmt::F32, 2) => {
                 for fr in bytes.chunks_exact(8) {
                     left.push(f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]));
                     right.push(f32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]));
                 }
             }
-            (WavFmt::F32, 1) => {
-                for fr in bytes.chunks_exact(4) {
-                    let v = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
-                    left.push(v);
-                    right.push(v);
-                }
-            }
             (_, ch) => {
                 for fr in bytes.chunks_exact(w.block) {
                     let l = w.fmt.sample(&fr[..bps]);
-                    let r = if ch > 1 { w.fmt.sample(&fr[bps..2 * bps]) } else { l };
                     left.push(l);
-                    right.push(r);
+                    if !mono {
+                        let r = if ch > 1 { w.fmt.sample(&fr[bps..2 * bps]) } else { l };
+                        right.push(r);
+                    }
                 }
             }
         }
@@ -315,7 +1326,7 @@ fn try_load_wav(path: &Path, limit: DecodeLimit) -> Result<Option<Sample>, Sampl
     if left.is_empty() {
         return Ok(None);
     }
-    Ok(Some(Sample { rate: w.rate, left, right }))
+    Ok(Some(if mono { Sample::mono(w.rate, left) } else { Sample::new(w.rate, left, right) }))
 }
 
 /// Streams waveform min/max peaks (per `per` frames of mono mix `(l + r) * 0.5`) directly from an uncompressed PCM
@@ -404,8 +1415,7 @@ fn load_inner(path: &Path, limit: DecodeLimit) -> Result<Sample, SampleError> {
     if let Some(vw) = vorbis_in_wav(&bytes) {
         let mut s = decode(vw.ogg.to_vec(), Some("ogg"), limit).map_err(decode_err)?;
         if let Some(frames) = vw.fact_frames {
-            s.left.truncate(frames);
-            s.right.truncate(frames);
+            s.truncate(frames);
         }
         return Ok(s);
     }
@@ -774,7 +1784,8 @@ fn decode_stream(
     let mut rate = 0;
     let silence = if mp3 { info_frame.unwrap_or(0) } else { 0 };
     limit.check_frames(0, silence)?;
-    let (mut left, mut right) = (vec![0.0; silence], vec![0.0; silence]);
+    let mut left = vec![0.0f32; silence];
+    let mut right: Option<Vec<f32>> = None;
     let mut buf: Vec<f32> = Vec::new();
     loop {
         let packet = match format.next_packet() {
@@ -792,7 +1803,9 @@ fn decode_stream(
                 if let Some(n) = wavpack.then(|| wavpack_quiet_frames(&packet.data)).flatten() {
                     limit.check_frames(left.len(), n)?;
                     left.resize(left.len() + n, 0.0);
-                    right.resize(right.len() + n, 0.0);
+                    if let Some(r) = right.as_mut() {
+                        r.resize(r.len() + n, 0.0);
+                    }
                 }
                 continue;
             }
@@ -807,9 +1820,18 @@ fn decode_stream(
             DecodeLimit::Prefix(duration) => (duration.as_secs_f64() * f64::from(rate)).ceil() as usize,
             _ => usize::MAX,
         };
-        for frame in buf.chunks_exact(ch).take(max_frames.saturating_sub(left.len())) {
-            left.push(frame[0]);
-            right.push(if ch > 1 { frame[1] } else { frame[0] });
+        if ch > 1 && right.is_none() {
+            right = Some(left.clone());
+        }
+        if let Some(r) = right.as_mut() {
+            for frame in buf.chunks_exact(ch).take(max_frames.saturating_sub(left.len())) {
+                left.push(frame[0]);
+                r.push(if ch > 1 { frame[1] } else { frame[0] });
+            }
+        } else {
+            for frame in buf.chunks_exact(ch).take(max_frames.saturating_sub(left.len())) {
+                left.push(frame[0]);
+            }
         }
         if left.len() >= max_frames {
             break;
@@ -821,12 +1843,17 @@ fn decode_stream(
     // An M4A plays its audio without the encoder's priming and padding (`mp4_trim`).
     if let Some((skip, n)) = moov.and_then(|m| mp4_trim(m, rate)) {
         let end = n.map_or(left.len(), |n| left.len().min(skip.saturating_add(n)));
-        for side in [&mut left, &mut right] {
-            side.truncate(end);
-            side.drain(..skip.min(end));
+        left.truncate(end);
+        left.drain(..skip.min(end));
+        if let Some(r) = right.as_mut() {
+            r.truncate(end);
+            r.drain(..skip.min(end));
         }
     }
-    Ok(Sample { rate, left, right })
+    Ok(match right {
+        Some(r) => Sample::new(rate, left, r),
+        None => Sample::mono(rate, left),
+    })
 }
 
 /// The placeholders of sample paths: the FL Studio install folder and its `Data` folder (spec: flp/sample-paths.md).
@@ -1270,16 +2297,12 @@ impl SampleLibrary {
         }
     }
 
-    /// `raw` with its samples in reverse order, shared across the native voices playing it.
+    /// `raw` with its samples in reverse order, zero-copy shared across the native voices playing it.
     pub fn reversed(&mut self, raw: &Arc<Sample>) -> Arc<Sample> {
         if let Some((_, copy)) = self.reversed.iter().find(|(source, _)| Arc::ptr_eq(source, raw)) {
             return copy.clone();
         }
-        let copy = Arc::new(Sample {
-            rate: raw.rate,
-            left: raw.left.iter().copied().rev().collect(),
-            right: raw.right.iter().copied().rev().collect(),
-        });
+        let copy = raw.reversed_arc();
         self.reversed.push((raw.clone(), copy.clone()));
         copy
     }
@@ -1291,8 +2314,13 @@ impl SampleLibrary {
         if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits) {
             return e.3.clone();
         }
-        let (left, right) = os_dsp::stretch::whole(&raw.left, &raw.right, raw.rate, frames, transpose);
-        let s = Arc::new(Sample { rate: raw.rate, left, right });
+        let (left, right) = if let Some((l, r)) = raw.as_stereo_f32() {
+            os_dsp::stretch::whole(l, r, raw.rate, frames, transpose)
+        } else {
+            let (l, r) = raw.to_stereo_f32();
+            os_dsp::stretch::whole(&l, &r, raw.rate, frames, transpose)
+        };
+        let s = Arc::new(Sample::new(raw.rate, left, right));
         self.stretched.push((raw.clone(), frames, bits, s.clone()));
         s
     }
@@ -1310,9 +2338,10 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/empty_first_block.wv");
         let s = load(&path).expect("decodes");
         assert_eq!((s.frames(), s.rate), (4410, 44100));
-        let peak = s.left.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let left = s.left_vec();
+        let peak = left.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.1, "peak {peak}");
-        let crossings = s.left.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        let crossings = left.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
         assert!((43..=45).contains(&crossings), "{crossings} upward zero crossings");
         assert_eq!(length(&path), Some((4410, 44100)));
     }
@@ -1324,8 +2353,9 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/quiet_tail.wv");
         let s = load(&path).expect("decodes");
         assert_eq!((s.frames(), s.rate), (8820, 44100));
-        assert!(s.left[..4410].iter().any(|v| v.abs() > 0.1));
-        assert!(s.left[4410..].iter().chain(&s.right[4410..]).all(|&v| v == 0.0));
+        let (left, right) = s.to_stereo_f32();
+        assert!(left[..4410].iter().any(|v| v.abs() > 0.1));
+        assert!(left[4410..].iter().chain(&right[4410..]).all(|&v| v == 0.0));
     }
 
     /// `tests/data/click_sine.mp3` (made with ffmpeg + LAME, 64 kbit/s mono, ID3v2 tag, LAME info frame): 0.3 s at
@@ -1336,16 +2366,17 @@ mod tests {
         assert_eq!(mp3_info_frame(&std::fs::read(&path).unwrap()), Some(1152));
         let s = load(&path).expect("mp3 decodes");
         assert_eq!(s.rate, 44100);
-        assert_eq!(s.left, s.right, "mono is duplicated");
-        let peak = (0..s.frames()).max_by(|&a, &b| s.left[a].abs().total_cmp(&s.left[b].abs())).unwrap();
+        let (left, right) = s.to_stereo_f32();
+        assert_eq!(left, right, "mono is duplicated");
+        let peak = (0..s.frames()).max_by(|&a, &b| left[a].abs().total_cmp(&left[b].abs())).unwrap();
         eprintln!("frames {} click at {peak}", s.frames());
         // Every decoded frame plays: the info frame's 1152 frames of silence, then the encoder delay (576) and the
         // decoder's own (529) before the click, and whole MPEG frames to the end.
-        assert!(s.left[..1152].iter().all(|&v| v == 0.0));
+        assert!(left[..1152].iter().all(|&v| v == 0.0));
         assert!((4410 + 1152 + 1105 - 5..4410 + 1152 + 1105 + 10).contains(&peak), "click at {peak}");
         assert_eq!(s.frames() % 1152, 0, "length {}", s.frames());
         assert!(s.frames() >= 1152 + 1105 + 13230, "length {}", s.frames());
-        let tail = &s.left[9000 + 2257..12000 + 2257];
+        let tail = &left[9000 + 2257..12000 + 2257];
         let rms = (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt();
         assert!((rms - 0.25 / 2f32.sqrt()).abs() < 0.02, "sine rms {rms}");
     }
@@ -1360,14 +2391,15 @@ mod tests {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
             let s = load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!((s.frames(), s.rate), (4410, 44100), "{name}");
-            assert_eq!(s.left, s.right, "{name}: mono is duplicated");
-            let peak = s.left.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let (left, right) = s.to_stereo_f32();
+            assert_eq!(left, right, "{name}: mono is duplicated");
+            let peak = left.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             assert!((0.4..0.6).contains(&peak), "{name}: peak {peak}");
-            let crossings = s.left.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+            let crossings = left.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
             assert!((43..=45).contains(&crossings), "{name}: {crossings} upward zero crossings");
             // In phase with the sine that was encoded: the priming skipped is the encoder's, no more and no less.
             let sine = |i: usize| 0.5 * (std::f32::consts::TAU * 441.0 * i as f32 / 44100.0).sin();
-            let err = (500..3900).map(|i| (s.left[i] - sine(i)).powi(2)).sum::<f32>() / 3400.0;
+            let err = (500..3900).map(|i| (left[i] - sine(i)).powi(2)).sum::<f32>() / 3400.0;
             assert!(err.sqrt() < 0.02, "{name}: rms error {}", err.sqrt());
             assert_eq!(length(&path), Some((4410, 44100)), "{name}");
         }
@@ -1465,11 +2497,52 @@ mod tests {
         library.set_preview_limit(None);
         let full = library.get(path_text).unwrap();
         assert_eq!(full.frames(), 4);
-        assert_eq!(short.left, full.left[..2]);
-        assert_eq!(short.right, full.right[..2]);
+        assert_eq!(short.left_vec(), full.left_vec()[..2]);
+        assert_eq!(short.right_vec(), full.right_vec()[..2]);
         assert_eq!(load_bounded(&path, 4).unwrap(), *full);
         assert!(matches!(load_bounded(&path, 3), Err(SampleError::Decode { .. })));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mapped_and_reversed_wavs_decode_bit_exact() {
+        let path = std::env::temp_dir().join(format!("lemon-mmap-exact-{}.wav", std::process::id()));
+        let frames = 20_000usize; // 80 KB stereo i16 -> triggers mmap on Unix
+        let mut fmt = vec![1, 0, 2, 0];
+        fmt.extend(48000u32.to_le_bytes());
+        fmt.extend((48000u32 * 4).to_le_bytes());
+        fmt.extend([4, 0, 16, 0]);
+        let mut data = Vec::with_capacity(frames * 4);
+        for i in 0..frames {
+            let l = ((i as i32 * 137) % 65536 - 32768) as i16;
+            let r = (-((i as i32 * 251) % 65536 - 32768)).clamp(-32768, 32767) as i16;
+            data.extend(l.to_le_bytes());
+            data.extend(r.to_le_bytes());
+        }
+        let mut body = b"WAVE".to_vec();
+        body.extend(chunk(b"fmt ", &fmt));
+        body.extend(chunk(b"data", &data));
+        let mut b = b"RIFF".to_vec();
+        b.extend((body.len() as u32).to_le_bytes());
+        b.extend(body);
+        std::fs::write(&path, b).unwrap();
+        let s = Arc::new(load(&path).unwrap());
+        #[cfg(unix)]
+        assert!(s.is_mapped());
+        let (l, r) = s.to_stereo_f32();
+        for i in [0, 1, 7, 8, 9, 1234, frames - 1] {
+            let (fl, fr) = s.frame(i);
+            assert_eq!((fl, fr), (l[i], r[i]));
+        }
+        let rev = s.reversed_arc();
+        let (rl, rr) = rev.to_stereo_f32();
+        assert_eq!(rl[0], l[frames - 1]);
+        assert_eq!(rr[frames - 1], r[0]);
+        s.advise_dontneed_frames(0, 10_000);
+        s.advise_dontneed();
+        assert_eq!(s.frame(1234), (l[1234], r[1234]));
+        drop((rev, s));
+        let _ = std::fs::remove_file(path);
     }
 
     /// `smpl` with MIDI unity note `note`: manufacturer, product, sample period, unity note, pitch fraction, SMPTE

@@ -5142,6 +5142,518 @@ fn render_voice(v: &mut Voice, channels: &[ChannelState], bus: &mut [Vec<f32>], 
     render_voice_into(v, channels, out, span, offset, end, w)
 }
 
+#[derive(Default)]
+struct VoiceSrcScratch {
+    l: Vec<f32>,
+    r: Vec<f32>,
+}
+
+thread_local! {
+    static VOICE_SRC_SCRATCH: std::cell::RefCell<VoiceSrcScratch> = std::cell::RefCell::new(VoiceSrcScratch::default());
+}
+
+/// Evaluates the exact Blackman-windowed sinc tap sum over contiguous `sl`/`sr` slices at `pos_rel = pos - base`
+/// for `i0..=i1` (indices relative to `base`), using trigonometric recurrence (1–2 `sin_cos` per frame instead of `3*(2w+1)`).
+#[inline(always)]
+fn blackman_sinc_sample(
+    sl: &[f32],
+    sr: &[f32],
+    pos_rel: f64,
+    i0: usize,
+    i1: usize,
+    scale: f64,
+    w: f64,
+    dcw: f64,
+    dsw: f64,
+    c4w: f64,
+    s4w: f64,
+    dcs: f64,
+    dss: f64,
+    c4s: f64,
+    s4s: f64,
+) -> (f32, f32) {
+    let count = i1 - i0 + 1;
+    let t0 = i0 as f64 - pos_rel;
+    if scale == 1.0 {
+        let frac = pos_rel - pos_rel.floor();
+        if frac == 0.0 {
+            let idx = pos_rel as usize;
+            return if idx >= i0 && idx <= i1 { (sl[idx], sr[idx]) } else { (0.0, 0.0) };
+        }
+        #[cfg(target_arch = "x86_64")]
+        if count >= 4 && is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+            // SAFETY: AVX2+FMA verified; `i0 + count <= sl.len().min(sr.len())`.
+            return unsafe {
+                blackman_sinc_unit_avx2(
+                    sl.as_ptr().add(i0),
+                    sr.as_ptr().add(i0),
+                    count,
+                    t0,
+                    w,
+                    dcw,
+                    dsw,
+                    c4w,
+                    s4w,
+                )
+            };
+        }
+        #[cfg(target_arch = "aarch64")]
+        if count >= 2 {
+            // SAFETY: NEON baseline on aarch64; `i0 + count <= sl.len().min(sr.len())`.
+            return unsafe {
+                blackman_sinc_unit_neon(sl.as_ptr().add(i0), sr.as_ptr().add(i0), count, t0, w, dcw, dsw)
+            };
+        }
+        return blackman_sinc_unit_scalar(&sl[i0..=i1], &sr[i0..=i1], t0, w, dcw, dsw);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    if count >= 4 && is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+        // SAFETY: AVX2+FMA verified; `i0 + count <= sl.len().min(sr.len())`.
+        return unsafe {
+            blackman_sinc_scaled_avx2(
+                sl.as_ptr().add(i0),
+                sr.as_ptr().add(i0),
+                count,
+                t0,
+                scale,
+                w,
+                dcw,
+                dsw,
+                c4w,
+                s4w,
+                dcs,
+                dss,
+                c4s,
+                s4s,
+            )
+        };
+    }
+    #[cfg(target_arch = "aarch64")]
+    if count >= 2 {
+        // SAFETY: NEON baseline on aarch64; `i0 + count <= sl.len().min(sr.len())`.
+        return unsafe {
+            blackman_sinc_scaled_neon(
+                sl.as_ptr().add(i0),
+                sr.as_ptr().add(i0),
+                count,
+                t0,
+                scale,
+                w,
+                dcw,
+                dsw,
+                dcs,
+                dss,
+            )
+        };
+    }
+    blackman_sinc_scaled_scalar(&sl[i0..=i1], &sr[i0..=i1], t0, scale, w, dcw, dsw, dcs, dss)
+}
+
+#[inline(always)]
+fn blackman_sinc_unit_scalar(sl: &[f32], sr: &[f32], t0: f64, w: f64, dcw: f64, dsw: f64) -> (f32, f32) {
+    let mut s_val = (std::f64::consts::PI * t0).sin() * std::f64::consts::FRAC_1_PI;
+    let (mut sw, mut cw) = (std::f64::consts::PI * t0 / w).sin_cos();
+    let mut t = t0;
+    let (mut acc_l, mut acc_r) = (0.0f64, 0.0f64);
+    for (&xl, &xr) in sl.iter().zip(sr) {
+        let bw = 0.34 + cw * (0.5 + 0.16 * cw);
+        let k = (s_val / t) * bw;
+        acc_l += f64::from(xl) * k;
+        acc_r += f64::from(xr) * k;
+        s_val = -s_val;
+        t += 1.0;
+        let ncw = cw * dcw - sw * dsw;
+        sw = sw * dcw + cw * dsw;
+        cw = ncw;
+    }
+    (acc_l as f32, acc_r as f32)
+}
+
+#[inline(always)]
+fn blackman_sinc_scaled_scalar(
+    sl: &[f32],
+    sr: &[f32],
+    t0: f64,
+    scale: f64,
+    w: f64,
+    dcw: f64,
+    dsw: f64,
+    dcs: f64,
+    dss: f64,
+) -> (f32, f32) {
+    let (mut ss, mut cs) = (std::f64::consts::PI * t0 / scale).sin_cos();
+    ss *= std::f64::consts::FRAC_1_PI;
+    cs *= std::f64::consts::FRAC_1_PI;
+    let (mut sw, mut cw) = (std::f64::consts::PI * t0 / w).sin_cos();
+    let mut t = t0;
+    let inv_scale = 1.0 / scale;
+    let (mut acc_l, mut acc_r) = (0.0f64, 0.0f64);
+    for (&xl, &xr) in sl.iter().zip(sr) {
+        let bw = 0.34 + cw * (0.5 + 0.16 * cw);
+        let sc = if t.abs() < 1e-12 { inv_scale } else { ss / t };
+        let k = sc * bw;
+        acc_l += f64::from(xl) * k;
+        acc_r += f64::from(xr) * k;
+        t += 1.0;
+        let ncw = cw * dcw - sw * dsw;
+        sw = sw * dcw + cw * dsw;
+        cw = ncw;
+        let ncs = cs * dcs - ss * dss;
+        ss = ss * dcs + cs * dss;
+        cs = ncs;
+    }
+    (acc_l as f32, acc_r as f32)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn blackman_sinc_unit_avx2(
+    sl: *const f32,
+    sr: *const f32,
+    count: usize,
+    t0: f64,
+    w: f64,
+    dcw: f64,
+    dsw: f64,
+    c4w: f64,
+    s4w: f64,
+) -> (f32, f32) {
+    use std::arch::x86_64::*;
+    let s0 = (std::f64::consts::PI * t0).sin() * std::f64::consts::FRAC_1_PI;
+    let s_vec = _mm256_set_pd(-s0, s0, -s0, s0);
+    let (sw0, cw0) = (std::f64::consts::PI * t0 / w).sin_cos();
+    let cw1 = cw0 * dcw - sw0 * dsw;
+    let sw1 = sw0 * dcw + cw0 * dsw;
+    let cw2 = cw1 * dcw - sw1 * dsw;
+    let sw2 = sw1 * dcw + cw1 * dsw;
+    let cw3 = cw2 * dcw - sw2 * dsw;
+    let sw3 = sw2 * dcw + cw2 * dsw;
+
+    let mut cw = _mm256_set_pd(cw3, cw2, cw1, cw0);
+    let mut sw = _mm256_set_pd(sw3, sw2, sw1, sw0);
+    let mut t = _mm256_set_pd(t0 + 3.0, t0 + 2.0, t0 + 1.0, t0);
+    let vc4w = _mm256_set1_pd(c4w);
+    let vs4w = _mm256_set1_pd(s4w);
+    let v4 = _mm256_set1_pd(4.0);
+    let c034 = _mm256_set1_pd(0.34);
+    let c050 = _mm256_set1_pd(0.5);
+    let c016 = _mm256_set1_pd(0.16);
+    let mut acc_l = _mm256_setzero_pd();
+    let mut acc_r = _mm256_setzero_pd();
+
+    let mut i = 0;
+    while i + 4 <= count {
+        let bw = _mm256_fmadd_pd(cw, _mm256_fmadd_pd(c016, cw, c050), c034);
+        let k = _mm256_mul_pd(_mm256_div_pd(s_vec, t), bw);
+        let vl = unsafe { _mm256_cvtps_pd(_mm_loadu_ps(sl.add(i))) };
+        let vr = unsafe { _mm256_cvtps_pd(_mm_loadu_ps(sr.add(i))) };
+        acc_l = _mm256_fmadd_pd(vl, k, acc_l);
+        acc_r = _mm256_fmadd_pd(vr, k, acc_r);
+        let ncw = _mm256_fnmadd_pd(sw, vs4w, _mm256_mul_pd(cw, vc4w));
+        sw = _mm256_fmadd_pd(cw, vs4w, _mm256_mul_pd(sw, vc4w));
+        cw = ncw;
+        t = _mm256_add_pd(t, v4);
+        i += 4;
+    }
+
+    let mut tl = [0.0f64; 4];
+    let mut tr = [0.0f64; 4];
+    unsafe {
+        _mm256_storeu_pd(tl.as_mut_ptr(), acc_l);
+        _mm256_storeu_pd(tr.as_mut_ptr(), acc_r);
+    }
+    let mut sum_l = (tl[0] + tl[1]) + (tl[2] + tl[3]);
+    let mut sum_r = (tr[0] + tr[1]) + (tr[2] + tr[3]);
+    if i < count {
+        let mut cwa = [0.0f64; 4];
+        let mut swa = [0.0f64; 4];
+        let mut ta = [0.0f64; 4];
+        unsafe {
+            _mm256_storeu_pd(cwa.as_mut_ptr(), cw);
+            _mm256_storeu_pd(swa.as_mut_ptr(), sw);
+            _mm256_storeu_pd(ta.as_mut_ptr(), t);
+        }
+        let mut sv = s0;
+        let mut c = cwa[0];
+        let mut s = swa[0];
+        let mut tt = ta[0];
+        while i < count {
+            let bw = 0.34 + c * (0.5 + 0.16 * c);
+            let k = (sv / tt) * bw;
+            sum_l += f64::from(unsafe { *sl.add(i) }) * k;
+            sum_r += f64::from(unsafe { *sr.add(i) }) * k;
+            sv = -sv;
+            tt += 1.0;
+            let nc = c * dcw - s * dsw;
+            s = s * dcw + c * dsw;
+            c = nc;
+            i += 1;
+        }
+    }
+    (sum_l as f32, sum_r as f32)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn blackman_sinc_scaled_avx2(
+    sl: *const f32,
+    sr: *const f32,
+    count: usize,
+    t0: f64,
+    scale: f64,
+    w: f64,
+    dcw: f64,
+    dsw: f64,
+    c4w: f64,
+    s4w: f64,
+    dcs: f64,
+    dss: f64,
+    c4s: f64,
+    s4s: f64,
+) -> (f32, f32) {
+    use std::arch::x86_64::*;
+    let (mut ss0, mut cs0) = (std::f64::consts::PI * t0 / scale).sin_cos();
+    ss0 *= std::f64::consts::FRAC_1_PI;
+    cs0 *= std::f64::consts::FRAC_1_PI;
+    let cs1 = cs0 * dcs - ss0 * dss;
+    let ss1 = ss0 * dcs + cs0 * dss;
+    let cs2 = cs1 * dcs - ss1 * dss;
+    let ss2 = ss1 * dcs + cs1 * dss;
+    let cs3 = cs2 * dcs - ss2 * dss;
+    let ss3 = ss2 * dcs + cs2 * dss;
+
+    let (sw0, cw0) = (std::f64::consts::PI * t0 / w).sin_cos();
+    let cw1 = cw0 * dcw - sw0 * dsw;
+    let sw1 = sw0 * dcw + cw0 * dsw;
+    let cw2 = cw1 * dcw - sw1 * dsw;
+    let sw2 = sw1 * dcw + cw1 * dsw;
+    let cw3 = cw2 * dcw - sw2 * dsw;
+    let sw3 = sw2 * dcw + cw2 * dsw;
+
+    let mut cs = _mm256_set_pd(cs3, cs2, cs1, cs0);
+    let mut ss = _mm256_set_pd(ss3, ss2, ss1, ss0);
+    let mut cw = _mm256_set_pd(cw3, cw2, cw1, cw0);
+    let mut sw = _mm256_set_pd(sw3, sw2, sw1, sw0);
+    let mut t = _mm256_set_pd(t0 + 3.0, t0 + 2.0, t0 + 1.0, t0);
+    let vc4w = _mm256_set1_pd(c4w);
+    let vs4w = _mm256_set1_pd(s4w);
+    let vc4s = _mm256_set1_pd(c4s);
+    let vs4s = _mm256_set1_pd(s4s);
+    let v4 = _mm256_set1_pd(4.0);
+    let c034 = _mm256_set1_pd(0.34);
+    let c050 = _mm256_set1_pd(0.5);
+    let c016 = _mm256_set1_pd(0.16);
+    let inv_scale = _mm256_set1_pd(1.0 / scale);
+    let eps = _mm256_set1_pd(1e-12);
+    let sign = _mm256_set1_pd(-0.0);
+    let mut acc_l = _mm256_setzero_pd();
+    let mut acc_r = _mm256_setzero_pd();
+
+    let mut i = 0;
+    while i + 4 <= count {
+        let bw = _mm256_fmadd_pd(cw, _mm256_fmadd_pd(c016, cw, c050), c034);
+        let near_zero = _mm256_cmp_pd::<_CMP_LT_OQ>(_mm256_andnot_pd(sign, t), eps);
+        let sc = _mm256_blendv_pd(_mm256_div_pd(ss, t), inv_scale, near_zero);
+        let k = _mm256_mul_pd(sc, bw);
+        let vl = unsafe { _mm256_cvtps_pd(_mm_loadu_ps(sl.add(i))) };
+        let vr = unsafe { _mm256_cvtps_pd(_mm_loadu_ps(sr.add(i))) };
+        acc_l = _mm256_fmadd_pd(vl, k, acc_l);
+        acc_r = _mm256_fmadd_pd(vr, k, acc_r);
+        let ncw = _mm256_fnmadd_pd(sw, vs4w, _mm256_mul_pd(cw, vc4w));
+        sw = _mm256_fmadd_pd(cw, vs4w, _mm256_mul_pd(sw, vc4w));
+        cw = ncw;
+        let ncs = _mm256_fnmadd_pd(ss, vs4s, _mm256_mul_pd(cs, vc4s));
+        ss = _mm256_fmadd_pd(cs, vs4s, _mm256_mul_pd(ss, vc4s));
+        cs = ncs;
+        t = _mm256_add_pd(t, v4);
+        i += 4;
+    }
+
+    let mut tl = [0.0f64; 4];
+    let mut tr = [0.0f64; 4];
+    unsafe {
+        _mm256_storeu_pd(tl.as_mut_ptr(), acc_l);
+        _mm256_storeu_pd(tr.as_mut_ptr(), acc_r);
+    }
+    let mut sum_l = (tl[0] + tl[1]) + (tl[2] + tl[3]);
+    let mut sum_r = (tr[0] + tr[1]) + (tr[2] + tr[3]);
+    if i < count {
+        let mut cwa = [0.0f64; 4];
+        let mut swa = [0.0f64; 4];
+        let mut csa = [0.0f64; 4];
+        let mut ssa = [0.0f64; 4];
+        let mut ta = [0.0f64; 4];
+        unsafe {
+            _mm256_storeu_pd(cwa.as_mut_ptr(), cw);
+            _mm256_storeu_pd(swa.as_mut_ptr(), sw);
+            _mm256_storeu_pd(csa.as_mut_ptr(), cs);
+            _mm256_storeu_pd(ssa.as_mut_ptr(), ss);
+            _mm256_storeu_pd(ta.as_mut_ptr(), t);
+        }
+        let inv_s = 1.0 / scale;
+        let (mut c, mut s) = (cwa[0], swa[0]);
+        let (mut cc, mut sc_s) = (csa[0], ssa[0]);
+        let mut tt = ta[0];
+        while i < count {
+            let bw = 0.34 + c * (0.5 + 0.16 * c);
+            let sc = if tt.abs() < 1e-12 { inv_s } else { sc_s / tt };
+            let k = sc * bw;
+            sum_l += f64::from(unsafe { *sl.add(i) }) * k;
+            sum_r += f64::from(unsafe { *sr.add(i) }) * k;
+            tt += 1.0;
+            let nc = c * dcw - s * dsw;
+            s = s * dcw + c * dsw;
+            c = nc;
+            let ncc = cc * dcs - sc_s * dss;
+            sc_s = sc_s * dcs + cc * dss;
+            cc = ncc;
+            i += 1;
+        }
+    }
+    (sum_l as f32, sum_r as f32)
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn blackman_sinc_unit_neon(
+    sl: *const f32,
+    sr: *const f32,
+    count: usize,
+    t0: f64,
+    w: f64,
+    dcw: f64,
+    dsw: f64,
+) -> (f32, f32) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let s0 = (std::f64::consts::PI * t0).sin() * std::f64::consts::FRAC_1_PI;
+        let s_vec = vld1q_f64([s0, -s0].as_ptr());
+        let (sw0, cw0) = (std::f64::consts::PI * t0 / w).sin_cos();
+        let cw1 = cw0 * dcw - sw0 * dsw;
+        let sw1 = sw0 * dcw + cw0 * dsw;
+        let c2w = dcw * dcw - dsw * dsw;
+        let s2w = 2.0 * dsw * dcw;
+        let mut cw = vld1q_f64([cw0, cw1].as_ptr());
+        let mut sw = vld1q_f64([sw0, sw1].as_ptr());
+        let mut t = vld1q_f64([t0, t0 + 1.0].as_ptr());
+        let vc2w = vdupq_n_f64(c2w);
+        let vs2w = vdupq_n_f64(s2w);
+        let v2 = vdupq_n_f64(2.0);
+        let c034 = vdupq_n_f64(0.34);
+        let c050 = vdupq_n_f64(0.5);
+        let c016 = vdupq_n_f64(0.16);
+        let mut acc_l = vdupq_n_f64(0.0);
+        let mut acc_r = vdupq_n_f64(0.0);
+        let mut i = 0;
+        while i + 2 <= count {
+            let bw = vfmaq_f64(c034, cw, vfmaq_f64(c050, c016, cw));
+            let k = vmulq_f64(vdivq_f64(s_vec, t), bw);
+            let vl = vcvt_f64_f32(vld1_f32(sl.add(i)));
+            let vr = vcvt_f64_f32(vld1_f32(sr.add(i)));
+            acc_l = vfmaq_f64(acc_l, vl, k);
+            acc_r = vfmaq_f64(acc_r, vr, k);
+            let ncw = vfmsq_f64(vmulq_f64(cw, vc2w), sw, vs2w);
+            sw = vfmaq_f64(vmulq_f64(sw, vc2w), cw, vs2w);
+            cw = ncw;
+            t = vaddq_f64(t, v2);
+            i += 2;
+        }
+        let mut sum_l = vgetq_lane_f64::<0>(acc_l) + vgetq_lane_f64::<1>(acc_l);
+        let mut sum_r = vgetq_lane_f64::<0>(acc_r) + vgetq_lane_f64::<1>(acc_r);
+        if i < count {
+            let c = vgetq_lane_f64::<0>(cw);
+            let tt = vgetq_lane_f64::<0>(t);
+            let bw = 0.34 + c * (0.5 + 0.16 * c);
+            let k = (s0 / tt) * bw;
+            sum_l += f64::from(*sl.add(i)) * k;
+            sum_r += f64::from(*sr.add(i)) * k;
+        }
+        (sum_l as f32, sum_r as f32)
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn blackman_sinc_scaled_neon(
+    sl: *const f32,
+    sr: *const f32,
+    count: usize,
+    t0: f64,
+    scale: f64,
+    w: f64,
+    dcw: f64,
+    dsw: f64,
+    dcs: f64,
+    dss: f64,
+) -> (f32, f32) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let (mut ss0, mut cs0) = (std::f64::consts::PI * t0 / scale).sin_cos();
+        ss0 *= std::f64::consts::FRAC_1_PI;
+        cs0 *= std::f64::consts::FRAC_1_PI;
+        let cs1 = cs0 * dcs - ss0 * dss;
+        let ss1 = ss0 * dcs + cs0 * dss;
+        let c2s = dcs * dcs - dss * dss;
+        let s2s = 2.0 * dss * dcs;
+        let (sw0, cw0) = (std::f64::consts::PI * t0 / w).sin_cos();
+        let cw1 = cw0 * dcw - sw0 * dsw;
+        let sw1 = sw0 * dcw + cw0 * dsw;
+        let c2w = dcw * dcw - dsw * dsw;
+        let s2w = 2.0 * dsw * dcw;
+        let mut cs = vld1q_f64([cs0, cs1].as_ptr());
+        let mut ss = vld1q_f64([ss0, ss1].as_ptr());
+        let mut cw = vld1q_f64([cw0, cw1].as_ptr());
+        let mut sw = vld1q_f64([sw0, sw1].as_ptr());
+        let mut t = vld1q_f64([t0, t0 + 1.0].as_ptr());
+        let vc2w = vdupq_n_f64(c2w);
+        let vs2w = vdupq_n_f64(s2w);
+        let vc2s = vdupq_n_f64(c2s);
+        let vs2s = vdupq_n_f64(s2s);
+        let v2 = vdupq_n_f64(2.0);
+        let c034 = vdupq_n_f64(0.34);
+        let c050 = vdupq_n_f64(0.5);
+        let c016 = vdupq_n_f64(0.16);
+        let inv_scale = vdupq_n_f64(1.0 / scale);
+        let eps = vdupq_n_f64(1e-12);
+        let mut acc_l = vdupq_n_f64(0.0);
+        let mut acc_r = vdupq_n_f64(0.0);
+        let mut i = 0;
+        while i + 2 <= count {
+            let bw = vfmaq_f64(c034, cw, vfmaq_f64(c050, c016, cw));
+            let near_zero = vcltq_f64(vabsq_f64(t), eps);
+            let sc = vbslq_f64(near_zero, inv_scale, vdivq_f64(ss, t));
+            let k = vmulq_f64(sc, bw);
+            let vl = vcvt_f64_f32(vld1_f32(sl.add(i)));
+            let vr = vcvt_f64_f32(vld1_f32(sr.add(i)));
+            acc_l = vfmaq_f64(acc_l, vl, k);
+            acc_r = vfmaq_f64(acc_r, vr, k);
+            let ncw = vfmsq_f64(vmulq_f64(cw, vc2w), sw, vs2w);
+            sw = vfmaq_f64(vmulq_f64(sw, vc2w), cw, vs2w);
+            cw = ncw;
+            let ncs = vfmsq_f64(vmulq_f64(cs, vc2s), ss, vs2s);
+            ss = vfmaq_f64(vmulq_f64(ss, vc2s), cs, vs2s);
+            cs = ncs;
+            t = vaddq_f64(t, v2);
+            i += 2;
+        }
+        let mut sum_l = vgetq_lane_f64::<0>(acc_l) + vgetq_lane_f64::<1>(acc_l);
+        let mut sum_r = vgetq_lane_f64::<0>(acc_r) + vgetq_lane_f64::<1>(acc_r);
+        if i < count {
+            let c = vgetq_lane_f64::<0>(cw);
+            let tt = vgetq_lane_f64::<0>(t);
+            let sv = vgetq_lane_f64::<0>(ss);
+            let bw = 0.34 + c * (0.5 + 0.16 * c);
+            let sc = if tt.abs() < 1e-12 { 1.0 / scale } else { sv / tt };
+            let k = sc * bw;
+            sum_l += f64::from(*sl.add(i)) * k;
+            sum_r += f64::from(*sr.add(i)) * k;
+        }
+        (sum_l as f32, sum_r as f32)
+    }
+}
+
 /// `render_voice` into `out`, its track's input (or a buffer of its own, added into it later).
 fn render_voice_into(v: &mut Voice, channels: &[ChannelState], out: &mut [f32], span: usize, offset: usize, end: usize, w: f64) -> bool {
     let ch = &channels[v.channel];
@@ -5176,87 +5688,235 @@ fn render_voice_into(v: &mut Voice, channels: &[ChannelState], out: &mut [f32], 
     let vol_env = ch.vol_env.map(|p| p.with_release_scale(release_scale));
     let pitch_env = ch.pitch_env.map(|p| p.with_release_scale(release_scale));
     let mut pos = v.pos;
-    for f in offset..end {
-        if pos >= source_end {
-            v.pos = pos;
-            v.gain = (gl, gr);
-            return false;
-        }
-        let t_s = v.age as f64 * ch.frame_s;
-        let shape = v.shape.map_or(1.0, |s| s.at(v.age));
-        v.age += 1;
-        let env_gain = match &vol_env {
-            None => 1.0,
-            Some(p) => match p.level(t_s, off_s) {
-                Some(l) => l as f32,
-                None => {
-                    v.pos = pos;
-                    v.gain = (gl, gr);
-                    v.ramp_left = left;
-                    return false;
+
+    // Fast path for constant-rate, unity-gain/flat-gain exact integer playback with no active envelopes/fades.
+    if exact
+        && vol_env.is_none()
+        && v.shape.is_none()
+        && v.release.is_none()
+        && glide.is_none()
+        && left == 0
+    {
+        let start_i = pos as usize;
+        let max_i = source_end.ceil() as usize;
+        let avail = max_i.saturating_sub(start_i);
+        let count = end.saturating_sub(offset).min(avail);
+        if count > 0 {
+            if let Some((sl, sr)) = s.as_stereo_f32() {
+                for k in 0..count {
+                    let f = offset + k;
+                    out[f * 2] += sl[start_i + k] * gl;
+                    out[f * 2 + 1] += sr[start_i + k] * gr;
                 }
-            },
-        };
-        if let Some(p) = &pitch_env {
-            step = base_step * 2f64.powf(p.level(t_s, off_s).unwrap_or(0.0) * p.amount / 1200.0);
-            scale = step.max(1.0);
+            } else {
+                VOICE_SRC_SCRATCH.with(|cell| {
+                    let sc = &mut *cell.borrow_mut();
+                    if sc.l.len() < count {
+                        sc.l.resize(count, 0.0);
+                        sc.r.resize(count, 0.0);
+                    }
+                    s.copy_range_f32(start_i, &mut sc.l[..count], &mut sc.r[..count]);
+                    for k in 0..count {
+                        let f = offset + k;
+                        out[f * 2] += sc.l[k] * gl;
+                        out[f * 2 + 1] += sc.r[k] * gr;
+                    }
+                });
+            }
+            v.age += count as u64;
+            pos += count as f64;
         }
-        let fade = match v.release.as_mut() {
-            None => 1.0,
-            Some((0, _)) => return false,
-            Some((left, len)) => {
-                *left -= 1;
-                *left as f32 / *len as f32
-            }
-        };
-        let (l, r) = if exact {
-            let i = pos as usize;
-            (s.left[i], s.right[i])
-        } else if w <= 1.0 {
-            // Linear (an export's 2-point resampling).
-            let i = pos as usize;
-            let (j, x) = ((i + 1).min(n - 1), (pos - i as f64) as f32);
-            (s.left[i] + (s.left[j] - s.left[i]) * x, s.right[i] + (s.right[j] - s.right[i]) * x)
-        } else {
-            let i0 = (pos - w).ceil().max(0.0) as usize;
-            let i1 = ((pos + w).floor() as usize).min(n - 1);
-            let (mut l, mut r) = (0.0f64, 0.0f64);
-            for i in i0..=i1 {
-                let t = i as f64 - pos;
-                let k = sinc(t / scale) / scale * blackman(t, w);
-                l += f64::from(s.left[i]) * k;
-                r += f64::from(s.right[i]) * k;
-            }
-            (l as f32, r as f32)
-        };
-        if let Some(r) = glide {
-            // The volume parameter glides linearly and the volume law applies to it; the pan glides linearly
-            // in the left / right gains (spec: audio/pattern-controls.md).
-            let frames = f64::from(r.pos) + (f - span) as f64 + 1.0;
-            let g = ch.vol_gain(r.v0 + (r.v1 - r.v0) * r.volume_at(frames)) * v.vel * lv;
-            let law = ch.pan_law;
-            let (a, b) = (laws::channel_pan_law(ch.pan_of(r.p0) + v.pan + lp, law), laws::channel_pan_law(ch.pan_of(r.p1) + v.pan + lp, law));
-            let x = r.pan_at(frames);
-            let (pl, pr) = (a.0 + (b.0 - a.0) * x, a.1 + (b.1 - a.1) * x);
-            (gl, gr) = ((g * pl) as f32, (g * pr) as f32);
-            v.dest = (gl, gr);
-            left = 0;
-        } else if left > 0 {
-            gl += dl;
-            gr += dr;
-            left -= 1;
-            if left == 0 {
-                (gl, gr) = v.dest;
-            }
-        }
-        out[f * 2] += l * gl * fade * env_gain * shape;
-        out[f * 2 + 1] += r * gr * fade * env_gain * shape;
-        pos += step;
+        v.pos = pos;
+        v.gain = (gl, gr);
+        v.ramp_left = 0;
+        return pos < source_end && count == end.saturating_sub(offset);
     }
-    v.pos = pos;
-    v.gain = (gl, gr);
-    v.ramp_left = left;
-    pos < source_end
+
+    // Precompute Blackman window trig step once per block.
+    let (dsw, dcw) = if w > 1.0 { (std::f64::consts::PI / w).sin_cos() } else { (0.0, 1.0) };
+    let (s4w, c4w) = if w > 1.0 { (4.0 * std::f64::consts::PI / w).sin_cos() } else { (0.0, 1.0) };
+    let (mut dss, mut dcs) = if w > 1.0 && scale > 1.0 { (std::f64::consts::PI / scale).sin_cos() } else { (0.0, 1.0) };
+    let (mut s4s, mut c4s) = if w > 1.0 && scale > 1.0 { (4.0 * std::f64::consts::PI / scale).sin_cos() } else { (0.0, 1.0) };
+
+    // Pre-decode source window once into contiguous planar f32 slices when constant pitch and reasonable span.
+    let frames_todo = end.saturating_sub(offset);
+    let mut pre_base = 0usize;
+    let mut pre_len = 0usize;
+    let direct_f32 = s.as_stereo_f32();
+    let can_predecode = direct_f32.is_none() && pitch_env.is_none() && frames_todo > 0 && pos < source_end;
+    if can_predecode {
+        let last_pos = (pos + step * frames_todo.saturating_sub(1) as f64).min(source_end);
+        let pad = if exact { 0.0 } else if w <= 1.0 { 1.0 } else { w };
+        let lo = (pos - pad).floor().max(0.0) as usize;
+        let hi = ((last_pos + pad).ceil() as usize).min(n - 1);
+        let span_len = hi.saturating_sub(lo) + 1;
+        if span_len <= 16384 {
+            pre_base = lo;
+            pre_len = span_len;
+        }
+    }
+
+    let mut run_body = |sl_opt: Option<(&[f32], &[f32], usize)>| -> bool {
+        let mut win_l = [0.0f32; 516];
+        let mut win_r = [0.0f32; 516];
+        for f in offset..end {
+            if pos >= source_end {
+                v.pos = pos;
+                v.gain = (gl, gr);
+                return false;
+            }
+            let t_s = v.age as f64 * ch.frame_s;
+            let shape = v.shape.map_or(1.0, |s| s.at(v.age));
+            v.age += 1;
+            let env_gain = match &vol_env {
+                None => 1.0,
+                Some(p) => match p.level(t_s, off_s) {
+                    Some(l) => l as f32,
+                    None => {
+                        v.pos = pos;
+                        v.gain = (gl, gr);
+                        v.ramp_left = left;
+                        return false;
+                    }
+                },
+            };
+            if let Some(p) = &pitch_env {
+                step = base_step * 2f64.powf(p.level(t_s, off_s).unwrap_or(0.0) * p.amount / 1200.0);
+                let new_scale = step.max(1.0);
+                if w > 1.0 && new_scale != scale {
+                    scale = new_scale;
+                    if scale > 1.0 {
+                        (dss, dcs) = (std::f64::consts::PI / scale).sin_cos();
+                        (s4s, c4s) = (4.0 * std::f64::consts::PI / scale).sin_cos();
+                    }
+                } else {
+                    scale = new_scale;
+                }
+            }
+            let fade = match v.release.as_mut() {
+                None => 1.0,
+                Some((0, _)) => return false,
+                Some((left, len)) => {
+                    *left -= 1;
+                    *left as f32 / *len as f32
+                }
+            };
+            let (l, r) = if exact {
+                let idx = pos as usize;
+                match sl_opt {
+                    Some((sl, sr, base)) => (sl[idx - base], sr[idx - base]),
+                    None => s.frame(idx),
+                }
+            } else if w <= 1.0 {
+                // Linear (an export's 2-point resampling).
+                let i = pos as usize;
+                let (j, x) = ((i + 1).min(n - 1), (pos - i as f64) as f32);
+                let ((li, ri), (lj, rj)) = match sl_opt {
+                    Some((sl, sr, base)) => ((sl[i - base], sr[i - base]), (sl[j - base], sr[j - base])),
+                    None => (s.frame(i), s.frame(j)),
+                };
+                (li + (lj - li) * x, ri + (rj - ri) * x)
+            } else {
+                let i0 = (pos - w).ceil().max(0.0) as usize;
+                let i1 = ((pos + w).floor() as usize).min(n - 1);
+                if let Some((sl, sr, base)) = sl_opt {
+                    blackman_sinc_sample(
+                        sl,
+                        sr,
+                        pos - base as f64,
+                        i0 - base,
+                        i1 - base,
+                        scale,
+                        w,
+                        dcw,
+                        dsw,
+                        c4w,
+                        s4w,
+                        dcs,
+                        dss,
+                        c4s,
+                        s4s,
+                    )
+                } else {
+                    let count = i1 - i0 + 1;
+                    if count <= win_l.len() {
+                        s.copy_range_f32(i0, &mut win_l[..count], &mut win_r[..count]);
+                        blackman_sinc_sample(
+                            &win_l[..count],
+                            &win_r[..count],
+                            pos - i0 as f64,
+                            0,
+                            count - 1,
+                            scale,
+                            w,
+                            dcw,
+                            dsw,
+                            c4w,
+                            s4w,
+                            dcs,
+                            dss,
+                            c4s,
+                            s4s,
+                        )
+                    } else {
+                        let (mut l, mut r) = (0.0f64, 0.0f64);
+                        for i in i0..=i1 {
+                            let t = i as f64 - pos;
+                            let k = sinc(t / scale) / scale * blackman(t, w);
+                            let (si, sj) = s.frame(i);
+                            l += f64::from(si) * k;
+                            r += f64::from(sj) * k;
+                        }
+                        (l as f32, r as f32)
+                    }
+                }
+            };
+            if let Some(r) = glide {
+                // The volume parameter glides linearly and the volume law applies to it; the pan glides linearly
+                // in the left / right gains (spec: audio/pattern-controls.md).
+                let frames = f64::from(r.pos) + (f - span) as f64 + 1.0;
+                let g = ch.vol_gain(r.v0 + (r.v1 - r.v0) * r.volume_at(frames)) * v.vel * lv;
+                let law = ch.pan_law;
+                let (a, b) = (laws::channel_pan_law(ch.pan_of(r.p0) + v.pan + lp, law), laws::channel_pan_law(ch.pan_of(r.p1) + v.pan + lp, law));
+                let x = r.pan_at(frames);
+                let (pl, pr) = (a.0 + (b.0 - a.0) * x, a.1 + (b.1 - a.1) * x);
+                (gl, gr) = ((g * pl) as f32, (g * pr) as f32);
+                v.dest = (gl, gr);
+                left = 0;
+            } else if left > 0 {
+                gl += dl;
+                gr += dr;
+                left -= 1;
+                if left == 0 {
+                    (gl, gr) = v.dest;
+                }
+            }
+            let mul = fade * env_gain * shape;
+            out[f * 2] += l * gl * mul;
+            out[f * 2 + 1] += r * gr * mul;
+            pos += step;
+        }
+        v.pos = pos;
+        v.gain = (gl, gr);
+        v.ramp_left = left;
+        pos < source_end
+    };
+
+    if let Some((sl, sr)) = direct_f32 {
+        run_body(Some((sl, sr, 0)))
+    } else if pre_len > 0 {
+        VOICE_SRC_SCRATCH.with(|cell| {
+            let sc = &mut *cell.borrow_mut();
+            if sc.l.len() < pre_len {
+                sc.l.resize(pre_len, 0.0);
+                sc.r.resize(pre_len, 0.0);
+            }
+            s.copy_range_f32(pre_base, &mut sc.l[..pre_len], &mut sc.r[..pre_len]);
+            run_body(Some((&sc.l[..pre_len], &sc.r[..pre_len], pre_base)))
+        })
+    } else {
+        run_body(None)
+    }
 }
 
 fn sinc(x: f64) -> f64 {
@@ -5301,6 +5961,28 @@ fn ensure_bus(b: &mut Vec<f32>, samples: usize) -> &mut [f32] {
     &mut b[..samples]
 }
 
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn add_slice_avx2(dst: &mut [f32], src: &[f32]) {
+    use std::arch::x86_64::*;
+    let n = dst.len().min(src.len());
+    let dp = dst.as_mut_ptr();
+    let sp = src.as_ptr();
+    let mut i = 0;
+    while i + 8 <= n {
+        unsafe {
+            let a = _mm256_loadu_ps(dp.add(i));
+            let b = _mm256_loadu_ps(sp.add(i));
+            _mm256_storeu_ps(dp.add(i), _mm256_add_ps(a, b));
+        }
+        i += 8;
+    }
+    while i < n {
+        dst[i] += src[i];
+        i += 1;
+    }
+}
+
 #[inline]
 fn add_to_bus(b: &mut Vec<f32>, src: &[f32]) {
     if src.is_empty() {
@@ -5312,9 +5994,84 @@ fn add_to_bus(b: &mut Vec<f32>, src: &[f32]) {
         if b.len() < src.len() {
             b.resize(src.len(), 0.0);
         }
+        #[cfg(target_arch = "x86_64")]
+        if src.len() >= 8 && is_x86_feature_detected!("avx2") {
+            // SAFETY: AVX2 verified; `b.len() >= src.len()`.
+            unsafe { add_slice_avx2(&mut b[..src.len()], src) };
+            return;
+        }
         for (x, s) in b.iter_mut().zip(src) {
             *x += *s;
         }
+    }
+}
+
+#[inline]
+fn stereo_peak(buf: &[f32]) -> (f32, f32) {
+    #[cfg(target_arch = "x86_64")]
+    if buf.len() >= 8 && is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 verified; loads stay in bounds.
+        return unsafe { stereo_peak_avx2(buf) };
+    }
+    #[cfg(target_arch = "aarch64")]
+    if buf.len() >= 8 {
+        // SAFETY: NEON baseline on aarch64.
+        return unsafe { stereo_peak_neon(buf) };
+    }
+    let (mut pl, mut pr) = (0.0f32, 0.0f32);
+    for f in buf.chunks_exact(2) {
+        pl = pl.max(f[0].abs());
+        pr = pr.max(f[1].abs());
+    }
+    (pl, pr)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn stereo_peak_avx2(buf: &[f32]) -> (f32, f32) {
+    use std::arch::x86_64::*;
+    let sign = _mm256_set1_ps(-0.0);
+    let mut acc = _mm256_setzero_ps();
+    let n = buf.len() & !7;
+    let p = buf.as_ptr();
+    let mut i = 0;
+    while i < n {
+        let v = _mm256_andnot_ps(sign, unsafe { _mm256_loadu_ps(p.add(i)) });
+        acc = _mm256_max_ps(acc, v);
+        i += 8;
+    }
+    let mut tmp = [0.0f32; 8];
+    unsafe { _mm256_storeu_ps(tmp.as_mut_ptr(), acc) };
+    let mut pl = tmp[0].max(tmp[2]).max(tmp[4]).max(tmp[6]);
+    let mut pr = tmp[1].max(tmp[3]).max(tmp[5]).max(tmp[7]);
+    for f in buf[n..].chunks_exact(2) {
+        pl = pl.max(f[0].abs());
+        pr = pr.max(f[1].abs());
+    }
+    (pl, pr)
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn stereo_peak_neon(buf: &[f32]) -> (f32, f32) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let mut acc_l = vdupq_n_f32(0.0);
+        let mut acc_r = vdupq_n_f32(0.0);
+        let n = buf.len() & !7;
+        let mut i = 0;
+        while i < n {
+            let pair = vld2q_f32(buf.as_ptr().add(i));
+            acc_l = vmaxq_f32(acc_l, vabsq_f32(pair.0));
+            acc_r = vmaxq_f32(acc_r, vabsq_f32(pair.1));
+            i += 8;
+        }
+        let mut pl = vmaxvq_f32(acc_l);
+        let mut pr = vmaxvq_f32(acc_r);
+        for f in buf[n..].chunks_exact(2) {
+            pl = pl.max(f[0].abs());
+            pr = pr.max(f[1].abs());
+        }
+        (pl, pr)
     }
 }
 
@@ -5466,10 +6223,9 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
             }
         }
         current.eq.process(buf);
-        for f in buf.chunks_exact(2) {
-            current.peak[0] = current.peak[0].max(f[0].abs());
-            current.peak[1] = current.peak[1].max(f[1].abs());
-        }
+        let (cl, cr) = stereo_peak(buf);
+        current.peak[0] = current.peak[0].max(cl);
+        current.peak[1] = current.peak[1].max(cr);
     }
     // What the track puts out, for the slots that listen to it (spec: audio/sidechain.md "Sidechain input").
     // SAFETY: no slot reads it meanwhile (`multicore`).
@@ -5477,11 +6233,7 @@ fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::MixScratch) {
         k.clear();
         k.extend_from_slice(buf);
     }
-    let (mut pl, mut pr) = (0.0f32, 0.0f32);
-    for f in buf.chunks_exact(2) {
-        pl = pl.max(f[0].abs());
-        pr = pr.max(f[1].abs());
-    }
+    let (pl, pr) = stereo_peak(buf);
     track.peak[0] = track.peak[0].max(pl);
     track.peak[1] = track.peak[1].max(pr);
     let silent_out = pl == 0.0 && pr == 0.0;
@@ -6887,7 +7639,7 @@ fn fallback_tone(rate: u32) -> Arc<Sample> {
         }
         left.push((0.45 * attack * v) as f32);
     }
-    let s = Arc::new(Sample { rate, right: left.clone(), left });
+    let s = Arc::new(Sample::mono(rate, left));
     if let Ok(mut map) = cache.lock() {
         map.insert(rate, s.clone());
     }
@@ -12295,9 +13047,9 @@ mod tests {
         assert_eq!(engine.tracks[1].effects[0].aux_outputs[1].pad.len(), 900);
         let out = dir.join("Auxiliary.wav");
         crate::wav::write_f32_stereo(&mut std::fs::File::create(&out).unwrap(), 44_100, &stems[2]).unwrap();
-        let wav = crate::sample::load(&out).unwrap();
-        assert!(wav.left.iter().any(|v| v.abs() > 0.05));
-        for ((&l, &r), main) in wav.left.iter().zip(&wav.right).zip(stems[1].chunks_exact(2)) {
+        let (wav_l, wav_r) = crate::sample::load(&out).unwrap().to_stereo_f32();
+        assert!(wav_l.iter().any(|v| v.abs() > 0.05));
+        for ((&l, &r), main) in wav_l.iter().zip(&wav_r).zip(stems[1].chunks_exact(2)) {
             assert!((l - 0.5 * main[0]).abs() < 1e-6);
             assert!((r + 0.5 * main[1]).abs() < 1e-6);
         }

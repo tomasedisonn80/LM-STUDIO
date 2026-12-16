@@ -10,7 +10,10 @@
 //!
 // spec: plugins/plugin-parameters.md §1 (list and rescan), §2 (automation delivery); CLAP ext/params.h, events.h
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::ptr;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 use clap_sys::events::{clap_event_header, clap_event_param_value, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE};
 use clap_sys::ext::params::{clap_param_info, clap_plugin_params, CLAP_PARAM_IS_STEPPED, CLAP_PARAM_RESCAN_ALL, CLAP_PARAM_RESCAN_INFO};
@@ -33,6 +36,59 @@ pub(crate) struct AutomationPoint {
 /// A parameter in list order: (id, min, max, stepped). A parameter whose info could not be read keeps its place
 /// with id `u32::MAX`, so positions stay the automation indexes.
 pub(crate) type Range = (u32, f64, f64, bool);
+
+/// Shared parameter range table for all instances of the same CLAP plugin whose initial parameter layout matches.
+pub(crate) struct ParamRangeTable {
+    pub(crate) ranges: Box<[Range]>,
+    pub(crate) range_of: Box<[(u32, usize)]>,
+}
+
+impl ParamRangeTable {
+    pub(crate) unsafe fn read(params: *const clap_plugin_params, plugin: *const clap_plugin) -> Arc<Self> {
+        let ranges = unsafe { read_ranges(params, plugin) };
+        let range_of = by_id(&ranges);
+        Arc::new(Self { ranges: ranges.into_boxed_slice(), range_of: range_of.into_boxed_slice() })
+    }
+
+    pub(crate) unsafe fn shared(path: &Path, id: &str, params: *const clap_plugin_params, plugin: *const clap_plugin) -> Arc<Self> {
+        if params.is_null() {
+            static EMPTY: LazyLock<Arc<ParamRangeTable>> = LazyLock::new(|| {
+                Arc::new(ParamRangeTable { ranges: Box::new([]), range_of: Box::new([]) })
+            });
+            return EMPTY.clone();
+        }
+        if path.as_os_str().is_empty() {
+            return unsafe { Self::read(params, plugin) };
+        }
+        static CACHE: LazyLock<Mutex<HashMap<(PathBuf, String), Weak<ParamRangeTable>>>> =
+            LazyLock::new(|| Mutex::new(HashMap::new()));
+        let count = unsafe { (*params).count.map_or(0, |c| c(plugin)) } as usize;
+        let read_id = |idx: usize| -> u32 {
+            let mut info: clap_param_info = unsafe { std::mem::zeroed() };
+            if unsafe { (*params).get_info.is_some_and(|g| g(plugin, idx as u32, &mut info)) } {
+                info.id
+            } else {
+                u32::MAX
+            }
+        };
+        let key = (path.to_path_buf(), id.to_owned());
+        if let Ok(map) = CACHE.lock() {
+            if let Some(arc) = map.get(&key).and_then(Weak::upgrade) {
+                let matches = arc.ranges.len() == count
+                    && (count == 0
+                        || (read_id(0) == arc.ranges[0].0 && read_id(count - 1) == arc.ranges[count - 1].0));
+                if matches {
+                    return arc;
+                }
+            }
+        }
+        let arc = unsafe { Self::read(params, plugin) };
+        if let Ok(mut map) = CACHE.lock() {
+            map.insert(key, Arc::downgrade(&arc));
+        }
+        arc
+    }
+}
 
 /// Where each parameter id is in a list of ranges, sorted by id (the first place for an id listed twice): finding a
 /// parameter's range takes a search, not a pass over the list, for plugins with thousands of parameters.
@@ -94,7 +150,7 @@ impl Plugin {
     /// process call. A stepped parameter gets its nearest step. Unknown indexes are ignored.
     pub(crate) fn automate(&mut self, offset: u32, index: u32, value: f64) {
         let index = self.param_aliases.iter().find(|a| a.0 == index).map_or(index, |a| a.1);
-        let Some(&(id, lo, hi, stepped)) = self.ranges.get(index as usize) else { return };
+        let Some(&(id, lo, hi, stepped)) = self.param_table.ranges.get(index as usize) else { return };
         if id == u32::MAX || self.auto.len() >= MAX_AUTO {
             return;
         }
@@ -137,8 +193,7 @@ impl Plugin {
     pub(crate) fn idle_params(&mut self) {
         let rescan = self.host_data.rescan.swap(0, std::sync::atomic::Ordering::AcqRel);
         if rescan & (CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_ALL) != 0 {
-            self.ranges = unsafe { read_ranges(self.params, self.plugin) };
-            self.range_of = by_id(&self.ranges);
+            self.param_table = unsafe { ParamRangeTable::read(self.params, self.plugin) };
         }
         if !self.processed {
             let waiting = &mut self.param_queue;

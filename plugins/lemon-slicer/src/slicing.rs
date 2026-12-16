@@ -121,8 +121,8 @@ pub(crate) fn write_marked_loop(
     let trailing = u32::try_from(chunks.iter().map(Vec::len).sum::<usize>())
         .map_err(|_| Error::new(ErrorKind::InvalidInput, "Too many markers for WAV"))?;
     os_engine::wav::write_f32_stereo_header_with_trailing_bytes(out, sample.rate, frames as u64, trailing)?;
-    for (frame, left) in sample.left.iter().enumerate() {
-        let right = sample.right.get(frame).unwrap_or(left);
+    for frame in 0..frames {
+        let (left, right) = sample.frame(frame);
         out.write_all(&left.to_le_bytes())?;
         out.write_all(&right.to_le_bytes())?;
     }

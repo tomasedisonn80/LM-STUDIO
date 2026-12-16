@@ -40,14 +40,14 @@ fn resynthesize(state: &mut State, cycle: &Sample, mode: CycleImport) -> Result<
         return Err("A single cycle must contain 3 to 16,384 frames");
     }
     let transition = mode == CycleImport::Transition;
-    let left = if transition { channel_harmonics(&cycle.left, HARMONICS) } else { sample_harmonics(cycle, HARMONICS) };
+    let left = if transition { channel_harmonics(&cycle.left_vec(), HARMONICS) } else { sample_harmonics(cycle, HARMONICS) };
     let impulse = spectrum_map(left, state.natural_scale).ok_or(if transition {
         "No harmonics found in the left channel"
     } else {
         "No harmonics found in that cycle"
     })?;
     if transition {
-        let held = channel_harmonics(&cycle.right, HARMONICS);
+        let held = channel_harmonics(&cycle.right_vec(), HARMONICS);
         state.finals[M_DECAY] = spectrum_map(held, state.natural_scale).ok_or("No harmonics found in the right channel")?;
         state.combs[M_DECAY] = 0;
         state.alt_decay = true;

@@ -53,6 +53,7 @@ pub mod wav_facts;
 pub mod burn_midi;
 pub mod cable;
 pub use os_session::capture;
+pub use os_session::mem;
 pub use os_session::panic_log;
 #[cfg(target_os = "linux")]
 pub use os_session::rt;

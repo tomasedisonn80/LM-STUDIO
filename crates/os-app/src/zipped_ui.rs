@@ -271,7 +271,7 @@ mod tests {
         let resolved = crate::plugins::resolve_sample(&app.state.session.settings, stored_path);
         assert_eq!(Path::new(&resolved), expected.with_file_name("Song.wav"));
         assert_eq!(std::fs::read(&resolved).unwrap(), std::fs::read(revision.join("Song.wav")).unwrap());
-        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left[0], -0.5);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left_at(0), -0.5);
         assert!(!partial.exists());
         assert_eq!(std::fs::read(marker).unwrap(), old_marker);
         assert!(std::fs::read(archive).unwrap() == retry_bytes);
@@ -391,8 +391,8 @@ mod tests {
         assert_eq!(std::fs::read(&later).unwrap(), later_bytes);
         let stored = app.state.session.project.channels[0].sample_path.as_deref().unwrap();
         let path = crate::plugins::resolve_sample(&app.state.session.settings, stored);
-        assert_eq!(os_engine::sample::load_shared(Path::new(&path)).unwrap().left[0], -0.25);
-        assert_eq!(os_engine::sample::load_shared(&extracted.with_extension("wav")).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&path)).unwrap().left_at(0), -0.25);
+        assert_eq!(os_engine::sample::load_shared(&extracted.with_extension("wav")).unwrap().left_at(0), 0.25);
         os_engine::sample::set_thread_search_folders(Vec::new());
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -434,11 +434,11 @@ mod tests {
         app.dialog_click(crate::dialog::DHit::Button(0));
         let extracted = d.join("Package/Archived.lemon");
         assert_eq!(app.state.session.path.as_deref(), Some(extracted.as_path()));
-        assert_eq!(os_engine::sample::load_shared(&extracted.with_extension("wav")).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(&extracted.with_extension("wav")).unwrap().left_at(0), 0.25);
 
         let mut reopened = App::new(Some(active.clone()));
         let path = reopened.state.session.project.channels[1].sample_path.as_deref().unwrap();
-        assert_eq!(os_engine::sample::load_shared(Path::new(path)).unwrap().left[0], 0.5);
+        assert_eq!(os_engine::sample::load_shared(Path::new(path)).unwrap().left_at(0), 0.5);
         let saved = std::fs::read(&active).unwrap();
         assert_ne!(saved, original);
 

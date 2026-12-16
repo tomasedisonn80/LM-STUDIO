@@ -379,22 +379,27 @@ fn row_width(row: &[Panel], editing: bool) -> f32 {
     lead + row.iter().map(|&p| if p == Panel::Flex { flex } else { p.width() }).sum::<f32>()
 }
 
-/// The panels of `l` laid out in a band `width` px wide, each row after its grip while editing. The flexible spaces of
-/// a row share what the band leaves over (whole px), the logo's room excepted.
-pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
+/// Visits the panels of `l` laid out in a band `width` px wide without allocating.
+pub fn place_with(l: &Layout, width: f32, editing: bool, mut push: impl FnMut(Placed)) {
     let (lead, min_flex) = edit_sizes(editing);
     let avail = width - if l.logo { LOGO_ROOM } else { 0.0 };
-    let mut out = Vec::new();
     for (r, row) in l.rows.iter().enumerate() {
         let flexes = row.iter().filter(|&&p| p == Panel::Flex).count();
         let share = if flexes == 0 { 0.0 } else { ((avail - row_width(row, editing)).max(0.0) / flexes as f32).floor() };
         let mut x = lead;
         for (idx, &panel) in row.iter().enumerate() {
             let w = if panel == Panel::Flex { min_flex + share } else { panel.width() };
-            out.push(Placed { panel, row: r, idx, x, w });
+            push(Placed { panel, row: r, idx, x, w });
             x += w;
         }
     }
+}
+
+/// The panels of `l` laid out in a band `width` px wide, each row after its grip while editing. The flexible spaces of
+/// a row share what the band leaves over (whole px), the logo's room excepted.
+pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
+    let mut out = Vec::with_capacity(l.rows.iter().map(Vec::len).sum());
+    place_with(l, width, editing, |p| out.push(p));
     out
 }
 

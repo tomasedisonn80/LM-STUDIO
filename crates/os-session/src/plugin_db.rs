@@ -1031,6 +1031,24 @@ impl Db {
         self.top = self.top.min(self.rows.len().saturating_sub(1));
     }
 
+    /// Drops the Plugin Manager table rows when Settings is closed to save idle heap memory.
+    pub fn release_table(&mut self) {
+        self.all_rows.clear();
+        self.all_rows.shrink_to_fit();
+        self.rows.clear();
+        self.rows.shrink_to_fit();
+    }
+
+    /// Rebuilds the Plugin Manager table rows on demand if they were released while idle.
+    pub fn ensure_table(&mut self, plugins: &crate::plugins::Plugins) {
+        if self.all_rows.is_empty()
+            && (!plugins.available.is_empty() || !plugins.effects.is_empty() || !self.cache.files.is_empty())
+        {
+            self.all_rows = table(&plugins.available, &plugins.effects, &self.cache, &self.prefs, &plugins.missing);
+            self.refilter();
+        }
+    }
+
     /// The Scanning group's status line (§2).
     pub fn status_line(&self) -> String {
         if let Some(p) = &self.progress {

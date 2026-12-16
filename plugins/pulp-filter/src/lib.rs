@@ -124,7 +124,7 @@ impl PulpParams {
 
 pub struct PulpFilter {
     params: Arc<PulpParams>,
-    dsp: LovePhilter,
+    dsp: Option<LovePhilter>,
     rate: u32,
     seen: u64,
     playing: bool,
@@ -136,7 +136,7 @@ impl Default for PulpFilter {
     fn default() -> Self {
         PulpFilter {
             params: Arc::new(PulpParams::default()),
-            dsp: LovePhilter::with_state(State::new_default(), 44100),
+            dsp: None,
             rate: 44100,
             seen: 0,
             playing: false,
@@ -146,28 +146,39 @@ impl Default for PulpFilter {
 }
 
 impl PulpFilter {
+    fn dsp_mut(&mut self) -> &mut LovePhilter {
+        let rate = self.rate;
+        self.dsp.get_or_insert_with(|| LovePhilter::with_state(State::new_default(), rate))
+    }
+
     /// A state replaced from outside: applied as FL applies a loaded state, then FL's start (silent buffers, a
     /// reposition).
     fn pick_up_state(&mut self) {
         let v = self.params.state_version.load(Ordering::Acquire);
-        if v == self.seen {
+        if v == self.seen && self.dsp.is_some() {
             return;
         }
         if let Ok(b) = self.params.state.try_read() {
             let st = state_of(&b.0);
             drop(b);
-            self.dsp.apply(st);
-            self.dsp.preroll();
+            match &mut self.dsp {
+                Some(dsp) => {
+                    dsp.apply(st);
+                    dsp.preroll();
+                }
+                None => {
+                    self.dsp = Some(LovePhilter::with_state(st, self.rate));
+                }
+            }
             self.seen = v;
         }
     }
 
     fn pick_up_edits(&mut self) {
-        if let Ok(mut e) = self.params.edit.try_lock() {
-            if let Some((v, st)) = e.take() {
-                if v == self.seen {
-                    self.dsp.edit(st);
-                }
+        let pending = self.params.edit.try_lock().ok().and_then(|mut e| e.take());
+        if let Some((v, st)) = pending {
+            if v == self.seen {
+                self.dsp_mut().edit(st);
             }
         }
     }
@@ -176,15 +187,17 @@ impl PulpFilter {
     fn follow_transport(&mut self, t: &Transport, frames: usize) {
         let playing = t.playing;
         let beats = t.pos_beats();
-        if let Some(bpm) = t.tempo {
-            self.dsp.set_tempo(bpm);
-        }
         let jumped = match (beats, self.next_beats) {
             (Some(b), Some(n)) => playing && (b - n).abs() > 1e-3,
             _ => false,
         };
-        if playing != self.playing || jumped {
-            self.dsp.set_transport(playing, beats.unwrap_or(0.0));
+        let transport_changed = playing != self.playing || jumped;
+        let dsp = self.dsp_mut();
+        if let Some(bpm) = t.tempo {
+            dsp.set_tempo(bpm);
+        }
+        if transport_changed {
+            dsp.set_transport(playing, beats.unwrap_or(0.0));
         }
         self.playing = playing;
         self.next_beats = match (beats, t.tempo) {
@@ -220,16 +233,19 @@ impl Plugin for PulpFilter {
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
         // The sample rate before the state (spec plugins/fruity-love-philter.md, "Applying a state").
         self.rate = config.sample_rate.round().max(1.0) as u32;
-        self.dsp.set_rate(f64::from(self.rate));
+        if let Some(dsp) = &mut self.dsp {
+            dsp.set_rate(f64::from(self.rate));
+        }
         // nih-plug initializes the plugin again after the host loads a state: the editor reads it again too.
         self.params.state_version.fetch_add(1, Ordering::AcqRel);
         self.seen = 0;
-        self.pick_up_state();
         true
     }
 
     fn reset(&mut self) {
-        self.dsp.flush();
+        if let Some(dsp) = &mut self.dsp {
+            dsp.flush();
+        }
     }
 
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
@@ -242,12 +258,15 @@ impl Plugin for PulpFilter {
             return ProcessStatus::Normal;
         }
         let (left, right) = out.split_at_mut(1);
-        self.dsp.process_planar(left[0], right[0]);
-        for (a, p) in self.params.positions.iter().zip(self.dsp.positions()) {
+        let (positions, quiet) = {
+            let dsp = self.dsp_mut();
+            dsp.process_planar(left[0], right[0]);
+            (dsp.positions(), dsp.is_quiet())
+        };
+        for (a, p) in self.params.positions.iter().zip(positions) {
             a.store(p as u32, Ordering::Relaxed);
         }
-        // Patterns, LFOs and filters ring on after the input stops.
-        ProcessStatus::KeepAlive
+        if quiet { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
     }
 }
 
@@ -297,12 +316,12 @@ mod tests {
         st.filters[0].controls[os_engine::effects::love_philter::state::C_VOL] = 0;
         assert!(p.params.edited(v, st.clone()));
         p.pick_up_edits();
-        assert_eq!(p.dsp.state(), &st);
+        assert_eq!(p.dsp_mut().state(), &st);
         assert_eq!(state_of(&p.params.state.read().unwrap().0), st);
         p.params.set_state(State::new_default().to_bytes());
         assert!(!p.params.edited(v, st), "an edit of a replaced state is refused");
         p.pick_up_state();
-        assert_eq!(p.dsp.state(), &State::new_default());
+        assert_eq!(p.dsp_mut().state(), &State::new_default());
     }
 
     /// Every factory preset (`crates/os-session/factory-presets/Pulp Filter/`, spec: plugins/factory-presets.md) holds the

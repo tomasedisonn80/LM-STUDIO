@@ -13,15 +13,40 @@ static STORE: std::sync::OnceLock<SettingsStore> = std::sync::OnceLock::new();
 
 #[cfg(any(test, feature = "test-util"))]
 thread_local! {
-    static TEST: SettingsStore = SettingsStore::memory();
+    static TEST: std::cell::RefCell<SettingsStore> = std::cell::RefCell::new(SettingsStore::memory());
 }
 
 /// The program's store: the user folder's, read at the first use.
 pub fn store() -> SettingsStore {
     #[cfg(any(test, feature = "test-util"))]
-    return TEST.with(SettingsStore::clone);
+    return TEST.with(|t| t.borrow().clone());
     #[cfg(not(any(test, feature = "test-util")))]
     STORE.get_or_init(SettingsStore::user).clone()
+}
+
+/// Borrows the active store without cloning its inner `Arc`, eliminating atomic refcount traffic on hot paint paths.
+#[inline]
+pub(crate) fn with_current_store<R>(f: impl FnOnce(&SettingsStore) -> R) -> R {
+    #[cfg(any(test, feature = "test-util"))]
+    return TEST.with(|t| f(&t.borrow()));
+    #[cfg(not(any(test, feature = "test-util")))]
+    f(STORE.get_or_init(SettingsStore::user))
+}
+
+/// Runs `f` with `st` bound as this thread's test settings store (used so parallel UI worker bands see the caller's test store).
+#[cfg(any(test, feature = "test-util"))]
+pub(crate) fn with_store<R>(st: SettingsStore, f: impl FnOnce() -> R) -> R {
+    let prev = TEST.with(|t| std::mem::replace(&mut *t.borrow_mut(), st));
+    struct Restore(Option<SettingsStore>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(prev) = self.0.take() {
+                TEST.with(|t| *t.borrow_mut() = prev);
+            }
+        }
+    }
+    let _g = Restore(Some(prev));
+    f()
 }
 
 /// Runs `f` on the settings.
@@ -46,7 +71,32 @@ pub fn get(key: &str) -> Option<String> {
 
 /// A switch kept as `1` / `0` under `key`; `default` when it is not set or is something else.
 pub fn flag(key: &str, default: bool) -> bool {
-    store().flag(key, default)
+    #[derive(Default)]
+    struct FlagCache {
+        stamp: (usize, u64),
+        entries: Vec<(String, bool, bool)>,
+    }
+    thread_local! {
+        static CACHE: std::cell::RefCell<FlagCache> = std::cell::RefCell::new(FlagCache::default());
+    }
+    with_current_store(|st| {
+        let stamp = st.cache_stamp();
+        CACHE.with(|cell| {
+            let mut c = cell.borrow_mut();
+            if c.stamp != stamp {
+                c.stamp = stamp;
+                c.entries.clear();
+            }
+            if let Some(&(_, _, v)) = c.entries.iter().find(|(k, d, _)| *d == default && k == key) {
+                return v;
+            }
+            let v = st.flag(key, default);
+            if c.entries.len() < 64 {
+                c.entries.push((key.to_owned(), default, v));
+            }
+            v
+        })
+    })
 }
 
 /// Keeps switch `key` as `1` / `0`.

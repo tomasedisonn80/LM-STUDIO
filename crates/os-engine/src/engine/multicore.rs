@@ -228,6 +228,7 @@ struct PhaseGate {
     ema_ns: u64,
     ticks: u32,
     trial_left: u8,
+    over_streak: u8,
     trial_ns: u64,
     cooldown: u16,
 }
@@ -275,6 +276,7 @@ impl PhaseGate {
             // Keep parallel only if it actually cuts wall time by at least 35% compared to serial.
             if par_avg.saturating_mul(20) > self.ema_ns.saturating_mul(13) {
                 self.parallel = false;
+                self.over_streak = 0;
                 self.cooldown = Self::RETRY_COOLDOWN;
             }
         }
@@ -286,19 +288,35 @@ impl PhaseGate {
             return false;
         }
         (self.parallel && self.ticks % Self::REPROBE_PAR_EVERY == 0)
-            || (!self.parallel && (self.ticks == Self::WARMUP_TICKS + 1 || self.ticks % Self::PROBE_SERIAL_EVERY == 0))
+            || (!self.parallel
+                && (self.over_streak > 0
+                    || self.ticks == Self::WARMUP_TICKS + 1
+                    || self.ticks % Self::PROBE_SERIAL_EVERY == 0))
     }
 
     #[inline]
     fn record_serial(&mut self, ns: u64) {
-        self.ema_ns = if self.ema_ns == 0 { ns } else { (self.ema_ns + ns) / 2 };
-        if !self.parallel && self.ema_ns >= Self::PARALLEL_MIN_NS {
-            self.parallel = true;
-            self.trial_left = Self::TRIAL_TICKS;
-            self.trial_ns = 0;
-        } else if self.parallel && self.ema_ns < Self::CLOSE_NS {
-            self.parallel = false;
-            self.trial_left = 0;
+        if !self.parallel {
+            if ns >= Self::PARALLEL_MIN_NS {
+                self.over_streak = self.over_streak.saturating_add(1);
+                if self.over_streak >= 2 {
+                    self.ema_ns = if self.ema_ns == 0 { ns } else { (self.ema_ns + ns) / 2 };
+                    self.parallel = true;
+                    self.over_streak = 0;
+                    self.trial_left = Self::TRIAL_TICKS;
+                    self.trial_ns = 0;
+                }
+            } else {
+                self.over_streak = 0;
+                self.ema_ns = if self.ema_ns == 0 { ns } else { (self.ema_ns + ns) / 2 };
+            }
+        } else {
+            self.ema_ns = if self.ema_ns == 0 { ns } else { (self.ema_ns + ns) / 2 };
+            if self.ema_ns < Self::CLOSE_NS {
+                self.parallel = false;
+                self.over_streak = 0;
+                self.trial_left = 0;
+            }
         }
     }
 }

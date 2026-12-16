@@ -200,7 +200,7 @@ fn suno_panel_discovers_runs_downloads_and_writes_an_undoable_native_clip() {
     assert!(playlist::clips(&app.state.session).is_empty());
     let audio = app.state.suno.downloaded[0].as_ref().unwrap();
     let sample = os_engine::sample::load(&audio.path).unwrap();
-    assert_eq!((sample.left[0], sample.right[0]), (0.25, -0.125));
+    assert_eq!(sample.frame(0), (0.25, -0.125));
     assert_eq!(audio.seconds, 4096.0 / 48_000.0);
     assert_eq!(audio.path.parent().unwrap(), directory.path().join("Generated/Suno"));
     let media_path = audio.path.clone();
@@ -243,7 +243,7 @@ fn handles_inline_audio_and_rejects_unrecognized_downloads() {
     let good = result.audio.remove(0).download(folder.path()).unwrap();
     let sample = os_engine::sample::load(&good.path).unwrap();
     assert_eq!((sample.frames(), sample.rate), (4096, 48_000));
-    assert_eq!((sample.left[0], sample.right[0]), (0.25, -0.125));
+    assert_eq!(sample.frame(0), (0.25, -0.125));
     assert!(result.audio.remove(0).download(folder.path()).is_err());
     assert_eq!(folder.path().read_dir().unwrap().count(), 1);
     assert!(client::uri("file:///home/user/audio.wav").is_err());
@@ -331,6 +331,6 @@ fn a_generation_task_fills_the_status_tool_and_reads_linked_audio() {
     wait_for(&mut app, |panel| panel.downloaded.first().is_some_and(Option::is_some));
     let audio = app.state.suno.downloaded[0].as_ref().unwrap();
     let sample = os_engine::sample::load(&audio.path).unwrap();
-    assert_eq!((sample.left[0], sample.right[0]), (0.25, -0.125));
+    assert_eq!(sample.frame(0), (0.25, -0.125));
     server.join().unwrap();
 }

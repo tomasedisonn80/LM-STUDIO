@@ -114,12 +114,34 @@ impl SvfTables {
         };
         SvfTables { kf, full: make(kf), half: make(kf * 0.5) }
     }
+
+    /// Process-wide deduplicated SVF tables keyed by `kf.to_bits()`, reclaimed automatically when unused.
+    pub fn shared(kf: f32) -> std::sync::Arc<SvfTables> {
+        use std::sync::{Arc, Mutex, OnceLock, Weak};
+        static CACHE: OnceLock<Mutex<Vec<(u32, Weak<SvfTables>)>>> = OnceLock::new();
+        let key = kf.to_bits();
+        let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+        if let Ok(mut guard) = cache.lock() {
+            guard.retain(|(_, w)| w.strong_count() > 0);
+            for (k, w) in guard.iter() {
+                if *k == key {
+                    if let Some(arc) = w.upgrade() {
+                        return arc;
+                    }
+                }
+            }
+            let arc = Arc::new(SvfTables::new(kf));
+            guard.push((key, Arc::downgrade(&arc)));
+            return arc;
+        }
+        Arc::new(SvfTables::new(kf))
+    }
 }
 
 /// A shaper table: 16-bit entries with a guard entry at each end.
 #[derive(Debug, Clone)]
 pub struct Shaper {
-    pub t: Vec<i32>,
+    pub t: Vec<i16>,
     pub bipolar: bool,
 }
 
@@ -134,7 +156,7 @@ impl Shaper {
         t.push(0);
         for k in 0..n {
             let v = if k == 0 { w.out } else { w.advance(step) };
-            t.push((round(f64::from(v) * scale)).clamp(-32768, 32767) as i32);
+            t.push((round(f64::from(v) * scale)).clamp(-32768, 32767) as i16);
         }
         t[0] = t[1];
         t.push(t[n]);

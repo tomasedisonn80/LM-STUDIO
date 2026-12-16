@@ -156,52 +156,70 @@ pub fn catch<R, F: FnOnce() -> R>(f: F) -> Result<R, u32> {
 fn catch_for<R, F: FnOnce() -> R>(_module: Option<&Module>, f: F) -> Result<R, u32> {
     #[cfg(plugin_guard)]
     {
-        let mut slot = Slot::<R, F> { f: Some(f), r: None, #[cfg(unix)] panic: None };
-        let mut fault = std::mem::MaybeUninit::<Fault>::uninit();
-        let fault_ptr = fault.as_mut_ptr();
-        // SAFETY: initialize only the fault code and first NUL terminator; full 512-byte message is only written on crash.
-        unsafe {
-            (&raw mut (*fault_ptr).code).write(0);
-            (&raw mut (*fault_ptr).message).cast::<u16>().write(0);
-        }
-        // SAFETY: the trampoline gets the slot it was instantiated for, alive for the whole call.
-        #[cfg(windows)]
-        let done = unsafe { os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), fault_ptr) } != 0;
-        #[cfg(unix)]
-        let done = unsafe {
-            let module = _module.map_or(std::ptr::null(), |m| (m as *const Module).cast());
-            os_host_guarded_call(trampoline::<R, F>, (&raw mut slot).cast(), fault_ptr, module)
-        } != 0;
-        #[cfg(unix)]
-        if let Some(p) = slot.panic.take() {
-            std::panic::resume_unwind(p);
-        }
-        match slot.r.take() {
-            Some(r) if done => Ok(r),
-            _ => {
-                TRIPPED.store(true, Ordering::Release);
-                // SAFETY: `code` and NUL-terminated prefix of `message` are initialized above and/or by the C guard.
-                let (code, msg) = unsafe {
-                    let code = (&raw const (*fault_ptr).code).read();
-                    let msg_ptr = (&raw const (*fault_ptr).message).cast::<u16>();
-                    let mut len = 0usize;
-                    while len < 256 && msg_ptr.add(len).read() != 0 {
-                        len += 1;
-                    }
-                    let slice = std::slice::from_raw_parts(msg_ptr, len);
-                    (code, String::from_utf16_lossy(slice))
-                };
-                LAST_MESSAGE.with(|m| *m.borrow_mut() = msg);
-                #[cfg(unix)]
-                for reset in AFTER_CRASH.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-                    reset();
-                }
-                Err(code.max(1))
+        let mut f = Some(f);
+        let mut out: Option<R> = None;
+        let mut thunk = || {
+            if let Some(f) = f.take() {
+                out = Some(f());
             }
-        }
+        };
+        catch_erased(_module, &mut thunk)?;
+        out.ok_or(1)
     }
     #[cfg(not(plugin_guard))]
     Ok(f())
+}
+
+#[cfg(plugin_guard)]
+#[inline(never)]
+fn catch_erased(_module: Option<&Module>, run: &mut dyn FnMut()) -> Result<(), u32> {
+    let mut slot = ErasedSlot {
+        run,
+        completed: false,
+        #[cfg(unix)]
+        panic: None,
+    };
+    let mut fault = std::mem::MaybeUninit::<Fault>::uninit();
+    let fault_ptr = fault.as_mut_ptr();
+    // SAFETY: initialize only the fault code and first NUL terminator; full 512-byte message is only written on crash.
+    unsafe {
+        (&raw mut (*fault_ptr).code).write(0);
+        (&raw mut (*fault_ptr).message).cast::<u16>().write(0);
+    }
+    // SAFETY: the trampoline gets the `ErasedSlot` it expects, alive for the whole call.
+    #[cfg(windows)]
+    let done = unsafe { os_host_guarded_call(erased_trampoline, (&raw mut slot).cast(), fault_ptr) } != 0;
+    #[cfg(unix)]
+    let done = unsafe {
+        let module = _module.map_or(std::ptr::null(), |m| (m as *const Module).cast());
+        os_host_guarded_call(erased_trampoline, (&raw mut slot).cast(), fault_ptr, module)
+    } != 0;
+    #[cfg(unix)]
+    if let Some(p) = slot.panic.take() {
+        std::panic::resume_unwind(p);
+    }
+    if done && slot.completed {
+        Ok(())
+    } else {
+        TRIPPED.store(true, Ordering::Release);
+        // SAFETY: `code` and NUL-terminated prefix of `message` are initialized above and/or by the C guard.
+        let (code, msg) = unsafe {
+            let code = (&raw const (*fault_ptr).code).read();
+            let msg_ptr = (&raw const (*fault_ptr).message).cast::<u16>();
+            let mut len = 0usize;
+            while len < 256 && msg_ptr.add(len).read() != 0 {
+                len += 1;
+            }
+            let slice = std::slice::from_raw_parts(msg_ptr, len);
+            (code, String::from_utf16_lossy(slice))
+        };
+        LAST_MESSAGE.with(|m| *m.borrow_mut() = msg);
+        #[cfg(unix)]
+        for reset in AFTER_CRASH.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            reset();
+        }
+        Err(code.max(1))
+    }
 }
 
 /// Has `reset` run on the thread of every crash contained from now on, right after it: for thread-local state that
@@ -211,11 +229,11 @@ pub fn after_crash(reset: fn()) {
     AFTER_CRASH.lock().unwrap_or_else(|e| e.into_inner()).push(reset);
 }
 
-/// What `catch` hands the trampoline: the closure, then its result (or, on unix, the panic it raised).
+/// What `catch_erased` hands the single non-generic trampoline: the closure, completion flag, and (on unix) any panic.
 #[cfg(plugin_guard)]
-struct Slot<R, F> {
-    f: Option<F>,
-    r: Option<R>,
+struct ErasedSlot<'a> {
+    run: &'a mut dyn FnMut(),
+    completed: bool,
     #[cfg(unix)]
     panic: Option<Box<dyn std::any::Any + Send>>,
 }
@@ -235,28 +253,25 @@ unsafe extern "C" {
     fn os_host_guard_is_current(module: *const c_void) -> i32;
 }
 
-/// Runs the closure in `catch`'s slot. Rust code between the guard and the plugin unwinds like a panic would.
+/// Runs the closure in `catch_erased`'s slot. Rust code between the guard and the plugin unwinds like a panic would.
 #[cfg(all(plugin_guard, windows))]
-extern "C-unwind" fn trampoline<R, F: FnOnce() -> R>(ctx: *mut c_void) {
-    // SAFETY: `ctx` is the slot of the `catch` call running this.
-    let slot = unsafe { &mut *ctx.cast::<Slot<R, F>>() };
-    if let Some(f) = slot.f.take() {
-        slot.r = Some(f());
-    }
+extern "C-unwind" fn erased_trampoline(ctx: *mut c_void) {
+    // SAFETY: `ctx` is the `ErasedSlot` of the `catch_erased` call running this.
+    let slot = unsafe { &mut *ctx.cast::<ErasedSlot<'_>>() };
+    (slot.run)();
+    slot.completed = true;
 }
 
-/// Runs the closure in `catch`'s slot. A panic stops here and `catch` resumes it once the C frame is gone: unwinding
-/// through that frame would leave its jump target registered. A fault jumps over this frame and the closure's, which
-/// then leak whatever they own (module docs).
+/// Runs the closure in `catch_erased`'s slot. A panic stops here and `catch_erased` resumes it once the C frame is gone:
+/// unwinding through that frame would leave its jump target registered. A fault jumps over this frame and the closure's,
+/// which then leak whatever they own (module docs).
 #[cfg(all(plugin_guard, unix))]
-extern "C" fn trampoline<R, F: FnOnce() -> R>(ctx: *mut c_void) {
-    // SAFETY: `ctx` is the slot of the `catch` call running this.
-    let slot = unsafe { &mut *ctx.cast::<Slot<R, F>>() };
-    if let Some(f) = slot.f.take() {
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-            Ok(r) => slot.r = Some(r),
-            Err(p) => slot.panic = Some(p),
-        }
+extern "C" fn erased_trampoline(ctx: *mut c_void) {
+    // SAFETY: `ctx` is the `ErasedSlot` of the `catch_erased` call running this.
+    let slot = unsafe { &mut *ctx.cast::<ErasedSlot<'_>>() };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (slot.run)())) {
+        Ok(()) => slot.completed = true,
+        Err(p) => slot.panic = Some(p),
     }
 }
 

@@ -595,7 +595,7 @@ mod tests {
         let opened = App::new(Some(path));
         assert_eq!(opened.state.session.project.channels[row].sample_path.as_deref(), copy.to_str());
         let decoded = os_engine::sample::load_shared(&copy).unwrap();
-        assert_eq!(decoded.left[0], 0.25, "the copied take is the newly selected recording");
+        assert_eq!(decoded.left_at(0), 0.25, "the copied take is the newly selected recording");
         assert_eq!(std::fs::read(copy).unwrap(), take_bytes);
         assert_eq!(std::fs::read(recorded).unwrap(), take_bytes);
         assert_eq!(std::fs::read(previous).unwrap(), previous_bytes);

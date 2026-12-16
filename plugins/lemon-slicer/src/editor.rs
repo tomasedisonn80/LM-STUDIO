@@ -747,7 +747,15 @@ impl Logic {
                 }
                 b
             }
-            Slicing::Auto(i) => slicing::auto(&s.left, &s.right, s.rate, slicing::AUTO_DB[i.min(2)]),
+            Slicing::Auto(i) => {
+                if let Some((l, r)) = s.as_stereo_f32() {
+                    slicing::auto(l, r, s.rate, slicing::AUTO_DB[i.min(2)])
+                } else {
+                    let (l, r) = s.to_stereo_f32();
+                    s.advise_dontneed();
+                    slicing::auto(&l, &r, s.rate, slicing::AUTO_DB[i.min(2)])
+                }
+            }
             Slicing::Beats(n) => {
                 let beats = if st.beats() > 0.0 { st.beats() } else { f64::from(slicing::guess_tempo(frames, s.rate).0) };
                 slicing::by_beats(frames, beats, n)
@@ -760,7 +768,13 @@ impl Logic {
             }
             Slicing::ZeroCross => {
                 let mut sl = st.slices.clone();
-                slicing::zero_cross(&mut sl, &s.left, &s.right, s.rate);
+                if let Some((l, r)) = s.as_stereo_f32() {
+                    slicing::zero_cross(&mut sl, l, r, s.rate);
+                } else {
+                    let (l, r) = s.to_stereo_f32();
+                    s.advise_dontneed();
+                    slicing::zero_cross(&mut sl, &l, &r, s.rate);
+                }
                 sl
             }
         };
@@ -928,7 +942,19 @@ impl Logic {
         let v = self.deck().kit_version.load(Ordering::Acquire);
         if self.peaks.0 != v {
             let cols = view::WAVE.w as usize;
-            self.peaks = (v, self.deck().sample().map_or_else(Vec::new, |s| peaks(&s.left, &s.right, cols)));
+            self.peaks = (
+                v,
+                self.deck().sample().map_or_else(Vec::new, |s| {
+                    if let Some((l, r)) = s.as_stereo_f32() {
+                        peaks(l, r, cols)
+                    } else {
+                        let per = (s.frames() / cols.max(1)).max(1);
+                        let mut p = s.peaks_f32(per);
+                        p.truncate(cols);
+                        p
+                    }
+                }),
+            );
         }
         &self.peaks.1
     }
@@ -1982,9 +2008,7 @@ mod tests {
         let mut reopened = logic();
         reopened.load(wav.to_str().unwrap());
         let after = reopened.shared.sample().unwrap();
-        assert_eq!(after.rate, before.rate);
-        assert_eq!(after.left, before.left);
-        assert_eq!(after.right, before.right);
+        assert_eq!(*after, *before);
         let read = reopened.state();
         assert_eq!(read.slices.len(), state.slices.len());
         for (saved, reopened) in state.slices.iter().zip(&read.slices) {
@@ -2022,8 +2046,8 @@ mod tests {
         let exported = os_engine::sample::load_shared(&path).unwrap();
         let sample = l.shared.sample().unwrap();
         assert_eq!(exported.rate, 44100);
-        assert_eq!(exported.left, sample.left[22050..44100]);
-        assert_eq!(exported.right, sample.right[22050..44100]);
+        assert_eq!(exported.left_vec(), sample.left_vec()[22050..44100]);
+        assert_eq!(exported.right_vec(), sample.right_vec()[22050..44100]);
         assert_eq!(os_engine::sample::wav_tags(&path).unity_note, Some(61));
 
         let complete = std::fs::read(&path).unwrap();
@@ -2089,8 +2113,8 @@ mod tests {
             assert_eq!(path.parent(), target);
             let exported = os_engine::sample::load_shared(path).unwrap();
             assert_eq!(os_engine::sample::wav_tags(path).unity_note, Some(72));
-            assert_eq!(exported.left, sample.left[22050..44100]);
-            assert_eq!(exported.right, sample.right[22050..44100]);
+            assert_eq!(exported.left_vec(), sample.left_vec()[22050..44100]);
+            assert_eq!(exported.right_vec(), sample.right_vec()[22050..44100]);
         }
         peer.unregister();
         assert_eq!(std::fs::read(&source).unwrap(), original);

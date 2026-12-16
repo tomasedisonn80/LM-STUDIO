@@ -3,7 +3,7 @@ use clap_sys::ext::remote_controls::{clap_remote_controls_page, CLAP_REMOTE_CONT
 use clap_sys::id::{clap_id, CLAP_INVALID_ID};
 use clap_sys::string_sizes::CLAP_NAME_SIZE;
 use std::cell::Cell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::wrapper::{OutputParamEvent, Task, Wrapper};
@@ -57,7 +57,8 @@ pub(crate) struct WrapperGuiContext<P: ClapPlugin> {
 /// to allow the plugin to declare remote control pages. This struct defines the pages in the
 /// correct format.
 pub(crate) struct RemoteControlPages<'a> {
-    param_ptr_to_hash: &'a HashMap<ParamPtr, u32>,
+    param_ptrs: &'a [ParamPtr],
+    param_hashes: &'a [u32],
     /// The remote control pages, as defined by the plugin. These don't reference any heap data so
     /// we can store them directly.
     pages: &'a mut Vec<clap_remote_controls_page>,
@@ -139,11 +140,11 @@ impl<P: ClapPlugin> GuiContext for WrapperGuiContext<P> {
     // All of these functions are supposed to be called from the main thread, so we'll put some
     // trust in the caller and assume that this is indeed the case
     unsafe fn raw_begin_set_parameter(&self, param: ParamPtr) {
-        match self.wrapper.param_ptr_to_hash.get(&param) {
+        match self.wrapper.param_hash_from_ptr(param) {
             Some(hash) => {
                 let success = self
                     .wrapper
-                    .queue_parameter_event(OutputParamEvent::BeginGesture { param_hash: *hash });
+                    .queue_parameter_event(OutputParamEvent::BeginGesture { param_hash: hash });
 
                 nih_debug_assert!(
                     success,
@@ -167,7 +168,7 @@ impl<P: ClapPlugin> GuiContext for WrapperGuiContext<P> {
     }
 
     unsafe fn raw_set_parameter_normalized(&self, param: ParamPtr, normalized: f32) {
-        match self.wrapper.param_ptr_to_hash.get(&param) {
+        match self.wrapper.param_hash_from_ptr(param) {
             Some(hash) => {
                 // We queue the parameter change event here, and it will be sent to the host either
                 // at the end of the current processing cycle or after requesting an explicit flush
@@ -178,7 +179,7 @@ impl<P: ClapPlugin> GuiContext for WrapperGuiContext<P> {
                 let success = self
                     .wrapper
                     .queue_parameter_event(OutputParamEvent::SetValue {
-                        param_hash: *hash,
+                        param_hash: hash,
                         clap_plain_value,
                     });
 
@@ -204,11 +205,11 @@ impl<P: ClapPlugin> GuiContext for WrapperGuiContext<P> {
     }
 
     unsafe fn raw_end_set_parameter(&self, param: ParamPtr) {
-        match self.wrapper.param_ptr_to_hash.get(&param) {
+        match self.wrapper.param_hash_from_ptr(param) {
             Some(hash) => {
                 let success = self
                     .wrapper
-                    .queue_parameter_event(OutputParamEvent::EndGesture { param_hash: *hash });
+                    .queue_parameter_event(OutputParamEvent::EndGesture { param_hash: hash });
 
                 nih_debug_assert!(
                     success,
@@ -258,12 +259,14 @@ impl<'a> RemoteControlPages<'a> {
     pub fn define_remote_control_pages<P: ClapPlugin>(
         plugin: &P,
         pages: &'a mut Vec<clap_remote_controls_page>,
-        param_ptr_to_hash: &'a HashMap<ParamPtr, u32>,
+        param_ptrs: &'a [ParamPtr],
+        param_hashes: &'a [u32],
     ) {
         // The magic happens in the `add_section()` function defined below
         plugin.remote_controls(&mut Self {
             pages,
-            param_ptr_to_hash,
+            param_ptrs,
+            param_hashes,
         });
     }
 
@@ -306,8 +309,8 @@ impl<'a> RemoteControlPages<'a> {
     /// Transform a `ParamPtr` to the associated CLAP parameter ID/hash. Returns -1/invalid
     /// parameter and triggers a debug assertion when the parameter is not known.
     fn param_ptr_to_id(&self, ptr: ParamPtr) -> clap_id {
-        match self.param_ptr_to_hash.get(&ptr) {
-            Some(id) => *id,
+        match self.param_ptrs.iter().position(|&p| p == ptr) {
+            Some(idx) => self.param_hashes[idx],
             None => {
                 nih_debug_assert_failure!(
                     "An unknown parameter was added to a remote control page, ignoring..."

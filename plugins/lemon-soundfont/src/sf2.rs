@@ -262,6 +262,84 @@ impl RoundRobinGroup {
     }
 }
 
+/// SoundFont 16-bit PCM sample pool: either heap-owned (from in-memory parse / tiny files) or
+/// zero-copy read-only memory-mapped directly from the `.sf2` file (0 bytes `Private_Dirty` RAM).
+#[derive(Debug)]
+pub enum SamplePool {
+    Owned(Vec<i16>),
+    Mapped {
+        map: Arc<os_engine::mmap::ReadOnlyMap>,
+        offset: usize,
+        samples: usize,
+    },
+}
+
+impl Default for SamplePool {
+    fn default() -> Self {
+        Self::Owned(Vec::new())
+    }
+}
+
+impl SamplePool {
+    #[inline]
+    pub fn as_slice(&self) -> &[i16] {
+        match self {
+            Self::Owned(v) => v.as_slice(),
+            Self::Mapped { map, offset, samples } => {
+                // SAFETY: `Mapped` is only constructed on little-endian targets when `offset` is
+                // 2-byte aligned and `offset + samples * 2 <= map.len()`.
+                let ptr = unsafe { map.as_bytes().as_ptr().add(*offset).cast::<i16>() };
+                unsafe { std::slice::from_raw_parts(ptr, *samples) }
+            }
+        }
+    }
+
+    /// Advises the OS to drop clean file-backed pages for this pool from RSS when cold.
+    pub fn advise_dontneed(&self) {
+        if let Self::Mapped { map, offset, samples } = self {
+            map.advise_dontneed_range(*offset, samples.saturating_mul(2));
+        }
+    }
+}
+
+impl std::ops::Deref for SamplePool {
+    type Target = [i16];
+    #[inline]
+    fn deref(&self) -> &[i16] {
+        self.as_slice()
+    }
+}
+
+impl PartialEq for SamplePool {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
+impl Eq for SamplePool {}
+
+/// SoundFont 2.04 optional 24-bit extension low bytes: heap-owned or zero-copy read-only mmap.
+#[derive(Debug)]
+pub(crate) enum LowBytes {
+    Owned(Box<[u8]>),
+    Mapped {
+        map: Arc<os_engine::mmap::ReadOnlyMap>,
+        offset: usize,
+        len: usize,
+    },
+}
+
+impl std::ops::Deref for LowBytes {
+    type Target = [u8];
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Owned(b) => b,
+            Self::Mapped { map, offset, len } => &map.as_bytes()[*offset..*offset + *len],
+        }
+    }
+}
+
 /// A whole SoundFont: its presets (sorted by bank, then program), instruments, sample headers and PCM data.
 #[derive(Debug, Default)]
 pub struct Font {
@@ -270,9 +348,9 @@ pub struct Font {
     pub instruments: Vec<Instrument>,
     pub samples: Vec<SampleHeader>,
     /// The signed high words also serve as the 16-bit fallback sample data.
-    pub data: Arc<Vec<i16>>,
+    pub data: Arc<SamplePool>,
     /// The optional unsigned low bytes of the SoundFont 2.04 PCM data.
-    pub(crate) low_bytes: Option<Arc<[u8]>>,
+    pub(crate) low_bytes: Option<Arc<LowBytes>>,
     pub round_robin: Option<RoundRobin>,
 }
 
@@ -362,11 +440,25 @@ pub fn general_midi_preset(ids: &[(u16, u16)], bank: u16, program: u16) -> Optio
 
 impl Font {
     pub fn open(path: &Path) -> Result<Font, String> {
+        const MMAP_THRESHOLD: u64 = 64 * 1024;
+        if let Ok(file) = std::fs::File::open(path)
+            && file.metadata().is_ok_and(|m| m.len() >= MMAP_THRESHOLD)
+            && let Ok(map) = os_engine::mmap::ReadOnlyMap::open(file)
+        {
+            let map = Arc::new(map);
+            let font = Font::parse_bytes(map.as_bytes(), Some(&map))?;
+            font.data.advise_dontneed();
+            return Ok(font);
+        }
         let b = std::fs::read(path).map_err(|e| e.to_string())?;
         Font::parse(&b)
     }
 
     pub fn parse(b: &[u8]) -> Result<Font, String> {
+        Font::parse_bytes(b, None)
+    }
+
+    fn parse_bytes(b: &[u8], mapped: Option<&Arc<os_engine::mmap::ReadOnlyMap>>) -> Result<Font, String> {
         if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"sfbk" {
             return Err("not a SoundFont 2 file".into());
         }
@@ -411,11 +503,33 @@ impl Font {
         };
         let (phdr, pbag, pmod, pgen) = (get(b"phdr", 38)?, get(b"pbag", 4)?, get(b"pmod", 10)?, get(b"pgen", 4)?);
         let (inst, ibag, imod, igen, shdr) = (get(b"inst", 22)?, get(b"ibag", 4)?, get(b"imod", 10)?, get(b"igen", 4)?, get(b"shdr", 46)?);
-        font.data = Arc::new(smpl.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect());
+        let points = smpl.len() / 2;
+        font.data = Arc::new(match mapped {
+            Some(map)
+                if cfg!(target_endian = "little") && points > 0 && {
+                    let base = map.as_bytes().as_ptr() as usize;
+                    let ptr = smpl.as_ptr() as usize;
+                    ptr >= base && ptr.is_multiple_of(2) && (ptr - base) + points * 2 <= map.len()
+                } =>
+            {
+                let offset = smpl.as_ptr() as usize - map.as_bytes().as_ptr() as usize;
+                SamplePool::Mapped { map: Arc::clone(map), offset, samples: points }
+            }
+            _ => SamplePool::Owned(smpl.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()),
+        });
         // SoundFont 2.04 §6.2: an invalid or pre-2.04 extension leaves the 16-bit sample pool usable.
-        let points = font.data.len();
         if supports_sm24 && points != 0 && smpl.len() % 2 == 0 && sm24.len() == points.next_multiple_of(2) {
-            font.low_bytes = Some(Arc::from(&sm24[..points]));
+            font.low_bytes = Some(Arc::new(match mapped {
+                Some(map) if (sm24.as_ptr() as usize) >= (map.as_bytes().as_ptr() as usize) => {
+                    let offset = sm24.as_ptr() as usize - map.as_bytes().as_ptr() as usize;
+                    if offset + points <= map.len() {
+                        LowBytes::Mapped { map: Arc::clone(map), offset, len: points }
+                    } else {
+                        LowBytes::Owned(Box::from(&sm24[..points]))
+                    }
+                }
+                _ => LowBytes::Owned(Box::from(&sm24[..points])),
+            }));
         }
 
         let zones = |bag: &[u8], gv: &[u8], md: &[u8], first: usize, last: usize, link: usize| -> Vec<(Option<usize>, Zone)> {

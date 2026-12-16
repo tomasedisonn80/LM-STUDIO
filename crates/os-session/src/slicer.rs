@@ -730,7 +730,8 @@ mod tests {
         lemon_slicer::dsp::write_slice_wav(&mut std::fs::File::create(&exported).unwrap(), &source, &reopened_state, 2).unwrap();
         let exported = os_engine::sample::load_shared(&exported).unwrap();
         assert_eq!((exported.frames(), exported.rate), (31, 48000));
-        let nonzero: Vec<_> = exported.left.iter().copied().zip(exported.right.iter().copied()).enumerate()
+        let (el, er) = exported.to_stereo_f32();
+        let nonzero: Vec<_> = el.into_iter().zip(er).enumerate()
             .filter_map(|(frame, (l, r))| (l != 0.0 || r != 0.0).then_some((frame, l, r))).collect();
         drop(reopened);
         drop(original);
@@ -881,7 +882,8 @@ mod tests {
         let exported = dir.path().join("First cue range.wav");
         lemon_slicer::dsp::write_slice_wav(&mut std::fs::File::create(&exported).unwrap(), &source, &state, 1).unwrap();
         let exported = os_engine::sample::load_shared(&exported).unwrap();
-        let exported_audio: Vec<_> = exported.left.iter().copied().zip(exported.right.iter().copied()).collect();
+        let (el, er) = exported.to_stereo_f32();
+        let exported_audio: Vec<_> = el.into_iter().zip(er).collect();
         drop(reopened);
         drop(original);
         crate::plugins::sweep_retired();

@@ -95,24 +95,39 @@ pub(crate) struct Lru<V> {
     clock: u64,
     bytes: usize,
     budget: usize,
+    /// Single-entry MRU front cache (key, clock, value) to avoid HashMap probing on repeated identical draws.
+    mru: Option<(u64, V)>,
 }
 
 impl<V> Lru<V> {
     pub(crate) fn new(budget: usize) -> Self {
-        Lru { map: HashMap::default(), clock: 0, bytes: 0, budget }
+        Lru { map: HashMap::default(), clock: 0, bytes: 0, budget, mru: None }
     }
 
-    pub(crate) fn get(&mut self, k: u64) -> Option<&V> {
+    #[inline]
+    pub(crate) fn get(&mut self, k: u64) -> Option<&V>
+    where
+        V: Clone,
+    {
+        if self.mru.as_ref().is_some_and(|(mk, _)| *mk == k) {
+            return self.mru.as_ref().map(|(_, v)| v);
+        }
         self.clock += 1;
         let now = self.clock;
-        self.map.get_mut(&k).map(|e| {
+        if let Some(e) = self.map.get_mut(&k) {
             e.0 = now;
-            &e.2
-        })
+            self.mru = Some((k, e.2.clone()));
+            return self.mru.as_ref().map(|(_, v)| v);
+        }
+        None
     }
 
-    pub(crate) fn insert(&mut self, k: u64, v: V, bytes: usize) {
+    pub(crate) fn insert(&mut self, k: u64, v: V, bytes: usize)
+    where
+        V: Clone,
+    {
         self.clock += 1;
+        self.mru = Some((k, v.clone()));
         if let Some(old) = self.map.insert(k, (self.clock, bytes, v)) {
             self.bytes -= old.1;
         }
@@ -123,11 +138,24 @@ impl<V> Lru<V> {
             let (_, &mut cut, _) = stamps.select_nth_unstable(mid);
             self.map.retain(|_, e| e.0 >= cut);
             self.bytes = self.map.values().map(|e| e.1).sum();
+            if let Some((mk, _)) = &self.mru
+                && !self.map.contains_key(mk)
+            {
+                self.mru = None;
+            }
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.map.clear();
+        self.mru = None;
+        self.bytes = 0;
+    }
+
+    pub(crate) fn release(&mut self) {
+        self.map.clear();
+        self.map.shrink_to_fit();
+        self.mru = None;
         self.bytes = 0;
     }
 

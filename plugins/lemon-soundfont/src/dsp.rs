@@ -13,7 +13,7 @@ use std::f64::consts::PI;
 use std::sync::{Arc, OnceLock};
 
 use crate::profile::{CutoffSetting, Mode, Quality};
-use crate::sf2::{g, DEFAULT_WHEEL_AMOUNT, Font, MAX_CYCLE_GROUPS, Modulator, VoiceSpec};
+use crate::sf2::{g, DEFAULT_WHEEL_AMOUNT, Font, LowBytes, MAX_CYCLE_GROUPS, Modulator, SamplePool, VoiceSpec};
 
 const MAX_VOICES: usize = 128;
 
@@ -119,6 +119,151 @@ impl Kaiser {
 
 /// The classic mode's pitch-up kernel: a sinc at the output's Nyquist under a Hann window 32 source frames each side.
 const HANN_HALF: f64 = 32.0;
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn hann_dot_i16_avx2(
+    pcm: &[i16],
+    ca: &[f64],
+    sa: &[f64],
+    cb: &[f64],
+    sb: &[f64],
+    mo: &[f64],
+    f: f64,
+    c: f64,
+    saf: f64,
+    caf: f64,
+    sbf: f64,
+    cbf: f64,
+) -> f64 {
+    use std::arch::x86_64::*;
+    let n = pcm.len();
+    unsafe {
+        let f_v = _mm256_set1_pd(f);
+        let c_v = _mm256_set1_pd(c);
+        let saf_v = _mm256_set1_pd(saf);
+        let caf_v = _mm256_set1_pd(caf);
+        let sbf_v = _mm256_set1_pd(sbf);
+        let cbf_v = _mm256_set1_pd(cbf);
+        let pi_v = _mm256_set1_pd(PI);
+        let half_v = _mm256_set1_pd(0.5);
+        let one_v = _mm256_set1_pd(1.0);
+        let eps_v = _mm256_set1_pd(1e-12 * PI);
+        let sign_v = _mm256_set1_pd(-0.0);
+        let mut acc = _mm256_setzero_pd();
+        let pp = pcm.as_ptr();
+        let cap = ca.as_ptr();
+        let sap = sa.as_ptr();
+        let cbp = cb.as_ptr();
+        let sbp = sb.as_ptr();
+        let mop = mo.as_ptr();
+        let mut t = 0usize;
+        while t + 4 <= n {
+            // Load 4 i16 samples and widen to 4 f64 lanes.
+            let raw = std::ptr::read_unaligned(pp.add(t).cast::<i64>());
+            let s32 = _mm_cvtepi16_epi32(_mm_cvtsi64_si128(raw));
+            let sf = _mm256_cvtepi32_pd(s32);
+            let u = _mm256_add_pd(f_v, _mm256_loadu_pd(mop.add(t)));
+            let sin_au = _mm256_fmadd_pd(saf_v, _mm256_loadu_pd(cap.add(t)), _mm256_mul_pd(caf_v, _mm256_loadu_pd(sap.add(t))));
+            let cos_bu = _mm256_fnmadd_pd(sbf_v, _mm256_loadu_pd(sbp.add(t)), _mm256_mul_pd(cbf_v, _mm256_loadu_pd(cbp.add(t))));
+            let pi_u = _mm256_mul_pd(pi_v, u);
+            let near_zero = _mm256_cmp_pd::<_CMP_LT_OQ>(_mm256_andnot_pd(sign_v, pi_u), eps_v);
+            let safe_den = _mm256_blendv_pd(pi_u, one_v, near_zero);
+            let sinc_u = _mm256_blendv_pd(_mm256_div_pd(sin_au, safe_den), c_v, near_zero);
+            let win = _mm256_fmadd_pd(half_v, cos_bu, half_v);
+            acc = _mm256_fmadd_pd(sf, _mm256_mul_pd(sinc_u, win), acc);
+            t += 4;
+        }
+        let lo = _mm256_castpd256_pd128(acc);
+        let hi = _mm256_extractf128_pd::<1>(acc);
+        let s = _mm_add_pd(lo, hi);
+        let s = _mm_add_sd(s, _mm_unpackhi_pd(s, s));
+        _mm_cvtsd_f64(s)
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn hann_dot_i16_neon(
+    pcm: &[i16],
+    ca: &[f64],
+    sa: &[f64],
+    cb: &[f64],
+    sb: &[f64],
+    mo: &[f64],
+    f: f64,
+    c: f64,
+    saf: f64,
+    caf: f64,
+    sbf: f64,
+    cbf: f64,
+) -> f64 {
+    use std::arch::aarch64::*;
+    let n = pcm.len();
+    unsafe {
+        let f_v = vdupq_n_f64(f);
+        let c_v = vdupq_n_f64(c);
+        let saf_v = vdupq_n_f64(saf);
+        let caf_v = vdupq_n_f64(caf);
+        let sbf_v = vdupq_n_f64(sbf);
+        let cbf_v = vdupq_n_f64(cbf);
+        let pi_v = vdupq_n_f64(PI);
+        let half_v = vdupq_n_f64(0.5);
+        let one_v = vdupq_n_f64(1.0);
+        let eps_v = vdupq_n_f64(1e-12 * PI);
+        let mut acc = vdupq_n_f64(0.0);
+        let pp = pcm.as_ptr();
+        let cap = ca.as_ptr();
+        let sap = sa.as_ptr();
+        let cbp = cb.as_ptr();
+        let sbp = sb.as_ptr();
+        let mop = mo.as_ptr();
+        let mut t = 0usize;
+        while t + 2 <= n {
+            let sf = vld1q_f64([f64::from(*pp.add(t)), f64::from(*pp.add(t + 1))].as_ptr());
+            let u = vaddq_f64(f_v, vld1q_f64(mop.add(t)));
+            let sin_au = vfmaq_f64(vmulq_f64(caf_v, vld1q_f64(sap.add(t))), saf_v, vld1q_f64(cap.add(t)));
+            let cos_bu = vfmsq_f64(vmulq_f64(cbf_v, vld1q_f64(cbp.add(t))), sbf_v, vld1q_f64(sbp.add(t)));
+            let pi_u = vmulq_f64(pi_v, u);
+            let near_zero = vcltq_f64(vabsq_f64(pi_u), eps_v);
+            let safe_den = vbslq_f64(near_zero, one_v, pi_u);
+            let sinc_u = vbslq_f64(near_zero, c_v, vdivq_f64(sin_au, safe_den));
+            let win = vfmaq_f64(half_v, half_v, cos_bu);
+            acc = vfmaq_f64(acc, sf, vmulq_f64(sinc_u, win));
+            t += 2;
+        }
+        vaddvq_f64(acc)
+    }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+#[allow(clippy::too_many_arguments)]
+fn hann_dot_i16_scalar(
+    pcm: &[i16],
+    ca: &[f64],
+    sa: &[f64],
+    cb: &[f64],
+    sb: &[f64],
+    mo: &[f64],
+    f: f64,
+    c: f64,
+    saf: f64,
+    caf: f64,
+    sbf: f64,
+    cbf: f64,
+) -> f64 {
+    let mut acc = 0.0f64;
+    for t in 0..pcm.len() {
+        let u = f + mo[t];
+        let sin_au = saf * ca[t] + caf * sa[t];
+        let cos_bu = cbf * cb[t] - sbf * sb[t];
+        let pi_u = PI * u;
+        let sinc_u = if pi_u.abs() < 1e-12 * PI { c } else { sin_au / pi_u };
+        acc += f64::from(pcm[t]) * sinc_u * (0.5 + 0.5 * cos_bu);
+    }
+    acc
+}
 
 fn interpolation_tail(mode: Mode, quality: Quality, step: f64, transposed: bool) -> f64 {
     if transposed {
@@ -506,8 +651,8 @@ pub struct Voice {
     key_down: bool,
     sostenuto: bool,
     age: u64,
-    data: Arc<Vec<i16>>,
-    low_bytes: Option<Arc<[u8]>>,
+    data: Arc<SamplePool>,
+    low_bytes: Option<Arc<LowBytes>>,
     start: i64,
     end: i64,
     loop_start: i64,
@@ -887,35 +1032,236 @@ impl Voice {
 
     /// Adds `l.len()` frames to the outputs; false once the voice has ended.
     fn render(&mut self, l: &mut [f32], r: &mut [f32], rate: f64, tuning: f64, quality: Quality) -> bool {
-        for i in 0..l.len() {
+        const INV_I16: f64 = 1.0 / 32768.0;
+        let len = l.len();
+        let mut idx = 0usize;
+        while idx < len {
             if self.block_left == 0 {
                 self.update(rate, tuning);
                 self.block_left = BLOCK;
             }
-            self.block_left -= 1;
-            let env = self.vol.next();
-            if self.vol.stage == Stage::Done {
-                return false;
-            }
+            let run = (self.block_left as usize).min(len - idx);
             let step = self.inc * self.factor;
-            let mut x = self.interpolate(step, quality);
-            if self.filter.on {
-                x = self.filter.run(x);
-            }
-            let y = x * env * self.gain * self.amp;
-            l[i] += (y * self.pan.0) as f32;
-            r[i] += (y * self.pan.1) as f32;
-            self.pos += step;
-            // Looping: wrap once the loop's end is passed (until release in mode 3).
-            if self.repeats() {
-                let len = self.loop_end - self.loop_start;
-                while self.pos >= self.loop_end as f64 {
-                    self.pos -= len as f64;
-                    self.loop_history = self.loop_history.saturating_add(len);
+            let transposed = self.transposed(step);
+            let repeats = self.repeats();
+            let tail = interpolation_tail(self.mode, quality, step, transposed);
+            let hann_half = quality.hann_half().filter(|_| transposed).or_else(|| {
+                (self.mode == Mode::Classic && step > 1.0 && !(quality == Quality::Crunchy && transposed)).then_some(HANN_HALF)
+            });
+            let is_linear = hann_half.is_none() && ((quality == Quality::Crunchy && transposed) || (self.mode == Mode::Classic && step <= 1.0));
+            let pos0 = self.pos;
+            let pos_last = pos0 + step * (run.saturating_sub(1)) as f64;
+            let pos_after = pos0 + step * run as f64;
+            let stop_bound = if repeats { self.loop_end as f64 } else { self.end as f64 + tail };
+            // Fast interior path: 16-bit pool, no loop wrap or sample boundary hit within this sub-block.
+            let half_pad = if let Some(h) = hann_half { h.ceil() as i64 } else if is_linear { 2 } else { 4 };
+            let lo_all = pos0.min(pos_last).floor() as i64 - half_pad;
+            let hi_all = pos0.max(pos_last).ceil() as i64 + half_pad;
+            let can_fast = self.low_bytes.is_none()
+                && pos_after < stop_bound
+                && self.plain(lo_all, hi_all);
+
+            if can_fast {
+                let pcm = self.data.as_slice();
+                let filter_on = self.filter.on;
+                let (pan_l, pan_r) = (self.pan.0, self.pan.1);
+                let base_scale = self.gain * self.amp * INV_I16;
+
+                if is_linear {
+                    let mut pos = pos0;
+                    for j in idx..idx + run {
+                        let env = self.vol.next();
+                        if self.vol.stage == Stage::Done {
+                            self.pos = pos;
+                            self.block_left -= (j - idx) as u32;
+                            return false;
+                        }
+                        let i = pos as usize;
+                        let f = pos - i as f64;
+                        let a = f64::from(pcm[i]);
+                        let mut x = a + (f64::from(pcm[i + 1]) - a) * f;
+                        if filter_on {
+                            x = self.filter.run(x * INV_I16);
+                            let y = x * env * self.gain * self.amp;
+                            l[j] += (y * pan_l) as f32;
+                            r[j] += (y * pan_r) as f32;
+                        } else {
+                            let y = x * env * base_scale;
+                            l[j] += (y * pan_l) as f32;
+                            r[j] += (y * pan_r) as f32;
+                        }
+                        pos += step;
+                    }
+                    self.pos = pos;
+                    self.block_left -= run as u32;
+                    idx += run;
+                    continue;
                 }
-            } else if self.pos >= self.end as f64 + interpolation_tail(self.mode, quality, step, self.transposed(step)) {
-                return false;
+
+                if let Some(half) = hann_half {
+                    let half_i = half as usize;
+                    if half == half_i as f64 && half_i >= 4 && half_i <= 256 && half_i.is_multiple_of(4) {
+                        let n_taps = 2 * half_i;
+                        let c = step.recip().min(1.0);
+                        let (a, b) = (PI * c, PI / half);
+                        let mut ca = [0.0f64; 512];
+                        let mut sa = [0.0f64; 512];
+                        let mut cb = [0.0f64; 512];
+                        let mut sb = [0.0f64; 512];
+                        let mut mo = [0.0f64; 512];
+                        // Precompute cos/sin at integer tap offsets ONCE for the entire sub-block.
+                        let m0 = (half_i - 1) as f64;
+                        let (mut s_a, mut c_a) = (a * m0).sin_cos();
+                        let (mut s_b, mut c_b) = (b * m0).sin_cos();
+                        let (da_s, da_c) = a.sin_cos();
+                        let (db_s, db_c) = b.sin_cos();
+                        for t in 0..n_taps {
+                            ca[t] = c_a;
+                            sa[t] = s_a;
+                            cb[t] = c_b;
+                            sb[t] = s_b;
+                            mo[t] = f64::from(half_i as i32 - 1 - t as i32);
+                            (s_a, c_a) = (s_a * da_c - c_a * da_s, c_a * da_c + s_a * da_s);
+                            (s_b, c_b) = (s_b * db_c - c_b * db_s, c_b * db_c + s_b * db_s);
+                        }
+                        #[cfg(target_arch = "x86_64")]
+                        let avx2 = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
+                        let mut pos = pos0;
+                        for j in idx..idx + run {
+                            let env = self.vol.next();
+                            if self.vol.stage == Stage::Done {
+                                self.pos = pos;
+                                self.block_left -= (j - idx) as u32;
+                                return false;
+                            }
+                            let k0 = pos.floor();
+                            let f = pos - k0;
+                            let first = (k0 as i64 - half_i as i64 + 1) as usize;
+                            let (saf, caf) = (a * f).sin_cos();
+                            let (sbf, cbf) = (b * f).sin_cos();
+                            let slice = &pcm[first..first + n_taps];
+                            let raw_sum = {
+                                #[cfg(target_arch = "x86_64")]
+                                {
+                                    if avx2 {
+                                        // SAFETY: AVX2+FMA detected above and all slices have length `n_taps` (multiple of 8).
+                                        unsafe {
+                                            hann_dot_i16_avx2(
+                                                slice,
+                                                &ca[..n_taps],
+                                                &sa[..n_taps],
+                                                &cb[..n_taps],
+                                                &sb[..n_taps],
+                                                &mo[..n_taps],
+                                                f, c, saf, caf, sbf, cbf,
+                                            )
+                                        }
+                                    } else {
+                                        hann_dot_i16_scalar(
+                                            slice, &ca[..n_taps], &sa[..n_taps], &cb[..n_taps], &sb[..n_taps], &mo[..n_taps],
+                                            f, c, saf, caf, sbf, cbf,
+                                        )
+                                    }
+                                }
+                                #[cfg(target_arch = "aarch64")]
+                                {
+                                    // SAFETY: NEON is mandatory on aarch64 and all slices have length `n_taps` (multiple of 8).
+                                    unsafe {
+                                        hann_dot_i16_neon(
+                                            slice, &ca[..n_taps], &sa[..n_taps], &cb[..n_taps], &sb[..n_taps], &mo[..n_taps],
+                                            f, c, saf, caf, sbf, cbf,
+                                        )
+                                    }
+                                }
+                                #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+                                {
+                                    hann_dot_i16_scalar(
+                                        slice, &ca[..n_taps], &sa[..n_taps], &cb[..n_taps], &sb[..n_taps], &mo[..n_taps],
+                                        f, c, saf, caf, sbf, cbf,
+                                    )
+                                }
+                            };
+                            let mut x = raw_sum * INV_I16;
+                            if filter_on {
+                                x = self.filter.run(x);
+                            }
+                            let y = x * env * self.gain * self.amp;
+                            l[j] += (y * pan_l) as f32;
+                            r[j] += (y * pan_r) as f32;
+                            pos += step;
+                        }
+                        self.pos = pos;
+                        self.block_left -= run as u32;
+                        idx += run;
+                        continue;
+                    }
+                } else {
+                    // Mode::Modern Kaiser 7-8 tap fast interior path directly on `&[i16]`.
+                    let kt = &Kaiser::get().table;
+                    let klen = kt.len();
+                    let mut pos = pos0;
+                    for j in idx..idx + run {
+                        let env = self.vol.next();
+                        if self.vol.stage == Stage::Done {
+                            self.pos = pos;
+                            self.block_left -= (j - idx) as u32;
+                            return false;
+                        }
+                        let lo = (pos - KAISER_HALF).ceil() as usize;
+                        let hi = (pos + KAISER_HALF).floor() as usize;
+                        let mut acc = 0.0f32;
+                        for i in lo..=hi {
+                            let p = (pos - i as f64).abs() * KAISER_RES;
+                            let ki = p as usize;
+                            if ki + 1 < klen {
+                                let fr = (p - ki as f64) as f32;
+                                let w = kt[ki] + (kt[ki + 1] - kt[ki]) * fr;
+                                acc += f32::from(pcm[i]) * w;
+                            }
+                        }
+                        let mut x = f64::from(acc) * INV_I16;
+                        if filter_on {
+                            x = self.filter.run(x);
+                        }
+                        let y = x * env * self.gain * self.amp;
+                        l[j] += (y * pan_l) as f32;
+                        r[j] += (y * pan_r) as f32;
+                        pos += step;
+                    }
+                    self.pos = pos;
+                    self.block_left -= run as u32;
+                    idx += run;
+                    continue;
+                }
             }
+
+            // General fallback (24-bit sm24, loop splices, sample boundaries, unusual half-widths).
+            for j in idx..idx + run {
+                self.block_left -= 1;
+                let env = self.vol.next();
+                if self.vol.stage == Stage::Done {
+                    return false;
+                }
+                let mut x = self.interpolate(step, quality);
+                if self.filter.on {
+                    x = self.filter.run(x);
+                }
+                let y = x * env * self.gain * self.amp;
+                l[j] += (y * self.pan.0) as f32;
+                r[j] += (y * self.pan.1) as f32;
+                self.pos += step;
+                // Looping: wrap once the loop's end is passed (until release in mode 3).
+                if repeats {
+                    let loop_len = self.loop_end - self.loop_start;
+                    while self.pos >= self.loop_end as f64 {
+                        self.pos -= loop_len as f64;
+                        self.loop_history = self.loop_history.saturating_add(loop_len);
+                    }
+                } else if self.pos >= self.end as f64 + tail {
+                    return false;
+                }
+            }
+            idx += run;
         }
         true
     }

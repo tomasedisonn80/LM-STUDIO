@@ -374,7 +374,7 @@ mod tests {
         if copy.is_file() {
             let reopened = App::new(Some(copy.clone()));
             let wave = os_engine::sample::load_shared(&resolved(&reopened)).unwrap();
-            panic!("Save As published a project that substituted PCM {} for its missing sample", wave.left[0]);
+            panic!("Save As published a project that substituted PCM {} for its missing sample", wave.left_at(0));
         }
         assert!(app.state.message.as_deref().is_some_and(|m| m.contains("Take.wav") && m.starts_with("Save failed")));
         assert_eq!(app.state.session.path.as_deref(), Some(source.as_path()));
@@ -394,7 +394,7 @@ mod tests {
         let reopened = App::new(Some(copy));
         assert_eq!(reopened.state.tempo(), 151.0);
         assert_eq!(resolved(&reopened), correct);
-        assert_eq!(os_engine::sample::load_shared(&resolved(&reopened)).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(&resolved(&reopened)).unwrap().left_at(0), 0.25);
         let project = &reopened.state.session.project;
         let mut library = os_engine::sample::SampleLibrary::default();
         let mut engine = os_engine::Engine::new(project, &mut library, 44_100, os_engine::PlayMode::Pattern(project.patterns[0].number));
@@ -446,7 +446,7 @@ mod tests {
         let audio = |session: &crate::session::Session| {
             let stored = session.project.channels[0].sample_path.as_deref().unwrap();
             let path = crate::plugins::resolve_sample(&session.settings, stored);
-            os_engine::sample::load_shared(Path::new(&path)).unwrap().left[0]
+            os_engine::sample::load_shared(Path::new(&path)).unwrap().left_at(0)
         };
         assert_eq!(audio(&app.state.session), 0.25);
         assert_eq!(crate::missing_ui::search_folders(&app.state), [package.clone(), package.join(crate::data_folder::SAMPLES_DIR)]);
@@ -542,7 +542,7 @@ mod tests {
         let stored = reopened.state.session.project.channels[0].sample_path.as_deref().unwrap();
         let resolved = crate::plugins::resolve_sample(&reopened.state.session.settings, stored);
         assert_eq!(Path::new(&resolved), wave);
-        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left_at(0), 0.25);
         assert!(std::fs::read(&source).unwrap() == bytes);
         assert_eq!(std::fs::read(&wave).unwrap(), wave_bytes);
         assert_eq!(std::fs::read_link(&alias).unwrap(), source);
@@ -847,7 +847,7 @@ mod tests {
         let stored = app.state.session.project.channels[0].sample_path.as_deref().unwrap();
         let resolved = crate::plugins::resolve_sample(&app.state.session.settings, stored);
         assert_eq!(Path::new(&resolved), wave);
-        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left[0], -0.25);
+        assert_eq!(os_engine::sample::load_shared(Path::new(&resolved)).unwrap().left_at(0), -0.25);
         crate::templates::TEST_DIR.with(|d| *d.borrow_mut() = None);
         crate::dialog::fake::live(false);
         os_engine::sample::set_thread_search_folders(Vec::new());
@@ -963,7 +963,7 @@ mod tests {
         assert_eq!(crate::data_folder_ui::folder(&opened.state), Some(target_data));
         assert_eq!(opened.state.session.project.info.title.as_deref(), Some("Edited title"));
         assert_eq!(opened.state.session.project.channels.last().unwrap().sample_path.as_deref(), copy.to_str());
-        assert_eq!(os_engine::sample::load_shared(&copy).unwrap().left[0], 0.25);
+        assert_eq!(os_engine::sample::load_shared(&copy).unwrap().left_at(0), 0.25);
         os_engine::sample::set_thread_search_folders(Vec::new());
         std::fs::remove_dir_all(dir).unwrap();
     }

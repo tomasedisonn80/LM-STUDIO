@@ -79,7 +79,7 @@ pub fn save_chosen(app: &mut App, row: usize, target: PathBuf) -> Option<String>
     let shown = target.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     Some(match state_bytes(app, row).and_then(|b| std::fs::write(&target, b).map_err(|e| e.to_string())) {
         Ok(()) => {
-            app.state.browser_dirs.borrow_mut().clear();
+            app.state.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).clear();
             format!("Saved channel state {shown}")
         }
         Err(e) => format!("Channel state not saved: {e}"),
@@ -150,7 +150,7 @@ fn browse(app: &mut App) -> Option<String> {
     s.show_browser = true;
     s.browser_tab = 0;
     s.browser_search.clear();
-    s.browser_dirs.borrow_mut().clear();
+    s.browser_dirs.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let key = crate::views::browser::channel_presets_key();
     s.browser_open.insert(key.clone());
     crate::browser::select(s, &key);

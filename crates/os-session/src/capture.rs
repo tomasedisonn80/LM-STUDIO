@@ -955,9 +955,9 @@ mod tests {
         ];
         let timing = CaptureTiming { bits: 32, ppq: 96, points: &points, ..Default::default() };
         let take = finish_takes(&part, &dir.join("timed.wav"), 48000, 0, 16, &starts, Some(100), timing).unwrap().remove(0);
-        let wave = os_engine::sample::load(&take.path).unwrap();
-        assert_eq!(wave.left, source.iter().step_by(2).copied().collect::<Vec<_>>());
-        assert_eq!(wave.right, source.iter().skip(1).step_by(2).copied().collect::<Vec<_>>());
+        let wave = os_engine::sample::load(&take.path).unwrap().to_stereo_f32();
+        assert_eq!(wave.0, source.iter().step_by(2).copied().collect::<Vec<_>>());
+        assert_eq!(wave.1, source.iter().skip(1).step_by(2).copied().collect::<Vec<_>>());
         let clock = TakeTiming::read(&take.path, 48000, 16).unwrap();
         assert_eq!(clock.source_ms(0.0, 2, 192), 6.0 * 1000.0 / 48000.0, "current PPQ can differ from the capture");
         assert_eq!(clock.source_ms(6.0 * 1000.0 / 48000.0, 2, 96), 14.0 * 1000.0 / 48000.0);
@@ -967,7 +967,7 @@ mod tests {
         damaged[chunk + 8] = 2;
         std::fs::write(&take.path, &damaged).unwrap();
         assert!(TakeTiming::read(&take.path, 48000, 16).is_none());
-        assert_eq!(os_engine::sample::load(&take.path).unwrap().left, wave.left);
+        assert_eq!(os_engine::sample::load(&take.path).unwrap().left_vec(), wave.0);
         damaged.pop();
         std::fs::write(&take.path, damaged).unwrap();
         assert!(TakeTiming::read(&take.path, 48000, 16).is_none());
@@ -1020,7 +1020,7 @@ mod tests {
         for (take, value) in a.iter().map(|t| (t, 0.2)).chain(b.iter().map(|t| (t, 0.6))) {
             let samples = os_engine::sample::load(&take.path).unwrap();
             assert_eq!(samples.frames(), 128);
-            assert!(samples.left.iter().all(|&sample| sample == value));
+            assert!(samples.left_vec().iter().all(|&sample| sample == value));
         }
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4, "only finished WAV files remain");
         std::fs::remove_dir_all(dir).unwrap();
@@ -1090,8 +1090,9 @@ mod tests {
         assert_eq!(&completed[44..], &raw);
         let wave = os_engine::sample::load(&actual.path).unwrap();
         assert_eq!(wave.frames(), 4);
-        assert_eq!(&wave.left[..], &[0.25, 0.5, 0.75, 1.0]);
-        assert_eq!(&wave.right[..], &[-0.25, -0.5, -0.75, -1.0]);
+        let (wl, wr) = wave.to_stereo_f32();
+        assert_eq!(&wl[..], &[0.25, 0.5, 0.75, 1.0]);
+        assert_eq!(&wr[..], &[-0.25, -0.5, -0.75, -1.0]);
         assert_eq!(std::fs::read(&wav).unwrap(), old);
         assert_eq!(std::fs::read(&part).unwrap(), raw);
         std::fs::remove_dir_all(dir).unwrap();
@@ -1227,10 +1228,10 @@ mod tests {
         writer.finish();
         let take = writer.join_takes().unwrap().remove(0);
         assert_eq!((take.frames, take.lost_frames, take.tick, take.timeline_ticks), (850, 350, Some(96), Some(4)));
-        let sample = os_engine::sample::load(&take.path).unwrap();
-        assert!(sample.left[..250].iter().all(|&v| v == 0.2));
-        assert!(sample.right[..250].iter().all(|&v| v == 0.1));
-        for (channel, pcm) in [&sample.left, &sample.right].into_iter().enumerate() {
+        let (sl, sr) = os_engine::sample::load(&take.path).unwrap().to_stereo_f32();
+        assert!(sl[..250].iter().all(|&v| v == 0.2));
+        assert!(sr[..250].iter().all(|&v| v == 0.1));
+        for (channel, pcm) in [&sl, &sr].into_iter().enumerate() {
             assert!(pcm[250..500].iter().all(|&v| v == 0.0));
             assert!(pcm[500..750].iter().enumerate().all(|(f, &v)| v == [0.6, 0.4][channel] + f as f32 / 1000.0));
             assert!(pcm[750..].iter().all(|&v| v == 0.0));

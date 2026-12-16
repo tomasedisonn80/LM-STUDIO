@@ -122,14 +122,15 @@ pub fn scale_rect(r: Rect, k: f32) -> Rect {
     Rect::new(r.x * k, r.y * k, r.w * k, r.h * k)
 }
 
-/// The top band's toolbar panels as laid out now, in the band's own px.
-fn placed(s: &State) -> Vec<crate::toolbar::Placed> {
-    crate::toolbar::place(&s.bar.layout, s.screen.0 / band_k(s), s.bar.editing)
-}
-
 /// How far toolbar panel `p` is from its home (`toolbar::Panel::home`); `None` when it is not on the toolbar.
 pub fn panel_at(s: &State, p: crate::toolbar::Panel) -> Option<crate::toolbar::At> {
-    placed(s).into_iter().find(|q| q.panel == p).map(|q| q.at())
+    let mut found = None;
+    crate::toolbar::place_with(&s.bar.layout, s.screen.0 / band_k(s), s.bar.editing, |q| {
+        if found.is_none() && q.panel == p {
+            found = Some(q.at());
+        }
+    });
+    found
 }
 
 /// Rect `r` of the top band, given in the home px of the panel whose slot holds its top-left (`toolbar::Panel`,
@@ -144,16 +145,19 @@ pub fn band_rect(s: &State, r: Rect) -> Rect {
 /// those panels is drawn now: to repaint them (`App::damage_band`). Panels that are not on the toolbar give none.
 pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
     let k = band_k(s);
-    placed(s)
-        .into_iter()
-        .filter(|p| !p.panel.repeats())
-        .filter_map(|p| {
-            let (row, x0, x1) = p.panel.home();
-            let slot = Rect::new(x0, crate::toolbar::ROW_H * row as f32, x1 - x0, crate::toolbar::ROW_H + 1.0);
-            let part = slot.intersect(&r);
-            (!part.is_empty()).then(|| scale_rect(p.at().r(part), k))
-        })
-        .collect()
+    let mut out = Vec::new();
+    crate::toolbar::place_with(&s.bar.layout, s.screen.0 / k, s.bar.editing, |p| {
+        if p.panel.repeats() {
+            return;
+        }
+        let (row, x0, x1) = p.panel.home();
+        let slot = Rect::new(x0, crate::toolbar::ROW_H * row as f32, x1 - x0, crate::toolbar::ROW_H + 1.0);
+        let part = slot.intersect(&r);
+        if !part.is_empty() {
+            out.push(scale_rect(p.at().r(part), k));
+        }
+    });
+    out
 }
 
 /// The toolbar editor's palette in the window's px, while it is open (spec: ui/toolbar-menu.md §8).
@@ -170,15 +174,201 @@ pub fn browser_w(s: &State) -> f32 {
     s.browser_w.min(s.screen.0 / 2.0).max(BROWSER_W)
 }
 
+/// Returns `true` if any popup, menu, dialog, drag ghost, or debug overlay would paint in `paint_overlays`.
+pub(crate) fn has_active_overlays(s: &State) -> bool {
+    s.toolbar.hint_bar
+        || (s.bar.editing && !s.toolbar.hidden)
+        || s.menu_open.is_some()
+        || s.playlist.popup.is_some()
+        || s.playlist.edit.is_some()
+        || s.rack.fill.is_some()
+        || s.pat_ui.name_box.is_some()
+        || s.pat_ui.confirm
+        || s.settings.open
+        || s.browser_drag.is_some()
+        || s.drag_on.is_some()
+        || s.monitor.debug
+        || s.cables.borrow().debug
+        || s.credits.song_box
+        || s.link_box.is_some()
+        || !s.dialogs.is_empty()
+        || crate::timesig::form_open(s)
+        || !s.motion.borrow().is_quiescent()
+}
+
+/// Returns `Some(split_y)` in device pixels when the base workspace (Browser + maximized Playlist + optional floating
+/// Channel Rack + Toolbar) can safely be split horizontally across two cores via `Canvas::paint_two_bands`.
+pub(crate) fn can_paint_two_bands(s: &State, pw: u32, ph: u32, scale: f32, bounds: Option<Rect>) -> Option<u32> {
+    if !os_ui::has_multi_core() || ph < 256 {
+        return None;
+    }
+    match bounds {
+        None => {
+            if u64::from(pw) * u64::from(ph) < 1024 * 1024
+                && crate::playlist::clips(&s.session).len() < 8
+                && s.session.project.channels.len() < 8
+            {
+                return None;
+            }
+        }
+        Some(r) => {
+            if f64::from(r.w) * f64::from(r.h) * f64::from(scale) * f64::from(scale) < 512.0 * 1024.0 {
+                return None;
+            }
+        }
+    }
+    if s.toolbar.hidden
+        || s.toolbar.hint_bar
+        || s.bar.editing
+        || !s.browser_shown()
+        || (s.session.samples.wait && !crate::anim::instant())
+    {
+        return None;
+    }
+    if crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1 {
+        return None;
+    }
+    let docked_at = s.z.iter().rposition(|&w| s.is_max(w))?;
+    if s.z[docked_at] != Win::Playlist || s.is_detached(Win::Playlist) {
+        return None;
+    }
+    let mut has_rack = false;
+    for &win in &s.z[docked_at..] {
+        if s.is_detached(win) {
+            continue;
+        }
+        match win {
+            Win::Playlist => {}
+            Win::ChannelRack => has_rack = true,
+            _ => return None,
+        }
+    }
+    // Keep the entire Toolbar strictly inside Band 1 so Band 2 only paints Browser, Playlist, and Channel Rack.
+    let min_split = ((band_h(s) * scale).ceil() as u32 + 2) & !1;
+    let (y_lo, y_hi) = match bounds {
+        None => (0u32, ph),
+        Some(r) => (
+            (r.y * scale).floor().clamp(0.0, ph as f32) as u32,
+            (r.bottom() * scale).ceil().clamp(0.0, ph as f32) as u32,
+        ),
+    };
+    let lo_clamp = min_split.max(y_lo.saturating_add(32)) & !1;
+    let hi_clamp = y_hi.saturating_sub(32) & !1;
+    if lo_clamp >= hi_clamp {
+        return None;
+    }
+
+    // 32-bucket vertical workload histogram (stack-only, zero heap allocations) to balance Band 1 vs Band 2.
+    const N: usize = 32;
+    let mut buckets = [0u32; N];
+    let ph_f = ph as f32;
+    let add_span = |buckets: &mut [u32; N], y0: f32, y1: f32, weight: u32| {
+        let a = y0.max(y_lo as f32);
+        let b = y1.min(y_hi as f32);
+        if b <= a || weight == 0 {
+            return;
+        }
+        let b0 = ((a / ph_f) * N as f32).floor().clamp(0.0, (N - 1) as f32) as usize;
+        let b1 = (((b / ph_f) * N as f32).ceil() as usize).clamp(b0 + 1, N);
+        let span = (b1 - b0) as u32;
+        let per = (weight / span).max(1);
+        for slot in &mut buckets[b0..b1] {
+            *slot = slot.saturating_add(per);
+        }
+    };
+
+    let top_px = work_y(s) * scale;
+    let h_px = ph_f;
+    // Weights calibrated to measured Wave M sub-widget paint times (us): Toolbar ~220, Browser top ~70 / bottom ~120,
+    // Playlist chrome/ruler ~110 + picker items ~65 + grid/heads/margins ~795 + clips, Channel Rack ~290, Loading ~25.
+    add_span(&mut buckets, 0.0, top_px, 220);
+    add_span(&mut buckets, top_px, (top_px + 200.0 * scale).min(h_px), 70);
+    add_span(&mut buckets, (top_px + 200.0 * scale).min(h_px), h_px, 120);
+    // Playlist chrome, picker, grid, and visible clips
+    if let Some(grid) = playlist::grid_of(s) {
+        add_span(&mut buckets, top_px, grid.y * scale, 110);
+        add_span(&mut buckets, grid.y * scale, (grid.y + 160.0).min(grid.bottom()) * scale, 65);
+        add_span(&mut buckets, grid.y * scale, grid.bottom() * scale, 795);
+        let row_h = s.playlist.row_h.clamp(crate::playlist::ROW_MIN, crate::playlist::ROW_MAX);
+        let ppq = u32::from(s.session.project.ppq.max(4));
+        let ppt = s.playlist_bar_w / (ppq * 4) as f32;
+        let (sx, sy) = s.playlist_scroll;
+        for c in crate::playlist::clips(&s.session) {
+            let cy0 = grid.y - sy + f32::from(c.track) * row_h;
+            let cy1 = cy0 + row_h;
+            if cy1 <= grid.y || cy0 >= grid.bottom() {
+                continue;
+            }
+            let cx0 = grid.x - sx + c.position as f32 * ppt;
+            let cx1 = grid.x - sx + c.end() as f32 * ppt;
+            if cx1 <= grid.x || cx0 >= grid.right() {
+                continue;
+            }
+            let w = match c.source {
+                os_model::ClipSource::Pattern(_) => 18,
+                os_model::ClipSource::Channel(_) => 35,
+            };
+            add_span(&mut buckets, cy0.max(grid.y) * scale, cy1.min(grid.bottom()) * scale, w);
+        }
+    } else {
+        add_span(&mut buckets, top_px, h_px, 420);
+    }
+    // Floating Channel Rack
+    if has_rack {
+        let rr = rack::rect(s);
+        add_span(&mut buckets, rr.y * scale, rr.bottom() * scale, 290);
+    }
+    if s.session.loading.is_some() {
+        let pr = crate::loading_ui::panel_rect(s.screen);
+        add_span(&mut buckets, pr.y * scale, pr.bottom() * scale, 25);
+    }
+
+    let total: u32 = buckets.iter().copied().sum();
+    let target = total / 2;
+    let mut acc = 0u32;
+    let mut split_y = ((y_lo + y_hi) / 2) & !1;
+    for (i, &w) in buckets.iter().enumerate() {
+        let next = acc.saturating_add(w);
+        if next >= target && w > 0 {
+            let frac = (target.saturating_sub(acc)) as f32 / w as f32;
+            let row = (((i as f32 + frac) / N as f32) * ph_f).round() as u32;
+            split_y = row & !1;
+            break;
+        }
+        acc = next;
+    }
+    let split_y = split_y.clamp(lo_clamp, hi_clamp);
+
+    // For partial damage, ensure ChannelRack (if damaged) intersects Band 1 so Band 1 refreshes its hits.
+    if let Some(dmg) = bounds {
+        if has_rack {
+            let ra = rack::paint_area(s);
+            if !ra.intersect(&dmg).is_empty() && (ra.y * scale) >= split_y as f32 {
+                return None;
+            }
+        }
+    }
+    (split_y >= min_split && split_y + 32 < ph).then_some(split_y)
+}
+
 /// Paints the frame; returns the number of hits registered before the overlays (menus, popups, picker...), which cover
 /// docked plugin windows.
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
+    paint_base(ui, s, f);
+    paint_overlays(ui, s, f)
+}
+
+/// Paints the workspace, docked browser, child windows, and main toolbar (Band 1 / sequential pass).
+pub(crate) fn paint_base(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let (w, h) = ui.c.size();
-    // A maximized Playlist, Piano roll or Mixer paints all of its rect: the workspace under it needs no clear.
+    // A maximized Playlist, Piano roll or Mixer paints all of its rect; together with an opaque Toolbar and Browser
+    // the workspace background is completely covered and needs no clear at all.
     let cover = s.docked().filter(|w| matches!(w, Win::Playlist | Win::PianoRoll | Win::Mixer)).map(|w| s.win_rect(w));
-    ui.c.set_cover(cover);
-    ui.c.clear(ui.t.workspace);
-    ui.c.set_cover(None);
+    if !(cover.is_some() && s.browser_shown() && !s.toolbar.hidden) {
+        ui.c.set_cover(cover);
+        ui.c.clear(ui.t.workspace);
+        ui.c.set_cover(None);
+    }
 
     // Workspace (§9): the theme's picture or the watermark, then docked windows on top.
     let left = if s.browser_shown() { browser_w(s) } else { 0.0 };
@@ -198,30 +388,132 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // One stacking order for all child windows (spec: ui/channel-rack.md §5). A maximized window
     // fills the workspace, so windows below it are covered and not painted.
     let docked_at = s.z.iter().rposition(|&w| s.is_max(w));
-    // Each part is skipped by a repaint that misses it (`Ui::part`).
-    if s.browser_shown() {
-        let r = Rect::new(0.0, top, browser_w(s), h - top);
-        ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
-    }
-    let _ = work;
+    let trans_on = crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
+    let mut vw_stack = [(Win::Playlist, Rect::default(), Rect::default(), 1.0f32, None::<Rect>); 24];
+    let mut vw_len = 0usize;
+    let mut vw_heap: Vec<(Win, Rect, Rect, f32, Option<Rect>)> = Vec::new();
     for (i, &win) in s.z.iter().enumerate() {
-        // A detached window paints in its own native window (`paint_detached`).
         if docked_at.is_some_and(|d| i < d) || s.is_detached(win) {
             continue;
         }
-        ui.win = Some(win);
         let r = s.win_rect(win);
-        // A window paints inside its paint area (also what it marks as drawn, e.g. text's generous overhang).
         let a = paint_area(s, win);
+        let inactive = i + 1 != s.z.len() && !s.is_max(win) && trans_on;
+        let opacity = s.motion.borrow_mut().window_opacity(win, None, inactive, a);
+        let solid = if opacity >= 1.0 && matches!(win, Win::ChannelRack | Win::Mixer | Win::PianoRoll | Win::Playlist | Win::Events) {
+            let wr = match win {
+                Win::ChannelRack => rack::rect(s),
+                Win::Events => events::rect(s),
+                _ => {
+                    let ok = win.slot().is_some_and(|slot| {
+                        let ws = &s.wins[slot];
+                        !ws.mini && r.h >= 2.0 * crate::app::TITLE_H
+                    });
+                    if ok { r } else { Rect::default() }
+                }
+            };
+            let pad = if ui.t.style.lemon() { ui.t.style.radius_panel.max(2.0) } else { 2.0 };
+            let inner = wr.inset(pad);
+            (!inner.is_empty()).then_some(inner)
+        } else {
+            None
+        };
+        let item = (win, r, a, opacity, solid);
+        if !vw_heap.is_empty() {
+            vw_heap.push(item);
+        } else if vw_len < vw_stack.len() {
+            vw_stack[vw_len] = item;
+            vw_len += 1;
+        } else {
+            vw_heap.extend_from_slice(&vw_stack);
+            vw_heap.push(item);
+        }
+    }
+    let visible_wins: &[(Win, Rect, Rect, f32, Option<Rect>)] = if !vw_heap.is_empty() { &vw_heap } else { &vw_stack[..vw_len] };
+    let load_occ = (s.session.loading.is_some() && ui.t.menu_pop.a == 255 && ui.t.menu_pop_border.a == 255)
+        .then(|| crate::loading_ui::panel_rect(ui.c.size()).inset(6.0))
+        .filter(|r| !r.is_empty());
+    // Each part is skipped by a repaint that misses it (`Ui::part`).
+    if s.browser_shown() {
+        let r = Rect::new(0.0, top, browser_w(s), h - top);
+        let mut br_occ_stack = [Rect::default(); 8];
+        let mut br_occ_len = 0usize;
+        let mut br_occ_heap: Vec<Rect> = Vec::new();
+        let mut push_br = |o: Rect| {
+            if !br_occ_heap.is_empty() {
+                br_occ_heap.push(o);
+            } else if br_occ_len < br_occ_stack.len() {
+                br_occ_stack[br_occ_len] = o;
+                br_occ_len += 1;
+            } else {
+                br_occ_heap.extend_from_slice(&br_occ_stack);
+                br_occ_heap.push(o);
+            }
+        };
+        for &(_, _, _, _, solid) in visible_wins {
+            if let Some(o) = solid
+                && !o.intersect(&r).is_empty()
+            {
+                push_br(o);
+            }
+        }
+        if let Some(o) = load_occ
+            && !o.intersect(&r).is_empty()
+        {
+            push_br(o);
+        }
+        let br_occ: &[Rect] = if !br_occ_heap.is_empty() { &br_occ_heap } else { &br_occ_stack[..br_occ_len] };
+        ui.part(Seg::Browser, r, |ui| {
+            let saved = ui.c.push_occluders(br_occ);
+            browser::paint(ui, s, r);
+            ui.c.pop_occluders(saved);
+        });
+    }
+    let _ = work;
+    let mut occ_stack = [Rect::default(); 8];
+    let mut occ_heap: Vec<Rect> = Vec::new();
+    for (idx, &(win, r, a, opacity, _)) in visible_wins.iter().enumerate() {
+        ui.win = Some(win);
         ui.c.push_clip(a);
         // Transparent windows: one that isn't the active one shows what is behind it (spec: ui/animations.md §4.9). A
         // maximized one has nothing behind it to show.
-        let inactive = i + 1 != s.z.len() && !s.is_max(win) && crate::prefs::index(&crate::prefs::TRANSPARENT_WINDOWS) == 1;
-        let opacity = s.motion.borrow_mut().window_opacity(win, None, inactive, a);
         let behind = (opacity < 1.0 && ui.c.visible(a)).then(|| ui.c.begin_layer(a, false));
+        let mut occ_len = 0usize;
+        occ_heap.clear();
+        if behind.is_none() {
+            let mut push_occ = |o: Rect| {
+                if !occ_heap.is_empty() {
+                    occ_heap.push(o);
+                } else if occ_len < occ_stack.len() {
+                    occ_stack[occ_len] = o;
+                    occ_len += 1;
+                } else {
+                    occ_heap.extend_from_slice(&occ_stack);
+                    occ_heap.push(o);
+                }
+            };
+            for &(_, _, _, _, solid) in &visible_wins[idx + 1..] {
+                if let Some(o) = solid
+                    && !o.intersect(&a).is_empty()
+                {
+                    push_occ(o);
+                }
+            }
+            if let Some(o) = load_occ
+                && !o.intersect(&a).is_empty()
+            {
+                push_occ(o);
+            }
+        }
+        let occ: &[Rect] = if !occ_heap.is_empty() { &occ_heap } else { &occ_stack[..occ_len] };
         match win {
-            Win::Playlist => ui.part(Seg::Win(win), a, |ui| playlist::paint(ui, s, r, f)),
+            Win::Playlist => ui.part(Seg::Win(win), a, |ui| {
+                let saved = ui.c.push_occluders(occ);
+                playlist::paint(ui, s, r, f);
+                ui.c.pop_occluders(saved);
+            }),
             Win::Mixer => ui.part(Seg::Win(win), a, |ui| {
+                let saved = ui.c.push_occluders(occ);
                 // Timed while the cables swing: a mixer too slow to redraw them hangs them still. Not in tests: they
                 // paint while the rest of the suite runs, and on a busy machine the clock would hang the cables (and
                 // post their message) at random between two paints a test compares. `cable`'s tests give the costs.
@@ -230,9 +522,18 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
                 if let Some(t) = swinging {
                     s.cables.borrow_mut().paint_cost(t.elapsed());
                 }
+                ui.c.pop_occluders(saved);
             }),
-            Win::PianoRoll => ui.part(Seg::Win(win), a, |ui| piano::paint(ui, s, r, f)),
-            Win::ChannelRack => ui.part(Seg::Win(win), a, |ui| rack::paint(ui, s, f)),
+            Win::PianoRoll => ui.part(Seg::Win(win), a, |ui| {
+                let saved = ui.c.push_occluders(occ);
+                piano::paint(ui, s, r, f);
+                ui.c.pop_occluders(saved);
+            }),
+            Win::ChannelRack => ui.part(Seg::Win(win), a, |ui| {
+                let saved = ui.c.push_occluders(occ);
+                rack::paint(ui, s, f);
+                ui.c.pop_occluders(saved);
+            }),
             Win::Plugin => ui.part(Seg::Win(win), a, |ui| channel_win::paint(ui, s, f)),
             Win::Perf => ui.part(Seg::Win(win), a, |ui| perf::paint(ui, s, f)),
             Win::Tapper => ui.part(Seg::Win(win), a, |ui| tapper::paint(ui, s, f)),
@@ -262,6 +563,119 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         let scale = toolbar_scale(ui.c.scale);
         ui.part(Seg::Toolbar, Rect::new(0.0, 0.0, w, band_h(s)), |ui| ui.scaled(scale, |ui, k| toolbar::paint(ui, s, f, w / k)));
     }
+}
+
+/// Paints Band 2 (bottom half) of Browser, Playlist, and Channel Rack in parallel with `paint_base` (`ui.paint_only == true`).
+/// Never touches `s.motion` or registers hits/bars/live regions.
+pub(crate) fn paint_band2(ui: &mut Ui, s: &State, f: &FrameInfo) {
+    debug_assert!(ui.paint_only);
+    let (_, h) = ui.c.size();
+    let top = work_y(s);
+    let docked_at = s.z.iter().rposition(|&w| s.is_max(w));
+    let mut visible_wins = [(Win::Playlist, Rect::default(), Rect::default(), None::<Rect>); 4];
+    let mut vw_len = 0usize;
+    for (i, &win) in s.z.iter().enumerate() {
+        if docked_at.is_some_and(|d| i < d) || s.is_detached(win) {
+            continue;
+        }
+        let r = s.win_rect(win);
+        let a = paint_area(s, win);
+        let solid = if matches!(win, Win::ChannelRack | Win::Playlist) {
+            let wr = match win {
+                Win::ChannelRack => rack::rect(s),
+                _ => {
+                    let ok = win.slot().is_some_and(|slot| {
+                        let ws = &s.wins[slot];
+                        !ws.mini && r.h >= 2.0 * crate::app::TITLE_H
+                    });
+                    if ok { r } else { Rect::default() }
+                }
+            };
+            let pad = if ui.t.style.lemon() { ui.t.style.radius_panel.max(2.0) } else { 2.0 };
+            let inner = wr.inset(pad);
+            (!inner.is_empty()).then_some(inner)
+        } else {
+            None
+        };
+        if vw_len < visible_wins.len() {
+            visible_wins[vw_len] = (win, r, a, solid);
+            vw_len += 1;
+        }
+    }
+    let vw = &visible_wins[..vw_len];
+    let load_occ = (s.session.loading.is_some() && ui.t.menu_pop.a == 255 && ui.t.menu_pop_border.a == 255)
+        .then(|| crate::loading_ui::panel_rect(ui.c.size()).inset(6.0))
+        .filter(|r| !r.is_empty());
+    if s.browser_shown() {
+        let r = Rect::new(0.0, top, browser_w(s), h - top);
+        let mut br_occ = [Rect::default(); 5];
+        let mut br_len = 0usize;
+        for &(_, _, _, solid) in vw {
+            if let Some(o) = solid
+                && !o.intersect(&r).is_empty()
+                && br_len < br_occ.len()
+            {
+                br_occ[br_len] = o;
+                br_len += 1;
+            }
+        }
+        if let Some(o) = load_occ
+            && !o.intersect(&r).is_empty()
+            && br_len < br_occ.len()
+        {
+            br_occ[br_len] = o;
+            br_len += 1;
+        }
+        ui.part(Seg::Browser, r, |ui| {
+            let saved = ui.c.push_occluders(&br_occ[..br_len]);
+            browser::paint(ui, s, r);
+            ui.c.pop_occluders(saved);
+        });
+    }
+    let mut occ_buf = [Rect::default(); 5];
+    for (idx, &(win, r, a, _)) in vw.iter().enumerate() {
+        ui.win = Some(win);
+        ui.c.push_clip(a);
+        let mut occ_len = 0usize;
+        for &(_, _, _, solid) in &vw[idx + 1..] {
+            if let Some(o) = solid
+                && !o.intersect(&a).is_empty()
+                && occ_len < occ_buf.len()
+            {
+                occ_buf[occ_len] = o;
+                occ_len += 1;
+            }
+        }
+        if let Some(o) = load_occ
+            && !o.intersect(&a).is_empty()
+            && occ_len < occ_buf.len()
+        {
+            occ_buf[occ_len] = o;
+            occ_len += 1;
+        }
+        let occ = &occ_buf[..occ_len];
+        match win {
+            Win::Playlist => ui.part(Seg::Win(win), a, |ui| {
+                let saved = ui.c.push_occluders(occ);
+                playlist::paint(ui, s, r, f);
+                ui.c.pop_occluders(saved);
+            }),
+            Win::ChannelRack => ui.part(Seg::Win(win), a, |ui| {
+                let saved = ui.c.push_occluders(occ);
+                rack::paint(ui, s, f);
+                ui.c.pop_occluders(saved);
+            }),
+            _ => {}
+        }
+        ui.c.pop_clip();
+        ui.win = None;
+    }
+}
+
+/// Paints overlays, popups, dialogs, drag ghosts, and closing-menu ghosts on top of the base windows; returns the
+/// hit count before overlays.
+pub(crate) fn paint_overlays(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
+    let (w, _) = ui.c.size();
     // The floating hint bar, over every window (spec: ui/toolbar-menu.md §4).
     if s.toolbar.hint_bar {
         toolbar::paint_hint_bar(ui, s, f);
@@ -430,21 +844,41 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
     let t = ui.t;
     ui.c.fill_rect(r, t.window_title);
     let bar = Rect::new(r.x, r.y, r.w, 23.0);
-    if kit::lemon::on(t) {
-        // Lemon (spec: ui/lemon-design.md §3): a flat bar, a hairline under it.
-        if !flat {
+    let bar_vis = ui.c.visible(bar);
+    if bar_vis {
+        if kit::lemon::on(t) {
+            // Lemon (spec: ui/lemon-design.md §3): a flat bar, a hairline under it.
+            if !flat {
+                ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), t.splitter_dark);
+            }
+        } else if !flat {
+            ui.c.fill_rect_gradient(bar, t.window_title.shade(0.04), t.window_title.shade(-0.03), 0.0);
             ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), t.splitter_dark);
         }
-    } else if !flat {
-        ui.c.fill_rect_gradient(bar, t.window_title.shade(0.04), t.window_title.shade(-0.03), 0.0);
-        ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), t.splitter_dark);
+        // The title stops short of the window buttons (a narrow window cuts it).
+        if !title.is_empty() {
+            ui.c.text_clip(os_ui::Font::new(17), r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), t.text, title);
+        }
     }
-    // The title stops short of the window buttons (a narrow window cuts it).
-    ui.c.text_clip(os_ui::Font::new(17), r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), t.text, title);
     ui.hit(bar, Action::WinDrag(win), "Drag to move");
     // Minimize / maximize / close glyphs at the right (1862, 1881, 1901 at full width).
     if buttons {
-        window_buttons(ui, win, r.right() - 64.0, r.y, t.text_dim.mix(t.glyph, 0.6), t.glyph);
+        let x0 = r.right() - 64.0;
+        if bar_vis {
+            window_buttons(ui, win, x0, r.y, t.text_dim.mix(t.glyph, 0.6), t.glyph);
+        } else {
+            for (i, (hint, action)) in [
+                ("Minimize window", Action::MinWin(win)),
+                ("Maximize / restore window", Action::MaxWin(win)),
+                ("Close window", Action::CloseWin(win)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let b = Rect::new(x0 + i as f32 * 19.5, r.y + 3.0, 17.0, 17.0);
+                ui.hit(b, action, hint);
+            }
+        }
     }
     Rect::new(r.x, r.y + 23.0, r.w, r.h - 23.0)
 }
@@ -518,7 +952,9 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
     let hov = ui.hit(track, act.clone(), hint);
     let st = kit::State::new(hov, ui.down(track, &act), false);
     kit::scrollbar(ui.c, ui.t, track, vertical, pos, view, total, st);
-    ui.bars.push(Bar { target, track, vertical, max, view, thumb });
+    if !ui.paint_only {
+        ui.bars.push(Bar { target, track, vertical, max, view, thumb });
+    }
 }
 
 /// Raised surface: soft vertical gradient (lighter at the top) so panels don't look flat.
@@ -634,7 +1070,11 @@ pub fn hover_look(ui: &mut Ui, area: Rect, draw: impl Fn(&mut os_ui::Canvas, &os
     let hov = ui.hovering(area);
     let k = ui.k;
     let up = Rect::new(area.x * k, area.y * k, area.w * k, area.h * k);
-    let lit = ui.motion.borrow_mut().hover_knob(crate::motion::key((area.x.to_bits(), area.y.to_bits())), hov, up);
+    let lit = if ui.paint_only {
+        if hov { 1.0 } else { 0.0 }
+    } else {
+        ui.motion.borrow_mut().hover_knob(crate::motion::key((area.x.to_bits(), area.y.to_bits())), hov, up)
+    };
     if lit >= 1.0 {
         return draw(ui.c, ui.t, kit::State::hover(true));
     }

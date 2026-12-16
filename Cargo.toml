@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-exclude = ["vendor/pulseaudio", "vendor/nih-plug"]
+exclude = ["vendor/pulseaudio", "vendor/nih-plug", "vendor/winit"]
 members = ["crates/os-model", "crates/os-flp", "crates/os-engine", "crates/os-dsp", "tools/flp-dump", "tools/os-render", "tools/os-play", "tools/bundle-app", "crates/os-native", "tools/os-native-probe", "crates/os-theme", "crates/os-ui", "crates/os-app", "crates/os-session", "crates/lemonstudio", "plugins/lemon-sampler", "tools/bundle-plugins", "crates/os-clap", "crates/os-hostlink", "crates/os-plugkit", "plugins/lemon-parametric-eq-2", "crates/os-host", "crates/os-vst3", "crates/os-vst2", "plugins/lemon-3x-osc", "plugins/lemon-limiter", "plugins/lemon-reverb", "plugins/lemon-delay", "plugins/lemon-small-fx", "plugins/lemon-soft-clipper", "plugins/lemon-fast-distortion", "plugins/lemon-balance", "plugins/lemon-stereo-enhancer", "plugins/lemon-transient-processor", "plugins/lemon-chorus", "plugins/lemon-step-gate", "plugins/lemon-stereo-shaper", "plugins/lemon-filter", "plugins/citrus", "plugins/smith", "plugins/tesla", "plugins/pulp-filter", "plugins/press", "crates/os-paths", "tools/watermark", "crates/os-smf", "tools/notices", "tools/updater", "plugins/lemon-flanger", "plugins/lemon-phaser", "plugins/lemon-peak-controller", "plugins/lemon-formula-controller", "plugins/lemon-slicer", "plugins/lemon-vocoder", "plugins/lemon-drum-sampler", "plugins/lemon-drop", "crates/os-vst2-bridge", "plugins/lemon-soundfont"]
 
 [workspace.package]
@@ -70,10 +70,30 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.lemon-phaser]
 opt-level = 3
+[profile.release.package.lemon-soundfont]
+opt-level = 3
+[profile.release.package.lemon-slicer]
+opt-level = 3
+[profile.release.package.lemon-vocoder]
+opt-level = 3
+[profile.release.package.pulp-filter]
+opt-level = 3
+[profile.release.package.press]
+opt-level = 3
+[profile.release.package.os-clap]
+opt-level = 3
+[profile.release.package.os-theme]
+opt-level = 3
+[profile.release.package.os-model]
+opt-level = 3
+[profile.release.package.os-app]
+opt-level = 3
 
 [patch.crates-io]
 # Release terminated Pulse client streams promptly so CPAL can reopen the device.
 pulseaudio = { path = "vendor/pulseaudio" }
+# Lazily initialize X11 XIM only when set_ime_allowed(true) is called (~420 KiB Private_Dirty saved on Linux X11).
+winit = { path = "vendor/winit" }
 
 [patch."https://github.com/robbert-vdh/nih-plug.git"]
 # Shrink oversized per-instance CLAP event/task queues and spawn bg-worker threads lazily.

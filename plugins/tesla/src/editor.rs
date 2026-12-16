@@ -106,7 +106,12 @@ pub fn load_file(path: &str) -> Result<Sample, String> {
         }
     }
     let s = os_engine::sample::load(Path::new(path)).map_err(|e| e.to_string())?;
-    let ch = if s.left == s.right { vec![s.left] } else { vec![s.left, s.right] };
+    let ch = if s.is_mono() {
+        vec![s.left_vec()]
+    } else {
+        let (left, right) = s.to_stereo_f32();
+        if left == right { vec![left] } else { vec![left, right] }
+    };
     Ok(Sample::from_channels(s.rate, ch, Format::Float32))
 }
 

@@ -390,74 +390,802 @@ impl State {
     }
 }
 
-/// One analysis band's detector and envelope.
+/// 4-band SoA analysis follower for one unison voice.
 #[derive(Clone, Copy, Debug, Default)]
-struct Follower {
-    c: Coefs,
-    filter: [State; MAX_ORDER],
-    det: f64,
-    held: u32,
-    env: f64,
+struct FollowerGroup {
+    b0: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    s1: [[f64; 4]; MAX_ORDER],
+    s2: [[f64; 4]; MAX_ORDER],
+    det: [f64; 4],
+    held: [f64; 4],
+    env: [f64; 4],
 }
 
-impl Follower {
-    #[inline]
-    fn run(&mut self, x: f64, order: usize, env: &Envelope) -> f64 {
-        let mut sample = x;
-        for s in &mut self.filter[..order] {
-            sample = s.run(&self.c, sample);
-        }
-        let level = if env.rms {
-            self.det += (sample * sample - self.det) * env.window;
-            self.det.max(0.0).sqrt()
-        } else {
-            let peak = sample.abs();
-            if peak >= self.det {
-                self.det = peak;
-                self.held = env.hold;
-            } else if self.held > 0 {
-                self.held -= 1;
-            } else {
-                self.det = peak;
+impl FollowerGroup {
+    fn reset_state(&mut self) {
+        self.s1 = [[0.0; 4]; MAX_ORDER];
+        self.s2 = [[0.0; 4]; MAX_ORDER];
+        self.det = [0.0; 4];
+        self.held = [0.0; 4];
+        self.env = [0.0; 4];
+    }
+
+    fn flush(&mut self, order: usize) -> bool {
+        let mut quiet = true;
+        for st in 0..order {
+            for l in 0..4 {
+                if self.s1[st][l].abs() < 1e-30 {
+                    self.s1[st][l] = 0.0;
+                } else if self.s1[st][l].abs() >= 1e-9 {
+                    quiet = false;
+                }
+                if self.s2[st][l].abs() < 1e-30 {
+                    self.s2[st][l] = 0.0;
+                } else if self.s2[st][l].abs() >= 1e-9 {
+                    quiet = false;
+                }
             }
-            self.det
-        };
-        let (speed, curve) = if level > self.env { (env.attack, env.attack_curve) } else { (env.release, env.release_curve) };
-        let shaped = if curve == 1.0 {
-            speed
-        } else {
-            // Scale the one-pole step by the distance to the current target.
-            (speed * (0.125 + 0.875 * (level - self.env).abs().min(1.0)).powf(curve - 1.0)).min(1.0)
-        };
-        self.env += (level - self.env) * shaped;
-        self.env
+        }
+        for l in 0..4 {
+            if self.env[l] < 1e-30 {
+                self.env[l] = 0.0;
+            } else if self.env[l] >= 1e-9 {
+                quiet = false;
+            }
+            if self.det[l] < 1e-30 {
+                self.det[l] = 0.0;
+            } else if self.det[l] >= 1e-9 {
+                quiet = false;
+            }
+        }
+        quiet
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct Envelope {
-    attack: f64,
-    release: f64,
-    attack_curve: f64,
-    release_curve: f64,
-    window: f64,
-    hold: u32,
-    rms: bool,
+/// Four synthesis/analysis bands packed in Structure-of-Arrays form for 4-wide `f64` AVX2+FMA / 2-wide NEON execution.
+#[derive(Clone, Debug, Default)]
+struct BandGroup {
+    b0: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    car_s1: [[[f64; 4]; MAX_ORDER]; 2],
+    car_s2: [[[f64; 4]; MAX_ORDER]; 2],
+    dry_s1: [[f64; 4]; 2],
+    dry_s2: [[f64; 4]; 2],
+    modulator: Vec<FollowerGroup>,
+    attack: [f64; 4],
+    release: [f64; 4],
+    window: [f64; 4],
+    hold: [f64; 4],
+    gain_l: [f64; 4],
+    gain_r: [f64; 4],
+    offset: [f64; 4],
+    gate: [f64; 4],
+    pass: [f64; 4],
+    saturation: [f64; 4],
+    has_pass: bool,
+    has_sat: bool,
 }
 
-/// One synthesis band, its stereo filters and the analysis filters for its unison voices.
-#[derive(Clone, Debug, Default)]
-struct Band {
-    c: Coefs,
-    modulator: [Follower; MAX_UNISON],
-    car: [[State; MAX_ORDER]; 2],
-    dry: [State; 2],
-    envelope: Envelope,
-    gain: [f64; 2],
-    offset: f64,
-    gate: f64,
-    pass: f64,
-    saturation: f64,
+impl BandGroup {
+    fn reset_state(&mut self) {
+        self.car_s1 = [[[0.0; 4]; MAX_ORDER]; 2];
+        self.car_s2 = [[[0.0; 4]; MAX_ORDER]; 2];
+        self.dry_s1 = [[0.0; 4]; 2];
+        self.dry_s2 = [[0.0; 4]; 2];
+        for m in &mut self.modulator {
+            m.reset_state();
+        }
+    }
+
+    fn flush(&mut self, order: usize) -> bool {
+        let mut quiet = true;
+        for ch in 0..2 {
+            for st in 0..order {
+                for l in 0..4 {
+                    if self.car_s1[ch][st][l].abs() < 1e-30 {
+                        self.car_s1[ch][st][l] = 0.0;
+                    } else if self.car_s1[ch][st][l].abs() >= 1e-9 {
+                        quiet = false;
+                    }
+                    if self.car_s2[ch][st][l].abs() < 1e-30 {
+                        self.car_s2[ch][st][l] = 0.0;
+                    } else if self.car_s2[ch][st][l].abs() >= 1e-9 {
+                        quiet = false;
+                    }
+                }
+            }
+            if self.has_pass {
+                for l in 0..4 {
+                    if self.dry_s1[ch][l].abs() < 1e-30 {
+                        self.dry_s1[ch][l] = 0.0;
+                    } else if self.dry_s1[ch][l].abs() >= 1e-9 {
+                        quiet = false;
+                    }
+                    if self.dry_s2[ch][l].abs() < 1e-30 {
+                        self.dry_s2[ch][l] = 0.0;
+                    } else if self.dry_s2[ch][l].abs() >= 1e-9 {
+                        quiet = false;
+                    }
+                }
+            }
+        }
+        for m in &mut self.modulator {
+            if !m.flush(order) {
+                quiet = false;
+            }
+        }
+        quiet
+    }
+
+    fn clear_lane(&mut self, lane: usize) {
+        self.b0[lane] = 0.0;
+        self.a1[lane] = 0.0;
+        self.a2[lane] = 0.0;
+        for ch in 0..2 {
+            for st in 0..MAX_ORDER {
+                self.car_s1[ch][st][lane] = 0.0;
+                self.car_s2[ch][st][lane] = 0.0;
+            }
+            self.dry_s1[ch][lane] = 0.0;
+            self.dry_s2[ch][lane] = 0.0;
+        }
+        for m in &mut self.modulator {
+            m.b0[lane] = 0.0;
+            m.a1[lane] = 0.0;
+            m.a2[lane] = 0.0;
+            for st in 0..MAX_ORDER {
+                m.s1[st][lane] = 0.0;
+                m.s2[st][lane] = 0.0;
+            }
+            m.det[lane] = 0.0;
+            m.held[lane] = 0.0;
+            m.env[lane] = 0.0;
+        }
+        self.attack[lane] = 0.0;
+        self.release[lane] = 0.0;
+        self.window[lane] = 0.0;
+        self.hold[lane] = 0.0;
+        self.gain_l[lane] = 0.0;
+        self.gain_r[lane] = 0.0;
+        self.offset[lane] = 0.0;
+        self.gate[lane] = 0.0;
+        self.pass[lane] = 0.0;
+        self.saturation[lane] = 0.0;
+    }
+}
+
+/// 64-frame tile size for register-resident SoA band processing.
+const CHUNK: usize = 64;
+
+/// Runs `ORDER` cascaded band-pass biquads (`b1 == 0, b2 == -b0`) for 4 bands across `k` frames (portable fallback).
+#[inline(always)]
+fn bp_block_scalar<const ORDER: usize>(
+    b0: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    s1: &mut [[f64; 4]; MAX_ORDER],
+    s2: &mut [[f64; 4]; MAX_ORDER],
+    inp: &[f64],
+    out: &mut [[f64; 4]],
+) {
+    let mut ls1 = [[0.0f64; 4]; ORDER];
+    let mut ls2 = [[0.0f64; 4]; ORDER];
+    for st in 0..ORDER {
+        ls1[st] = s1[st];
+        ls2[st] = s2[st];
+    }
+    for (i, &x0) in inp.iter().enumerate() {
+        let mut x = [x0; 4];
+        for st in 0..ORDER {
+            for l in 0..4 {
+                let bx = b0[l] * x[l];
+                let y = bx + ls1[st][l];
+                ls1[st][l] = ls2[st][l] - a1[l] * y;
+                ls2[st][l] = -bx - a2[l] * y;
+                x[l] = y;
+            }
+        }
+        out[i] = x;
+    }
+    for st in 0..ORDER {
+        s1[st] = ls1[st];
+        s2[st] = ls2[st];
+    }
+}
+
+/// Fast-path 4-band group processor for default peak+hold, unison=1, linear curves, no saturation (portable fallback).
+fn process_group_fast_scalar<const ORDER: usize>(
+    g: &mut BandGroup,
+    k: usize,
+    m_buf: &[f64],
+    xl_buf: &[f64],
+    xr_buf: &[f64],
+    yl_acc: &mut [[f64; 4]],
+    yr_acc: &mut [[f64; 4]],
+) {
+    let f = &mut g.modulator[0];
+    let (mb0, ma1, ma2) = (f.b0, f.a1, f.a2);
+    let mut ms1 = [[0.0f64; 4]; ORDER];
+    let mut ms2 = [[0.0f64; 4]; ORDER];
+    for st in 0..ORDER {
+        ms1[st] = f.s1[st];
+        ms2[st] = f.s2[st];
+    }
+    let mut det = f.det;
+    let mut held = f.held;
+    let mut env = f.env;
+    let hold_v = g.hold;
+    let atk = g.attack;
+    let rel = g.release;
+    let gate = g.gate;
+    let gain_l = g.gain_l;
+    let gain_r = g.gain_r;
+    let offset = g.offset;
+
+    let mut gl_buf = [[0.0f64; 4]; CHUNK];
+    let mut gr_buf = [[0.0f64; 4]; CHUNK];
+
+    for i in 0..k {
+        let mut x = [m_buf[i]; 4];
+        for st in 0..ORDER {
+            for l in 0..4 {
+                let bx = mb0[l] * x[l];
+                let y = bx + ms1[st][l];
+                ms1[st][l] = ms2[st][l] - ma1[l] * y;
+                ms2[st][l] = -bx - ma2[l] * y;
+                x[l] = y;
+            }
+        }
+        for l in 0..4 {
+            let peak = x[l].abs();
+            if peak >= det[l] {
+                det[l] = peak;
+                held[l] = hold_v[l];
+            } else if held[l] > 0.0 {
+                held[l] -= 1.0;
+            } else {
+                det[l] = peak;
+            }
+            let level = det[l];
+            let speed = if level > env[l] { atk[l] } else { rel[l] };
+            env[l] += (level - env[l]) * speed;
+            let amp = (env[l] - gate[l]).max(0.0);
+            gl_buf[i][l] = (amp * gain_l[l] + offset[l]).max(0.0);
+            gr_buf[i][l] = (amp * gain_r[l] + offset[l]).max(0.0);
+        }
+    }
+    for st in 0..ORDER {
+        f.s1[st] = ms1[st];
+        f.s2[st] = ms2[st];
+    }
+    f.det = det;
+    f.held = held;
+    f.env = env;
+
+    let (cb0, ca1, ca2) = (g.b0, g.a1, g.a2);
+    for (ch, (src, gbuf, acc)) in [
+        (0usize, (xl_buf, &gl_buf[..k], yl_acc)),
+        (1usize, (xr_buf, &gr_buf[..k], yr_acc)),
+    ] {
+        let mut cs1 = [[0.0f64; 4]; ORDER];
+        let mut cs2 = [[0.0f64; 4]; ORDER];
+        for st in 0..ORDER {
+            cs1[st] = g.car_s1[ch][st];
+            cs2[st] = g.car_s2[ch][st];
+        }
+        for i in 0..k {
+            let mut x = [src[i]; 4];
+            for st in 0..ORDER {
+                for l in 0..4 {
+                    let bx = cb0[l] * x[l];
+                    let y = bx + cs1[st][l];
+                    cs1[st][l] = cs2[st][l] - ca1[l] * y;
+                    cs2[st][l] = -bx - ca2[l] * y;
+                    x[l] = y;
+                }
+            }
+            for l in 0..4 {
+                acc[i][l] += x[l] * gbuf[i][l];
+            }
+        }
+        for st in 0..ORDER {
+            g.car_s1[ch][st] = cs1[st];
+            g.car_s2[ch][st] = cs2[st];
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn bp_block_avx2<const ORDER: usize>(
+    b0: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    s1: &mut [[f64; 4]; MAX_ORDER],
+    s2: &mut [[f64; 4]; MAX_ORDER],
+    inp: &[f64],
+    out: &mut [[f64; 4]],
+) {
+    use std::arch::x86_64::*;
+    let vb0 = unsafe { _mm256_loadu_pd(b0.as_ptr()) };
+    let va1 = unsafe { _mm256_loadu_pd(a1.as_ptr()) };
+    let va2 = unsafe { _mm256_loadu_pd(a2.as_ptr()) };
+    let sign = _mm256_set1_pd(-0.0);
+    let mut ls1 = [_mm256_setzero_pd(); ORDER];
+    let mut ls2 = [_mm256_setzero_pd(); ORDER];
+    for st in 0..ORDER {
+        ls1[st] = unsafe { _mm256_loadu_pd(s1[st].as_ptr()) };
+        ls2[st] = unsafe { _mm256_loadu_pd(s2[st].as_ptr()) };
+    }
+    for (i, &x0) in inp.iter().enumerate() {
+        let mut x = _mm256_set1_pd(x0);
+        for st in 0..ORDER {
+            let bx = _mm256_mul_pd(vb0, x);
+            let y = _mm256_add_pd(bx, ls1[st]);
+            ls1[st] = _mm256_fnmadd_pd(va1, y, ls2[st]);
+            ls2[st] = _mm256_xor_pd(_mm256_fmadd_pd(va2, y, bx), sign);
+            x = y;
+        }
+        unsafe { _mm256_storeu_pd(out[i].as_mut_ptr(), x) };
+    }
+    for st in 0..ORDER {
+        unsafe {
+            _mm256_storeu_pd(s1[st].as_mut_ptr(), ls1[st]);
+            _mm256_storeu_pd(s2[st].as_mut_ptr(), ls2[st]);
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn process_group_fast_avx2<const ORDER: usize>(
+    g: &mut BandGroup,
+    k: usize,
+    m_buf: &[f64],
+    xl_buf: &[f64],
+    xr_buf: &[f64],
+    yl_acc: &mut [[f64; 4]],
+    yr_acc: &mut [[f64; 4]],
+) {
+    use std::arch::x86_64::*;
+    let zero = _mm256_setzero_pd();
+    let one = _mm256_set1_pd(1.0);
+    let sign = _mm256_set1_pd(-0.0);
+
+    let mut gl_buf = [[0.0f64; 4]; CHUNK];
+    let mut gr_buf = [[0.0f64; 4]; CHUNK];
+
+    // Pass A: Modulator 4-band BP + peak/hold envelope + gain/offset in YMM registers.
+    {
+        let f = &mut g.modulator[0];
+        let mb0 = unsafe { _mm256_loadu_pd(f.b0.as_ptr()) };
+        let ma1 = unsafe { _mm256_loadu_pd(f.a1.as_ptr()) };
+        let ma2 = unsafe { _mm256_loadu_pd(f.a2.as_ptr()) };
+        let mut ms1 = [_mm256_setzero_pd(); ORDER];
+        let mut ms2 = [_mm256_setzero_pd(); ORDER];
+        for st in 0..ORDER {
+            ms1[st] = unsafe { _mm256_loadu_pd(f.s1[st].as_ptr()) };
+            ms2[st] = unsafe { _mm256_loadu_pd(f.s2[st].as_ptr()) };
+        }
+        let mut det = unsafe { _mm256_loadu_pd(f.det.as_ptr()) };
+        let mut held = unsafe { _mm256_loadu_pd(f.held.as_ptr()) };
+        let mut env = unsafe { _mm256_loadu_pd(f.env.as_ptr()) };
+        let hold_v = unsafe { _mm256_loadu_pd(g.hold.as_ptr()) };
+        let atk = unsafe { _mm256_loadu_pd(g.attack.as_ptr()) };
+        let rel = unsafe { _mm256_loadu_pd(g.release.as_ptr()) };
+        let gate = unsafe { _mm256_loadu_pd(g.gate.as_ptr()) };
+        let gain_l = unsafe { _mm256_loadu_pd(g.gain_l.as_ptr()) };
+        let gain_r = unsafe { _mm256_loadu_pd(g.gain_r.as_ptr()) };
+        let offset = unsafe { _mm256_loadu_pd(g.offset.as_ptr()) };
+
+        for i in 0..k {
+            let mut x = _mm256_set1_pd(unsafe { *m_buf.get_unchecked(i) });
+            for st in 0..ORDER {
+                let bx = _mm256_mul_pd(mb0, x);
+                let y = _mm256_add_pd(bx, ms1[st]);
+                ms1[st] = _mm256_fnmadd_pd(ma1, y, ms2[st]);
+                ms2[st] = _mm256_xor_pd(_mm256_fmadd_pd(ma2, y, bx), sign);
+                x = y;
+            }
+            let peak = _mm256_andnot_pd(sign, x);
+            let ge = _mm256_cmp_pd::<_CMP_GE_OQ>(peak, det);
+            let gt_zero = _mm256_cmp_pd::<_CMP_GT_OQ>(held, zero);
+            // If peak >= det: det = peak, held = hold_v
+            // Else if held > 0: det = det, held = held - 1
+            // Else: det = peak, held = 0
+            let det_else = _mm256_blendv_pd(peak, det, gt_zero);
+            det = _mm256_blendv_pd(det_else, peak, ge);
+            let held_dec = _mm256_and_pd(gt_zero, _mm256_sub_pd(held, one));
+            held = _mm256_blendv_pd(held_dec, hold_v, ge);
+
+            let rising = _mm256_cmp_pd::<_CMP_GT_OQ>(det, env);
+            let speed = _mm256_blendv_pd(rel, atk, rising);
+            env = _mm256_fmadd_pd(_mm256_sub_pd(det, env), speed, env);
+
+            let amp = _mm256_max_pd(_mm256_sub_pd(env, gate), zero);
+            let gl = _mm256_max_pd(_mm256_fmadd_pd(amp, gain_l, offset), zero);
+            let gr = _mm256_max_pd(_mm256_fmadd_pd(amp, gain_r, offset), zero);
+            unsafe {
+                _mm256_storeu_pd(gl_buf.get_unchecked_mut(i).as_mut_ptr(), gl);
+                _mm256_storeu_pd(gr_buf.get_unchecked_mut(i).as_mut_ptr(), gr);
+            }
+        }
+
+        unsafe {
+            for st in 0..ORDER {
+                _mm256_storeu_pd(f.s1[st].as_mut_ptr(), ms1[st]);
+                _mm256_storeu_pd(f.s2[st].as_mut_ptr(), ms2[st]);
+            }
+            _mm256_storeu_pd(f.det.as_mut_ptr(), det);
+            _mm256_storeu_pd(f.held.as_mut_ptr(), held);
+            _mm256_storeu_pd(f.env.as_mut_ptr(), env);
+        }
+    }
+
+    // Pass B: Carrier L and R 4-band BP + FMA accumulate into yl_acc / yr_acc.
+    let cb0 = unsafe { _mm256_loadu_pd(g.b0.as_ptr()) };
+    let ca1 = unsafe { _mm256_loadu_pd(g.a1.as_ptr()) };
+    let ca2 = unsafe { _mm256_loadu_pd(g.a2.as_ptr()) };
+    for (ch, (src, gbuf, acc)) in [
+        (0usize, (xl_buf, &gl_buf[..k], yl_acc)),
+        (1usize, (xr_buf, &gr_buf[..k], yr_acc)),
+    ] {
+        let mut cs1 = [_mm256_setzero_pd(); ORDER];
+        let mut cs2 = [_mm256_setzero_pd(); ORDER];
+        for st in 0..ORDER {
+            cs1[st] = unsafe { _mm256_loadu_pd(g.car_s1[ch][st].as_ptr()) };
+            cs2[st] = unsafe { _mm256_loadu_pd(g.car_s2[ch][st].as_ptr()) };
+        }
+        for i in 0..k {
+            let mut x = _mm256_set1_pd(unsafe { *src.get_unchecked(i) });
+            for st in 0..ORDER {
+                let bx = _mm256_mul_pd(cb0, x);
+                let y = _mm256_add_pd(bx, cs1[st]);
+                cs1[st] = _mm256_fnmadd_pd(ca1, y, cs2[st]);
+                cs2[st] = _mm256_xor_pd(_mm256_fmadd_pd(ca2, y, bx), sign);
+                x = y;
+            }
+            unsafe {
+                let gv = _mm256_loadu_pd(gbuf.get_unchecked(i).as_ptr());
+                let prev = _mm256_loadu_pd(acc.get_unchecked(i).as_ptr());
+                _mm256_storeu_pd(acc.get_unchecked_mut(i).as_mut_ptr(), _mm256_fmadd_pd(x, gv, prev));
+            }
+        }
+        unsafe {
+            for st in 0..ORDER {
+                _mm256_storeu_pd(g.car_s1[ch][st].as_mut_ptr(), cs1[st]);
+                _mm256_storeu_pd(g.car_s2[ch][st].as_mut_ptr(), cs2[st]);
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn bp_block_neon<const ORDER: usize>(
+    b0: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    s1: &mut [[f64; 4]; MAX_ORDER],
+    s2: &mut [[f64; 4]; MAX_ORDER],
+    inp: &[f64],
+    out: &mut [[f64; 4]],
+) {
+    use std::arch::aarch64::*;
+    unsafe {
+        for half in [0usize, 2usize] {
+            let vb0 = vld1q_f64(b0.as_ptr().add(half));
+            let va1 = vld1q_f64(a1.as_ptr().add(half));
+            let va2 = vld1q_f64(a2.as_ptr().add(half));
+            let mut ls1 = [vdupq_n_f64(0.0); ORDER];
+            let mut ls2 = [vdupq_n_f64(0.0); ORDER];
+            for st in 0..ORDER {
+                ls1[st] = vld1q_f64(s1[st].as_ptr().add(half));
+                ls2[st] = vld1q_f64(s2[st].as_ptr().add(half));
+            }
+            for (i, &x0) in inp.iter().enumerate() {
+                let mut x = vdupq_n_f64(x0);
+                for st in 0..ORDER {
+                    let bx = vmulq_f64(vb0, x);
+                    let y = vaddq_f64(bx, ls1[st]);
+                    ls1[st] = vfmsq_f64(ls2[st], va1, y);
+                    ls2[st] = vnegq_f64(vfmaq_f64(bx, va2, y));
+                    x = y;
+                }
+                vst1q_f64(out[i].as_mut_ptr().add(half), x);
+            }
+            for st in 0..ORDER {
+                vst1q_f64(s1[st].as_mut_ptr().add(half), ls1[st]);
+                vst1q_f64(s2[st].as_mut_ptr().add(half), ls2[st]);
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+unsafe fn process_group_fast_neon<const ORDER: usize>(
+    g: &mut BandGroup,
+    k: usize,
+    m_buf: &[f64],
+    xl_buf: &[f64],
+    xr_buf: &[f64],
+    yl_acc: &mut [[f64; 4]],
+    yr_acc: &mut [[f64; 4]],
+) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let zero = vdupq_n_f64(0.0);
+        let one = vdupq_n_f64(1.0);
+        let mut gl_buf = [[0.0f64; 4]; CHUNK];
+        let mut gr_buf = [[0.0f64; 4]; CHUNK];
+
+        for half in [0usize, 2usize] {
+            let f = &mut g.modulator[0];
+            let mb0 = vld1q_f64(f.b0.as_ptr().add(half));
+            let ma1 = vld1q_f64(f.a1.as_ptr().add(half));
+            let ma2 = vld1q_f64(f.a2.as_ptr().add(half));
+            let mut ms1 = [zero; ORDER];
+            let mut ms2 = [zero; ORDER];
+            for st in 0..ORDER {
+                ms1[st] = vld1q_f64(f.s1[st].as_ptr().add(half));
+                ms2[st] = vld1q_f64(f.s2[st].as_ptr().add(half));
+            }
+            let mut det = vld1q_f64(f.det.as_ptr().add(half));
+            let mut held = vld1q_f64(f.held.as_ptr().add(half));
+            let mut env = vld1q_f64(f.env.as_ptr().add(half));
+            let hold_v = vld1q_f64(g.hold.as_ptr().add(half));
+            let atk = vld1q_f64(g.attack.as_ptr().add(half));
+            let rel = vld1q_f64(g.release.as_ptr().add(half));
+            let gate = vld1q_f64(g.gate.as_ptr().add(half));
+            let gain_l = vld1q_f64(g.gain_l.as_ptr().add(half));
+            let gain_r = vld1q_f64(g.gain_r.as_ptr().add(half));
+            let offset = vld1q_f64(g.offset.as_ptr().add(half));
+
+            for i in 0..k {
+                let mut x = vdupq_n_f64(*m_buf.get_unchecked(i));
+                for st in 0..ORDER {
+                    let bx = vmulq_f64(mb0, x);
+                    let y = vaddq_f64(bx, ms1[st]);
+                    ms1[st] = vfmsq_f64(ms2[st], ma1, y);
+                    ms2[st] = vnegq_f64(vfmaq_f64(bx, ma2, y));
+                    x = y;
+                }
+                let peak = vabsq_f64(x);
+                let ge = vcgeq_f64(peak, det);
+                let gt_zero = vcgtq_f64(held, zero);
+                let det_else = vbslq_f64(gt_zero, det, peak);
+                det = vbslq_f64(ge, peak, det_else);
+                let held_dec = vbslq_f64(gt_zero, vsubq_f64(held, one), zero);
+                held = vbslq_f64(ge, hold_v, held_dec);
+
+                let rising = vcgtq_f64(det, env);
+                let speed = vbslq_f64(rising, atk, rel);
+                env = vfmaq_f64(env, vsubq_f64(det, env), speed);
+
+                let amp = vmaxq_f64(vsubq_f64(env, gate), zero);
+                let gl = vmaxq_f64(vfmaq_f64(offset, amp, gain_l), zero);
+                let gr = vmaxq_f64(vfmaq_f64(offset, amp, gain_r), zero);
+                vst1q_f64(gl_buf.get_unchecked_mut(i).as_mut_ptr().add(half), gl);
+                vst1q_f64(gr_buf.get_unchecked_mut(i).as_mut_ptr().add(half), gr);
+            }
+
+            for st in 0..ORDER {
+                vst1q_f64(f.s1[st].as_mut_ptr().add(half), ms1[st]);
+                vst1q_f64(f.s2[st].as_mut_ptr().add(half), ms2[st]);
+            }
+            vst1q_f64(f.det.as_mut_ptr().add(half), det);
+            vst1q_f64(f.held.as_mut_ptr().add(half), held);
+            vst1q_f64(f.env.as_mut_ptr().add(half), env);
+
+            let cb0 = vld1q_f64(g.b0.as_ptr().add(half));
+            let ca1 = vld1q_f64(g.a1.as_ptr().add(half));
+            let ca2 = vld1q_f64(g.a2.as_ptr().add(half));
+            for (ch, (src, gbuf, acc)) in [
+                (0usize, (xl_buf, &gl_buf[..k], &mut *yl_acc)),
+                (1usize, (xr_buf, &gr_buf[..k], &mut *yr_acc)),
+            ] {
+                let mut cs1 = [zero; ORDER];
+                let mut cs2 = [zero; ORDER];
+                for st in 0..ORDER {
+                    cs1[st] = vld1q_f64(g.car_s1[ch][st].as_ptr().add(half));
+                    cs2[st] = vld1q_f64(g.car_s2[ch][st].as_ptr().add(half));
+                }
+                for i in 0..k {
+                    let mut x = vdupq_n_f64(*src.get_unchecked(i));
+                    for st in 0..ORDER {
+                        let bx = vmulq_f64(cb0, x);
+                        let y = vaddq_f64(bx, cs1[st]);
+                        cs1[st] = vfmsq_f64(cs2[st], ca1, y);
+                        cs2[st] = vnegq_f64(vfmaq_f64(bx, ca2, y));
+                        x = y;
+                    }
+                    let gv = vld1q_f64(gbuf.get_unchecked(i).as_ptr().add(half));
+                    let prev = vld1q_f64(acc.get_unchecked(i).as_ptr().add(half));
+                    vst1q_f64(acc.get_unchecked_mut(i).as_mut_ptr().add(half), vfmaq_f64(prev, x, gv));
+                }
+                for st in 0..ORDER {
+                    vst1q_f64(g.car_s1[ch][st].as_mut_ptr().add(half), cs1[st]);
+                    vst1q_f64(g.car_s2[ch][st].as_mut_ptr().add(half), cs2[st]);
+                }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+fn run_bp_block(
+    order: usize,
+    b0: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    s1: &mut [[f64; 4]; MAX_ORDER],
+    s2: &mut [[f64; 4]; MAX_ORDER],
+    inp: &[f64],
+    out: &mut [[f64; 4]],
+) {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+        // SAFETY: AVX2 and FMA verified by runtime feature detection.
+        unsafe {
+            match order {
+                1 => bp_block_avx2::<1>(b0, a1, a2, s1, s2, inp, out),
+                2 => bp_block_avx2::<2>(b0, a1, a2, s1, s2, inp, out),
+                3 => bp_block_avx2::<3>(b0, a1, a2, s1, s2, inp, out),
+                _ => bp_block_avx2::<4>(b0, a1, a2, s1, s2, inp, out),
+            }
+        }
+        return;
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON is baseline on aarch64.
+        unsafe {
+            match order {
+                1 => bp_block_neon::<1>(b0, a1, a2, s1, s2, inp, out),
+                2 => bp_block_neon::<2>(b0, a1, a2, s1, s2, inp, out),
+                3 => bp_block_neon::<3>(b0, a1, a2, s1, s2, inp, out),
+                _ => bp_block_neon::<4>(b0, a1, a2, s1, s2, inp, out),
+            }
+        }
+        return;
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    match order {
+        1 => bp_block_scalar::<1>(b0, a1, a2, s1, s2, inp, out),
+        2 => bp_block_scalar::<2>(b0, a1, a2, s1, s2, inp, out),
+        3 => bp_block_scalar::<3>(b0, a1, a2, s1, s2, inp, out),
+        _ => bp_block_scalar::<4>(b0, a1, a2, s1, s2, inp, out),
+    }
+}
+
+#[inline(always)]
+fn run_group_fast(
+    order: usize,
+    g: &mut BandGroup,
+    k: usize,
+    m_buf: &[f64],
+    xl_buf: &[f64],
+    xr_buf: &[f64],
+    yl_acc: &mut [[f64; 4]],
+    yr_acc: &mut [[f64; 4]],
+) {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+        // SAFETY: AVX2 and FMA verified by runtime feature detection; `k <= CHUNK`.
+        unsafe {
+            match order {
+                1 => process_group_fast_avx2::<1>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+                2 => process_group_fast_avx2::<2>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+                3 => process_group_fast_avx2::<3>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+                _ => process_group_fast_avx2::<4>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+            }
+        }
+        return;
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: NEON is baseline on aarch64; `k <= CHUNK`.
+        unsafe {
+            match order {
+                1 => process_group_fast_neon::<1>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+                2 => process_group_fast_neon::<2>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+                3 => process_group_fast_neon::<3>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+                _ => process_group_fast_neon::<4>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+            }
+        }
+        return;
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    match order {
+        1 => process_group_fast_scalar::<1>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+        2 => process_group_fast_scalar::<2>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+        3 => process_group_fast_scalar::<3>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+        _ => process_group_fast_scalar::<4>(g, k, m_buf, xl_buf, xr_buf, yl_acc, yr_acc),
+    }
+}
+
+/// General 4-band group processor (supports unison > 1, RMS, non-linear curves, saturation).
+#[allow(clippy::too_many_arguments)]
+fn process_group_general(
+    order: usize,
+    unison: usize,
+    unison_gains: &[[f64; 2]; MAX_UNISON],
+    rms: bool,
+    attack_curve: f64,
+    release_curve: f64,
+    mapping: Option<&BandMappings>,
+    g: &mut BandGroup,
+    k: usize,
+    m_buf: &[f64],
+    xl_buf: &[f64],
+    xr_buf: &[f64],
+    yl_acc: &mut [[f64; 4]],
+    yr_acc: &mut [[f64; 4]],
+) {
+    let mut lv_l = [[0.0f64; 4]; CHUNK];
+    let mut lv_r = [[0.0f64; 4]; CHUNK];
+    let mut mod_y = [[0.0f64; 4]; CHUNK];
+
+    for (v, f) in g.modulator[..unison].iter_mut().enumerate() {
+        run_bp_block(order, f.b0, f.a1, f.a2, &mut f.s1, &mut f.s2, &m_buf[..k], &mut mod_y[..k]);
+        let [ug_l, ug_r] = unison_gains[v];
+        for i in 0..k {
+            for l in 0..4 {
+                let sample = mod_y[i][l];
+                let level = if rms {
+                    f.det[l] += (sample * sample - f.det[l]) * g.window[l];
+                    f.det[l].max(0.0).sqrt()
+                } else {
+                    let peak = sample.abs();
+                    if peak >= f.det[l] {
+                        f.det[l] = peak;
+                        f.held[l] = g.hold[l];
+                    } else if f.held[l] > 0.0 {
+                        f.held[l] -= 1.0;
+                    } else {
+                        f.det[l] = peak;
+                    }
+                    f.det[l]
+                };
+                let (speed, curve) = if level > f.env[l] {
+                    (g.attack[l], attack_curve)
+                } else {
+                    (g.release[l], release_curve)
+                };
+                let shaped = if curve == 1.0 {
+                    speed
+                } else {
+                    (speed * (0.125 + 0.875 * (level - f.env[l]).abs().min(1.0)).powf(curve - 1.0)).min(1.0)
+                };
+                f.env[l] += (level - f.env[l]) * shaped;
+                let mut amp = (f.env[l] - g.gate[l]).max(0.0);
+                if g.saturation[l] > 0.0
+                    && let Some(map) = mapping
+                {
+                    let shaped_amp = map.get(MAP_SAT_SHAPE, amp);
+                    amp += (shaped_amp - amp) * g.saturation[l];
+                }
+                lv_l[i][l] += amp * ug_l;
+                lv_r[i][l] += amp * ug_r;
+            }
+        }
+    }
+
+    let mut car_y = [[0.0f64; 4]; CHUNK];
+    run_bp_block(order, g.b0, g.a1, g.a2, &mut g.car_s1[0], &mut g.car_s2[0], &xl_buf[..k], &mut car_y[..k]);
+    for i in 0..k {
+        for l in 0..4 {
+            yl_acc[i][l] += car_y[i][l] * (lv_l[i][l] * g.gain_l[l] + g.offset[l]).max(0.0);
+        }
+    }
+    run_bp_block(order, g.b0, g.a1, g.a2, &mut g.car_s1[1], &mut g.car_s2[1], &xr_buf[..k], &mut car_y[..k]);
+    for i in 0..k {
+        for l in 0..4 {
+            yr_acc[i][l] += car_y[i][l] * (lv_r[i][l] * g.gain_r[l] + g.offset[l]).max(0.0);
+        }
+    }
 }
 
 /// A gain that glides to its target over about 10 ms (no zipper noise on automation).
@@ -479,7 +1207,7 @@ impl Gain {
 pub struct Vocoder {
     rate: f64,
     p: Params,
-    bands: Vec<Band>,
+    groups: Vec<BandGroup>,
     order: usize,
     hp: Coefs,
     lp: Coefs,
@@ -497,8 +1225,9 @@ pub struct Vocoder {
     gains: [Gain; 4],
     /// The noise generator (a 32-bit LCG).
     seed: u32,
-    carrier: Carrier,
-    internal: bool,
+    carrier: Option<Box<Carrier>>,
+    has_positive_offset: bool,
+    asleep: bool,
 }
 
 impl Vocoder {
@@ -506,7 +1235,7 @@ impl Vocoder {
         let mut v = Vocoder {
             rate: f64::from(rate.max(1)),
             p,
-            bands: Vec::new(),
+            groups: Vec::new(),
             order: 1,
             hp: Coefs::default(),
             lp: Coefs::default(),
@@ -523,8 +1252,9 @@ impl Vocoder {
             unison_gains: [[0.0; 2]; MAX_UNISON],
             gains: [Gain { v: 0.0, to: 0.0 }; 4],
             seed: 0x1234_5678,
-            carrier: Carrier::default(),
-            internal: false,
+            carrier: None,
+            has_positive_offset: false,
+            asleep: true,
         };
         v.configure();
         for g in &mut v.gains {
@@ -537,26 +1267,45 @@ impl Vocoder {
         &self.p
     }
 
+    /// True when all filter/envelope states have drained to silence and no internal carrier, noise, or positive band offset is active.
+    #[inline]
+    pub fn is_quiet(&self) -> bool {
+        self.asleep
+            && self.carrier.is_none()
+            && !self.has_positive_offset
+            && self.gains[3].v == 0.0
+            && self.gains[3].to == 0.0
+            && self.gains.iter().all(|g| (g.v - g.to).abs() < 1e-12)
+    }
+
     /// New settings: the filters change at once (their states are kept), the levels glide.
     pub fn set(&mut self, p: Params) {
         if p != self.p {
             self.p = p;
             self.configure();
+            self.asleep = false;
         }
     }
 
     pub fn set_internal_carrier(&mut self, settings: Option<CarrierSettings>) {
-        self.internal = settings.is_some();
-        if let Some(settings) = settings
-            && (settings != self.carrier.settings || self.carrier.step[60] == 0.0)
-        {
-            self.carrier.set(settings, self.rate);
+        match settings {
+            Some(settings) => {
+                let c = self.carrier.get_or_insert_with(|| Box::new(Carrier::default()));
+                if settings != c.settings || c.step[60] == 0.0 {
+                    c.set(settings, self.rate);
+                }
+                self.asleep = false;
+            }
+            None => {
+                self.carrier = None;
+            }
         }
     }
 
     pub fn carrier_key(&mut self, note: u8, pressed: bool) {
-        if self.internal {
-            self.carrier.key(note, pressed);
+        if let Some(c) = &mut self.carrier {
+            c.key(note, pressed);
+            self.asleep = false;
         }
     }
 
@@ -564,7 +1313,9 @@ impl Vocoder {
         let rate = f64::from(rate.max(1));
         if rate != self.rate {
             self.rate = rate;
-            self.carrier.set(self.carrier.settings, rate);
+            if let Some(c) = &mut self.carrier {
+                c.set(c.settings, rate);
+            }
             self.configure();
             self.reset();
         }
@@ -572,13 +1323,11 @@ impl Vocoder {
 
     /// Forgets what the filters and envelopes hold.
     pub fn reset(&mut self) {
-        self.carrier.reset();
-        for b in &mut self.bands {
-            b.car = [[State::default(); MAX_ORDER]; 2];
-            b.dry = [State::default(); 2];
-            for m in &mut b.modulator {
-                *m = Follower { c: m.c, ..Follower::default() };
-            }
+        if let Some(c) = &mut self.carrier {
+            c.reset();
+        }
+        for g in &mut self.groups {
+            g.reset_state();
         }
         self.hp_s = [State::default(); 2];
         self.lp_s = [State::default(); 2];
@@ -588,6 +1337,7 @@ impl Vocoder {
         for g in &mut self.gains {
             g.v = g.to;
         }
+        self.asleep = true;
     }
 
     fn configure(&mut self) {
@@ -612,41 +1362,72 @@ impl Vocoder {
         let step = |ms: f64| if ms <= 0.0 { 1.0 } else { 1.0 - (-1000.0 / (ms * rate)).exp() };
         self.sibilant = Coefs::pass(3500.0_f64.min(rate * 0.4), rate, true);
         self.contour_step = [step(2.0), step(35.0)];
-        self.bands.resize_with(centres.len(), Band::default);
-        for (b, (i, f)) in self.bands.iter_mut().zip(centres) {
-            let x = i as f64 / (bands - 1) as f64;
-            let map = |curve, neutral| p.mapping.as_ref().map_or(neutral, |m| m.get(curve, x));
-            let time = |curve| (6.0 * (map(curve, 0.5) - 0.5)).exp2();
-            let level = |curve| {
-                let t = map(curve, 0.5);
-                if t < 0.5 { 2.0 * t } else { (4.0 * (t - 0.5)).exp2() }
-            };
-            let pan = 2.0 * (map(MAP_PAN, 0.5) - 0.5);
-            let gain = level(MAP_GAIN);
-            b.gain = [gain * (1.0 - pan.max(0.0)), gain * (1.0 + pan.min(0.0))];
-            b.offset = (map(MAP_OFFSET, 0.5) - 0.5) * 2.0;
-            b.gate = map(MAP_NOISE, 0.0);
-            b.pass = map(MAP_PASS, 0.0) * 2.0;
-            b.saturation = map(MAP_SATURATION, 0.0);
-            let hold_ms = p.hold_ms * time(MAP_HOLD);
-            b.envelope = Envelope {
-                attack: step(p.attack_ms * time(MAP_ATTACK)),
-                release: step(p.release_ms * time(MAP_RELEASE)),
-                attack_curve: p.attack_curve,
-                release_curve: p.release_curve,
-                window: step(hold_ms.max(0.5)),
-                hold: (hold_ms.max(0.0) * rate / 1000.0).round() as u32,
-                rms: p.rms,
-            };
-            let oct = (oct * time(MAP_WIDTH)).clamp(0.01, 4.0);
-            b.c = Coefs::band(f, oct, rate);
-            let analysis_octaves = (oct * p.mod_width).clamp(0.01, 4.0);
-            let shift = (2.0 * (0.5 - map(MAP_PITCH, 0.5))).exp2();
-            for (m, ratio) in b.modulator[..self.unison].iter_mut().zip(ratios) {
-                let hz = f * ratio * shift;
-                m.c = if hz < rate * 0.45 { Coefs::band(hz, analysis_octaves, rate) } else { Coefs::default() };
+
+        let n_groups = centres.len().div_ceil(4);
+        self.groups.resize_with(n_groups, BandGroup::default);
+        let mut any_pos_offset = false;
+
+        for (gi, grp) in self.groups.iter_mut().enumerate() {
+            grp.modulator.resize_with(self.unison, FollowerGroup::default);
+            grp.has_pass = false;
+            grp.has_sat = false;
+            for lane in 0..4 {
+                let idx = gi * 4 + lane;
+                let Some(&(i, f)) = centres.get(idx) else {
+                    grp.clear_lane(lane);
+                    continue;
+                };
+                let x = i as f64 / (bands - 1) as f64;
+                let map = |curve, neutral| p.mapping.as_ref().map_or(neutral, |m| m.get(curve, x));
+                let time = |curve| (6.0 * (map(curve, 0.5) - 0.5)).exp2();
+                let level = |curve| {
+                    let t = map(curve, 0.5);
+                    if t < 0.5 { 2.0 * t } else { (4.0 * (t - 0.5)).exp2() }
+                };
+                let pan = 2.0 * (map(MAP_PAN, 0.5) - 0.5);
+                let gain = level(MAP_GAIN);
+                grp.gain_l[lane] = gain * (1.0 - pan.max(0.0));
+                grp.gain_r[lane] = gain * (1.0 + pan.min(0.0));
+                let off = (map(MAP_OFFSET, 0.5) - 0.5) * 2.0;
+                grp.offset[lane] = off;
+                if off > 0.0 {
+                    any_pos_offset = true;
+                }
+                grp.gate[lane] = map(MAP_NOISE, 0.0);
+                let pass = map(MAP_PASS, 0.0) * 2.0;
+                grp.pass[lane] = pass;
+                if pass != 0.0 {
+                    grp.has_pass = true;
+                }
+                let sat = map(MAP_SATURATION, 0.0);
+                grp.saturation[lane] = sat;
+                if sat > 0.0 {
+                    grp.has_sat = true;
+                }
+                let hold_ms = p.hold_ms * time(MAP_HOLD);
+                grp.attack[lane] = step(p.attack_ms * time(MAP_ATTACK));
+                grp.release[lane] = step(p.release_ms * time(MAP_RELEASE));
+                grp.window[lane] = step(hold_ms.max(0.5));
+                grp.hold[lane] = (hold_ms.max(0.0) * rate / 1000.0).round();
+
+                let band_oct = (oct * time(MAP_WIDTH)).clamp(0.01, 4.0);
+                let c = Coefs::band(f, band_oct, rate);
+                grp.b0[lane] = c.b0;
+                grp.a1[lane] = c.a1;
+                grp.a2[lane] = c.a2;
+
+                let analysis_octaves = (band_oct * p.mod_width).clamp(0.01, 4.0);
+                let shift = (2.0 * (0.5 - map(MAP_PITCH, 0.5))).exp2();
+                for (m, &ratio) in grp.modulator[..self.unison].iter_mut().zip(&ratios) {
+                    let hz = f * ratio * shift;
+                    let mc = if hz < rate * 0.45 { Coefs::band(hz, analysis_octaves, rate) } else { Coefs::default() };
+                    m.b0[lane] = mc.b0;
+                    m.a1[lane] = mc.a1;
+                    m.a2[lane] = mc.a2;
+                }
             }
         }
+        self.has_positive_offset = any_pos_offset;
         self.kg = step(10.0);
         // The bands' sum is louder with steeper filters' narrower skirts made up (each section narrows the band).
         let wet = p.wet * MAKEUP * (self.order as f64).sqrt();
@@ -664,104 +1445,205 @@ impl Vocoder {
 
     /// Vocodes one block: `modulator` and `carrier` are (left, right) pairs of equal length; the result goes to `out`.
     pub fn process(&mut self, modulator: (&[f32], &[f32]), carrier: (&[f32], &[f32]), out: (&mut [f32], &mut [f32])) {
+        const QUIET: f32 = 1e-7;
         let n = out.0.len().min(out.1.len()).min(modulator.0.len()).min(modulator.1.len()).min(carrier.0.len()).min(carrier.1.len());
+        if n == 0 {
+            return;
+        }
+        let mod_quiet = modulator.0[..n].iter().all(|v| v.abs() <= QUIET) && modulator.1[..n].iter().all(|v| v.abs() <= QUIET);
+        let car_quiet = self.carrier.is_none()
+            && carrier.0[..n].iter().all(|v| v.abs() <= QUIET)
+            && carrier.1[..n].iter().all(|v| v.abs() <= QUIET);
+        let gains_settled = self.gains.iter().all(|g| (g.v - g.to).abs() < 1e-12);
+        let noise_off = self.gains[3].v == 0.0 && self.gains[3].to == 0.0;
+        if self.asleep && mod_quiet && car_quiet && gains_settled && noise_off && !self.has_positive_offset {
+            out.0[..n].fill(0.0);
+            out.1[..n].fill(0.0);
+            return;
+        }
+        self.asleep = false;
+
         let order = self.order;
+        let unison = self.unison;
         let kg = self.kg;
         let contour = self.p.contour;
         let contour_active = contour.from != 0 && contour.to != 0;
         if !contour_active {
             self.contour = 0.0;
         }
-        for i in 0..n {
-            let (ml, mr) = (f64::from(modulator.0[i]), f64::from(modulator.1[i]));
-            let (cl, cr) = if self.internal {
-                let input = self.carrier.next();
-                (input, input)
-            } else {
-                (f64::from(carrier.0[i]), f64::from(carrier.1[i]))
-            };
-            let wet = self.gains[0].next(kg);
-            let mut mod_level = self.gains[1].next(kg);
-            let car_level = self.gains[2].next(kg);
-            let mut noise_level = self.gains[3].next(kg);
-            let m = 0.5 * (ml + mr);
-            if contour_active {
-                let carrier = if contour.from & 1 != 0 { cl.abs().max(cr.abs()) } else { 0.0 };
-                let consonant = if contour.from & 2 != 0 { 3.0 * self.sibilant_s.run(&self.sibilant, m).abs() } else { 0.0 };
-                let level = carrier.max(consonant).min(1.0);
-                self.contour += (level - self.contour) * self.contour_step[usize::from(level < self.contour)];
-                if contour.to & 1 != 0 {
-                    mod_level *= self.contour;
-                }
-                if contour.to & 2 != 0 {
-                    noise_level *= self.contour;
-                }
-            }
-            let nz = if noise_level > 0.0 {
-                let x = self.noise();
-                self.nhp_s.run(&self.nhp, x) * noise_level
-            } else {
-                0.0
-            };
-            let (xl, xr) = (cl + nz, cr + nz);
-            let (mut yl, mut yr) = (0.0, 0.0);
-            let mut passthrough = [ml, mr];
-            for b in &mut self.bands {
-                let mut level = [0.0; 2];
-                for (mc, [left, right]) in b.modulator[..self.unison].iter_mut().zip(self.unison_gains) {
-                    let mut amp = (mc.run(m, order, &b.envelope) - b.gate).max(0.0);
-                    if b.saturation > 0.0 && let Some(mapping) = &self.p.mapping {
-                        let shaped = mapping.get(MAP_SAT_SHAPE, amp);
-                        amp += (shaped - amp) * b.saturation;
+        let fast_mode = unison == 1 && !self.p.rms && self.p.attack_curve == 1.0 && self.p.release_curve == 1.0;
+
+        let mut m_buf = [0.0f64; CHUNK];
+        let mut xl_buf = [0.0f64; CHUNK];
+        let mut xr_buf = [0.0f64; CHUNK];
+        let mut cl_buf = [0.0f64; CHUNK];
+        let mut cr_buf = [0.0f64; CHUNK];
+        let mut ptl_buf = [0.0f64; CHUNK];
+        let mut ptr_buf = [0.0f64; CHUNK];
+        let mut wet_buf = [0.0f64; CHUNK];
+        let mut mod_buf = [0.0f64; CHUNK];
+        let mut car_buf = [0.0f64; CHUNK];
+        let mut yl_acc = [[0.0f64; 4]; CHUNK];
+        let mut yr_acc = [[0.0f64; 4]; CHUNK];
+        let mut dry_y = [[0.0f64; 4]; CHUNK];
+        let mut out_peak = 0.0f32;
+
+        let mut base = 0;
+        while base < n {
+            let k = (n - base).min(CHUNK);
+
+            // Scalar pre-pass for this 64-frame tile.
+            for i in 0..k {
+                let idx = base + i;
+                let (ml, mr) = (f64::from(modulator.0[idx]), f64::from(modulator.1[idx]));
+                let (cl, cr) = if let Some(c) = &mut self.carrier {
+                    let input = c.next();
+                    (input, input)
+                } else {
+                    (f64::from(carrier.0[idx]), f64::from(carrier.1[idx]))
+                };
+                let wet = self.gains[0].next(kg);
+                let mut mod_level = self.gains[1].next(kg);
+                let car_level = self.gains[2].next(kg);
+                let mut noise_level = self.gains[3].next(kg);
+                let m = 0.5 * (ml + mr);
+                if contour_active {
+                    let carrier_lvl = if contour.from & 1 != 0 { cl.abs().max(cr.abs()) } else { 0.0 };
+                    let consonant = if contour.from & 2 != 0 { 3.0 * self.sibilant_s.run(&self.sibilant, m).abs() } else { 0.0 };
+                    let level = carrier_lvl.max(consonant).min(1.0);
+                    self.contour += (level - self.contour) * self.contour_step[usize::from(level < self.contour)];
+                    if contour.to & 1 != 0 {
+                        mod_level *= self.contour;
                     }
-                    level[0] += amp * left;
-                    level[1] += amp * right;
+                    if contour.to & 2 != 0 {
+                        noise_level *= self.contour;
+                    }
                 }
-                // The carrier's band at that level.
-                let (mut l, mut r) = (xl, xr);
-                for s in &mut b.car[0][..order] {
-                    l = s.run(&b.c, l);
+                let nz = if noise_level > 0.0 {
+                    let x = self.noise();
+                    self.nhp_s.run(&self.nhp, x) * noise_level
+                } else {
+                    0.0
+                };
+                m_buf[i] = m;
+                xl_buf[i] = cl + nz;
+                xr_buf[i] = cr + nz;
+                cl_buf[i] = cl;
+                cr_buf[i] = cr;
+                ptl_buf[i] = ml;
+                ptr_buf[i] = mr;
+                wet_buf[i] = wet;
+                mod_buf[i] = mod_level;
+                car_buf[i] = car_level;
+            }
+            for i in 0..k {
+                yl_acc[i] = [0.0; 4];
+                yr_acc[i] = [0.0; 4];
+            }
+
+            // 4-band SoA SIMD tile pass: each group's filter & envelope states stay in registers for all `k` frames.
+            let mapping = self.p.mapping.as_ref();
+            let unison_gains = &self.unison_gains;
+            let rms = self.p.rms;
+            let atk_curve = self.p.attack_curve;
+            let rel_curve = self.p.release_curve;
+            for g in &mut self.groups {
+                if fast_mode && !g.has_sat {
+                    run_group_fast(order, g, k, &m_buf[..k], &xl_buf[..k], &xr_buf[..k], &mut yl_acc[..k], &mut yr_acc[..k]);
+                } else {
+                    process_group_general(
+                        order,
+                        unison,
+                        unison_gains,
+                        rms,
+                        atk_curve,
+                        rel_curve,
+                        mapping,
+                        g,
+                        k,
+                        &m_buf[..k],
+                        &xl_buf[..k],
+                        &xr_buf[..k],
+                        &mut yl_acc[..k],
+                        &mut yr_acc[..k],
+                    );
                 }
-                for s in &mut b.car[1][..order] {
-                    r = s.run(&b.c, r);
-                }
-                yl += l * (level[0] * b.gain[0] + b.offset).max(0.0);
-                yr += r * (level[1] * b.gain[1] + b.offset).max(0.0);
-                if b.pass != 0.0 {
-                    passthrough[0] += b.dry[0].run(&b.c, ml) * b.pass;
-                    passthrough[1] += b.dry[1].run(&b.c, mr) * b.pass;
+                if g.has_pass {
+                    for (ch, (src, dst)) in [
+                        (0usize, (&modulator.0[base..base + k], &mut ptl_buf[..k])),
+                        (1usize, (&modulator.1[base..base + k], &mut ptr_buf[..k])),
+                    ] {
+                        let mut inp64 = [0.0f64; CHUNK];
+                        for i in 0..k {
+                            inp64[i] = f64::from(src[i]);
+                        }
+                        let mut s1_tmp = [[0.0f64; 4]; MAX_ORDER];
+                        let mut s2_tmp = [[0.0f64; 4]; MAX_ORDER];
+                        s1_tmp[0] = g.dry_s1[ch];
+                        s2_tmp[0] = g.dry_s2[ch];
+                        run_bp_block(1, g.b0, g.a1, g.a2, &mut s1_tmp, &mut s2_tmp, &inp64[..k], &mut dry_y[..k]);
+                        g.dry_s1[ch] = s1_tmp[0];
+                        g.dry_s2[ch] = s2_tmp[0];
+                        for i in 0..k {
+                            dst[i] += dry_y[i][0] * g.pass[0]
+                                + dry_y[i][1] * g.pass[1]
+                                + dry_y[i][2] * g.pass[2]
+                                + dry_y[i][3] * g.pass[3];
+                        }
+                    }
                 }
             }
-            let hl = self.hp_s[0].run(&self.hp, passthrough[0]);
-            let hr = self.hp_s[1].run(&self.hp, passthrough[1]);
-            let ll = self.lp_s[0].run(&self.lp, cl);
-            let lr = self.lp_s[1].run(&self.lp, cr);
-            out.0[i] = (yl * wet + hl * mod_level + ll * car_level) as f32;
-            out.1[i] = (yr * wet + hr * mod_level + lr * car_level) as f32;
+
+            // Scalar post-pass: reduce 4-lane accumulators, apply HP/LP pass-throughs, write output.
+            for i in 0..k {
+                let idx = base + i;
+                let yl = (yl_acc[i][0] + yl_acc[i][1]) + (yl_acc[i][2] + yl_acc[i][3]);
+                let yr = (yr_acc[i][0] + yr_acc[i][1]) + (yr_acc[i][2] + yr_acc[i][3]);
+                let hl = self.hp_s[0].run(&self.hp, ptl_buf[i]);
+                let hr = self.hp_s[1].run(&self.hp, ptr_buf[i]);
+                let ll = self.lp_s[0].run(&self.lp, cl_buf[i]);
+                let lr = self.lp_s[1].run(&self.lp, cr_buf[i]);
+                let ol = (yl * wet_buf[i] + hl * mod_buf[i] + ll * car_buf[i]) as f32;
+                let or = (yr * wet_buf[i] + hr * mod_buf[i] + lr * car_buf[i]) as f32;
+                out.0[idx] = ol;
+                out.1[idx] = or;
+                out_peak = out_peak.max(ol.abs()).max(or.abs());
+            }
+
+            base += k;
         }
-        for b in &mut self.bands {
-            let [c0, c1] = &mut b.car;
-            for s in c0.iter_mut().chain(c1.iter_mut()).chain(&mut b.dry) {
-                s.flush();
-            }
-            for follower in &mut b.modulator[..self.unison] {
-                for s in &mut follower.filter {
-                    s.flush();
-                }
-                if follower.env < 1e-30 {
-                    follower.env = 0.0;
-                }
-                if follower.det < 1e-30 {
-                    follower.det = 0.0;
-                }
+
+        let mut all_quiet = mod_quiet && car_quiet && gains_settled && noise_off && !self.has_positive_offset && out_peak < QUIET;
+        for g in &mut self.groups {
+            if !g.flush(order) {
+                all_quiet = false;
             }
         }
         for s in self.hp_s.iter_mut().chain(self.lp_s.iter_mut()).chain(std::iter::once(&mut self.nhp_s)) {
             s.flush();
+            if s.s1.abs() >= 1e-9 || s.s2.abs() >= 1e-9 {
+                all_quiet = false;
+            }
         }
         self.sibilant_s.flush();
+        if self.sibilant_s.s1.abs() >= 1e-9 || self.sibilant_s.s2.abs() >= 1e-9 {
+            all_quiet = false;
+        }
         if self.contour < 1e-30 {
             self.contour = 0.0;
+        } else if self.contour >= 1e-9 {
+            all_quiet = false;
+        }
+        if all_quiet {
+            for g in &mut self.groups {
+                g.reset_state();
+            }
+            self.hp_s = [State::default(); 2];
+            self.lp_s = [State::default(); 2];
+            self.nhp_s = State::default();
+            self.sibilant_s = State::default();
+            self.contour = 0.0;
+            self.asleep = true;
         }
     }
 }
@@ -1065,21 +1947,29 @@ impl Routing {
     }
 }
 
-/// A slot effect playing a project's Vocodex with the inputs selected in its stored state.
-pub struct VocoderFx {
-    v: Vocoder,
-    routing: Routing,
+#[derive(Default)]
+struct VocoderFxScratch {
     own: [Vec<f32>; 2],
     side: [Vec<f32>; 2],
     out: [Vec<f32>; 2],
     silent: Vec<f32>,
 }
 
+thread_local! {
+    static VOCODER_FX_SCRATCH: std::cell::RefCell<VocoderFxScratch> = std::cell::RefCell::new(VocoderFxScratch::default());
+}
+
+/// A slot effect playing a project's Vocodex with the inputs selected in its stored state.
+pub struct VocoderFx {
+    v: Vocoder,
+    routing: Routing,
+}
+
 impl VocoderFx {
     pub fn new(rate: u32, s: &Settings) -> VocoderFx {
         let mut v = Vocoder::new(rate, s.params());
         v.set_internal_carrier(s.internal_carrier());
-        VocoderFx { v, routing: s.routing(), own: Default::default(), side: Default::default(), out: Default::default(), silent: Vec::new() }
+        VocoderFx { v, routing: s.routing() }
     }
 
     pub fn from_state(state: &[u8], rate: u32) -> Option<VocoderFx> {
@@ -1088,25 +1978,35 @@ impl VocoderFx {
 
     fn run(&mut self, buf: &mut [f32], key: Option<&[f32]>) {
         let n = buf.len() / 2;
-        for v in self.own.iter_mut().chain(self.side.iter_mut()).chain(self.out.iter_mut()).chain(std::iter::once(&mut self.silent)) {
-            v.clear();
-            v.resize(n, 0.0);
-        }
-        for i in 0..n {
-            self.own[0][i] = buf[2 * i];
-            self.own[1][i] = buf[2 * i + 1];
-            if let Some(k) = key {
-                self.side[0][i] = k.get(2 * i).copied().unwrap_or(0.0);
-                self.side[1][i] = k.get(2 * i + 1).copied().unwrap_or(0.0);
+        VOCODER_FX_SCRATCH.with(|cell| {
+            let sc = &mut *cell.borrow_mut();
+            for v in sc.own.iter_mut().chain(sc.side.iter_mut()).chain(sc.out.iter_mut()).chain(std::iter::once(&mut sc.silent)) {
+                if v.len() < n {
+                    v.resize(n, 0.0);
+                }
             }
-        }
-        let (m, c) = self.routing.pick((&self.own[0], &self.own[1]), (&self.side[0], &self.side[1]), &self.silent);
-        let [ol, or] = &mut self.out;
-        self.v.process(m, c, (ol, or));
-        for i in 0..n {
-            buf[2 * i] = self.out[0][i];
-            buf[2 * i + 1] = self.out[1][i];
-        }
+            sc.silent[..n].fill(0.0);
+            for i in 0..n {
+                sc.own[0][i] = buf[2 * i];
+                sc.own[1][i] = buf[2 * i + 1];
+            }
+            if let Some(k) = key {
+                for i in 0..n {
+                    sc.side[0][i] = k.get(2 * i).copied().unwrap_or(0.0);
+                    sc.side[1][i] = k.get(2 * i + 1).copied().unwrap_or(0.0);
+                }
+            } else {
+                sc.side[0][..n].fill(0.0);
+                sc.side[1][..n].fill(0.0);
+            }
+            let (m, c) = self.routing.pick((&sc.own[0][..n], &sc.own[1][..n]), (&sc.side[0][..n], &sc.side[1][..n]), &sc.silent[..n]);
+            let [ol, or] = &mut sc.out;
+            self.v.process(m, c, (&mut ol[..n], &mut or[..n]));
+            for i in 0..n {
+                buf[2 * i] = sc.out[0][i];
+                buf[2 * i + 1] = sc.out[1][i];
+            }
+        });
     }
 }
 

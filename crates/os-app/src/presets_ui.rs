@@ -396,13 +396,13 @@ pub fn delete_chosen(app: &mut App, key: usize, path: PathBuf) -> Option<String>
 
 fn refresh_preset_directory(app: &mut App, path: &Path) {
     if let Some(dir) = path.parent() {
-        let mut cache = app.state.browser_dirs.borrow_mut();
+        let mut cache = app.state.browser_dirs.lock().unwrap_or_else(|e| e.into_inner());
         cache.remove(dir);
         if let Some(parent) = dir.parent() {
             cache.remove(parent);
         }
     }
-    app.state.browser_facts.borrow_mut().take();
+    app.state.browser_facts.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
 
 /// Browse presets: the browser shows, on its All tab, Plugin presets opened at the plugin's folder.

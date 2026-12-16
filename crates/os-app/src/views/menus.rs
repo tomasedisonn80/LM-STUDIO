@@ -477,6 +477,14 @@ pub const BAR_FONT: Font = Font::condensed(18, 6);
 /// starts. The words are as wide as the font makes them; where a text engine sets them wider than the slots
 /// were measured for, all eight are condensed one step further so that no word runs into the next.
 pub fn bar_layout(c: &mut os_ui::Canvas) -> [(f32, f32, f32); 8] {
+    thread_local! {
+        static CACHE: std::cell::Cell<(u32, [(f32, f32, f32); 8])> = const { std::cell::Cell::new((u32::MAX, [(0.0, 0.0, 6.0); 8])) };
+    }
+    let sb = c.scale.to_bits();
+    let (cached_sb, cached_out) = CACHE.with(std::cell::Cell::get);
+    if cached_sb == sb {
+        return cached_out;
+    }
     const X: [f32; 8] = [8.0, 35.0, 61.0, 88.0, 143.0, 176.0, 226.0, 266.0];
     const END: f32 = 300.0;
     let mut out = [(0.0, 0.0, 6.0); 8];
@@ -492,6 +500,7 @@ pub fn bar_layout(c: &mut os_ui::Canvas) -> [(f32, f32, f32); 8] {
             break;
         }
     }
+    CACHE.with(|cell| cell.set((sb, out)));
     out
 }
 

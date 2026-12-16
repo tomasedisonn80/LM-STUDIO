@@ -232,9 +232,11 @@ pub struct Chorus {
     /// Per side: the crossover's state and the previous input.
     low: [f32; 2],
     before: [f32; 2],
-    line: [Box<[f32; LINE]>; 2],
+    line: Option<[Box<[f32; LINE]>; 2]>,
     at: usize,
     generator: Generator,
+    asleep: bool,
+    quiet_frames: usize,
 }
 
 impl Chorus {
@@ -248,9 +250,11 @@ impl Chorus {
             phase: [0; 3],
             low: [0.0; 2],
             before: [0.0; 2],
-            line: [Box::new([0.0; LINE]), Box::new([0.0; LINE])],
+            line: None,
             at: 0,
             generator: Generator(SEED),
+            asleep: true,
+            quiet_frames: 0,
         };
         c.start();
         c
@@ -263,12 +267,16 @@ impl Chorus {
     /// The host enables the effect (as at the start of a render): the delay lines and the crossover are cleared and
     /// the three LFO phases drawn anew from the generator.
     pub fn start(&mut self) {
-        for l in &mut self.line {
-            l.fill(0.0);
+        if let Some(lines) = &mut self.line {
+            for l in lines {
+                l.fill(0.0);
+            }
         }
         self.low = [0.0; 2];
         self.before = [0.0; 2];
         self.phase = self.generator.phases();
+        self.asleep = true;
+        self.quiet_frames = 0;
     }
 
     /// Puts the LFOs at given phases (FL's export to compare with started there).
@@ -329,9 +337,30 @@ impl Chorus {
 
     #[inline(always)]
     fn process_pairs(&mut self, n: usize, mut get: impl FnMut(usize) -> (f32, f32), mut put: impl FnMut(usize, f32, f32)) {
+        const QUIET: f32 = 1e-7;
         if n == 0 {
             return;
         }
+        let mut in_quiet = true;
+        for i in 0..n {
+            let (il, ir) = get(i);
+            if il.abs() > QUIET || ir.abs() > QUIET {
+                in_quiet = false;
+                break;
+            }
+        }
+        if self.asleep && in_quiet {
+            let nu = n as u32;
+            self.phase[0] = self.phase[0].wrapping_add(self.w.step[0].wrapping_mul(nu));
+            self.phase[1] = self.phase[1].wrapping_add(self.w.step[1].wrapping_mul(nu));
+            self.phase[2] = self.phase[2].wrapping_add(self.w.step[2].wrapping_mul(nu));
+            self.at = (self.at + n) & MASK as usize;
+            for i in 0..n {
+                put(i, 0.0, 0.0);
+            }
+            return;
+        }
+        self.asleep = false;
         let t = tables();
         let w = self.w;
         let t0 = &t[w.shape[0]];
@@ -342,7 +371,7 @@ impl Chorus {
         let (depth, stereo, delay) = (w.depth, w.stereo, w.delay);
         let (low_band, wet_only) = (w.low_band, w.wet_only);
         let mut at = self.at;
-        let [line_l, line_r] = &mut self.line;
+        let [line_l, line_r] = self.line.get_or_insert_with(|| [Box::new([0.0; LINE]), Box::new([0.0; LINE])]);
 
         #[cfg(target_arch = "x86_64")]
         {
@@ -425,7 +454,6 @@ impl Chorus {
             self.phase = [ph0, ph1, ph2];
             self.at = at;
             self.end_block();
-            return;
         }
         #[cfg(not(target_arch = "x86_64"))]
         {
@@ -479,6 +507,22 @@ impl Chorus {
             self.before = before;
             self.at = at;
             self.end_block();
+        }
+        if in_quiet && self.low[0].abs() < QUIET && self.low[1].abs() < QUIET {
+            self.quiet_frames = self.quiet_frames.saturating_add(n);
+            if self.quiet_frames >= LINE + 256 {
+                if let Some(lines) = &mut self.line {
+                    for l in lines {
+                        l.fill(0.0);
+                    }
+                }
+                self.low = [0.0; 2];
+                self.before = [0.0; 2];
+                self.asleep = true;
+                self.quiet_frames = 0;
+            }
+        } else {
+            self.quiet_frames = 0;
         }
     }
 
@@ -677,7 +721,7 @@ mod tests {
         // Reset: lines and crossover empty, new phases.
         own.reset();
         assert_eq!(own.phases(), [6637, 8942, 22008]);
-        assert!(own.line.iter().all(|l| l.iter().all(|&v| v == 0.0)) && own.low == [0.0; 2] && own.before == [0.0; 2]);
+        assert!(own.line.iter().flatten().all(|l| l.iter().all(|&v| v == 0.0)) && own.low == [0.0; 2] && own.before == [0.0; 2]);
     }
 
     #[test]

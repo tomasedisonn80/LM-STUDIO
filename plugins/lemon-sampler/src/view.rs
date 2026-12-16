@@ -220,26 +220,40 @@ impl Default for ViewState {
     }
 }
 
-/// Frames of a sample the waveform panel draws: `left[i]`, `right[i]` are frame `first + i * step`.
+/// Frames of a sample the waveform panel draws: either subsampled slices (Keep on disk summary) or a [`Sample`].
 #[derive(Clone, Copy)]
-pub struct Frames<'a> {
-    pub left: &'a [f32],
-    pub right: &'a [f32],
-    pub first: usize,
-    pub step: usize,
+pub enum Frames<'a> {
+    Slices { left: &'a [f32], right: &'a [f32], first: usize, step: usize },
+    Sample(&'a Sample),
 }
 
 impl<'a> Frames<'a> {
     pub fn all(s: &'a Sample) -> Frames<'a> {
-        Frames { left: &s.left, right: &s.right, first: 0, step: 1 }
+        Frames::Sample(s)
     }
 
-    pub const NONE: Frames<'static> = Frames { left: &[], right: &[], first: 0, step: 1 };
+    pub fn slices(left: &'a [f32], right: &'a [f32], first: usize, step: usize) -> Frames<'a> {
+        Frames::Slices { left, right, first, step }
+    }
+
+    pub const NONE: Frames<'static> = Frames::Slices { left: &[], right: &[], first: 0, step: 1 };
+
+    fn is_empty(&self) -> bool {
+        match *self {
+            Frames::Slices { left, .. } => left.is_empty(),
+            Frames::Sample(s) => s.is_empty(),
+        }
+    }
 
     /// Frame `j` (or the one before it that is kept), both sides.
     fn at(&self, j: usize) -> Option<(f32, f32)> {
-        let i = j.checked_sub(self.first)? / self.step.max(1);
-        Some((*self.left.get(i)?, *self.right.get(i)?))
+        match *self {
+            Frames::Slices { left, right, first, step } => {
+                let i = j.checked_sub(first)? / step.max(1);
+                Some((*left.get(i)?, *right.get(i)?))
+            }
+            Frames::Sample(s) => (j < s.frames()).then(|| s.frame(j)),
+        }
     }
 }
 
@@ -264,7 +278,10 @@ impl<'a> Wave<'a> {
     }
 
     fn stereo(&self) -> bool {
-        self.stereo.unwrap_or_else(|| self.whole.left != self.whole.right)
+        self.stereo.unwrap_or_else(|| match self.whole {
+            Frames::Slices { left, right, .. } => left != right,
+            Frames::Sample(s) => s.is_stereo_distinct(),
+        })
     }
 }
 
@@ -779,7 +796,7 @@ enum Side {
 /// ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)").
 #[allow(clippy::too_many_arguments)]
 fn wave_line(c: &mut Canvas, fr: &Frames, side: Side, n: usize, area: Rect, (v0, vl): (f64, f64), amp: f32, col: Color, width: f32, tones: Option<(&Tones, &Waves)>) {
-    if n == 0 || vl <= 0.0 || fr.left.is_empty() {
+    if n == 0 || vl <= 0.0 || fr.is_empty() {
         return;
     }
     let cy = area.y + (area.h / 2.0).floor() + 0.5;
@@ -838,7 +855,12 @@ pub fn spectrogram(s: &Sample, v0: f64, vl: f64, w: usize, h: usize) -> Vec<u32>
     spectrogram_by(n, s.rate, v0, vl, w, h, |start, mid| {
         for (i, m) in mid.iter_mut().enumerate() {
             let j = start + i as i64;
-            *m = if j >= 0 && (j as usize) < n { 0.5 * (s.left[j as usize] + s.right[j as usize]) } else { 0.0 };
+            *m = if j >= 0 && (j as usize) < n {
+                let (l, r) = s.frame(j as usize);
+                0.5 * (l + r)
+            } else {
+                0.0
+            };
         }
     })
 }

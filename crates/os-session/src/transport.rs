@@ -788,6 +788,12 @@ fn enqueue_update(sent: &Mutex<Sent>, latest: &Mutex<Option<(u64, Arc<Project>)>
     let _ = tx.send(Cmd::Update);
 }
 
+struct AudioWorker {
+    rx: Option<Receiver<Cmd>>,
+    factory: Option<PathBuf>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
 pub struct Transport {
     tx: Sender<Cmd>,
     latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
@@ -798,8 +804,10 @@ pub struct Transport {
     instruments: Instruments,
     render_effects: Mutex<RenderEffects>,
     shared: Arc<Shared>,
-    /// The audio thread: joined when the transport goes (see `Drop`).
-    thread: Option<std::thread::JoinHandle<()>>,
+    /// Whether the audio thread has been spawned (lazy until playback, preview, live notes, export, or device I/O).
+    started: AtomicBool,
+    /// The audio thread: lazily spawned and joined when the transport goes (see `Drop`).
+    worker: Mutex<AudioWorker>,
     /// The session's settings (`Session::new` gives it them): a start reads "Play truncated notes on transport" and
     /// "Reset plugins on transport" there (`Starts::from_prefs`).
     settings: crate::settings_file::SettingsStore,
@@ -810,24 +818,58 @@ impl Transport {
         let (tx, rx) = mpsc::channel();
         let latest = Arc::new(Mutex::new(None));
         let instruments: Instruments = Arc::new(Mutex::new(Hosts::default()));
-        let shared = Arc::new(Shared {
-            sounding: Mutex::new(Vec::with_capacity(256)),
-            audible_jumps: Mutex::new(Vec::with_capacity(8)),
-            ..Shared::default()
-        });
-        let s = shared.clone();
-        let thread = std::thread::Builder::new()
+        let shared = Arc::new(Shared::default());
+        let transport = Transport {
+            tx,
+            latest,
+            sent: Mutex::default(),
+            updates: Default::default(),
+            instruments,
+            render_effects: Mutex::default(),
+            shared,
+            started: AtomicBool::new(false),
+            worker: Mutex::new(AudioWorker { rx: Some(rx), factory, handle: None }),
+            settings: Default::default(),
+        };
+        // On Windows, an ASIO driver opens at startup so the driver stays ready (spec: audio/devices.md).
+        #[cfg(windows)]
+        if !HEADLESS.load(Ordering::Acquire) && crate::audio_cfg::AudioCfg::current().asio_driver().is_some() {
+            transport.ensure_started();
+        }
+        transport
+    }
+
+    #[inline]
+    fn ensure_started(&self) {
+        if self.started.load(Ordering::Acquire) {
+            return;
+        }
+        self.start_thread();
+    }
+
+    #[cold]
+    fn start_thread(&self) {
+        let Ok(mut w) = self.worker.lock() else { return };
+        if self.started.load(Ordering::Acquire) {
+            return;
+        }
+        let Some(rx) = w.rx.take() else { return };
+        let factory = w.factory.take();
+        if self.latest.lock().is_ok_and(|slot| slot.is_some()) {
+            let _ = self.tx.send(Cmd::Update);
+        }
+        let s = self.shared.clone();
+        let latest = self.latest.clone();
+        let inst = self.instruments.clone();
+        let handle = std::thread::Builder::new()
             .name("openstudio-audio".into())
-            .spawn({
-                let latest = latest.clone();
-                let inst = instruments.clone();
-                move || {
-                    crate::device::init_thread();
-                    audio_thread(rx, s, latest, inst, host_library(factory))
-                }
+            .spawn(move || {
+                crate::device::init_thread();
+                audio_thread(rx, s, latest, inst, host_library(factory))
             })
             .expect("spawn audio thread");
-        Transport { tx, latest, sent: Mutex::default(), updates: Default::default(), instruments, render_effects: Mutex::default(), shared, thread: Some(thread), settings: Default::default() }
+        w.handle = Some(handle);
+        self.started.store(true, Ordering::Release);
     }
 
     /// Hosted generator plugins by rack row; playing engines pick them up at once.
@@ -835,7 +877,9 @@ impl Transport {
         if let Ok(mut slot) = self.instruments.lock() {
             slot.inst = list;
         }
-        let _ = self.tx.send(Cmd::Instruments);
+        if self.started.load(Ordering::Acquire) {
+            let _ = self.tx.send(Cmd::Instruments);
+        }
     }
 
     /// Hosted effect plugins in mixer slots (track, slot); playing engines pick them up at once.
@@ -843,7 +887,9 @@ impl Transport {
         if let Ok(mut slot) = self.instruments.lock() {
             slot.fx = list;
         }
-        let _ = self.tx.send(Cmd::Instruments);
+        if self.started.load(Ordering::Acquire) {
+            let _ = self.tx.send(Cmd::Instruments);
+        }
     }
 
     /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
@@ -880,6 +926,7 @@ impl Transport {
     /// The audio settings changed (`audio_cfg`): playing or paused playback goes on from the position heard on a
     /// stream with the new settings; live notes and previews open one when next needed.
     pub fn reopen(&self) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::Reopen);
     }
 
@@ -893,18 +940,28 @@ impl Transport {
     /// The output device may be used again: a playback held by `close_device` goes on from its place on a new stream,
     /// playing if the transport plays by then (`resume`), else paused.
     pub fn open_device(&self) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::Open);
     }
 
     /// Opens the ASIO driver's own settings window (Settings ▸ Audio ▸ Show ASIO panel), opening the driver first if
     /// it is closed: on the audio thread, which drives the driver. What went wrong comes back as an error.
     pub fn asio_panel(&self) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::AsioPanel);
     }
 
     /// The FL Studio install folder that sample paths' placeholders point into is now `dir` (`crate::factory_folder`):
     /// the playing engines take their factory samples from there.
     pub fn set_factory(&self, dir: Option<PathBuf>) {
+        if !self.started.load(Ordering::Acquire) {
+            if let Ok(mut w) = self.worker.lock() {
+                if !self.started.load(Ordering::Acquire) {
+                    w.factory = dir;
+                    return;
+                }
+            }
+        }
         let _ = self.tx.send(Cmd::Factory(dir));
     }
 
@@ -924,6 +981,7 @@ impl Transport {
                 return;
             }
         };
+        self.ensure_started();
         *self.render_effects.lock().unwrap() = effects.clone();
         self.forget_sent();
         self.shared.generation.fetch_add(1, Ordering::AcqRel);
@@ -951,7 +1009,8 @@ impl Transport {
             return Export::Done(r);
         }
         if self.shared.exporting.load(Ordering::Acquire) {
-            if self.thread.as_ref().is_some_and(std::thread::JoinHandle::is_finished) {
+            let finished = self.worker.lock().ok().is_some_and(|w| w.handle.as_ref().is_some_and(std::thread::JoinHandle::is_finished));
+            if finished {
                 self.render_effects.lock().unwrap().clear();
                 self.shared.exporting.store(false, Ordering::Release);
                 return Export::Done(Err("The audio renderer stopped".into()));
@@ -979,6 +1038,7 @@ impl Transport {
     /// `play`, after a recording count-in of `bars` bars (spec: ui/recording.md §3): the position holds at
     /// `start_tick` while the metronome counts in.
     pub fn play_counted(&self, project: &Project, mode: PlayMode, start_tick: f64, bars: u32) {
+        self.ensure_started();
         self.forget_sent();
         if let Ok(mut slot) = self.latest.lock() {
             *slot = None;
@@ -1004,6 +1064,7 @@ impl Transport {
     /// past the new pattern's end, at the same place in its bar in the new pattern's first bar.
     pub fn switch_pattern(&self, n: u16) {
         if self.pattern().is_some_and(|p| p != n) && n > 0 {
+            self.ensure_started();
             self.shared.pattern.store(n, Ordering::Relaxed);
             let _ = self.tx.send(Cmd::Pattern(n));
         }
@@ -1042,6 +1103,7 @@ impl Transport {
     }
 
     fn queue_jump(&self, unit: u32, to: u32, id: u64, report: bool) {
+        self.ensure_started();
         let generation = self.shared.generation.load(Ordering::Acquire);
         let _ = self.tx.send(Cmd::SongJump { generation, id, unit, to, report });
     }
@@ -1069,10 +1131,14 @@ impl Transport {
     /// Disk recording into mixer tracks (spec: audio/track-io.md §2.5): the playback's armed tracks hand their takes to
     /// `tap` from now on (and any playback started later), or no longer (`None`).
     pub(crate) fn record_tracks(&self, tap: Option<Arc<crate::track_rec::Takes>>) {
+        let active = tap.is_some();
         if let Ok(mut slot) = self.shared.record.lock() {
             *slot = tap;
         }
-        let _ = self.tx.send(Cmd::Record);
+        if active || self.started.load(Ordering::Acquire) {
+            self.ensure_started();
+            let _ = self.tx.send(Cmd::Record);
+        }
     }
 
     pub(crate) fn begin_input_recording(
@@ -1139,6 +1205,17 @@ impl Transport {
 
     pub fn update(&self, project: &Project) {
         self.updates.fetch_add(1, Ordering::Relaxed);
+        if !self.started.load(Ordering::Acquire) {
+            let shared = Arc::new(project.clone());
+            if let Ok(mut sent) = self.sent.lock() {
+                sent.rev += 1;
+                sent.project = Some(shared.clone());
+                if let Ok(mut slot) = self.latest.lock() {
+                    *slot = Some((sent.rev, shared));
+                }
+            }
+            return;
+        }
         // Levels alone reach the playing engines in place: a new engine at every move of a knob takes milliseconds of
         // building each time (up to some 70 in a large project). What was last sent says what changed.
         enqueue_update(&self.sent, &self.latest, &self.tx, project);
@@ -1146,12 +1223,14 @@ impl Transport {
 
     /// Play pattern 1 of `project` once (a one-note preview project), on the previews' stream.
     pub fn preview(&self, project: Project) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::Preview(Box::new(project)));
     }
 
     /// Play pattern 1 of `project` once on the preview stream and cut it off after `limit` (spec: ui/browser.md §7,
     /// sample preview). A new preview replaces the one sounding.
     pub fn preview_for(&self, project: Project, limit: Option<Duration>) {
+        self.ensure_started();
         // Keep some frames ahead of the cut for the stream's buffer and its fade-out.
         let decode_limit = limit.filter(|_| self.settings.check(&crate::prefs::FAST_SAMPLE_PREVIEW))
             .map(|d| d.saturating_add(Duration::from_millis(250)));
@@ -1160,17 +1239,21 @@ impl Transport {
 
     /// Start pre-rendered instrument audio on the independent preview stream.
     pub fn preview_sample(&self, sample: os_engine::sample::Sample) {
+        self.ensure_started();
         let project = crate::projects::preview_project(&self.settings, MEMORY_PREVIEW);
         let _ = self.tx.send(Cmd::PreviewSample(Box::new(project), Arc::new(sample)));
     }
 
     /// End the preview sounding on the preview stream, if any (spec: ui/browser.md §7b, the stop button).
     pub fn stop_preview(&self) {
-        let _ = self.tx.send(Cmd::StopPreview);
+        if self.started.load(Ordering::Acquire) {
+            let _ = self.tx.send(Cmd::StopPreview);
+        }
     }
 
     /// Play the playlist of `project` once on the preview stream (spec: ui/playlist.md §10, clip Preview).
     pub fn preview_song(&self, project: Project) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::PreviewSong(Box::new(project)));
     }
 
@@ -1183,11 +1266,13 @@ impl Transport {
     /// `note_on` on MIDI channel `midi` (0..15) for a hosted instrument (MIDI channel through, spec:
     /// ui/channel-rack.md §18).
     pub fn note_on_midi(&self, channel: usize, key: u16, velocity: u8, midi: u8) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::NoteOn(channel, key, velocity, midi));
     }
 
     /// Play the score note's pitch and levels through the live instrument. Release it via `note_off_midi`.
     pub fn audition_note(&self, channel: usize, note: os_model::Note) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::AuditionNote(channel, note));
     }
 
@@ -1196,19 +1281,23 @@ impl Transport {
     }
 
     pub fn note_off_midi(&self, channel: usize, key: u16, midi: u8) {
-        let _ = self.tx.send(Cmd::NoteOff(channel, key, midi));
+        if self.started.load(Ordering::Acquire) {
+            let _ = self.tx.send(Cmd::NoteOff(channel, key, midi));
+        }
     }
 
     /// A controller message (not a note) for the channel at rack position `channel`, where a live note would go: a
     /// hosted instrument gets it as it is, another channel bends by pitch bend over ±`bend_cents` (spec:
     /// ui/midi-settings.md §4).
     pub fn midi(&self, channel: usize, bytes: [u8; 3], bend_cents: f64) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::Midi(channel, bytes, bend_cents));
     }
 
     /// A tap on the Tempo tapper (spec: ui/tempo-tapper.md §8): the metronome's Tick, accented or not, where a live
     /// note would play (into the playback while playing, else into the live engine), at the metronome's volume.
     pub fn tap_click(&self, accent: bool) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::TapClick(accent, crate::metronome::volume()));
     }
 
@@ -1217,7 +1306,10 @@ impl Transport {
     /// processing the hosted instruments. It uses the project from the last `play` / `update`.
     pub fn listen(&self, on: bool) {
         if self.shared.listening.swap(on, Ordering::AcqRel) != on {
-            let _ = self.tx.send(Cmd::Listen(on));
+            if on || self.started.load(Ordering::Acquire) {
+                self.ensure_started();
+                let _ = self.tx.send(Cmd::Listen(on));
+            }
         }
     }
 
@@ -1227,6 +1319,7 @@ impl Transport {
             if let Ok(mut v) = self.shared.sounding.lock() {
                 v.clear();
             }
+            self.ensure_started();
             let _ = self.tx.send(Cmd::Pause);
         }
     }
@@ -1238,6 +1331,7 @@ impl Transport {
             if held != 0 {
                 self.shared.marker_resumed.store(held, Ordering::Release);
             }
+            self.ensure_started();
             let _ = self.tx.send(Cmd::Resume);
         }
     }
@@ -1275,7 +1369,9 @@ impl Transport {
         self.shared.marker_resumed.store(0, Ordering::Relaxed);
         self.shared.state.store(STOPPED, Ordering::Release);
         self.shared.rewind(0.0);
-        let _ = self.tx.send(Cmd::Stop(ring));
+        if self.started.load(Ordering::Acquire) {
+            let _ = self.tx.send(Cmd::Stop(ring));
+        }
     }
 
     /// A view of the playback's state, position and tempo for another thread (the MIDI master clock, `crate::midi_out`).
@@ -1465,6 +1561,7 @@ impl Transport {
     /// The open device fails as if it was unplugged (it opens again, see `audio_thread`).
     #[cfg(any(test, feature = "test-util"))]
     fn fail_device(&self) {
+        self.ensure_started();
         let _ = self.tx.send(Cmd::FailDevice);
     }
 
@@ -1864,7 +1961,8 @@ impl Drop for Transport {
         self.cancel_export();
         // The audio thread ends when its command channel closes.
         drop(std::mem::replace(&mut self.tx, mpsc::channel().0));
-        if let Some(t) = self.thread.take() {
+        let handle = self.worker.lock().ok().and_then(|mut w| w.handle.take());
+        if let Some(t) = handle {
             let _ = t.join();
         }
     }
@@ -3797,12 +3895,12 @@ mod tests {
             let source = session.project.channel(channel).unwrap().sample_path.as_ref().unwrap();
             os_engine::sample::load(std::path::Path::new(source)).unwrap()
         };
-        let first = read_sample(&clips[0]);
-        let second = read_sample(&clips[1]);
-        assert_eq!((first.left.len(), second.left.len()), (1000, 500), "the second take starts at the actual 1000 played frames");
-        assert!(first.left[..500].iter().all(|&v| v == 0.2));
-        assert!(first.left[500..].iter().all(|&v| v == 0.3));
-        assert!(second.left.iter().all(|&v| v == 0.6));
+        let first = read_sample(&clips[0]).left_vec();
+        let second = read_sample(&clips[1]).left_vec();
+        assert_eq!((first.len(), second.len()), (1000, 500), "the second take starts at the actual 1000 played frames");
+        assert!(first[..500].iter().all(|&v| v == 0.2));
+        assert!(first[500..].iter().all(|&v| v == 0.3));
+        assert!(second.iter().all(|&v| v == 0.6));
 
         let render = |session: &Session| {
             let mut engine = Engine::new(&session.project, &mut os_engine::SampleLibrary::default(), RATE, PlayMode::Song);
@@ -4033,7 +4131,8 @@ mod tests {
             let sample = session.project.channel(channel).unwrap().sample_path.as_deref().unwrap();
             let audio = os_engine::sample::load(std::path::Path::new(sample)).unwrap();
             assert_eq!(audio.frames(), STOP, "renderer read-ahead must not enter the recorded file");
-            let difference = audio.left.iter().zip(&audio.right).zip(heard.chunks_exact(2))
+            let (al, ar) = audio.to_stereo_f32();
+            let difference = al.iter().zip(&ar).zip(heard.chunks_exact(2))
                 .position(|((&l, &r), expected)| [l, r] != [expected[0], expected[1]]);
             assert_eq!(difference, None, "the recorded PCM differs from audible playback");
         };
@@ -4395,9 +4494,9 @@ mod tests {
             job.options.tail = crate::export::Tail::Cut;
             job.span = Some((u64::from(a), u64::from(b)));
             export(&project, PlayMode::Song, rate, &job, &mut SampleLibrary::default(), &Instruments::default(), &Shared::default()).unwrap();
-            let rendered = os_engine::sample::load(&path).unwrap();
-            assert_eq!(rendered.left.len(), left.len(), "WAV duration at {bpm} BPM");
-            assert!(rendered.left.iter().zip(&left).all(|(a, b)| (a - b).abs() < 1e-5), "WAV matches live at {bpm} BPM");
+            let rendered = os_engine::sample::load(&path).unwrap().left_vec();
+            assert_eq!(rendered.len(), left.len(), "WAV duration at {bpm} BPM");
+            assert!(rendered.iter().zip(&left).all(|(a, b)| (a - b).abs() < 1e-5), "WAV matches live at {bpm} BPM");
         }
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -5301,8 +5400,9 @@ mod tests {
             let source = session.project.channel(ch).unwrap().sample_path.as_deref().unwrap();
             let pcm = os_engine::sample::load(std::path::Path::new(source)).unwrap();
             assert_eq!(pcm.rate, rate);
-            assert!(pcm.left.len() > 2_000 && pcm.left.last().unwrap() > &0.02);
-            assert!(pcm.right.last().unwrap() < &-0.04);
+            let n = pcm.frames();
+            assert!(n > 2_000 && pcm.left_at(n - 1) > 0.02);
+            assert!(pcm.right_at(n - 1) < -0.04);
         }
     }
 

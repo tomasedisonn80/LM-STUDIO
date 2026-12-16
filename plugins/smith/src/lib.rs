@@ -221,7 +221,7 @@ impl Default for SmithPlugin {
             held: Vec::new(),
             ringing: Vec::new(),
             bend: 0.0,
-            events: Vec::with_capacity(1024),
+            events: Vec::new(),
         }
     }
 }
@@ -236,7 +236,7 @@ impl SmithPlugin {
             // An empty state (a fresh instance), or one that does not decode, plays the default patch; the stored bytes
             // stay as they are.
             if b.0.is_empty() || !self.engine.load_state(&b.0) {
-                self.engine.set_patch(Patch::default_patch());
+                self.engine.set_patch_arc(Patch::default_patch_arc());
             }
             self.seen = v;
             self.held.clear();

@@ -225,6 +225,27 @@ impl Table {
         t
     }
 
+    /// Returns a globally deduplicated `Arc<Table>` for `(w_tri, w_sine)` (reclaimed when the last instance drops it).
+    pub fn shared(w_tri: i32, w_sine: i32) -> std::sync::Arc<Table> {
+        use std::collections::HashMap;
+        use std::sync::{Arc, Mutex, Weak};
+        static CACHE: OnceLock<Mutex<HashMap<(i32, i32), Weak<Table>>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(guard) = cache.lock() {
+            if let Some(arc) = guard.get(&(w_tri, w_sine)).and_then(Weak::upgrade) {
+                return arc;
+            }
+        }
+        let arc = Arc::new(Table::new(w_tri, w_sine));
+        if let Ok(mut guard) = cache.lock() {
+            if guard.len() > 64 {
+                guard.retain(|_, w| w.strong_count() > 0);
+            }
+            guard.insert((w_tri, w_sine), Arc::downgrade(&arc));
+        }
+        arc
+    }
+
     /// The LFO's value at `phase` (2^24 a cycle; the top 8 bits are ignored): about -32767..32767.
     #[inline]
     pub fn at(&self, phase: u32) -> i32 {
@@ -241,14 +262,17 @@ pub struct Flanger {
     applied: [i32; PARAMS],
     rate: u32,
     w: Working,
-    table: Table,
+    table: std::sync::Arc<Table>,
     /// The left and right LFOs' phases.
     phase: [u32; 2],
     line: [Vec<f32>; 2],
+    line_len: usize,
     mask: u32,
     at: u32,
     /// The low pass's memory per side.
     m: [f32; 2],
+    asleep: bool,
+    quiet_frames: usize,
 }
 
 impl Flanger {
@@ -259,13 +283,16 @@ impl Flanger {
         let mut f = Flanger {
             applied: s.v,
             rate,
-            table: Table::new(w.w_tri, w.w_sine),
+            table: Table::shared(w.w_tri, w.w_sine),
             w,
             phase: [0; 2],
-            line: [vec![0.0; n], vec![0.0; n]],
+            line: [Vec::new(), Vec::new()],
+            line_len: n,
             mask: n as u32 - 1,
             at: 0,
             m: [0.0; 2],
+            asleep: true,
+            quiet_frames: 0,
         };
         f.start();
         f
@@ -273,6 +300,15 @@ impl Flanger {
 
     pub fn from_state(state: &[u8], rate: u32) -> Option<Flanger> {
         Some(Flanger::with_settings(rate, &Settings::from_state(state)?))
+    }
+
+    #[inline]
+    fn ensure_lines(&mut self) {
+        if self.line[0].len() != self.line_len {
+            let n = self.line_len;
+            self.line = [vec![0.0; n], vec![0.0; n]];
+            self.at = 0;
+        }
     }
 
     /// The host enables the effect (as at the start of a render): the lines, their write position and the low pass are
@@ -284,6 +320,8 @@ impl Flanger {
         self.at = 0;
         self.m = [0.0; 2];
         self.phase = [0, self.w.offset];
+        self.asleep = true;
+        self.quiet_frames = 0;
     }
 
     /// The LFOs' phases (tests).
@@ -318,10 +356,13 @@ impl Flanger {
         self.rate = rate;
         self.w = Working::new(&self.applied, rate);
         let n = line_len(rate);
-        if n != self.line[0].len() {
-            self.line = [vec![0.0; n], vec![0.0; n]];
+        if n != self.line_len {
+            self.line = [Vec::new(), Vec::new()];
+            self.line_len = n;
             self.mask = n as u32 - 1;
             self.at = 0;
+            self.asleep = true;
+            self.quiet_frames = 0;
         }
         self.new_table(&old);
         self.phase[1] = self.phase[0].wrapping_add(self.w.offset);
@@ -330,7 +371,7 @@ impl Flanger {
     /// The LFO's table again when the shape's weights changed.
     fn new_table(&mut self, old: &Working) {
         if (old.w_tri, old.w_sine) != (self.w.w_tri, self.w.w_sine) {
-            self.table = Table::new(self.w.w_tri, self.w.w_sine);
+            self.table = Table::shared(self.w.w_tri, self.w.w_sine);
         }
     }
 
@@ -364,19 +405,82 @@ impl Flanger {
         ((ml * w.wet + l * w.dry) + w.cross * mr, (mr * w.wet + r * w.dry) + w.cross * ml)
     }
 
+    #[inline]
+    fn advance_sleep(&mut self, n: usize) {
+        let delta = self.w.inc.wrapping_mul(n as u32);
+        self.phase[0] = self.phase[0].wrapping_add(delta);
+        self.phase[1] = self.phase[1].wrapping_add(delta);
+        self.at = self.at.wrapping_add(n as u32) & self.mask;
+    }
+
+    #[inline]
+    fn finish_block(&mut self, n: usize, in_quiet: bool, out_peak: f32) {
+        const QUIET: f32 = 1e-7;
+        if in_quiet && out_peak < QUIET && self.m[0].abs() < QUIET && self.m[1].abs() < QUIET {
+            self.quiet_frames = self.quiet_frames.saturating_add(n);
+            if self.quiet_frames >= self.line_len + 2048 {
+                for l in &mut self.line {
+                    l.fill(0.0);
+                }
+                self.m = [0.0; 2];
+                self.asleep = true;
+                self.quiet_frames = 0;
+            }
+        } else {
+            self.quiet_frames = 0;
+        }
+    }
+
     /// One block in place.
     pub fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            (*l, *r) = self.sample(*l, *r);
+        const QUIET: f32 = 1e-7;
+        let n = left.len().min(right.len());
+        if n == 0 {
+            return;
         }
+        let in_quiet = left[..n].iter().all(|v| v.abs() <= QUIET) && right[..n].iter().all(|v| v.abs() <= QUIET);
+        if self.asleep && in_quiet {
+            self.advance_sleep(n);
+            left[..n].fill(0.0);
+            right[..n].fill(0.0);
+            return;
+        }
+        self.ensure_lines();
+        self.asleep = false;
+        let mut peak = 0.0f32;
+        for (l, r) in left[..n].iter_mut().zip(right[..n].iter_mut()) {
+            let (ol, or) = self.sample(*l, *r);
+            *l = ol;
+            *r = or;
+            peak = peak.max(ol.abs()).max(or.abs());
+        }
+        self.finish_block(n, in_quiet, peak);
     }
 }
 
 impl Effect for Flanger {
     fn process(&mut self, buf: &mut [f32]) {
-        for f in buf.chunks_exact_mut(2) {
-            (f[0], f[1]) = self.sample(f[0], f[1]);
+        const QUIET: f32 = 1e-7;
+        let n = buf.len() / 2;
+        if n == 0 {
+            return;
         }
+        let in_quiet = buf[..2 * n].iter().all(|v| v.abs() <= QUIET);
+        if self.asleep && in_quiet {
+            self.advance_sleep(n);
+            buf[..2 * n].fill(0.0);
+            return;
+        }
+        self.ensure_lines();
+        self.asleep = false;
+        let mut peak = 0.0f32;
+        for f in buf[..2 * n].chunks_exact_mut(2) {
+            let (ol, or) = self.sample(f[0], f[1]);
+            f[0] = ol;
+            f[1] = or;
+            peak = peak.max(ol.abs()).max(or.abs());
+        }
+        self.finish_block(n, in_quiet, peak);
     }
 
     /// A slot switched on during the song: FL enables the plugin again, which clears it and restarts the LFO.

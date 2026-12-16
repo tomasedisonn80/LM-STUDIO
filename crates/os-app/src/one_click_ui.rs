@@ -306,8 +306,9 @@ mod tests {
             let name = crate::plugins::resolve_sample(&app.state.session.settings, channel.sample_path.as_deref().unwrap());
             let samples = os_engine::sample::load(std::path::Path::new(&name)).unwrap();
             assert_eq!(samples.frames(), 24_000);
-            assert!(samples.left.iter().enumerate().all(|(f, &sample)| sample == value(segment, 0, f)));
-            assert!(samples.right.iter().enumerate().all(|(f, &sample)| sample == value(segment, 1, f)));
+            let (sl, sr) = samples.to_stereo_f32();
+            assert!(sl.iter().enumerate().all(|(f, &sample)| sample == value(segment, 0, f)));
+            assert!(sr.iter().enumerate().all(|(f, &sample)| sample == value(segment, 1, f)));
         }
         let render = |app: &App| {
             let mut project = crate::rack::play_project(&app.state);
@@ -382,7 +383,8 @@ mod tests {
             let path = channel.sample_path.as_ref().unwrap();
             let wav = os_engine::sample::load(std::path::Path::new(path)).unwrap();
             assert_eq!(wav.frames(), 4800);
-            assert!(wav.left.iter().chain(&wav.right).all(|&value| value == expected));
+            let (wl, wr) = wav.to_stereo_f32();
+            assert!(wl.iter().chain(&wr).all(|&value| value == expected));
             paths.push(path);
         }
         assert_ne!(paths[0], paths[1]);
@@ -437,7 +439,8 @@ mod tests {
                 let os_model::ClipSource::Channel(channel) = clip.source else { panic!("audio clip") };
                 let source = session.project.channel(channel).unwrap().sample_path.as_ref().unwrap();
                 let audio = os_engine::sample::load(std::path::Path::new(source)).unwrap();
-                (clip.position, clip.timeline_length, audio.left.clone(), audio.right.clone())
+                let (al, ar) = audio.to_stereo_f32();
+                (clip.position, clip.timeline_length, al, ar)
             }).collect::<Vec<_>>()
         };
         let takes = recordings(&app);
@@ -519,8 +522,9 @@ mod tests {
             assert_eq!(files[0].extension().unwrap(), "wav");
             let pcm = os_engine::sample::load(&files[0]).unwrap();
             assert_eq!(pcm.frames(), 4000);
-            assert!(pcm.left.iter().all(|&v| v == 0.2));
-            assert!(pcm.right.iter().all(|&v| v == -0.4));
+            let (pl, pr) = pcm.to_stereo_f32();
+            assert!(pl.iter().all(|&v| v == 0.2));
+            assert!(pr.iter().all(|&v| v == -0.4));
             std::fs::remove_dir_all(dir).unwrap();
         }
     }

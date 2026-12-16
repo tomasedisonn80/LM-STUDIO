@@ -350,9 +350,6 @@ impl LiveResampling {
 
     /// Supplies this session's setting while the linked CLAP factory constructs its sampler.
     pub fn instantiate<R>(&self, create: impl FnOnce() -> R) -> R {
-        if matches!(self.quality(), Quality::Table | Quality::Sinc(_)) {
-            os_dsp::resample::prepare_tables();
-        }
         struct Restore(Option<LiveResampling>);
         impl Drop for Restore {
             fn drop(&mut self) {
@@ -488,6 +485,9 @@ impl Shared {
 
     /// `set_loaded` without building the played sample.
     fn set_file(&self, s: Option<Arc<Sample>>, path: &str, source: fx::Source, layout: Option<stream::Layout>, params: &SamplerParams) {
+        if s.is_some() || layout.is_some() {
+            os_dsp::resample::prepare_tables();
+        }
         {
             // All of it under the lock of `raw`, with the version: a decode made for an earlier load is never kept.
             let mut raw = self.raw.lock().unwrap();
@@ -621,8 +621,8 @@ impl Shared {
             Some((b, raw_frames)) => (Some(b.sample), b.looped, raw_frames as f64 * b.per_file_frame),
             None => (None, None, 0.0),
         };
-        // Reversed audio clips play a reversed copy (spec: ui/audio-clip-pitch-reverse.md).
-        let reversed = sample.as_deref().filter(|_| key.reversed).map(|s| Arc::new(dsp::reversed(s)));
+        // Reversed audio clips play a zero-copy reversed view (spec: ui/audio-clip-pitch-reverse.md).
+        let reversed = sample.as_ref().filter(|_| key.reversed).map(|s| s.reversed_arc());
         self.store(Processed { version, key, disk_key: dk, serial: 0, sample, reversed, disk: None, looped, file_frames });
     }
 
@@ -1081,7 +1081,7 @@ mod tests {
     /// frames unchanged is the decode itself; other settings build another.
     #[test]
     fn instances_share_the_played_sample() {
-        let raw = Arc::new(Sample { rate: 44100, left: (0..1000).map(|i| (i as f32 * 0.01).sin()).collect(), right: vec![0.25; 1000] });
+        let raw = Arc::new(Sample::new(44100, (0..1000).map(|i| (i as f32 * 0.01).sin()).collect(), vec![0.25; 1000]));
         let src = fx::Source::default();
         let plain = FxKey::neutral();
         let a = super::shared_build(&raw, &src, &plain);
@@ -1103,7 +1103,7 @@ mod tests {
         let mut p = LemonSampler::default();
         p.engine.set_rate(48000.0);
         let x: Vec<f32> = (0..48000).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.5).collect();
-        p.engine.sample = Some(Arc::new(Sample { rate: 48000, left: x.clone(), right: x }));
+        p.engine.sample = Some(Arc::new(Sample::mono(48000, x)));
         p
     }
 

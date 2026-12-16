@@ -21,7 +21,8 @@ use std::time::{Duration, Instant};
 /// How long past a tick's due time winit's loop counts as held up.
 pub const LATE: Duration = Duration::from_millis(25);
 
-/// Longest the watchdog waits before it looks at the due time again.
+/// Longest the watchdog waits when sleeping on a far-future due time.
+#[allow(dead_code)]
 const POLL: Duration = Duration::from_millis(50);
 
 /// No tick asked for.
@@ -49,13 +50,15 @@ impl Watchdog {
         let dog = self.clone();
         let run = move || loop {
             let due = dog.due.load(Ordering::Acquire);
-            let now = dog.nanos(Instant::now());
             if due == NONE {
-                // Until the woken tick asks for the next one (`next` unparks). Parking is coarse (the system timer),
-                // sleeping is not: due times are slept to.
-                std::thread::park_timeout(POLL);
-            } else if now < due {
-                std::thread::sleep(Duration::from_nanos(due - now).min(POLL));
+                // Sleep with zero wakeups until `next` schedules a deadline and unparks us.
+                std::thread::park();
+                continue;
+            }
+            let now = dog.nanos(Instant::now());
+            if now < due {
+                // Sleep directly to the exact deadline; `next` unparks early if a nearer deadline arrives.
+                std::thread::park_timeout(Duration::from_nanos(due - now));
             } else if dog.due.compare_exchange(due, NONE, Ordering::AcqRel, Ordering::Acquire).is_ok() {
                 // Nobody moved the due time since: the tick was missed.
                 dog.held.store(true, Ordering::Release);
@@ -64,6 +67,10 @@ impl Watchdog {
         };
         if let Ok(t) = std::thread::Builder::new().name("ui watchdog".into()).spawn(run) {
             let _ = self.thread.set(t.thread().clone());
+            // In case `next()` ran before `thread.set(...)` finished, wake once if a due time is pending.
+            if self.due.load(Ordering::Acquire) != NONE {
+                t.thread().unpark();
+            }
         }
     }
 
@@ -72,7 +79,9 @@ impl Watchdog {
     /// held up.
     pub fn next(&self, at: Instant, held: bool) {
         let at = if held { at } else { at + self.late };
-        if self.due.swap(self.nanos(at), Ordering::AcqRel) == NONE {
+        let next_ns = self.nanos(at);
+        let prev = self.due.swap(next_ns, Ordering::AcqRel);
+        if prev == NONE || next_ns < prev {
             if let Some(t) = self.thread.get() {
                 t.unpark();
             }
