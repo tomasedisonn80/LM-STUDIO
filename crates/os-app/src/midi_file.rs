@@ -639,6 +639,15 @@ pub fn clipboard_file(notes: &[Note], ppq: u16, tempo: f64) -> Smf {
     Smf { format: 1, ppq, tracks: vec![Track { events: conductor }, Track { events }] }
 }
 
+/// Every note of `f` at `ppq`, whatever its track and channel (the MIDI clipboard).
+pub fn notes_of(f: &Smf, ppq: u16) -> Vec<Note> {
+    let mut o = options_for(f);
+    (o.track, o.channels) = (None, [true; 16]);
+    let mut notes: Vec<Note> = convert(f, &o, ppq.max(1)).parts.into_iter().flat_map(|p| p.notes).collect();
+    notes.sort_by_key(|n| (n.position, n.key));
+    notes
+}
+
 /// FILE ▸ Export MIDI...: the project's notes as a type 1 file (spec §10.8): a conductor track (the tempo, tempo
 /// control points, time signatures, markers), then a track per channel with notes. `song`: the current arrangement's
 /// pattern clips, each cut at its end; else pattern `n`.
@@ -1073,6 +1082,31 @@ impl App {
         self.file_dialog(dlg);
     }
 
+    /// The piano roll's Export as score sheet...: the save dialog of the channel's notes as sheet music (PDF).
+    pub fn export_score_sheet(&mut self) {
+        use crate::filedlg::{FileDlg, Mode};
+        let s = &self.state;
+        let p = &s.session.project;
+        let (n, ch) = (s.pattern(), crate::piano::channel(s));
+        let notes = p.pattern(n).map(|q| &q.notes[..]).unwrap_or_default();
+        let score = crate::score_sheet::Score {
+            notes: notes.iter().filter(|x| Some(x.channel) == ch && !x.muted()).map(|x| (x.position, end_of(x, p.ppq) - x.position, x.key.min(127) as u8)).collect(),
+            ppq: u32::from(p.ppq),
+            meter: p.signature().map_or((4, 4), |(a, b)| (a.into(), b.into())),
+            title: p.pattern(n).and_then(|q| q.name.clone()).unwrap_or_else(|| format!("Pattern {n}")),
+            part: ch.and_then(|c| p.channel(c)).and_then(|c| c.name.clone()).unwrap_or_default(),
+            bpm: s.tempo(),
+        };
+        let Some(pdf) = crate::score_sheet::pdf(&score) else {
+            return self.tell(Kind::Info, "Export score sheet", spans(&["The piano roll's channel has no notes in this pattern."]));
+        };
+        let dlg = FileDlg::new(Mode::Save, "Export score sheet", "score sheet", Then::ScoreSheet(pdf.into()))
+            .filter("PDF document", &["pdf"])
+            .start(s.session.path.as_deref().and_then(Path::parent))
+            .name(&format!("{}.pdf", score.title));
+        self.file_dialog(dlg);
+    }
+
     fn piano_midi(&self) -> Smf {
         let s = &self.state;
         pattern_file(&s.session.project, s.pattern(), crate::piano::channel(s).unwrap_or(0), s.tempo())
@@ -1104,6 +1138,16 @@ impl App {
     /// Publish the MIDI data captured when the save dialog opened.
     pub fn midi_export_chosen(&mut self, path: PathBuf, bytes: &[u8]) {
         let path = if path.extension().is_none() { path.with_extension("mid") } else { path };
+        self.export_bytes(path, bytes);
+    }
+
+    /// The score sheet drawn when its save dialog opened.
+    pub fn score_sheet_chosen(&mut self, path: PathBuf, bytes: &[u8]) {
+        let path = if path.extension().is_none() { path.with_extension("pdf") } else { path };
+        self.export_bytes(path, bytes);
+    }
+
+    fn export_bytes(&mut self, path: PathBuf, bytes: &[u8]) {
         self.state.message = Some(match os_session::replace_file::replace(&path, bytes) {
             Ok(()) => format!("Exported {}", path.display()),
             Err(e) => format!("Could not write {} ({e})", path.display()),

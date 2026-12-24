@@ -2881,6 +2881,18 @@ impl App {
                     });
                 }
             }
+            Then::ScoreSheet(bytes) => {
+                if let Some(p) = file {
+                    self.score_sheet_chosen(p, &bytes);
+                }
+            }
+            Then::NotePalette(save) => {
+                if let Some(p) = file {
+                    let s = &self.state;
+                    let message = if save { crate::note_palette::save(s, &p) } else { crate::note_palette::load(s, &p) };
+                    self.say(message);
+                }
+            }
             Then::MidiExport(bytes) => {
                 if let Some(p) = file {
                     self.midi_export_chosen(p, &bytes);
@@ -9890,6 +9902,9 @@ impl App {
                 let sel = s.piano.selection(s.pattern(), piano::channel(s));
                 let notes = piano::notes(&s.session);
                 s.piano.clipboard = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
+            }
+            Key::Character(c) if ctrl && self.shift && c.eq_ignore_ascii_case("v") && self.state.shown(Win::PianoRoll) => {
+                self.paste_from_midi_clipboard();
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.state.shown(Win::PianoRoll) => {
                 crate::piano_dlg::cancel_script_audition(&mut self.state);

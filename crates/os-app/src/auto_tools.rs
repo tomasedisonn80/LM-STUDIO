@@ -197,7 +197,7 @@ pub fn result(s: &Sheet, w: &Work) -> Vec<AutoPoint> {
 }
 
 pub fn preview(s: &Sheet) -> Option<Preview> {
-    let Purpose::Automation(w) = &s.purpose;
+    let Purpose::Automation(w) = &s.purpose else { return None };
     let after = result(s, w);
     let end = last(&w.points).max(last(&after)).max(f64::MIN_POSITIVE);
     let line = |p: &[AutoPoint]| (0..=480).filter_map(|k| value_at(p, end * f64::from(k) / 480.0).map(|v| (k as f32 / 480.0, v as f32))).collect();

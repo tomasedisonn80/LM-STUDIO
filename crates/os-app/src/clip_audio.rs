@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn a_clip_is_cut_at_its_hits_and_takes_another_source() {
         let (mut app, path, i) = app_with_loop("cuts");
-        let n = crate::clip_chop::chop(&mut app.state, &[i], crate::clip_chop::Unit::Transients, 1);
+        let n = crate::clip_chop::chop(&mut app.state, &[i], crate::clip_chop::Unit::Transients(1), 1);
         assert_eq!(n, 7, "eight hits, the first at the start");
         crate::history_ui::undo(&mut app.state);
         let other = path.with_extension("b.wav");

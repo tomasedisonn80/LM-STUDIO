@@ -153,6 +153,10 @@ pub enum Then {
     MidiScript(String),
     /// Where to export a MIDI file; true: the piano roll's channel.
     MidiExport(std::sync::Arc<[u8]>),
+    /// The piano roll's notes as sheet music, a PDF (`App::export_score_sheet`).
+    ScoreSheet(std::sync::Arc<[u8]>),
+    /// Note colors: the preset to save (true) or to load.
+    NotePalette(bool),
     /// The file mixer track n's next recording goes to (the disk-record button's right click, `App::rec_file_chosen`).
     RecordTo(u16),
     /// FILE ▸ Export all playlist track groups...: the rendering folder (`crate::group_export`).

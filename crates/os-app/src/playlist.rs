@@ -668,6 +668,10 @@ pub enum Cmd {
     /// file... (spec: ui/midi-files.md §1).
     MidiImport(bool),
     MidiExport(bool),
+    /// The piano roll's notes to (true) or from the MIDI clipboard, and as sheet music.
+    MidiClipboard(bool),
+    ScoreSheet,
+    NotePalette(crate::note_palette::Do),
     /// The Arpeggiate dialog's menus (spec: ui/piano-arpeggiate.md §1).
     Arp(crate::arpeggiate::ACmd),
     /// FILE ▸ Recent projects ▸ More: open recent project `n` (spec: ui/recent-projects.md §2).
@@ -4754,6 +4758,18 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.import_midi_dialog(piano);
             return None;
         }
+        Cmd::MidiClipboard(copy) => {
+            if copy { app.copy_to_midi_clipboard() } else { app.paste_from_midi_clipboard() }
+            return app.state.message.take();
+        }
+        Cmd::ScoreSheet => {
+            app.export_score_sheet();
+            return None;
+        }
+        Cmd::NotePalette(what) => {
+            crate::note_palette::run(app, what);
+            return app.state.message.take();
+        }
         Cmd::MidiExport(piano) => {
             app.export_midi_dialog(piano);
             return None;
@@ -5647,7 +5663,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Genre(_) => None,
         Cmd::Theme(_) => None,
         Cmd::Template(_) | Cmd::NewTemplate(_) => None,
-        Cmd::Arp(_) | Cmd::MidiImport(_) | Cmd::MidiExport(_) | Cmd::OpenRecent(_) | Cmd::Web(_) => None,
+        Cmd::Arp(_) | Cmd::MidiImport(_) | Cmd::MidiExport(_) | Cmd::MidiClipboard(_) | Cmd::ScoreSheet | Cmd::NotePalette(_) | Cmd::OpenRecent(_) | Cmd::Web(_) => None,
         Cmd::FlamPreset(_) => None,
         Cmd::Limit(_) => None,
         Cmd::Claw(_) => None,

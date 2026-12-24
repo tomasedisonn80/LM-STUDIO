@@ -165,6 +165,8 @@ pub struct Page {
 pub enum Purpose {
     /// An automation clip tool (`crate::auto_tools`).
     Automation(crate::auto_tools::Work),
+    /// The piano roll's note colours (`crate::note_palette`).
+    NotePalette,
 }
 
 /// What the preview box shows: the curve as it was and as it will be, over 0..=1 both ways.
@@ -460,12 +462,18 @@ impl App {
         let Some(s) = self.sheet() else { return };
         match s.purpose {
             Purpose::Automation(_) => s.preview = crate::auto_tools::preview(s),
+            Purpose::NotePalette => {}
         }
     }
 
     /// The sheet closed, by Accept or not.
     pub fn sheet_closed(&mut self, s: Sheet, accept: bool) {
         match &s.purpose {
+            Purpose::NotePalette => {
+                if accept {
+                    crate::note_palette::accept(self, &s);
+                }
+            }
             Purpose::Automation(w) => {
                 if accept {
                     let points = crate::auto_tools::result(&s, w);

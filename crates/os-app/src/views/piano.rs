@@ -180,7 +180,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let tab = l.tab;
     let lemon = super::lemon(ui);
     ui.c.fill_rect(tab, t.window_title);
-    let colour = note_colour(t, s.piano.colour).unwrap_or_else(|| t.note_top.mix(t.note_bottom, 0.6));
+    let palette = crate::note_palette::current(s);
+    let colour = note_colour(t, &palette, s.piano.colour).unwrap_or_else(|| t.note_top.mix(t.note_bottom, 0.6));
     if lemon {
         // Lemon (spec: ui/lemon-design.md §6): a rounded colour tile instead of the slanted tab.
         ui.c.fill_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), colour);
@@ -280,7 +281,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         } else if n.muted() {
             // Muted (§9): grey body, measured from FL.
             (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
-        } else if let Some(colour) = note_colour(t, n.colour()) {
+        } else if let Some(colour) = note_colour(t, &palette, n.colour()) {
             (colour.shade(0.12), colour, colour.shade(-0.38), Color::rgb(0x14171c))
         } else {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
@@ -423,8 +424,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     resize_zones(ui, s, Win::PianoRoll, outer);
 }
 
-fn note_colour(t: &os_theme::Palette, group: u8) -> Option<Color> {
-    (group > 0).then(|| t.h(crate::piano_tools::COLOURS[usize::from(group)].1))
+fn note_colour(t: &os_theme::Palette, palette: &crate::note_palette::Palette, group: u8) -> Option<Color> {
+    (group > 0).then(|| t.h(palette[usize::from(group)]))
 }
 
 /// Notes of one key at once (a copy laid on another, or two overlapping in part): each lies on the ones before it,
@@ -839,6 +840,7 @@ fn grid_rows(ui: &mut Ui, l: &Layout, g: &Geom, clip: Rect, selecting: bool, spa
 
 fn velocity_panel(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], ch: Option<u16>, sel: &[usize]) {
     let t = ui.t;
+    let palette = crate::note_palette::current(s);
     // Splitter with a grip (§1): drag to share the height, double-click to hide / show the event panel (spec:
     // ui/event-panel-splitter.md). The grip stays on a collapsed band so that it can be found.
     ui.c.fill_rect(l.splitter, t.window_title);
@@ -911,7 +913,7 @@ fn velocity_panel(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], 
             (t.note_sel_top.mix(t.note_sel_bottom, 0.4), t.note_sel_rim)
         } else if n.muted() {
             (ui.t.s(0x80858a), ui.t.s(0x474a4d))
-        } else if let Some(colour) = note_colour(t, n.colour()) {
+        } else if let Some(colour) = note_colour(t, &palette, n.colour()) {
             (colour, colour.shade(-0.45))
         } else {
             (t.velocity, t.velocity_dot)
