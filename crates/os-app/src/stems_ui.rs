@@ -1,0 +1,355 @@
+// Copyright (C) 2026 Lemon Studio contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! An audio clip's Extract stems from sample...: its whole sample taken apart by the trained model (`os_stems`) in the
+//! background, and each chosen stem put on a playlist track of its own under the clip, as a copy of the clip on a copy
+//! of its channel, so that trims, stretching and fades carry over. The options are those the manual lists
+//! (playlist_stemseparation.htm). The model is downloaded the first time.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, mpsc};
+
+use os_model::ClipSource;
+use os_stems::{Cancel, Model, Stem, weights};
+
+use crate::app::App;
+use crate::dialog::{Body, Kind, spans};
+use crate::edit::playlist as pl;
+use crate::project_forms;
+
+pub const TITLE: &str = "Extract stems from sample";
+const STEP: &str = "Extract stems";
+
+/// What happens to the clip the stems come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum After {
+    MuteClip,
+    MuteTrack,
+    Nothing,
+}
+
+impl After {
+    pub const ALL: [(After, &'static str); 3] = [(After::MuteClip, "Mute source clip"), (After::MuteTrack, "Mute source track"), (After::Nothing, "Do nothing")];
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Form {
+    clip: u32,
+    pub(crate) stems: [bool; 4],
+    pub(crate) after: After,
+    pub(crate) group: bool,
+    pub(crate) mixers: bool,
+    pub(crate) limit: bool,
+    /// The model is not here yet: the form says what it will download.
+    pub(crate) download: bool,
+}
+
+impl Form {
+    pub(crate) fn check(&mut self, i: u8) {
+        match i {
+            0..=3 => self.stems[usize::from(i)] ^= true,
+            4 => self.group ^= true,
+            5 => self.mixers ^= true,
+            6 => self.limit ^= true,
+            _ => {}
+        }
+    }
+
+    pub(crate) fn problem(&self) -> Option<&'static str> {
+        (!self.stems.contains(&true)).then_some("Choose at least one stem.")
+    }
+}
+
+enum Done {
+    /// The stems' files, in order.
+    Made(Vec<(Stem, PathBuf)>),
+    Cancelled,
+    Failed(String),
+}
+
+/// A separation at work.
+pub(crate) struct Pending {
+    form: Form,
+    /// The clip's channel, to tell whether the clip still plays the same sample at the end.
+    sample: String,
+    cancel: Cancel,
+    progress: Arc<Progress>,
+    rx: mpsc::Receiver<Done>,
+}
+
+/// What the worker is doing: downloading (below 1000 thousandths) or separating (1000 on).
+#[derive(Default)]
+struct Progress(AtomicU32);
+
+impl Progress {
+    fn set(&self, separating: bool, share: f32) {
+        let v = u32::from(separating) * 1000 + (share.clamp(0.0, 0.999) * 1000.0) as u32;
+        if self.0.swap(v, Ordering::Relaxed) / 10 != v / 10 {
+            crate::wake_ui();
+        }
+    }
+}
+
+/// Where the model's files are kept.
+fn model_dir() -> Option<PathBuf> {
+    std::env::var_os("OPENSTUDIO_STEM_MODEL").map(PathBuf::from).or_else(|| Some(os_paths::user_dir()?.join("Models").join("umxhq")))
+}
+
+fn sample_of(app: &App, clip: u32) -> Option<(usize, u16, String)> {
+    let s = &app.state.session;
+    let i = pl::clips(s).iter().position(|c| c.id.0 == clip)?;
+    let ClipSource::Channel(ch) = pl::clips(s)[i].source else { return None };
+    Some((i, ch, s.project.channel(ch)?.sample_path.clone().filter(|p| !p.is_empty())?))
+}
+
+pub fn open(app: &mut App, clip: usize) {
+    if app.stems.is_some() {
+        app.say("Finishing the current stem extraction".into());
+        return;
+    }
+    crate::playlist::clip_ids(&mut app.state);
+    let Some(clip) = pl::clips(&app.state.session).get(clip).map(|c| c.id.0) else { return };
+    if sample_of(app, clip).is_none() {
+        return;
+    }
+    let download = model_dir().is_none_or(|dir| !weights::missing(&dir).is_empty());
+    let form = Form { clip, stems: [true; 4], after: After::MuteClip, group: true, mixers: false, limit: false, download };
+    app.show_form(Body::Project(project_forms::Form::Stems(form)));
+}
+
+pub(crate) fn start(app: &mut App, form: Form) {
+    let Some((_, _, sample)) = sample_of(app, form.clip) else {
+        app.tell(Kind::Warning, TITLE, spans(&["The clip was removed"]));
+        return;
+    };
+    let Some(models) = model_dir() else {
+        app.tell(Kind::Warning, TITLE, spans(&["There is no user folder to keep the separation model in"]));
+        return;
+    };
+    let file = PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, &sample));
+    let out = crate::playlist::render_dir(&app.state).join("Stems");
+    let (cancel, progress) = (Cancel::default(), Arc::new(Progress::default()));
+    let (tx, rx) = mpsc::channel();
+    let (stop, told, stems) = (cancel.clone(), progress.clone(), form.stems);
+    let cores = std::thread::available_parallelism().map_or(2, usize::from);
+    let threads = if form.limit { 1 } else { (cores - 1).clamp(1, 4) };
+    let worker = std::thread::Builder::new().name("stems".into()).spawn(move || {
+        let done = match make(&file, &models, &out, stems, threads, &stop, &told) {
+            _ if stop.is_set() => Done::Cancelled,
+            Ok(files) => Done::Made(files),
+            Err(e) => Done::Failed(e),
+        };
+        let _ = tx.send(done);
+        crate::wake_ui();
+    });
+    if let Err(e) = worker {
+        app.tell(Kind::Warning, TITLE, spans(&[&e.to_string()]));
+        return;
+    }
+    app.stems = Some(Pending { form, sample, cancel, progress, rx });
+    app.show_form(Body::Project(project_forms::Form::StemsProgress(0)));
+}
+
+fn make(file: &Path, models: &Path, out: &Path, wanted: [bool; 4], threads: usize, cancel: &Cancel, progress: &Progress) -> Result<Vec<(Stem, PathBuf)>, String> {
+    let sample = os_engine::sample::load_shared(file).map_err(|e| format!("Could not read {}: {e}", file.display()))?;
+    if sample.frames() == 0 {
+        return Err("The sample is empty".into());
+    }
+    download(models, cancel, progress)?;
+    progress.set(true, 0.0);
+    let model = Model::load(models).map_err(|e| format!("The separation model could not be read: {e}"))?;
+    let (left, right) = sample.to_stereo_f32();
+    let Some(stems) = model.separate(&left, &right, sample.rate, threads, cancel, &|v| progress.set(true, v)) else { return Ok(Vec::new()) };
+    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    let base = file.file_stem().map_or_else(|| "Sample".into(), |n| n.to_string_lossy().into_owned());
+    // One number for the whole set.
+    let path = |stem: Stem, k: usize| out.join(if k == 1 { format!("{base} - {}.wav", stem.name()) } else { format!("{base} - {} {k}.wav", stem.name()) });
+    let k = (1..).find(|&k| Stem::ALL.iter().all(|&s| !path(s, k).exists())).expect("unbounded");
+    let mut files = Vec::new();
+    for (stem, [l, r]) in Stem::ALL.into_iter().zip(stems).filter(|(s, _)| wanted[*s as usize]) {
+        let audio: Vec<f32> = l.iter().zip(&r).flat_map(|(&l, &r)| [l, r]).collect();
+        let path = path(stem, k);
+        std::fs::File::create(&path)
+            .and_then(|f| os_engine::wav::write_f32_stereo(&mut std::io::BufWriter::new(f), sample.rate, &audio))
+            .map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+        files.push((stem, path));
+    }
+    Ok(files)
+}
+
+/// Fetches the model's files that are not in `dir`.
+fn download(dir: &Path, cancel: &Cancel, progress: &Progress) -> Result<(), String> {
+    let missing = weights::missing(dir);
+    let total = missing.len() as f32 * weights::FILE_SIZE as f32;
+    for (i, f) in missing.iter().enumerate() {
+        let failed = |e: String| format!("The separation model could not be downloaded: {e}");
+        let mut response = crate::suno_mcp::web_agent(f.url, 600, 3).map_err(failed)?.get(f.url).call().map_err(|e| failed(e.to_string()))?;
+        let mut body = response.body_mut().as_reader().take(weights::FILE_SIZE + 1);
+        let mut bytes = Vec::with_capacity(weights::FILE_SIZE as usize);
+        let mut part = vec![0u8; 1 << 16];
+        loop {
+            if cancel.is_set() {
+                return Ok(());
+            }
+            let n = body.read(&mut part).map_err(|e| failed(e.to_string()))?;
+            if n == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&part[..n]);
+            progress.set(false, (i as f32 * weights::FILE_SIZE as f32 + bytes.len() as f32) / total);
+        }
+        weights::install(dir, f, &bytes).map_err(|e| failed(e.to_string()))?;
+    }
+    Ok(())
+}
+
+fn close_progress(app: &mut App) {
+    let before = app.state.dialogs.len();
+    app.state.dialogs.retain(|modal| !matches!(modal.body, Body::Project(project_forms::Form::StemsProgress(_))));
+    if app.state.dialogs.len() != before {
+        app.modal_changed();
+    }
+}
+
+pub(crate) fn cancel(app: &mut App, report: bool) {
+    if let Some(pending) = app.stems.take() {
+        pending.cancel.set();
+        close_progress(app);
+        if report {
+            app.say("Stem extraction cancelled".into());
+        }
+    }
+}
+
+pub(crate) fn tick(app: &mut App) {
+    let Some(pending) = &app.stems else { return };
+    let done = match pending.rx.try_recv() {
+        Ok(done) => done,
+        Err(mpsc::TryRecvError::Empty) => {
+            let now = pending.progress.0.load(Ordering::Relaxed);
+            let changed = app.state.dialogs.iter_mut().any(|modal| match &mut modal.body {
+                Body::Project(project_forms::Form::StemsProgress(shown)) => std::mem::replace(shown, now) != now,
+                _ => false,
+            });
+            if changed {
+                app.invalidate();
+            }
+            return;
+        }
+        Err(mpsc::TryRecvError::Disconnected) => Done::Failed("The separation stopped unexpectedly".into()),
+    };
+    let pending = app.stems.take().expect("checked above");
+    close_progress(app);
+    match done {
+        Done::Cancelled => {}
+        Done::Failed(e) => app.tell(Kind::Warning, TITLE, spans(&[&e])),
+        Done::Made(files) => match place(app, &pending.form, &pending.sample, &files) {
+            Ok(()) => app.say(format!("Extracted {} stem{}", files.len(), if files.len() == 1 { "" } else { "s" })),
+            Err(e) => app.tell(Kind::Warning, TITLE, spans(&[&e])),
+        },
+    }
+    app.invalidate();
+}
+
+/// The stems on new tracks under the clip's, as one undo step.
+fn place(app: &mut App, form: &Form, sample: &str, files: &[(Stem, PathBuf)]) -> Result<(), String> {
+    let folder = files.first().and_then(|(_, f)| f.parent()).map(|d| d.display().to_string()).unwrap_or_default();
+    let (i, ch, _) = sample_of(app, form.clip).filter(|(_, _, now)| now == sample)
+        .ok_or_else(|| format!("The clip changed in the meantime. The stems are in {folder}"))?;
+    let track = pl::clips(&app.state.session)[i].track;
+    if usize::from(track) + files.len() >= usize::from(pl::TRACKS) {
+        return Err(format!("There is no room for the stems below this track. They are in {folder}"));
+    }
+    app.finish_rack_graph();
+    crate::piano_dlg::cancel_tool(&mut app.state);
+    crate::control_ui::edit_app(app, STEP, crate::control::command::Region::Project, |app| {
+        let stems: Vec<_> = files.iter().map(|(stem, file)| (stem.name(), file.to_string_lossy().into_owned())).collect();
+        let s = &mut app.state.session;
+        os_session::stems::place(s, i, ch, &stems, form.group, form.mixers);
+        match form.after {
+            After::MuteClip => pl::arr_mut(s).clips[i].muted = true,
+            After::MuteTrack => pl::arr_mut(s).tracks[usize::from(track)].enabled = false,
+            After::Nothing => {}
+        }
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_with_clip(dir: &Path) -> (App, u32) {
+        let path = dir.join("Song.wav");
+        let audio: Vec<f32> = (0..22_050).flat_map(|i| [(i as f32 * 0.05).sin() * 0.4, (i as f32 * 0.03).sin() * 0.3]).collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 44_100, &audio).unwrap();
+        let mut app = App::new(None);
+        crate::playlist::add_audio_clip(&mut app.state, path.to_str().unwrap(), 2, 96).expect("the clip is added");
+        crate::playlist::clip_ids(&mut app.state);
+        let id = pl::clips(&app.state.session).last().unwrap().id.0;
+        (app, id)
+    }
+
+    #[test]
+    fn stems_go_under_the_clip_in_one_undo_step() {
+        let dir = std::env::temp_dir().join(format!("lemon-stems-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut app, clip) = app_with_clip(&dir);
+        let before = app.state.session.project.clone();
+        let source = *pl::clips(&app.state.session).last().unwrap();
+        let sample = sample_of(&app, clip).unwrap().2;
+        let form = Form { clip, stems: [true; 4], after: After::MuteClip, group: true, mixers: true, limit: false, download: false };
+        let files: Vec<_> = [Stem::Vocals, Stem::Drums].map(|s| (s, dir.join("Song.wav"))).to_vec();
+        place(&mut app, &form, &sample, &files).unwrap();
+        let s = &app.state.session;
+        let clips = pl::clips(s);
+        let made: Vec<_> = clips.iter().filter(|c| c.track == 3 || c.track == 4).collect();
+        assert_eq!(made.len(), 2);
+        assert!(made.iter().all(|c| (c.position, c.length, c.window, c.muted) == (source.position, source.length, source.window, false)));
+        assert!(clips.iter().find(|c| c.id.0 == clip).unwrap().muted);
+        assert_eq!(pl::track_info(s, 3).unwrap().name.as_deref(), Some("Vocals"));
+        assert!(pl::track_info(s, 4).unwrap().grouped);
+        let [a, b] = [made[0], made[1]].map(|c| {
+            let ClipSource::Channel(ch) = c.source else { panic!("an audio clip") };
+            s.project.channel(ch).unwrap().mixer_track
+        });
+        assert!(a != b && a > 0 && b > 0);
+        crate::history_ui::undo(&mut app.state);
+        let now = &app.state.session.project;
+        assert_eq!(now.arrangements, before.arrangements);
+        assert_eq!((now.channels.len(), now.mixer.len()), (before.channels.len(), before.mixer.len()));
+        assert!(place(&mut app, &form, "another.wav", &files).is_err(), "the clip plays something else now");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// With the model's files in `OPENSTUDIO_STEM_MODEL`: from the menu to the stems in the playlist.
+    #[test]
+    fn the_whole_way_with_the_model() {
+        if std::env::var_os("OPENSTUDIO_STEM_MODEL").is_none() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("lemon-stems-model-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut app, clip) = app_with_clip(&dir);
+        app.state.session.path = Some(dir.join("Song.lemon"));
+        let i = pl::clips(&app.state.session).iter().position(|c| c.id.0 == clip).unwrap();
+        crate::playlist::run(&mut app, crate::playlist::Cmd::ClipStems(i));
+        assert!(app.form_click(project_forms::FHit::Check(2)).is_none());
+        app.dialog_key(&crate::keys::Key::Named(crate::keys::NamedKey::Enter), false, false);
+        assert!(app.stems.is_some());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while app.stems.is_some() {
+            assert!(std::time::Instant::now() < deadline);
+            app.export_tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!app.modal_open(), "no complaint");
+        let names: Vec<_> = (3..6).map(|t| pl::track_info(&app.state.session, t).unwrap().name.clone().unwrap()).collect();
+        assert_eq!(names, ["Vocals", "Drums", "Instruments"]);
+        assert!(dir.join("Rendered/Stems/Song - Vocals.wav").is_file());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

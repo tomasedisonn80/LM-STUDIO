@@ -23,6 +23,8 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Form) {
         Form::Export(f) => super::export_form::paint(ui, s, m, f),
         Form::Midi(f) => super::midi_form::paint(ui, s, m, f),
         Form::LoopStarter(f) => loop_starter(ui, s, m, f),
+        Form::Stems(f) => stems(ui, s, m, f),
+        Form::StemsProgress(v) => stems_progress(ui, s, m, *v),
         #[cfg(feature = "stock-soundfont")]
         Form::Capture(f) => capture(ui, s, m, f),
         #[cfg(feature = "stock-soundfont")]
@@ -236,6 +238,54 @@ fn capture_progress(ui: &mut Ui, s: &State, m: &Modal, done: usize, total: usize
     let act = Action::Dlg(DHit::Cancel);
     let down = ui.down(cancel, &act);
     let over = ui.hit(cancel, act, "Cancel instrument creation (Esc)");
+    button(ui, cancel, "Cancel", false, over, down, false);
+}
+
+/// Extract stems from sample: the stems, what happens to the clip, and where the stems go.
+fn stems(ui: &mut Ui, s: &State, m: &Modal, f: &crate::stems_ui::Form) {
+    use crate::stems_ui::{After, TITLE};
+    let r = place(s, m, 372.0, if f.download { 268.0 } else { 232.0 });
+    frame(ui, r, TITLE);
+    panel(ui, Rect::new(r.x + 5.0, r.y + 29.0, r.w - 10.0, r.h - 29.0 - 48.0));
+    let x = r.x + 16.0;
+    label(ui, x, r.y + 38.0, "Stems to extract", true);
+    for (i, stem) in os_stems::Stem::ALL.into_iter().enumerate() {
+        check(ui, x + 86.0 * i as f32, r.y + 67.0, stem.name(), f.stems[i], true, FHit::Check(i as u8), "Put this stem on a track of its own");
+    }
+    label(ui, x, r.y + 84.0, "When done", true);
+    for (i, (after, name)) in After::ALL.into_iter().enumerate() {
+        let b = Rect::new(x + 114.0 * i as f32, r.y + 103.0, 110.0, BTN_H);
+        let act = Action::Dlg(DHit::Form(FHit::Seg(0, i as u8)));
+        let down = ui.down(b, &act);
+        let over = ui.hit(b, act, name);
+        button(ui, b, name, f.after == after, over, down, false);
+    }
+    check(ui, x, r.y + 144.0, "Group playlist tracks", f.group, true, FHit::Check(4), "Group the stems with the clip's track");
+    check(ui, x + 172.0, r.y + 144.0, "Assign to new mixer tracks", f.mixers, true, FHit::Check(5), "Give every stem a mixer track of its own");
+    check(ui, x, r.y + 167.0, "Limit CPU usage", f.limit, true, FHit::Check(6), "Use one processor core: slower, and the computer stays responsive");
+    if f.download {
+        label(ui, x, r.y + 183.0, "The first time, this downloads the open separation model", true);
+        label(ui, x, r.y + 199.0, "Open-Unmix (143 MB) from zenodo.org.", true);
+    }
+    buttons(ui, r, "Extract", "Extract the stems (Enter)");
+}
+
+/// `v`: below 1000 the thousandths downloaded, from there on those separated.
+fn stems_progress(ui: &mut Ui, s: &State, m: &Modal, v: u32) {
+    let r = place(s, m, 344.0, 143.0);
+    frame(ui, r, crate::stems_ui::TITLE);
+    let bar = Rect::new(r.x + 16.0, r.y + 62.0, r.w - 32.0, 10.0);
+    let share = (v % 1000) as f32 / 1000.0;
+    let status = if v < 1000 { format!("Downloading the model… {:.0}%", share * 100.0) } else { format!("Separating… {:.0}%", share * 100.0) };
+    label(ui, bar.x, r.y + 39.0, &status, true);
+    ui.c.fill_rrect(bar, 3.0, ui.t.sunken);
+    if share > 0.0 {
+        ui.c.fill_rrect(Rect::new(bar.x, bar.y, bar.w * share, bar.h), 3.0, ui.t.button_hi);
+    }
+    let cancel = Rect::new(r.right() - BTN_W - 12.0, r.bottom() - BTN_H - 12.0, BTN_W, BTN_H);
+    let act = Action::Dlg(DHit::Cancel);
+    let down = ui.down(cancel, &act);
+    let over = ui.hit(cancel, act, "Cancel the extraction (Esc)");
     button(ui, cancel, "Cancel", false, over, down, false);
 }
 

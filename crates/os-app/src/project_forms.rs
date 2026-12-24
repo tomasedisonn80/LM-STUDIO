@@ -36,6 +36,9 @@ pub enum Form {
     CaptureProgress { done: usize, total: usize },
     /// The rack's local Loop Starter draft.
     LoopStarter(crate::loop_starter_ui::Draft),
+    /// An audio clip's Extract stems from sample..., and its progress (`crate::stems_ui`).
+    Stems(crate::stems_ui::Form),
+    StemsProgress(u32),
 }
 
 /// The parts of a form that take clicks (`dialog::DHit::Form`); Cancel and the caption's × are the dialog's own.
@@ -226,6 +229,16 @@ impl App {
             self.invalidate();
             return None;
         }
+        if let Some(Form::Stems(f)) = top(self) {
+            match h {
+                FHit::Check(i) => f.check(i),
+                FHit::Seg(0, i) if let Some(&(after, _)) = crate::stems_ui::After::ALL.get(usize::from(i)) => f.after = after,
+                FHit::Main => return self.form_accept(),
+                _ => {}
+            }
+            self.invalidate();
+            return None;
+        }
         #[cfg(feature = "stock-soundfont")]
         if let Some(Form::Capture(f)) = top(self) {
             match h {
@@ -301,6 +314,15 @@ impl App {
                 Ok(_) => Some(Reply::Button(Answer::Ok)),
                 Err(problem) => {
                     self.tell(Kind::Warning, crate::instrument_capture_ui::TITLE, spans(&[&problem]));
+                    None
+                }
+            };
+        }
+        if let Some(Form::Stems(f)) = top(self) {
+            return match f.problem() {
+                None => Some(Reply::Button(Answer::Ok)),
+                Some(problem) => {
+                    self.tell(Kind::Warning, crate::stems_ui::TITLE, spans(&[problem]));
                     None
                 }
             };
@@ -441,6 +463,12 @@ impl App {
             Form::SampleMapLoading => crate::sample_map_ui::cancel_work(self),
             #[cfg(feature = "stock-soundfont")]
             Form::CaptureProgress { .. } => crate::instrument_capture_ui::cancel(self, true),
+            Form::Stems(f) => {
+                if reply == Reply::Button(Answer::Ok) {
+                    crate::stems_ui::start(self, f);
+                }
+            }
+            Form::StemsProgress(_) => crate::stems_ui::cancel(self, true),
             Form::Clip(f) => {
                 if reply == Reply::Button(Answer::Ok) && let Ok(playback) = f.playback() {
                     if let Err(e) = crate::playlist::edit_clip_playback(&mut self.state, f.clip, playback) {

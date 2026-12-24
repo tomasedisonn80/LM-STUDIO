@@ -1614,6 +1614,8 @@ pub struct App {
     pub(crate) piano_script: Option<crate::piano_script::Pending>,
     pub(crate) midi_script: Option<crate::midi_script::Controller>,
     pub theme: Theme,
+    /// A stem extraction at work.
+    pub(crate) stems: Option<crate::stems_ui::Pending>,
     #[cfg(feature = "stock-soundfont")]
     pub(crate) instrument_capture: Option<crate::instrument_capture_ui::Pending>,
     #[cfg(feature = "stock-soundfont")]
@@ -1829,6 +1831,7 @@ impl App {
         #[cfg(not(test))]
         let project = default_project(&crate::settings_file::store());
         let mut app = App {
+            stems: None,
             #[cfg(feature = "stock-soundfont")]
             instrument_capture: None,
             #[cfg(feature = "stock-soundfont")]
@@ -2262,6 +2265,7 @@ impl App {
     /// Follows a running export: moves the progress bar, then reports the result (a pattern render's goes to
     /// `pattern_render_done`).
     pub fn export_tick(&mut self) {
+        crate::stems_ui::tick(self);
         #[cfg(feature = "stock-soundfont")]
         crate::instrument_capture_ui::tick(self);
         match crate::export::poll(&mut self.state.session) {
@@ -2909,6 +2913,7 @@ impl App {
         self.remote = Default::default();
         self.piano_script = None;
         crate::midi_script::disable(self);
+        crate::stems_ui::cancel(self, false);
         #[cfg(feature = "stock-soundfont")]
         {
             crate::instrument_capture_ui::cancel(self, false);

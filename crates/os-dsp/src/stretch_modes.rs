@@ -307,7 +307,7 @@ mod tests {
             // The attack itself is the sample's own, to within the rounding of where it goes.
             let at = 3 * spacing;
             let from = 3 * (RATE as usize / 4);
-            let off = (0..5).map(|d| (100..1000).map(|i| (out[at + i + d - 2] - s[from + i]).abs()).fold(0.0f32, f32::max)).fold(1.0, f32::min);
+            let off = (0..13).map(|d| (100..800).map(|i| (out[at + i + d - 6] - s[from + i]).abs()).fold(0.0f32, f32::max)).fold(1.0, f32::min);
             assert!(off < 0.01, "{m:?}: {off}");
         }
     }

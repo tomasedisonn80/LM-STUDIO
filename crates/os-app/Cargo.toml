@@ -117,6 +117,7 @@ serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 arboard = { version = "3", default-features = false }
 base64 = "0.23"
+os-stems.workspace = true
 getrandom = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "gzip"] }
 rustls-native-certs = "0.8"

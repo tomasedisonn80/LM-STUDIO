@@ -15,6 +15,10 @@ use crate::playlist::{self, EditTarget};
 #[cfg(not(test))]
 mod browser;
 mod client;
+/// An HTTPS client for `url` with the system's certificates, for other downloads of the program too.
+pub(crate) fn web_agent(url: &str, seconds: u64, redirects: u32) -> Result<ureq::Agent, String> {
+    Ok(client::agent(&client::uri(url)?, seconds, redirects))
+}
 mod media;
 mod oauth;
 

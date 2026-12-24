@@ -4001,6 +4001,7 @@ dependencies = [
  "os-paths",
  "os-session",
  "os-smf",
+ "os-stems",
  "os-theme",
  "os-ui",
  "press",
@@ -4271,6 +4272,14 @@ dependencies = [
 [[package]]
 name = "os-smf"
 version = "0.0.1"
+
+[[package]]
+name = "os-stems"
+version = "0.0.1"
+dependencies = [
+ "os-dsp",
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "os-theme"

@@ -1,0 +1,13 @@
+[package]
+name = "os-stems"
+description = "Lemon Studio's stem separation: runs the Open-Unmix UMX-HQ model, whose weights are downloaded when first needed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+os-dsp.workspace = true
+sha2 = "0.10"

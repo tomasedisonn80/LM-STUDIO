@@ -155,6 +155,7 @@ mod instrument_capture_ui;
 #[cfg(feature = "stock-soundfont")]
 mod sample_map_ui;
 mod loop_starter_ui;
+mod stems_ui;
 pub use os_session::monitor;
 pub mod motion;
 pub use os_session::params;
