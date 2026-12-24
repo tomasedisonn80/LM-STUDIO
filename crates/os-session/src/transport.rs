@@ -101,6 +101,52 @@ const RING_QUIET_LEVEL: f32 = 1.584_893_1e-5;
 /// tick it is what a live edit or note waits for.
 const MARGIN_MIN: f64 = 0.003;
 const MARGIN_MAX: f64 = 0.006;
+/// Settings, Mix at buffer boundaries (`IN_SWITCH`) and Triple buffer (`TRIPLE`): what is queued beyond the block instead
+/// of the usual margin. Read at every fill, so a change is heard at once.
+static BUFFERING: AtomicU8 = AtomicU8::new(0);
+const IN_SWITCH: u8 = 1;
+const TRIPLE: u8 = 2;
+
+pub fn set_buffering(in_switch: bool, triple: bool) {
+    BUFFERING.store(u8::from(in_switch) * IN_SWITCH | u8::from(triple) * TRIPLE, Ordering::Relaxed);
+}
+
+/// Settings, Avoid dropouts under load: the feeder gives up its high priority while it cannot keep up (`Overload`).
+static SAFE_OVERLOADS: AtomicBool = AtomicBool::new(true);
+
+pub fn set_safe_overloads(on: bool) {
+    SAFE_OVERLOADS.store(on, Ordering::Relaxed);
+}
+
+/// Decides when the feeder steps down to normal priority and back, from the load measured every quarter of a second.
+#[derive(Default)]
+struct Overload {
+    lowered: bool,
+    calm: u32,
+}
+
+impl Overload {
+    const FULL: f64 = 0.98;
+    const CALM: f64 = 0.8;
+    /// Measurements in a row under `CALM` (5 seconds) before the priority goes up again.
+    const CALM_FOR: u32 = 20;
+
+    /// `Some(true)`: step down now; `Some(false)`: back up.
+    fn measure(&mut self, load: f64, safe: bool) -> Option<bool> {
+        if !self.lowered {
+            self.calm = 0;
+            self.lowered = safe && load >= Self::FULL;
+            return self.lowered.then_some(true);
+        }
+        self.calm = if load < Self::CALM { self.calm + 1 } else { 0 };
+        if safe && self.calm < Self::CALM_FOR {
+            return None;
+        }
+        self.lowered = false;
+        Some(false)
+    }
+}
+
 /// Minimum capacity of a stream's sample queue and the number of tick positions it can hold.
 const QUEUE_SAMPLES: usize = 1 << 16;
 const QUEUE_TICKS: usize = 1 << 12;
@@ -1186,7 +1232,7 @@ impl Transport {
         let block = u64::from(self.block().max(64));
         let margin = (f64::from(rate) * MARGIN_MAX) as u64;
         let device = info.filter(|d| d.host == crate::device::ASIO).map_or(0, |d| u64::from(d.latency.unwrap_or(0)) + u64::from(d.input_latency.unwrap_or(0)));
-        device + 2 * block + margin + tick + block + margin
+        device + 2 * block + margin + tick + block + self::margin(block, rate)
     }
 
     /// What plays next may not be what `update` last sent: its next project goes whole.
@@ -1824,6 +1870,8 @@ struct Feeder {
     /// Time spent rendering and frames rendered since the load was last published.
     busy: Duration,
     rendered: u64,
+    /// The load last measured, for the thread to take (`Overload`).
+    measured: Option<f64>,
     /// The engine's voices after the last fill (registered in `Shared::engine_voices`).
     voices: Arc<AtomicU32>,
     /// Recycled recording blocks, allocated and normally reclaimed by the feeder.
@@ -1834,10 +1882,15 @@ struct Feeder {
     fade_in: bool,
 }
 
-/// Frames a stream keeps queued beyond a device block of `block` frames (see `MARGIN_MIN`).
+/// Frames a stream keeps queued beyond a device block of `block` frames (see `MARGIN_MIN`, `BUFFERING`).
 fn margin(block: u64, rate: u32) -> u64 {
+    margin_with(BUFFERING.load(Ordering::Relaxed), block, rate)
+}
+
+fn margin_with(buffering: u8, block: u64, rate: u32) -> u64 {
     let frames = |seconds: f64| (f64::from(rate) * seconds) as u64;
-    block.clamp(frames(MARGIN_MIN), frames(MARGIN_MAX))
+    let usual = if buffering & IN_SWITCH != 0 { 0 } else { block.clamp(frames(MARGIN_MIN), frames(MARGIN_MAX)) };
+    usual + if buffering & TRIPLE != 0 { block } else { 0 }
 }
 
 impl Feeder {
@@ -1847,7 +1900,7 @@ impl Feeder {
             v.retain(|w| w.strong_count() > 0);
             v.push(Arc::downgrade(&voices));
         }
-        Feeder { slot, queue, shared, ctl, hosts, meters: true, rate, busy: Duration::ZERO, rendered: 0, voices, record_pool: Vec::new(), epoch: 0, epoch_at: 0, fade_in: false }
+        Feeder { slot, queue, shared, ctl, hosts, meters: true, rate, busy: Duration::ZERO, rendered: 0, measured: None, voices, record_pool: Vec::new(), epoch: 0, epoch_at: 0, fade_in: false }
     }
 
     /// Renders whole ticks until the queue holds one device block (`block` frames before the device has asked) and
@@ -1958,6 +2011,7 @@ impl Feeder {
             if self.rendered >= u64::from(self.rate / 4) {
                 let load = self.busy.as_secs_f64() * f64::from(self.rate) / self.rendered as f64;
                 self.shared.load.store((load as f32).to_bits(), Ordering::Relaxed);
+                self.measured = Some(load);
                 (self.busy, self.rendered) = (Duration::ZERO, 0);
             }
             if let Ok(mut t) = self.shared.tracks.lock() {
@@ -2012,8 +2066,14 @@ impl FeedThread {
                 let stop = stop.clone();
                 move || {
                     raise_feeder_priority();
+                    let mut overload = Overload::default();
                     while !stop.load(Ordering::Acquire) {
                         feeder.fill(0);
+                        match feeder.measured.take().and_then(|load| overload.measure(load, SAFE_OVERLOADS.load(Ordering::Relaxed))) {
+                            Some(true) => lower_priority(),
+                            Some(false) => raise_priority(),
+                            None => {}
+                        }
                         std::thread::park_timeout(Duration::from_millis(5));
                     }
                 }
@@ -2049,6 +2109,28 @@ pub fn raise_priority() {
     if !HEADLESS.load(Ordering::Acquire) && crate::mix_threads::high_priority() {
         request_high_priority();
     }
+}
+
+/// The calling thread back to normal priority while the mix cannot keep up (`Overload`).
+fn lower_priority() {
+    if HEADLESS.load(Ordering::Acquire) || !crate::mix_threads::high_priority() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_NORMAL};
+        // SAFETY: changes the calling thread's own priority.
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    // SAFETY: changes the calling thread's own QoS class.
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_DEFAULT, 0);
+    }
+    #[cfg(target_os = "linux")]
+    crate::rt::step_down(crate::rt::tid());
 }
 
 /// The thread of a plugin's bridge process that processes (`crate::plugin_bridge`): the mixer waits for it.
@@ -4441,6 +4523,9 @@ mod tests {
     fn the_margin_is_a_block_from_3_to_6_ms() {
         assert_eq!([64, 128, 256, 512, 2048].map(|b| margin(b, 44100)), [132, 132, 256, 264, 264]);
         assert_eq!([64, 128, 256, 512].map(|b| margin(b, 96000)), [288, 288, 288, 512]);
+        assert_eq!([64, 512, 2048].map(|b| margin_with(IN_SWITCH, b, 44100)), [0, 0, 0], "nothing beyond the block");
+        assert_eq!([64, 512, 2048].map(|b| margin_with(TRIPLE, b, 44100)), [196, 776, 2312], "a block more");
+        assert_eq!(margin_with(IN_SWITCH | TRIPLE, 512, 44100), 512);
     }
 
     /// When the device asks for a block, the queue holds that block and the margin, and less than one tick more
@@ -6119,4 +6204,23 @@ mod tests {
         transport.stop();
     }
 
+
+    #[test]
+    fn an_overloaded_feeder_steps_down_until_it_is_calm() {
+        let mut o = Overload::default();
+        assert_eq!(o.measure(0.9, true), None);
+        assert_eq!(o.measure(1.2, false), None, "switched off");
+        assert_eq!(o.measure(1.2, true), Some(true));
+        assert_eq!(o.measure(1.2, true), None, "already down");
+        for _ in 0..19 {
+            assert_eq!(o.measure(0.5, true), None);
+        }
+        assert_eq!(o.measure(0.9, true), None, "busy again: the wait starts over");
+        for _ in 0..19 {
+            assert_eq!(o.measure(0.5, true), None);
+        }
+        assert_eq!(o.measure(0.5, true), Some(false));
+        assert_eq!(o.measure(1.0, true), Some(true));
+        assert_eq!(o.measure(1.0, false), Some(false), "switched off while down");
+    }
 }

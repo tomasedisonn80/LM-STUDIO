@@ -114,6 +114,7 @@ pub fn cover(w: usize, h: usize, px: &[u32], dw: usize, dh: usize) -> Vec<u32> {
 struct Held {
     name: String,
     image: Option<Image>,
+    page: Option<crate::html_wall::Page>,
     scaled: Option<Image>,
 }
 
@@ -128,7 +129,7 @@ pub fn forget() {
 
 /// Draws the applied theme's picture over `work` (the workspace right of the browser), covering it. False when the
 /// theme has none or it cannot be read: the plain colour shows.
-pub fn paint(ui: &mut Ui, work: Rect) -> bool {
+pub fn paint(ui: &mut Ui, s: &crate::app::State, work: Rect) -> bool {
     let Some(name) = ui.t.wallpaper.as_deref() else { return false };
     let k = ui.c.scale;
     let (dw, dh) = ((work.w * k).round().max(1.0) as usize, (work.h * k).round().max(1.0) as usize);
@@ -136,10 +137,16 @@ pub fn paint(ui: &mut Ui, work: Rect) -> bool {
         let mut held = held.borrow_mut();
         if held.as_ref().is_none_or(|h| h.name != name) {
             // Read once per name (a name still relative is the user folder's, where `current.flstheme` is).
-            let image = read(&resolve(name, crate::user_dir::theme_dir().as_deref()));
-            *held = Some(Held { name: name.to_string(), image, scaled: None });
+            let path = resolve(name, crate::user_dir::theme_dir().as_deref());
+            let page = if crate::html_wall::is_document(name) { crate::html_wall::read(&path) } else { None };
+            let image = if page.is_none() { read(&path) } else { None };
+            *held = Some(Held { name: name.to_string(), image, page, scaled: None });
         }
         let h = held.as_mut().expect("just set");
+        if let Some(page) = &h.page {
+            page.paint(ui, work, &crate::html_wall::Facts::now(s));
+            return true;
+        }
         let Some((w, ht, px)) = &h.image else { return false };
         if h.scaled.as_ref().is_none_or(|s| (s.0, s.1) != (dw, dh)) {
             h.scaled = Some((dw, dh, cover(*w, *ht, px, dw, dh)));
@@ -152,13 +159,13 @@ pub fn paint(ui: &mut Ui, work: Rect) -> bool {
 
 /// VIEW ▸ Background ▸ (spec: ui/menu-submenus.md §3): Set image wallpaper... picks a PNG or JPEG for the applied
 /// theme's workspace picture; Set background color... ▸ lists the colours of the mixer's Change color... and makes one
-/// the plain workspace (`BackMode` 1, `BackColor`), Default showing the theme's picture again. The HTML document stays
-/// greyed (Lemon Studio draws no HTML).
+/// the plain workspace (`BackMode` 1, `BackColor`), Default showing the theme's picture again. Set dynamic wallpaper / HTML
+/// document... picks a page (`crate::html_wall`).
 pub fn items(_: &crate::app::State) -> Vec<crate::playlist::PItem> {
     use crate::playlist::{Cmd, PItem};
     vec![
         PItem::new("Set image wallpaper...", Cmd::Wallpaper),
-        PItem::new("Set dynamic wallpaper / HTML document...", Cmd::Nothing).off(),
+        PItem::new("Set dynamic wallpaper / HTML document...", Cmd::WallpaperPage),
         PItem::sub("Set background color...", crate::mixer::color_items(Cmd::BackColor)),
     ]
 }
@@ -178,6 +185,26 @@ impl crate::app::App {
         let name = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
         let text = os_theme::fl::set_key(&self.theme_text(), "BackMode", "2");
         let text = os_theme::fl::set_key(&text, "BackPicFilename", &name.to_string_lossy());
+        self.theme_edit(text);
+        self.theme_store();
+        forget();
+        self.state.message = Some(os_lang::tr!("Wallpaper: {}", name.display()));
+    }
+
+    /// Set dynamic wallpaper / HTML document...: a file dialog for the page.
+    pub fn wallpaper_page_dialog(&mut self) {
+        let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Set dynamic wallpaper / HTML document", "wallpaper", crate::dialog::Then::WallpaperPage)
+            .filter("Document", &["html", "htm", "txt"])
+            .start(None);
+        self.file_dialog(dlg);
+    }
+
+    /// The applied theme shows page `path` over the workspace: `BackHTMLFileName`, with no picture named beside it.
+    pub fn set_wallpaper_page(&mut self, path: &Path) {
+        let name = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        let text = os_theme::fl::set_key(&self.theme_text(), "BackMode", "2");
+        let text = os_theme::fl::set_key(&text, "BackPicFilename", "");
+        let text = os_theme::fl::set_key(&text, "BackHTMLFileName", &name.to_string_lossy());
         self.theme_edit(text);
         self.theme_store();
         forget();
@@ -216,12 +243,40 @@ mod tests {
     fn set_image_wallpaper() {
         let mut app = crate::app::App::new(None);
         let items = items(&app.state);
-        assert_eq!(items.iter().map(|i| (i.label.to_string(), i.enabled)).collect::<Vec<_>>(), [("Set image wallpaper...".to_string(), true), ("Set dynamic wallpaper / HTML document...".to_string(), false), ("Set background color...".to_string(), true)]);
+        assert_eq!(items.iter().map(|i| (i.label.to_string(), i.enabled)).collect::<Vec<_>>(), [("Set image wallpaper...".to_string(), true), ("Set dynamic wallpaper / HTML document...".to_string(), true), ("Set background color...".to_string(), true)]);
         let pic = std::env::temp_dir().join("lemon-wall.png");
         app.set_wallpaper(&pic);
         let text = app.state.fl_text.clone().unwrap();
         assert_eq!(os_theme::fl::get_key(&text, "BackMode").as_deref(), Some("2"));
         assert_eq!(app.theme.colors.wallpaper.as_deref().map(PathBuf::from), Some(pic));
+    }
+
+    /// A page shows its own colours behind the windows, and an image picked afterwards takes its place.
+    #[test]
+    fn set_a_page_as_wallpaper() {
+        let dir = std::env::temp_dir().join(format!("lemon-page-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("wall.html");
+        std::fs::write(&file, "<body bgcolor='#123456' text=white><center><h1>{project} at {tempo}</h1><p>Lemon Studio {version}</p></center></body>").unwrap();
+        let mut app = crate::app::App::new(None);
+        app.set_wallpaper_page(&file);
+        assert_eq!(app.theme.colors.wallpaper.as_deref().map(PathBuf::from), Some(file));
+        if let Ok(mut c) = os_ui::Canvas::new(1280, 720, 1.0) {
+            app.state.z.clear();
+            app.paint(&mut c, None);
+            let mut px = vec![0u32; 1280 * 720];
+            c.copy_to_xrgb(&mut px);
+            if let Ok(out) = std::env::var("PAGE_PNG") {
+                std::fs::write(out, px.iter().flat_map(|p| p.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+            }
+            assert_eq!(px[680 * 1280 + 1240], 0x123456);
+            let below = crate::views::work_y(&app.state) as usize * 1280;
+            assert!(px[below..].contains(&0xffffff), "its text");
+        }
+        let pic = dir.join("p.png");
+        app.set_wallpaper(&pic);
+        assert_eq!(app.theme.colors.wallpaper.as_deref().map(PathBuf::from), Some(pic));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Set background color... ▸ a colour makes the workspace that plain colour; Default goes back to the picture mode.

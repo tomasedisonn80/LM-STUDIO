@@ -2581,6 +2581,11 @@ impl App {
                     self.set_wallpaper(&p);
                 }
             }
+            Then::WallpaperPage => {
+                if let Some(p) = file {
+                    self.set_wallpaper_page(&p);
+                }
+            }
             Then::ArpPattern => {
                 if let Some(p) = file {
                     self.arp_command(crate::arpeggiate::ACmd::Pattern(Some(p)));

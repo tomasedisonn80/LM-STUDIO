@@ -71,6 +71,8 @@ pub enum Then {
     LoadTheme,
     /// VIEW ▸ Background ▸ Set image wallpaper... (`App::set_wallpaper`).
     Wallpaper,
+    /// VIEW ▸ Background ▸ Set dynamic wallpaper / HTML document... (`App::set_wallpaper_page`).
+    WallpaperPage,
     /// The Arpeggiate dialog's folder button (spec: ui/piano-arpeggiate.md §1).
     ArpPattern,
     /// The Quantize dialog's folder button (spec: ui/piano-quantize.md §1).
