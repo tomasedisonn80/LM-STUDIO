@@ -1,6 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Two small Audio Units standing in for Apple's library, so the host is tested where there is none: "Gain", an
 //! effect (input times `GAIN`, plus a tenth of its side-chain), and "Beep", an instrument (each held key adds its
 //! velocity to a constant, half of that on a second output).
