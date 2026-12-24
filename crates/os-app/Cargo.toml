@@ -128,6 +128,10 @@ rustls-native-certs = "0.8"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
 tempfile = "3"
+# The video export (`video_export`): H.264 in pure Rust, and the spectrum it draws.
+rusty_h264-encoder = "1"
+rusty_h264-common = { version = "1", default-features = false }
+rustfft = "6"
 url = "2"
 zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
 

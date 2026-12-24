@@ -23,16 +23,20 @@ pub fn paint(c: &mut Canvas, t: &os_theme::Palette, hover: bool) {
 
 impl App {
     /// A press while the window takes no input (`App::loading`): Escape, or a click on the Abort button, aborts a
-    /// running export. True when it did.
+    /// running export or video. True when it did.
     pub fn loading_press(&mut self, escape: bool) -> bool {
-        if self.state.session.export.is_none() {
+        let stop = self.state.session.zipping.as_ref().and_then(|z| z.stop.clone());
+        if self.state.session.export.is_none() && stop.is_none() {
             return false;
         }
         let (x, y) = self.mouse;
         if !escape && !button_rect(self.state.screen).contains(x, y) {
             return false;
         }
-        self.cancel_export();
+        match stop {
+            Some(stop) => stop.store(true, std::sync::atomic::Ordering::Relaxed),
+            None => self.cancel_export(),
+        }
         true
     }
 }

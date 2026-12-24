@@ -35,6 +35,8 @@ pub struct Zipping {
     pub name: String,
     pub done: Arc<AtomicU64>,
     pub total: Arc<AtomicU64>,
+    /// Set to stop the job, where it can be stopped.
+    pub stop: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub enum Job {
     Export,
     /// The project's samples copied into a folder.
     Copy,
+    /// The song's video drawn and written.
+    Video,
 }
 
 impl Job {
@@ -51,6 +55,7 @@ impl Job {
             Self::Import => "Unzipping project",
             Self::Export => "Zipping project",
             Self::Copy => "Copying project data files",
+            Self::Video => "Exporting video (Esc to cancel)",
         }
     }
 }
@@ -60,6 +65,8 @@ pub enum Done {
     Unzipped { project: PathBuf, approved: Option<Box<OpenBaseline>> },
     /// The zip written, how many samples it holds, and the samples not found (not in it).
     Zipped { zip: PathBuf, samples: usize, missing: Vec<String> },
+    /// The video written.
+    Video(PathBuf),
     /// The samples copied into `dir`, how many, and the samples not found.
     Copied { dir: PathBuf, samples: usize, missing: Vec<String> },
 }

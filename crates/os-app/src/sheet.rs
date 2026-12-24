@@ -169,6 +169,8 @@ pub enum Purpose {
     NotePalette,
     /// The browser's Add a tag and Edit tags (`crate::browser_tags`).
     Tags(crate::browser_tags::Work),
+    /// FILE ▸ Export video... (`crate::video_export`).
+    Video,
     /// The Riff machine (`crate::riff_machine`).
     Riff(Box<crate::riff_machine::Place>),
 }
@@ -359,7 +361,7 @@ impl App {
             SHit::Random => s.randomize(),
             SHit::Extra(i) => match s.purpose {
                 Purpose::Riff(_) => crate::riff_machine::extra(s, i),
-                Purpose::Automation(_) | Purpose::NotePalette | Purpose::Tags(_) => {}
+                Purpose::Automation(_) | Purpose::NotePalette | Purpose::Tags(_) | Purpose::Video => {}
             },
             SHit::Item(i) => {
                 let page = s.page;
@@ -474,7 +476,7 @@ impl App {
         let Some(s) = self.sheet() else { return };
         match s.purpose {
             Purpose::Automation(_) => s.preview = crate::auto_tools::preview(s),
-            Purpose::NotePalette | Purpose::Tags(_) => {}
+            Purpose::NotePalette | Purpose::Tags(_) | Purpose::Video => {}
             Purpose::Riff(_) => {
                 let f = s.clone();
                 if let Purpose::Riff(place) = &f.purpose {
@@ -491,6 +493,11 @@ impl App {
             Purpose::Tags(w) => {
                 if accept {
                     crate::browser_tags::accept(self, &s, w);
+                }
+            }
+            Purpose::Video => {
+                if accept {
+                    crate::video_export::accept(self, &s);
                 }
             }
             Purpose::NotePalette => {

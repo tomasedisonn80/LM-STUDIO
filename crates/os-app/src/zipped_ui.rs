@@ -17,8 +17,8 @@ use crate::dialog::{spans, Kind, Then};
 #[allow(unused_imports)]
 use crate::zipped::*;
 
-/// Starts `job` on a thread of its own, behind the panel.
-fn run(app: &mut App, kind: Job, file: &Path, job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static) {
+/// Starts `job` on a thread of its own, behind the panel; `stop` is set when it should stop.
+pub(crate) fn run(app: &mut App, kind: Job, file: &Path, stop: Option<Arc<std::sync::atomic::AtomicBool>>, job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static) {
     let (tx, rx) = channel();
     let (done, total) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
     let (d, t) = (done.clone(), total.clone());
@@ -30,7 +30,7 @@ fn run(app: &mut App, kind: Job, file: &Path, job: impl FnOnce(&AtomicU64, &Atom
         return;
     }
     let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    app.state.session.zipping = Some(Zipping { rx, job: kind, name, done, total });
+    app.state.session.zipping = Some(Zipping { rx, job: kind, name, done, total, stop });
     app.invalidate();
 }
 
@@ -49,7 +49,7 @@ pub fn import(app: &mut App, zip: PathBuf) {
     }));
     let fallback = crate::user_dir::theme_dir().map(|d| d.join(UNZIP_DIR));
     let z = zip.clone();
-    run(app, Job::Import, &zip, move |done, total| {
+    run(app, Job::Import, &zip, None, move |done, total| {
         unzip(&z, fallback.as_deref(), done, total).map(|project| Done::Unzipped { project, approved })
     });
 }
@@ -111,7 +111,7 @@ pub fn export(app: &mut App, zip: PathBuf) {
         }
     };
     let z = zip.clone();
-    run(app, Job::Export, &zip, move |done, total| {
+    run(app, Job::Export, &zip, None, move |done, total| {
         write_zip(&z, &flp, &pack, done, total)?;
         Ok(Done::Zipped { zip: z, samples: pack.files.len(), missing: pack.missing })
     });
@@ -137,7 +137,7 @@ pub fn export_data(app: &mut App, root: &Path) {
         }
     };
     let d = dir.clone();
-    run(app, Job::Copy, &dir, move |done, total| {
+    run(app, Job::Copy, &dir, None, move |done, total| {
         let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
         total.store(pack.files.iter().map(|(p, _)| size(p)).sum(), Ordering::Relaxed);
         for (from, name) in &pack.files {
@@ -195,6 +195,8 @@ pub fn tick(app: &mut App) {
             app.state.message = Some(os_lang::tr!("Exported {} samples to {}", samples, dir.display()));
             tell_missing(app, "Samples not copied", &z.name, missing);
         }
+        Ok(Done::Video(file)) => app.state.message = Some(os_lang::tr!("Exported {}", file.display())),
+        Err(e) if e == crate::export::CANCELLED => app.state.message = Some(e),
         Err(e) => {
             let what = if z.job == Job::Import { "Could not open " } else { "Could not write " };
             app.tell(Kind::Warning, z.job.title(), spans(&[what, &z.name, &format!(": {e}")]));
@@ -208,6 +210,9 @@ pub fn paint(c: &mut os_ui::Canvas, t: &os_theme::Palette, z: &Zipping) {
     let total = z.total.load(Ordering::Relaxed);
     let p = if total == 0 { 0.0 } else { (z.done.load(Ordering::Relaxed) as f64 / total as f64).min(1.0) as f32 };
     crate::loading_ui::panel(c, t, z.job.title(), &format!("{}   {:.0} %", z.name, p * 100.0), p);
+    if z.stop.is_some() {
+        crate::export_abort::paint(c, t, false);
+    }
 }
 
 #[cfg(test)]

@@ -2649,6 +2649,11 @@ impl App {
                     crate::zipped_ui::export(self, p);
                 }
             }
+            Then::ExportVideo(spec) => {
+                if let Some(p) = file {
+                    crate::video_export::start(self, *spec, p);
+                }
+            }
             Then::BackupZip(every) => {
                 if let Some(p) = file {
                     crate::backup_zip::folder_chosen(self, &p, every);
@@ -11676,6 +11681,7 @@ impl App {
             // Theme import (spec: ui/flstheme.md): pick a .flstheme, starting in FL's theme folder when installed.
             MenuCmd::Settings(tab) => self.open_settings(tab),
             MenuCmd::ExportZip => crate::zipped_ui::export_dialog(self),
+            MenuCmd::ExportVideo => crate::video_export::open(self),
             MenuCmd::BackUp => crate::backup_zip::save(self),
             MenuCmd::Bones(data) => crate::bones::choose(self, data),
             MenuCmd::ExportGroups => crate::group_export::ask_folder(self),

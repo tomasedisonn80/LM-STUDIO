@@ -1252,6 +1252,8 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   ordered-stream 0.2.0 (MIT OR Apache-2.0)
   ordermap 1.2.2 (Apache-2.0 OR MIT)
   owned_ttf_parser 0.25.1 (Apache-2.0)
+  oxideav-aac 0.2.0 (MIT)
+  oxideav-core 0.1.44 (MIT)
   parking 2.2.1 (Apache-2.0 OR MIT)
   parking_lot 0.12.5 (MIT OR Apache-2.0)
   parking_lot_core 0.9.12 (MIT OR Apache-2.0)
@@ -1282,6 +1284,7 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   powerfmt 0.2.1 (MIT OR Apache-2.0)
   ppv-lite86 0.2.21 (MIT OR Apache-2.0)
   prettyplease 0.2.37 (MIT OR Apache-2.0)
+  primal-check 0.3.4 (MIT OR Apache-2.0)
   proc-macro-crate 3.5.0 (MIT OR Apache-2.0)
   proc-macro-utils 0.10.0 (MIT OR Apache-2.0)
   proc-macro2 1.0.107 (MIT OR Apache-2.0)
@@ -1326,6 +1329,7 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   rustc-hash 1.1.0 (Apache-2.0 OR MIT)
   rustc-hash 2.1.3 (Apache-2.0 OR MIT)
   rustc_version 0.4.1 (MIT OR Apache-2.0)
+  rustfft 6.4.1 (MIT OR Apache-2.0)
   rustix 0.38.44 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   rustix 1.1.5 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
   rustls 0.23.46 (Apache-2.0 OR ISC OR MIT)
@@ -1353,8 +1357,12 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   rustpython-vm 0.6.0 (MIT)
   rustpython-wtf8 0.6.0 (MIT)
   rustversion 1.0.23 (MIT OR Apache-2.0)
+  rusty_h264-accel 1.0.0 (BSD-2-Clause)
+  rusty_h264-common 1.0.0 (BSD-2-Clause)
+  rusty_h264-encoder 1.0.0 (BSD-2-Clause)
   rustyline 18.0.1 (MIT)
   ryu 1.0.23 (Apache-2.0 OR BSL-1.0)
+  safe_arch 0.7.4 (Zlib OR Apache-2.0 OR MIT)
   salsa20 0.11.0 (MIT OR Apache-2.0)
   same-file 1.0.6 (Unlicense OR MIT)
   schannel 0.1.30 (MIT)
@@ -1395,6 +1403,7 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   stable_deref_trait 1.2.1 (MIT OR Apache-2.0)
   stacker 0.1.25 (MIT OR Apache-2.0)
   static_assertions 1.1.0 (MIT OR Apache-2.0)
+  strength_reduce 0.2.4 (MIT OR Apache-2.0)
   strict-num 0.1.1 (MIT)
   strum 0.28.0 (MIT)
   strum_macros 0.28.0 (MIT)
@@ -1445,6 +1454,7 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   tracing 0.1.44 (MIT)
   tracing-attributes 0.1.31 (MIT)
   tracing-core 0.1.36 (MIT)
+  transpose 0.2.3 (MIT OR Apache-2.0)
   ttf-parser 0.25.1 (MIT OR Apache-2.0)
   twox-hash 2.1.5 (MIT)
   typed-path 0.13.0 (MIT OR Apache-2.0)
@@ -1495,6 +1505,7 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   web-sys 0.3.106 (MIT OR Apache-2.0)
   web-time 1.1.0 (MIT OR Apache-2.0)
   which 8.0.7 (MIT)
+  wide 0.7.33 (Zlib OR Apache-2.0 OR MIT)
   wide 1.8.0 (Zlib OR Apache-2.0 OR MIT)
   widestring 1.2.1 (MIT OR Apache-2.0)
   winapi 0.3.9 (MIT OR Apache-2.0)
@@ -3409,6 +3420,32 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
+--- BSD 2-Clause "Simplified" License: rusty_h264-accel 1.0.0
+
+Copyright (c) 2013, Cisco Systems
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 --- BSD 2-Clause "Simplified" License: arrayref 0.3.9
 
 Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>
@@ -3437,6 +3474,20 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+--- BSD 2-Clause "Simplified" License: rusty_h264-common 1.0.0,
+    rusty_h264-encoder 1.0.0
+
+Copyright (c) <year> <owner>
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 --- BSD 2-Clause with views sentence: result-like-derive 0.5.1,
@@ -6385,8 +6436,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
---- MIT License: unicode_names2 1.3.0, unicode_names2 3.1.0,
-    unicode_names2_generator 1.3.0, unicode_names2_generator 3.1.0
+--- MIT License: primal-check 0.3.4, unicode_names2 1.3.0,
+    unicode_names2 3.1.0, unicode_names2_generator 1.3.0,
+    unicode_names2_generator 3.1.0
 
 Copyright (c) 2014 Huon Wilson
 
@@ -6724,6 +6776,29 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+
+--- MIT License: rustfft 6.4.1, strength_reduce 0.2.4
+
+Copyright (c) 2015 The RustFFT Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 
 --- MIT License: optional 0.5.0
@@ -8799,6 +8874,35 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 
+--- MIT License: transpose 0.2.3
+
+Copyright (c) 2022 The transpose Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
 --- MIT License: strict-num 0.1.1
 
 Copyright (c) 2022 Yevhenii Reizner
@@ -10488,6 +10592,19 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+--- MIT License: safe_arch 0.7.4
+
+MIT License
+
+Copyright (c) 2023 Daniel "Lokathor" Gee.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
 --- MIT License: tiny-xlib 0.2.5
 
 MIT License
@@ -10687,6 +10804,31 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+--- MIT License: oxideav-aac 0.2.0, oxideav-core 0.1.44
+
+MIT License
+
+Copyright (c) 2026 Karpelès Lab Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
 --- MIT License: vst3-com-macros-support 0.2.0, vst3-com-macros 0.2.0,
     anymap3 1.1.0, bitflagset 0.0.4, blake2b_simd 1.0.5, blake2s_simd 1.0.5,
     block2 0.5.1, block2 0.6.2, cesu8 1.1.0, chrono 0.4.45, dasp 0.11.0,
@@ -10711,7 +10853,7 @@ SOFTWARE.
     rustpython-ruff_python_parser 0.16.5, rustpython-ruff_python_trivia 0.16.5,
     rustpython-ruff_source_file 0.16.5, rustpython-ruff_text_size 0.16.5,
     rustpython-stdlib 0.6.0, rustpython-unicode 0.6.0, rustpython-vm 0.6.0,
-    rustpython-wtf8 0.6.0, winapi-i686-pc-windows-gnu 0.4.0,
+    rustpython-wtf8 0.6.0, wide 0.7.33, winapi-i686-pc-windows-gnu 0.4.0,
     winapi-x86_64-pc-windows-gnu 0.4.0, windows-collections 0.3.2,
     windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2,
     windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1,

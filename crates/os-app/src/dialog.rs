@@ -88,6 +88,8 @@ pub enum Then {
     RecoverSlicex(u32),
     /// FILE ▸ Export ▸ Zipped loop package...: the zip file (`crate::zipped`).
     ExportZip,
+    /// FILE ▸ Export video...: the file (`crate::video_export`).
+    ExportVideo(Box<crate::video_export::Spec>),
     /// The folder for zipped backups; `true`: for the check in the settings (`crate::backup_zip`).
     BackupZip(bool),
     /// FILE ▸ Export project bones... (false) and Export project data files... (true): the folder (`crate::bones`).

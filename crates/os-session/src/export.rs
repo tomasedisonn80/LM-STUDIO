@@ -605,15 +605,7 @@ fn encode(batch: &mut Batch, o: &Options, f: usize, path: &Path, audio: &[f32], 
             }
         }
         OGG => ogg_bytes(audio, ch, rate, o.ogg_kbps).map_err(err)?,
-        _ => {
-            // As MP3, up to 48 kHz.
-            if rate > 48000 {
-                let down = resample(audio, usize::from(ch), rate, 48000, o.points);
-                m4a_bytes(&down, ch, 48000, o.m4a_kbps).map_err(err)?
-            } else {
-                m4a_bytes(audio, ch, rate, o.m4a_kbps).map_err(err)?
-            }
-        }
+        _ => aac(audio, ch, rate, o.m4a_kbps, o.points).and_then(|a| crate::mp4::write(Some(&a), None)).map_err(err)?,
     };
     batch.stage(path, &bytes, o.create_new).map_err(|e| err(e.to_string()))
 }
@@ -829,14 +821,18 @@ fn ogg_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<Vec<u8>, St
     enc.finish().map_err(e)
 }
 
-/// `audio` as AAC-LC at an average `kbps`, for an MP4 file.
+/// `audio` as AAC-LC at an average `kbps`, for an MP4 file; as MP3, brought down to 48 kHz from higher rates
+/// (`points`: the resampling window).
 #[cfg(not(feature = "export-m4a"))]
-pub(crate) fn aac(_audio: &[f32], _ch: u16, _rate: u32, _kbps: u32) -> Result<crate::mp4::Audio, String> {
+pub fn aac(_audio: &[f32], _ch: u16, _rate: u32, _kbps: u32, _points: u32) -> Result<crate::mp4::Audio, String> {
     Err("M4A is not in this build".into())
 }
 
 #[cfg(feature = "export-m4a")]
-pub(crate) fn aac(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<crate::mp4::Audio, String> {
+pub fn aac(audio: &[f32], ch: u16, rate: u32, kbps: u32, points: u32) -> Result<crate::mp4::Audio, String> {
+    if rate > 48000 {
+        return aac(&resample(audio, usize::from(ch), rate, 48000, points), ch, 48000, kbps, points);
+    }
     use oxideav_aac::encoder::{EncoderConfig, StreamEncoder};
     // An access unit holds at most 6144 bits a channel, which limits low rates.
     let bitrate = (kbps * 1000).min(6 * rate * u32::from(ch));
@@ -855,10 +851,6 @@ pub(crate) fn aac(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<crate:
     Ok(crate::mp4::Audio { config, rate, channels: ch, bitrate, units, priming, frames: (audio.len() / usize::from(ch)) as u64 })
 }
 
-/// An M4A file (AAC-LC) at an average `kbps`.
-fn m4a_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<Vec<u8>, String> {
-    crate::mp4::write(Some(&aac(audio, ch, rate, kbps)?), None)
-}
 
 #[cfg(test)]
 mod tests {

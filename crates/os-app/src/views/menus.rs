@@ -41,6 +41,8 @@ pub enum MenuCmd {
     SaveAsTemplate,
     DeleteUnused,
     ExportZip,
+    /// FILE ▸ Export video... (`crate::video_export`).
+    ExportVideo,
     /// FILE ▸ Save and back up (`crate::backup_zip`).
     BackUp,
     /// FILE ▸ Export project bones... (false), Export project data files... (true) (`crate::bones`).
@@ -201,7 +203,7 @@ pub const FILE_EXPORT_MP3: usize = 14;
 pub const FILE_EXPORT_MIDI: usize = 15;
 /// FILE > Export zipped project...: the project and its samples in one .zip (`crate::zipped`).
 pub const EXPORT_ZIP_LABEL: &str = "Export zipped project...";
-pub const FILE_EXIT: usize = 23;
+pub const FILE_EXIT: usize = 24;
 /// OPTIONS > Theme settings (flat index: header counts).
 #[cfg(test)]
 pub const OPT_THEME: usize = 5;
@@ -266,6 +268,7 @@ const FILE: &[Item] = &[
     it("Export MP3...", "Shift+Ctrl+R").on(),
     it("Export MIDI...", "Shift+Ctrl+M").on(),
     it("Export all playlist track groups...", "").on().cmd(MenuCmd::ExportGroups),
+    it(crate::video_export::LABEL, "").on().cmd(MenuCmd::ExportVideo),
     it(EXPORT_ZIP_LABEL, "").on().cmd(MenuCmd::ExportZip),
     it(crate::bones::BONES_LABEL, "").on().cmd(MenuCmd::Bones(false)),
     it(crate::bones::DATA_LABEL, "").on().cmd(MenuCmd::Bones(true)),
