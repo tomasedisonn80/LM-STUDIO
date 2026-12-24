@@ -11,12 +11,15 @@
 # Run workflow with "dry run" builds and packages everything and signs the manifest, then keeps the lot as the run's
 # artifacts instead of publishing it.
 #
-# Each release has Lemon Studio for Windows (.exe), Linux (.AppImage) and macOS (Apple silicon .app, zipped), each
+# Each release has Lemon Studio for Windows (.exe), Linux (.AppImage) and macOS (.app for every Mac, zipped), each
 # carrying its updater, and Lemon Studio's plugins for other DAWs (VST3 and CLAP, a zip per platform). Beside them are
 # the installers for a first install (docs/installers.md): for Windows an .msi, for macOS a .dmg. The
 # updater never uses those: it replaces the program. The manifest
 # (nightly.json or stable.json) is signed with minisign: the repository secret MINISIGN_SECRET_KEY signs it, and the
 # repository variable MINISIGN_PUBLIC_KEY, built into the updater, checks it.
+#
+# The programs and installers are signed for Windows and macOS once the certificates' settings are there (docs/releasing.md,
+# "Signing the programs"); until then the steps that would do it pass over it.
 name: Release
 
 on:
@@ -164,12 +167,16 @@ jobs:
     strategy:
       fail-fast: ${{ !inputs.branch_preview }}
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.channel == 'beta' && inputs.beta_rebuild_platform == 'windows' && '[{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"}]' || needs.plan.outputs.channel == 'beta' && inputs.beta_rebuild_platform == 'macos-arm64-cross' && '[{"name":"macOS Apple silicon","os":"macos-15-intel","platform":"macos-aarch64"}]' || needs.plan.outputs.channel == 'beta' && format('[{{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"}},{{"name":"Linux","os":"ubuntu-22.04","platform":"linux-x86_64"}},{{"name":"macOS Apple silicon","os":"{0}","platform":"macos-aarch64"}},{{"name":"macOS Intel","os":"macos-15-intel","platform":"macos-x86_64"}}]', inputs.beta_rebuild_platform == 'all-macos-arm64-cross' && 'macos-15-intel' || 'macos-latest') || inputs.preview_source_run != '' && inputs.preview_platforms == 'macos' && '[{"name":"macOS","os":"macos-15-intel","platform":"macos-aarch64"}]' || inputs.preview_source_run != '' && '[{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"},{"name":"Linux","os":"ubuntu-22.04","platform":"linux-x86_64"}]' || '[{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"},{"name":"Linux","os":"ubuntu-22.04","platform":"linux-x86_64"},{"name":"macOS","os":"macos-latest","platform":"macos-aarch64"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.channel == 'beta' && inputs.beta_rebuild_platform == 'windows' && '[{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"}]' || needs.plan.outputs.channel == 'beta' && inputs.beta_rebuild_platform == 'macos-arm64-cross' && '[{"name":"macOS Apple silicon","os":"macos-15-intel","platform":"macos-aarch64"}]' || needs.plan.outputs.channel == 'beta' && format('[{{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"}},{{"name":"Linux","os":"ubuntu-22.04","platform":"linux-x86_64"}},{{"name":"macOS Apple silicon","os":"{0}","platform":"macos-aarch64"}},{{"name":"macOS Intel","os":"macos-15-intel","platform":"macos-x86_64"}}]', inputs.beta_rebuild_platform == 'all-macos-arm64-cross' && 'macos-15-intel' || 'macos-latest') || inputs.preview_source_run != '' && inputs.preview_platforms == 'macos' && '[{"name":"macOS","os":"macos-15-intel","platform":"macos-aarch64"}]' || inputs.preview_source_run != '' && '[{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"},{"name":"Linux","os":"ubuntu-22.04","platform":"linux-x86_64"}]' || '[{"name":"Windows","os":"windows-latest","platform":"windows-x86_64"},{"name":"Linux","os":"ubuntu-22.04","platform":"linux-x86_64"},{"name":"macOS","os":"macos-latest","platform":"macos-universal"}]') }}
     env:
       LEMON_CHANNEL: ${{ needs.plan.outputs.channel }}
       LEMON_VERSION: ${{ needs.plan.outputs.version }}
       LEMON_UPDATE_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
+      LEMON_RELEASES: https://github.com/${{ github.repository }}/releases
+      LEMON_UNIVERSAL: ${{ matrix.platform == 'macos-universal' && '1' || '' }}
       PLATFORM: ${{ matrix.platform }}
+      # Windows is signed through Azure's Artifact Signing, when the repository names an account.
+      SIGN_WINDOWS: ${{ startsWith(matrix.platform, 'windows') && vars.AZURE_SIGNING_ACCOUNT != '' && 'yes' || '' }}
       BETA_ARM_CROSS: ${{ needs.plan.outputs.channel == 'beta' && matrix.platform == 'macos-aarch64' && (inputs.beta_rebuild_platform == 'all-macos-arm64-cross' || inputs.beta_rebuild_platform == 'macos-arm64-cross') }}
     defaults:
       run:
@@ -181,7 +188,7 @@ jobs:
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config gcc-multilib g++-multilib xvfb libxkbcommon-x11-0 desktop-file-utils shared-mime-info
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -195,13 +202,14 @@ jobs:
         if: ${{ !inputs.branch_preview }}
         run: cargo build --release --locked -p updater
 
-      # Windows: the 32-bit bridge's helper, built for 32-bit Windows, which Lemon Studio carries to run 32-bit
-      # plugins (crates/os-vst2/build.rs reads LEMON_BRIDGE32).
+      # The 32-bit bridge's helper, which runs 32-bit plugins: on Windows Lemon Studio carries it inside itself
+      # (crates/os-vst2/build.rs reads LEMON_BRIDGE32), on Linux the AppImage does (tools/package/appimage.sh).
       - name: Build the 32-bit bridge
-        if: runner.os == 'Windows'
+        if: runner.os != 'macOS'
         run: |
-          rustup target add i686-pc-windows-msvc
-          cargo build --release --locked -p lemonstudio-bridge --target i686-pc-windows-msvc
+          target=i686-unknown-linux-gnu; if [ "$RUNNER_OS" = Windows ]; then target=i686-pc-windows-msvc; fi
+          rustup target add "$target"
+          cargo build --release --locked -p lemonstudio-bridge --target "$target"
 
       - name: Build Lemon Studio
         run: |
@@ -245,7 +253,9 @@ jobs:
               fi
               tail -12 "$log"
             else
-              if [ "$RUNNER_ARCH" = ARM64 ]; then
+              if [ -n "$LEMON_UNIVERSAL" ]; then
+                rustup target add aarch64-apple-darwin x86_64-apple-darwin
+              elif [ "$RUNNER_ARCH" = ARM64 ]; then
                 # The Intel build it carries for plugins made for Intel Macs only (os_session::plugin_bridge).
                 rustup target add x86_64-apple-darwin
                 cargo build --release --locked -p lemonstudio --target x86_64-apple-darwin
@@ -273,60 +283,157 @@ jobs:
           fi
 
       - name: Build the plugins
-        if: inputs.preview_source_run == '' && needs.plan.outputs.channel != 'beta'
+        if: inputs.preview_source_run == '' && (needs.plan.outputs.channel != 'beta' || runner.os == 'Windows')
         run: cargo run --release --locked -p bundle-plugins
 
       # A fixed version: WiX 7 asks everyone building with it to accept its maintainers' licence (docs/installers.md).
       - name: Install WiX
-        if: runner.os == 'Windows' && !inputs.branch_preview && needs.plan.outputs.channel != 'beta'
+        if: runner.os == 'Windows' && (!inputs.branch_preview || needs.plan.outputs.channel == 'beta')
         run: |
           dotnet tool install --global wix --version 6.0.2
           export PATH="$PATH:$HOME/.dotnet/tools"
           cygpath -w "$HOME/.dotnet/tools" >>"$GITHUB_PATH"
           wix extension add -g WixToolset.Util.wixext/6.0.2
 
+      # Everything a certificate signs, in one folder: signed there, and packed from there.
+      - name: Collect the programs
+        run: |
+          set -euo pipefail
+          channel=$LEMON_CHANNEL
+          if [ "${{ inputs.branch_preview }}" = true ] && [ "$channel" != beta ]; then channel=preview; fi
+          program=LemonStudio; app="Lemon Studio"
+          if [ "$channel" = nightly ]; then program=LemonStudioNightly; app="Lemon Studio Nightly"; fi
+          # The version in the plugins' folder is for people who unzip two of them.
+          plugins="plugins/LemonStudio-Plugins-$LEMON_VERSION"
+          mkdir -p dist sign "$plugins/VST3" "$plugins/CLAP"
+          { echo "CHANNEL=$channel"; echo "PROGRAM=$program"; echo "APP=$app"; echo "PLUGINS=$plugins"; } >>"$GITHUB_ENV"
+          case "$RUNNER_OS" in
+            # No version in the program's name: an update replaces the file in place, so shortcuts to it never break.
+            Windows) cp target/release/lemonstudio.exe "sign/$program.exe" ;;
+            macOS) ditto "target/bundled/$app.app" "sign/$app.app" ;;
+          esac
+          for kind in vst3 clap; do
+            folder=$(echo "$kind" | tr a-z A-Z)
+            for b in target/bundled/*."$kind"; do
+              if [ -e "$b" ]; then cp -R "$b" "$plugins/$folder/"; fi
+            done
+          done
+          cp tools/package/plugins-readme.txt "$plugins/README.txt"
+          cp LICENSE THIRD-PARTY-NOTICES.txt "$plugins/"
+
+      - name: Sign the programs (macOS)
+        if: runner.os == 'macOS'
+        env: &apple
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          bash tools/package/macos/sign.sh "sign/$APP.app"
+          # A folder each: a plugin's two bundles are told apart by more than their names there.
+          for folder in "$PLUGINS/VST3" "$PLUGINS/CLAP"; do
+            bundles=("$folder"/*)
+            if [ "${#bundles[@]}" -gt 0 ]; then bash tools/package/macos/sign.sh "${bundles[@]}"; fi
+          done
+
+      - name: Sign the program (Windows)
+        if: env.SIGN_WINDOWS != ''
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\sign
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
       - name: Package
         run: |
           set -euo pipefail
           v=$LEMON_VERSION
-          # No version in the program's name: an update replaces the file in place, so shortcuts to it never break.
-          channel=$LEMON_CHANNEL
-          if [ "${{ inputs.branch_preview }}" = true ]; then channel=preview; fi
-          program=LemonStudio; [ "$channel" = nightly ] && program=LemonStudioNightly
-          mkdir -p dist "plugins/LemonStudio-Plugins-$v/VST3" "plugins/LemonStudio-Plugins-$v/CLAP"
           case "$RUNNER_OS" in
             Windows)
-              cp target/release/lemonstudio.exe "dist/$program.exe"
+              cp "sign/$PROGRAM.exe" "dist/$PROGRAM.exe"
               ;;
             Linux)
               bash tools/package/linux/appimagetool.sh "$RUNNER_TEMP/appimagetool"
               APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
-                bash tools/package/appimage.sh target/release/lemonstudio "$v" "dist/$program.AppImage" "$channel"
+                LEMON_BRIDGE32=target/i686-unknown-linux-gnu/release/lemonstudio-bridge \
+                bash tools/package/appimage.sh target/release/lemonstudio "$v" "dist/$PROGRAM.AppImage" "$CHANNEL"
               ;;
             macOS)
-              app="Lemon Studio"; [ "$channel" = nightly ] && app="Lemon Studio Nightly"
-              ditto -c -k --keepParent "target/bundled/$app.app" "dist/LemonStudio-$v-$PLATFORM.zip"
+              ditto -c -k --keepParent "sign/$APP.app" "dist/LemonStudio-$v-$PLATFORM.zip"
               ;;
           esac
-          if [ -n "${{ needs.plan.outputs.source_sha }}" ] || [ "$LEMON_CHANNEL" = beta ]; then exit 0; fi
-          p="plugins/LemonStudio-Plugins-$v"
-          for b in target/bundled/*.vst3; do cp -R "$b" "$p/VST3/"; done
-          for b in target/bundled/*.clap; do cp -R "$b" "$p/CLAP/"; done
-          cp tools/package/plugins-readme.txt "$p/README.txt"
-          cp LICENSE THIRD-PARTY-NOTICES.txt "$p/"
-          case "$RUNNER_OS" in
-            Windows) (cd plugins && 7z a -tzip -r "../dist/LemonStudio-Plugins-$v-$PLATFORM.zip" "LemonStudio-Plugins-$v" >/dev/null) ;;
-            macOS) ditto -c -k --keepParent "$p" "dist/LemonStudio-Plugins-$v-$PLATFORM.zip" ;;
-            *) (cd plugins && zip -qry "../dist/LemonStudio-Plugins-$v-$PLATFORM.zip" "LemonStudio-Plugins-$v") ;;
-          esac
-          # The installers, for a first install. Windows': the program and the plugins, which it offers to install.
-          if [ "${{ inputs.branch_preview }}" != true ]; then
+          if [ -n "${{ needs.plan.outputs.source_sha }}" ]; then exit 0; fi
+          if [ "$CHANNEL" != beta ]; then
             case "$RUNNER_OS" in
-              Windows) bash tools/package/windows/build.sh "dist/$program.exe" "$v" "$LEMON_CHANNEL" "$p" dist ;;
-              macOS) bash tools/package/dmg.sh "target/bundled/$app.app" "dist/$program.dmg" "$LEMON_CHANNEL" ;;
+              Windows) (cd plugins && 7z a -tzip -r "../dist/LemonStudio-Plugins-$v-$PLATFORM.zip" "LemonStudio-Plugins-$v" >/dev/null) ;;
+              macOS) ditto -c -k --keepParent "$PLUGINS" "dist/LemonStudio-Plugins-$v-$PLATFORM.zip" ;;
+              *) (cd plugins && zip -qry "../dist/LemonStudio-Plugins-$v-$PLATFORM.zip" "LemonStudio-Plugins-$v") ;;
+            esac
+          fi
+          # The installers, for a first install. Windows': the program and the plugins, which it offers to install. A beta
+          # has a disk image for each kind of Mac.
+          if [ "$CHANNEL" != preview ]; then
+            dmg=$PROGRAM; if [ "$CHANNEL" = beta ]; then dmg="$PROGRAM-$PLATFORM"; fi
+            case "$RUNNER_OS" in
+              Windows) bash tools/package/windows/build.sh "dist/$PROGRAM.exe" "$v" "$CHANNEL" "$PLUGINS" dist ;;
+              macOS) bash tools/package/dmg.sh "sign/$APP.app" "dist/$dmg.dmg" "$CHANNEL" ;;
             esac
           fi
           ls -l dist
+
+      - name: Sign the disk image (macOS)
+        if: runner.os == 'macOS' && inputs.preview_source_run == ''
+        env: *apple
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for dmg in dist/*.dmg; do bash tools/package/macos/sign.sh "$dmg"; done
+
+      - name: Sign the installer (Windows)
+        if: env.SIGN_WINDOWS != ''
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # The very files people get, installed and run here (docs/installers.md). A nightly's Windows installer has other
+      # names than the test looks for; installers.yml tests the same installer as a beta.
+      - name: Install and run the installer (Windows)
+        if: runner.os == 'Windows' && inputs.preview_source_run == '' && env.CHANNEL != 'nightly' && env.CHANNEL != 'preview'
+        shell: pwsh
+        run: tools/package/windows/test.ps1 -Msi "dist/$env:PROGRAM.msi" -Newer "dist/$env:PROGRAM.msi"
+
+      - name: Install and run the disk image (macOS)
+        if: runner.os == 'macOS' && inputs.preview_source_run == '' && env.CHANNEL != 'preview'
+        run: |
+          set -euo pipefail
+          arch=universal
+          case "$PLATFORM" in macos-aarch64) arch=arm64 ;; macos-x86_64) arch=x86_64 ;; esac
+          for dmg in dist/*.dmg; do bash tools/package/macos/test.sh "$dmg" "$arch"; done
+
+      - name: Run the AppImage (Linux)
+        if: runner.os == 'Linux' && inputs.preview_source_run == '' && env.CHANNEL != 'nightly' && env.CHANNEL != 'preview'
+        run: bash tools/package/linux/test.sh "dist/$PROGRAM.AppImage"
 
       - name: Verify the packaged beta executable
         if: needs.plan.outputs.channel == 'beta'
@@ -494,6 +601,10 @@ jobs:
           test "${#arm[@]}" -eq 1 && test "${#intel[@]}" -eq 1
           packages=(LemonStudio.AppImage LemonStudio.exe "${arm[0]}" "${intel[0]}")
           for package in "${packages[@]}"; do test -s "$package"; done
+          # The installers: runs from before betas had them have none.
+          for package in LemonStudio.msi LemonStudio-macos-aarch64.dmg LemonStudio-macos-x86_64.dmg; do
+            if [ -s "$package" ]; then packages+=("$package"); fi
+          done
           sha256sum "${packages[@]}" > SHA256SUMS
           gh release upload "$tag" "${packages[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY"
 
@@ -571,9 +682,12 @@ jobs:
           printf '%s\n' "$MINISIGN_SECRET_KEY" >"$key"
           minisign -S -s "$key" -m "dist/$CHANNEL.json" -t "lemonstudio $CHANNEL $VERSION"
           rm -f "$key"
-          # The signature must check out against the key the updater was built with, or no installed copy could update.
-          public=$(printf '%s\n' "$MINISIGN_PUBLIC_KEY" | grep -v '^untrusted comment' | grep . | tail -n1)
-          minisign -V -P "$public" -m "dist/$CHANNEL.json"
+          # The signature must check out against a key the updater was built with, or no installed copy could update.
+          checked=false
+          while read -r public; do
+            if minisign -V -P "$public" -m "dist/$CHANNEL.json"; then checked=true; fi
+          done < <(printf '%s\n' "$MINISIGN_PUBLIC_KEY" | tr -d '\r' | grep -v '^untrusted comment' | grep .)
+          $checked
           cat "dist/$CHANNEL.json"
 
       - name: Keep the dry run's files

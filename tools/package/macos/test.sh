@@ -5,7 +5,7 @@
 
 # Installs Lemon Studio from its .dmg as a user would, runs it, and checks its parts (docs/installers.md):
 #
-#   tools/package/macos/test.sh <LemonStudio.dmg> <arm64|x86_64> [plugin...]
+#   tools/package/macos/test.sh <LemonStudio.dmg> <arm64|x86_64|universal> [plugin...]
 #
 # The plugins are files the installed copy has to load: one built for Intel, say. SHOTS names a folder for pictures of
 # the windows. The app goes to a folder of the test's own and is deleted at the end.
@@ -54,7 +54,9 @@ app="$work/Applications/$name"
 exe="$app/Contents/MacOS/lemonstudio"
 plist() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Contents/Info.plist"; }
 check "its signature" codesign --verify --deep --strict "$app"
-check "built for $arch" test "$(lipo -archs "$exe")" = "$arch"
+archs=$arch
+[ "$arch" = universal ] && archs="x86_64 arm64"
+check "built for $archs" test "$(lipo -archs "$exe" | tr ' ' '\n' | sort)" = "$(echo "$archs" | tr ' ' '\n' | sort)"
 check "a valid Info.plist" plutil -lint -s "$app/Contents/Info.plist"
 check "it opens .lemon files" test "$(plist UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0)" = lemon
 check "it opens .flp files" test "$(plist CFBundleDocumentTypes:0:CFBundleTypeExtensions:0)" = flp
@@ -64,7 +66,7 @@ check "it needs only macOS's libraries" libraries
 if [ "$arch" = arm64 ]; then
     check "it carries the Intel program" test "$(lipo -archs "$app/Contents/MacOS/lemonstudio-intel")" = x86_64
 fi
-if [ "$arch" = x86_64 ] || [ "$(uname -m)" = arm64 ]; then
+if [ "$arch" != arm64 ] || [ "$(uname -m)" = arm64 ]; then
     export OPENSTUDIO_USER_DIR=$work/user
     check "it says its version" "$exe" --version
     check "it has all its parts" "$exe" --check-install --online "$@"

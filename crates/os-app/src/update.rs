@@ -6,7 +6,7 @@
 //! releases (`crate::version`). A build from source never updates itself.
 //!
 //! The work is done by `lemonstudio-updater` (`tools/updater`), which the release build carries inside itself
-//! (`build.rs`, from `LEMON_UPDATER`). It is written to `<user folder>/Updates` and started from there, so it can
+//! (`build.rs`, from `LEMON_UPDATER`). It is written to `<cache folder>/Updates` and started from there, so it can
 //! replace the program it came from:
 //!
 //! 1. At start (General ▸ Updates ▸ Automatically check for updates), or from HELP ▸ Check for updates, it checks the
@@ -50,11 +50,11 @@ pub fn enabled() -> bool {
     matches!(CHANNEL, Some("stable" | "nightly")) && UPDATER.is_some()
 }
 
-/// `<user folder>/Updates/<channel>`: the updater, the download, the outcome of the last update. A folder per channel:
-/// a nightly and an alpha on one computer share the user folder, and must not take each other's download or report
-/// each other's update.
+/// `<cache folder>/Updates/<channel>`: the updater, the download, the outcome of the last update. A folder per channel:
+/// a nightly and an alpha on one computer share the folder, and must not take each other's download or report each
+/// other's update.
 fn folder() -> Option<PathBuf> {
-    Some(os_paths::user_file("Updates")?.join(CHANNEL?))
+    Some(os_paths::cache_dir()?.join("Updates").join(CHANNEL?))
 }
 
 /// What the update replaces: the program file on Windows, the AppImage on Linux, the `.app` on macOS. An error says
@@ -129,6 +129,8 @@ pub struct Found {
     pub page: String,
     /// The download, ready to install (None: not downloaded yet).
     pub staged: Option<PathBuf>,
+    /// The plugins for other DAWs, downloaded with it where they are installed (`crate::other_daws`).
+    pub plugins: Option<PathBuf>,
 }
 
 /// The updater's answers, as `App::update_tick` gets them.
@@ -143,6 +145,10 @@ pub enum Event {
     NoRelease,
     /// The channel has no build for this platform.
     Unsupported,
+    /// A newer build this copy can't install: its version, and the page to download it from.
+    Manual(String, String),
+    /// The plugins for other DAWs are installed.
+    PluginsInstalled,
     Failed(String),
 }
 
@@ -157,10 +163,13 @@ pub fn parse(line: &str) -> Option<Event> {
             notes: v.get("notes").and_then(|n| n.as_array()).map(|a| a.iter().filter_map(|l| l.as_str().map(String::from)).collect()).unwrap_or_default(),
             page: text("page"),
             staged: v.get("path").and_then(|p| p.as_str()).map(PathBuf::from),
+            plugins: v.get("plugins").and_then(|p| p.as_str()).map(PathBuf::from),
         }),
         "current" => Event::Current,
         "none" => Event::NoRelease,
         "unsupported" => Event::Unsupported,
+        "manual" => Event::Manual(text("version"), text("page")),
+        "installed" => Event::PluginsInstalled,
         "error" => Event::Failed(text("message")),
         _ => return None,
     })
@@ -170,6 +179,7 @@ pub fn parse(line: &str) -> Option<Event> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Install {
     pub staged: PathBuf,
+    pub plugins: Option<PathBuf>,
     pub version: String,
     /// Start Lemon Studio again afterwards (Install and restart; not when the closing was put off and happens later).
     pub relaunch: bool,
@@ -188,6 +198,10 @@ pub struct Updates {
     pub offer: Option<Found>,
     pub offer_due: bool,
     pub install: Option<Install>,
+    /// The plugins for other DAWs are being fetched.
+    pub plugins_asked: bool,
+    /// They are to be, once the updater is free.
+    pub plugins_due: bool,
 }
 
 impl Updates {
@@ -198,13 +212,28 @@ impl Updates {
 
     /// Starts the updater on a thread of its own: a check, and the download of a newer build when `download`.
     pub fn start(&mut self, download: bool) -> Result<(), String> {
+        let mut args: Vec<std::ffi::OsString> = vec![if download { "download" } else { "check" }.into(), "--current".into(), VERSION.into()];
+        if download {
+            args.extend(["--to".into(), folder().ok_or("no user folder")?.join("download").into()]);
+            if crate::other_daws::installed().is_some() {
+                args.push("--plugins".into());
+            }
+        }
+        self.run(args)
+    }
+
+    /// Downloads the plugins for other DAWs and installs them into their folders.
+    pub fn start_plugins(&mut self) -> Result<(), String> {
+        let (vst3, clap) = crate::other_daws::folders().ok_or("This system has no plugin folders.")?;
+        let to = folder().ok_or("no user folder")?.join("plugins");
+        self.run(vec!["plugins".into(), "--to".into(), to.into(), "--vst3".into(), vst3.into(), "--clap".into(), clap.into()])
+    }
+
+    fn run(&mut self, args: Vec<std::ffi::OsString>) -> Result<(), String> {
         let (Some(channel), true) = (CHANNEL, enabled()) else { return Err("This build doesn't update itself.".into()) };
         let exe = updater()?;
         let mut cmd = Command::new(exe);
-        cmd.args([if download { "download" } else { "check" }, "--channel", channel, "--current", VERSION]);
-        if download {
-            cmd.arg("--to").arg(folder().ok_or("no user folder")?.join("download"));
-        }
+        cmd.args(args).args(["--channel", channel]);
         if let Some(base) = std::env::var_os(BASE).filter(|b| !b.is_empty()) {
             cmd.arg("--base").arg(base);
         }
@@ -280,7 +309,8 @@ impl Updates {
         let told = outcome.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).map(|v| {
             let version = v.get("version").and_then(|x| x.as_str()).unwrap_or("").to_string();
             if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
-                (true, format!("Lemon Studio was updated to {version}."))
+                let left = v.get("message").and_then(|x| x.as_str()).filter(|m| !m.is_empty()).map(|m| format!(" {m}")).unwrap_or_default();
+                (true, format!("Lemon Studio was updated to {version}.{left}"))
             } else {
                 let why = v.get("message").and_then(|x| x.as_str()).unwrap_or("unknown error");
                 (false, format!("The update to Lemon Studio {version} could not be installed: {why}"))
@@ -327,6 +357,9 @@ fn apply(install: &Install) -> Result<(), String> {
     cmd.arg("apply").arg("--pid").arg(std::process::id().to_string());
     cmd.arg("--staged").arg(&install.staged).arg("--target").arg(&target);
     cmd.arg("--version").arg(&install.version).arg("--result").arg(&result);
+    if let (Some(from), Some((vst3, clap))) = (&install.plugins, crate::other_daws::installed()) {
+        cmd.arg("--plugins").arg(from).arg("--vst3").arg(vst3).arg("--clap").arg(clap);
+    }
     if install.relaunch {
         cmd.arg("--relaunch");
     }
@@ -442,28 +475,38 @@ impl crate::app::App {
                     self.updates.offer = Some(f);
                     self.updates.offer_due = true;
                 }
+                Event::PluginsInstalled => self.other_daws_installed(),
+                Event::Failed(m) if self.updates.plugins_asked => {
+                    self.updates.plugins_asked = false;
+                    self.show_msg(Msg::new(Kind::Error, crate::other_daws::TITLE, spans(&["The plugins could not be installed: ", &m]), &[Answer::Ok], Then::Nothing));
+                }
                 other => {
                     self.updates.install_when_staged = false;
                     self.updates.asked = false;
                     let channel = crate::version::releases();
+                    let manual = matches!(other, Event::Manual(..));
                     let text = match other {
                         Event::Current => format!("You have the newest version of Lemon Studio, {}.", crate::version::text()),
                         Event::NoRelease => format!("There is no {channel} release of Lemon Studio yet."),
                         Event::Unsupported => format!("The newest {channel} release of Lemon Studio has no build for this system yet."),
+                        Event::Manual(version, page) => {
+                            format!("Lemon Studio {version} is available, but this copy can't install it by itself. Download it from {page}.")
+                        }
                         Event::Failed(m) => {
                             eprintln!("Lemon Studio: update check: {m}");
                             format!("Lemon Studio could not check for updates: {m}")
                         }
-                        Event::Progress(..) | Event::Found(_) => continue,
+                        Event::Progress(..) | Event::Found(_) | Event::PluginsInstalled => continue,
                     };
-                    // The check at start keeps quiet about these.
-                    if asked {
+                    // The check at start keeps quiet about these, except for an update that will never come by itself.
+                    if asked || manual {
                         self.state.message = None;
                         self.show_msg(Msg::new(Kind::Info, "Check for updates", spans(&[&text]), &[Answer::Ok], Then::Nothing));
                     }
                 }
             }
         }
+        self.other_daws_tick();
         let recording = crate::one_click::busy(&self.state.session) || crate::track_rec::busy(&self.state.session);
         if self.updates.offer_due && !self.modal_open() && !recording {
             self.updates.offer_due = false;
@@ -501,7 +544,7 @@ impl crate::app::App {
     fn install_update(&mut self, f: Found) {
         let Some(staged) = f.staged else { return };
         self.updates.offer = None;
-        self.updates.install = Some(Install { staged, version: f.version, relaunch: true });
+        self.updates.install = Some(Install { staged, plugins: f.plugins, version: f.version, relaunch: true });
         self.ask_discard("updating", crate::dialog::Next::Close);
     }
 
@@ -534,17 +577,20 @@ mod tests {
                 notes: vec!["One".into(), "Two".into()],
                 page: "https://x".into(),
                 staged: Some("/u/Updates/download/a.AppImage".into()),
+                plugins: None,
             }))
         );
         let available = parse(r#"{"status":"available","version":"1.0.1","notes":[],"page":"","size":3}"#);
         assert!(matches!(available, Some(Event::Found(Found { staged: None, .. }))));
+        assert_eq!(parse(r#"{"status":"manual","version":"2.0.0","page":"https://x"}"#), Some(Event::Manual("2.0.0".into(), "https://x".into())));
+        assert_eq!(parse(r#"{"status":"installed","version":"2.0.0"}"#), Some(Event::PluginsInstalled));
         assert_eq!(parse("not json"), None);
         assert_eq!(parse(r#"{"status":"later"}"#), None);
     }
 
     #[test]
     fn a_long_list_of_changes_is_cut_short() {
-        let f = Found { version: "2026.11.8.1".into(), notes: (1..=12).map(|i| format!("Change {i}")).collect(), page: String::new(), staged: None };
+        let f = Found { version: "2026.11.8.1".into(), notes: (1..=12).map(|i| format!("Change {i}")).collect(), page: String::new(), staged: None, plugins: None };
         let text: String = offer_text(&f).into_iter().map(|(s, _)| s).collect();
         assert!(text.contains("\u{2022} Change 8") && !text.contains("Change 9"), "{text}");
         assert!(text.contains("and 4 more"), "{text}");

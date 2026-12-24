@@ -10,6 +10,7 @@ Writes, for each of `stable` and `nightly`:
 
   tools/package/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
   tools/package/macos/art/<channel>/background.png   the .dmg's window, at 1x and 2x (background@2x.png)
+  tools/package/macos/art/<channel>/notarized.png    the same for an app notarized by Apple, which just opens
 
 The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/os-ui/fonts, and
 the Pith values in crates/os-ui/src/kit/lemon.rs); sizes match Package.wxs and dmg.sh, which say so where
@@ -206,7 +207,7 @@ DMG_ICON_Y = 190
 DMG_APP_X, DMG_APPS_X = 170, 490
 
 
-def dmg_background(channel, scale):
+def dmg_background(channel, scale, notarized=False):
     night = channel == "nightly"
     c = Canvas(DMG_W, DMG_H, scale)
     if night:
@@ -225,7 +226,9 @@ def dmg_background(channel, scale):
     tip = DMG_APPS_X - 90
     c.d.polygon([(c.px(tip), c.px(ay)), (c.px(tip - 16), c.px(ay - 11)), (c.px(tip - 16), c.px(ay + 11))], fill=LEMON)
     c.text(DMG_W / 2, ay - 26, "Drag to Applications", "ui-bold", 15, TEXT, "ms")
-    # Opening it the first time: the steps past Gatekeeper.
+    # Opening it the first time: the steps past Gatekeeper, which an app notarized by Apple doesn't need.
+    if notarized:
+        return c.im.convert("RGB")
     app = "Lemon Studio Nightly" if channel == "nightly" else "Lemon Studio"
     x, y, w, h = 28, 300, DMG_W - 56, 116
     c.rect(x, y, w, h, SKY_CARD if night else PANEL, SKY_LINE if night else PANEL_LINE, 10)
@@ -252,6 +255,8 @@ def main():
         save(msi_background(channel), "windows", "art", channel, "msi.bmp")
         save(dmg_background(channel, 1), "macos", "art", channel, "background.png")
         save(dmg_background(channel, 2), "macos", "art", channel, "background@2x.png")
+        save(dmg_background(channel, 1, True), "macos", "art", channel, "notarized.png")
+        save(dmg_background(channel, 2, True), "macos", "art", channel, "notarized@2x.png")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@
 #
 #   tools/package/dmg.sh <Lemon Studio.app> <out.dmg> [nightly]
 #
+# An app notarized by Apple (macos/sign.sh) opens without those steps, and its window leaves them out.
+#
 # Needs only macOS: hdiutil makes the disk image, and Finder lays out its window (AppleScript), which stores the layout
 # in the image's .DS_Store. The art is tools/package/art.py's, kept in the repository (macos/art/<channel>), drawn for a
 # window of 660 x 440 points with the icons at (170, 190) and (490, 190): change those there and here together.
@@ -44,10 +46,16 @@ mkdir -p "$stage/.background"
 ditto "$app" "$stage/$appname"
 ln -s /Applications "$stage/Applications"
 # One picture for both kinds of screen: Finder picks the 2x one on a Retina screen.
-tiffutil -cathidpicheck "$art/background.png" "$art/background@2x.png" -out "$stage/.background/background.tiff" >/dev/null
+picture=background
+notarized=false
+if xcrun stapler validate "$app" >/dev/null 2>&1; then
+    notarized=true
+    picture=notarized
+fi
+tiffutil -cathidpicheck "$art/$picture.png" "$art/$picture@2x.png" -out "$stage/.background/background.tiff" >/dev/null
 icns=$(find "$app/Contents/Resources" -maxdepth 1 -name '*.icns' | head -n 1)
 [ -n "$icns" ] && cp "$icns" "$stage/.VolumeIcon.icns"
-cat >"$stage/How to open $name.txt" <<TXT
+$notarized || cat >"$stage/How to open $name.txt" <<TXT
 How to open $name the first time
 
 $name isn't notarized by Apple (that needs a paid Apple developer account the project doesn't have), so macOS stops
@@ -81,6 +89,8 @@ fi
 
 # The window: no toolbar, the background, the icons on their wells and the note top right, out of the drag's way. The
 # bounds are the window's frame, so its height is the picture's plus Finder's title bar.
+note="set position of item \"How to open $name.txt\" of container window to {596, 54}"
+$notarized && note=""
 layout() {
     osascript <<APPLESCRIPT
 tell application "Finder"
@@ -97,7 +107,7 @@ tell application "Finder"
         set background picture of opts to file ".background:background.tiff"
         set position of item "$appname" of container window to {170, 190}
         set position of item "Applications" of container window to {490, 190}
-        set position of item "How to open $name.txt" of container window to {596, 54}
+        $note
         close
         open
         update without registering applications

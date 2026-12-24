@@ -16,6 +16,9 @@
 //! it is `Lemon Studio Nightly.app`, an app of its own beside Lemon Studio, with the icon made from
 //! `assets/logo/macOS-nightly.icon` (`tools/logo/macos-icon.sh nightly`).
 //!
+//! With `LEMON_UNIVERSAL=1` the program is built for Apple silicon and for Intel and the two are joined, so that one app
+//! runs on every Mac. On Apple silicon its Intel half runs plugins built for Intel Macs only.
+//!
 //! `LEMON_INTEL_PROGRAM` names the same program built for Intel (`--target x86_64-apple-darwin`): an Apple silicon
 //! bundle carries it as `lemonstudio-intel`, and runs plugins built for Intel Macs only in it, under Rosetta
 //! (`os_session::plugin_bridge`).
@@ -53,14 +56,17 @@ fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("repository root");
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let target = if target.is_relative() { root.join(target) } else { target };
-    let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--release", "--bin", EXE, "-p", "lemonstudio"])
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", &target)
-        .status()
-        .expect("cargo")
-        .success();
-    assert!(ok, "build of os-app failed");
+    let build = |platform: Option<&str>| {
+        let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+        cmd.args(["build", "--release", "--bin", EXE, "-p", "lemonstudio"]).current_dir(&root).env("CARGO_TARGET_DIR", &target);
+        if let Some(p) = platform {
+            cmd.args(["--target", p]);
+        }
+        assert!(cmd.status().expect("cargo").success(), "build of lemonstudio failed");
+        platform.map_or(target.clone(), |p| target.join(p)).join("release").join(EXE)
+    };
+    let universal = std::env::var("LEMON_UNIVERSAL").is_ok_and(|v| v == "1");
+    let programs = if universal { vec![build(Some("aarch64-apple-darwin")), build(Some("x86_64-apple-darwin"))] } else { vec![build(None)] };
 
     let app = target.join("bundled").join(format!("{}.app", id.name));
     if app.exists() {
@@ -70,7 +76,10 @@ fn main() {
     let (macos, resources) = (contents.join("MacOS"), contents.join("Resources"));
     std::fs::create_dir_all(&macos).expect("bundle folders");
     std::fs::create_dir_all(&resources).expect("bundle folders");
-    std::fs::copy(target.join("release").join(EXE), macos.join(EXE)).expect("copy the program");
+    match programs.as_slice() {
+        [one] => drop(std::fs::copy(one, macos.join(EXE)).expect("copy the program")),
+        halves => run(Command::new("lipo").arg("-create").args(halves).arg("-output").arg(macos.join(EXE)), "lipo"),
+    }
     if let Some(intel) = std::env::var_os("LEMON_INTEL_PROGRAM").filter(|p| !p.is_empty()) {
         let to = macos.join(format!("{EXE}-intel"));
         std::fs::copy(root.join(intel), &to).expect("copy the Intel program");

@@ -316,7 +316,7 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
   plugin** in the same menu starts it again. The choice is
   the plugin's, not the instance's; effects inside a container follow it when next loaded
 - 32-bit plugins run bridged by themselves: VST2, VST3 and CLAP on Windows (in a 32-bit program the app carries), and
-  on Linux with `lemonstudio-bridge` built for 32 bits placed beside the app (releases do not carry it)
+  on Linux (in one the AppImage carries; it needs the distribution's 32-bit C and C++ libraries)
 - Plugins built for Intel Macs only run bridged on Apple silicon under Rosetta, in the Intel build the released app
   carries
 - On macOS a bridged plugin's editor opens in a window of its own process and mirrors the parameters

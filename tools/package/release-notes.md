@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Windows | `{WINDOWS_INSTALLER}` | `{WINDOWS_PROGRAM}` | `{WINDOWS_PLUGINS}` |
 | Linux | `{LINUX_PROGRAM}` | | `{LINUX_PLUGINS}` |
-| macOS (Apple silicon) | `{MACOS_INSTALLER}` | `{MACOS_PROGRAM}` | `{MACOS_PLUGINS}` |
+| macOS (Apple silicon and Intel) | `{MACOS_INSTALLER}` | `{MACOS_PROGRAM}` | `{MACOS_PLUGINS}` |
 
 Lemon Studio has its own plugins built in; the plugin downloads are for using them in other DAWs. The Windows
 installer offers to install them too. Once installed, Lemon Studio checks for updates when it starts (Settings ▸

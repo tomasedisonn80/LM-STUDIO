@@ -104,10 +104,10 @@ tag() { echo "GITHUB_REF=refs/tags/$1 GITHUB_REF_NAME=$1"; }
     expect "beta requires package-only mode" failed $beta BETA_CANDIDATE="$sha"
 }
 
-# The manifest: the app's three programs, not the plugin zips or anything else.
+# The manifest: the app's three programs (macOS's for both kinds of Mac) and the plugin zips there are.
 mkdir "$work/dist"
 v=0.1.0
-for f in LemonStudio.exe LemonStudio.AppImage "LemonStudio-$v-macos-aarch64.zip" LemonStudio.msi LemonStudio.dmg \
+for f in LemonStudio.exe LemonStudio.AppImage "LemonStudio-$v-macos-universal.zip" LemonStudio.msi LemonStudio.dmg \
     "LemonStudio-Plugins-$v-windows-x86_64.zip" LICENSE; do
     : >"$work/dist/$f"
 done
@@ -118,11 +118,14 @@ printf "## What's Changed\n* Mixer: a fix by @someone in https://github.com/o/r/
 if "$python" - "$work/stable.json" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
-assert sorted(m["assets"]) == ["linux-x86_64", "macos-aarch64", "windows-x86_64"], m["assets"]
+assert sorted(m["assets"]) == ["linux-x86_64", "macos-aarch64", "macos-x86_64", "windows-x86_64"], m["assets"]
+assert m["format"] == 1
+assert list(m["plugins"]) == ["windows-x86_64"], m["plugins"]
 assert m["notes"] == ["Mixer: a fix", "Another"], m["notes"]
 assert m["assets"]["linux-x86_64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio.AppImage"
 assert m["assets"]["windows-x86_64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio.exe"
-assert m["assets"]["macos-aarch64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio-0.1.0-macos-aarch64.zip"
+assert m["assets"]["macos-aarch64"]["url"] == "https://github.com/o/r/releases/download/v0.1.0/LemonStudio-0.1.0-macos-universal.zip"
+assert m["assets"]["macos-x86_64"] == m["assets"]["macos-aarch64"]
 assert m["page"] == "https://github.com/o/r/releases/tag/v0.1.0"
 PY
 then
@@ -134,9 +137,9 @@ fi
 # A nightly's zips are renamed to say Nightly and their platform, and its manifest points at the renamed one.
 mkdir "$work/nightly"
 n=2026.1.1.1
-for os in windows-x86_64 linux-x86_64 macos-aarch64; do : >"$work/nightly/LemonStudio-Plugins-$n-$os.zip"; done
+for os in windows-x86_64 linux-x86_64 macos-universal; do : >"$work/nightly/LemonStudio-Plugins-$n-$os.zip"; done
 for f in LemonStudioNightly.exe LemonStudioNightly.msi LemonStudioNightly.AppImage LemonStudioNightly.dmg \
-    "LemonStudio-$n-macos-aarch64.zip" LICENSE; do
+    "LemonStudio-$n-macos-universal.zip" LICENSE; do
     : >"$work/nightly/$f"
 done
 "$python" "$here/names.py" rename "$work/nightly" nightly "$n" >/dev/null
@@ -147,14 +150,14 @@ a = json.load(open(sys.argv[1]))["assets"]
 base = "https://github.com/o/r/releases/download/nightly-2026.1.1.1/"
 assert a["windows-x86_64"]["url"] == base + "LemonStudioNightly.exe", a
 assert a["linux-x86_64"]["url"] == base + "LemonStudioNightly.AppImage", a
-assert a["macos-aarch64"]["url"] == base + "Lemon-Studio-Nightly-macOS-arm64.zip", a
+assert a["macos-aarch64"]["url"] == base + "Lemon-Studio-Nightly-macOS.zip", a
 files = sorted(os.listdir(sys.argv[2]))
 assert files == sorted([
     "LICENSE",
     "LemonStudioNightly.exe", "LemonStudioNightly.msi", "LemonStudioNightly.AppImage", "LemonStudioNightly.dmg",
-    "Lemon-Studio-Nightly-macOS-arm64.zip",
+    "Lemon-Studio-Nightly-macOS.zip",
     "Lemon-Studio-Nightly-Plugins-Windows-x64.zip", "Lemon-Studio-Nightly-Plugins-Linux-x64.zip",
-    "Lemon-Studio-Nightly-Plugins-macOS-arm64.zip",
+    "Lemon-Studio-Nightly-Plugins-macOS.zip",
 ]), files
 PY
 then

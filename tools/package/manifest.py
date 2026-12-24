@@ -10,8 +10,8 @@ program to download, with its size and SHA-256. The release workflow signs it wi
     manifest.py --channel nightly --version 2026.11.7.1 --commit <sha> --repo owner/name --tag nightly-2026.11.7.1 \\
         --notes generated-notes.md --dist dist --out dist/nightly.json
 
-The programs are found in `dist` by their published names (names.py), per platform as Rust names it. The
-installers and plugin downloads are not programs to update and are left out. The notes are GitHub's generated release
+The programs, and the plugins for other DAWs, are found in `dist` by their published names (names.py), per platform as Rust
+names it. The installers are for a first install only and are left out. The notes are GitHub's generated release
 notes, one pull request a line.
 """
 
@@ -41,16 +41,13 @@ def notes(markdown):
     return out
 
 
-def programs(channel, version):
-    """The file holding the program, per platform, as the release offers it (names.py). The updater puts it in place
-    of the program it was started from, under that one's name, so a shortcut to it never breaks. macOS's zip is only
-    unpacked; the `.app` inside has a fixed name."""
-    return {p: files["program"] for p, files in names.published(channel, version).items()}
-
-
-def assets(dist, channel, version, base):
+def assets(dist, channel, version, base, kind):
+    """The `kind` of file each platform has (names.py): `program`, which the updater puts in place of the program it was
+    started from, under that one's name, so a shortcut to it never breaks, or `plugins`. macOS's zip is only unpacked;
+    the `.app` inside has a fixed name."""
     found = {}
-    for platform, name in programs(channel, version).items():
+    for platform, files in names.published(channel, version).items():
+        name = files[kind]
         path = os.path.join(dist, name)
         if not os.path.isfile(path):
             continue
@@ -58,7 +55,8 @@ def assets(dist, channel, version, base):
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
-        found[platform] = {"url": f"{base}/{name}", "size": os.path.getsize(path), "sha256": h.hexdigest()}
+        for served in names.SERVES.get(platform, [platform]):
+            found[served] = {"url": f"{base}/{name}", "size": os.path.getsize(path), "sha256": h.hexdigest()}
     return found
 
 
@@ -72,10 +70,14 @@ def main():
     with open(a.notes, encoding="utf-8") as f:
         changes = notes(f.read())
     page = f"https://github.com/{a.repo}/releases/tag/{a.tag}"
-    found = assets(a.dist, a.channel, a.version, f"https://github.com/{a.repo}/releases/download/{a.tag}")
+    base = f"https://github.com/{a.repo}/releases/download/{a.tag}"
+    found = assets(a.dist, a.channel, a.version, base, "program")
     if not found:
-        sys.exit(f"none of the programs in {a.dist}: {', '.join(programs(a.channel, a.version).values())}")
+        wanted = [files["program"] for files in names.published(a.channel, a.version).values()]
+        sys.exit(f"none of the programs in {a.dist}: {', '.join(wanted)}")
     manifest = {
+        # The updater's `manifest::FORMAT`: raised only by a change that an older updater would get wrong.
+        "format": 1,
         "channel": a.channel,
         "version": a.version,
         "commit": a.commit,
@@ -83,6 +85,7 @@ def main():
         "page": page,
         "notes": changes,
         "assets": found,
+        "plugins": assets(a.dist, a.channel, a.version, base, "plugins"),
     }
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=2)

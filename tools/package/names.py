@@ -7,10 +7,10 @@
 the release publishes them under `published`'s names. Those differ only for a nightly's zips, which say Nightly and
 their platform rather than a version (the release they are in has it):
 
-    Lemon-Studio-Nightly-macOS-arm64.zip             the .app, zipped  (built: LemonStudio-<version>-macos-aarch64.zip)
+    Lemon-Studio-Nightly-macOS.zip                   the .app, zipped  (built: LemonStudio-<version>-macos-universal.zip)
     Lemon-Studio-Nightly-Plugins-Windows-x64.zip     the plugins       (LemonStudio-Plugins-<version>-windows-x86_64.zip)
     Lemon-Studio-Nightly-Plugins-Linux-x64.zip
-    Lemon-Studio-Nightly-Plugins-macOS-arm64.zip
+    Lemon-Studio-Nightly-Plugins-macOS.zip
 
 The rest already say Nightly (LemonStudioNightly.msi, .exe, .AppImage, .dmg). A download's name never reaches an
 installed copy: the updater replaces the program it was started from under that one's name, so renaming them never
@@ -23,8 +23,10 @@ names.
 import os
 import sys
 
-# Rust's platform names (the manifest's), and the download's.
-PLATFORMS = {"windows-x86_64": "Windows-x64", "linux-x86_64": "Linux-x64", "macos-aarch64": "macOS-arm64"}
+# The builds' platforms, and the downloads' names for them. macOS's runs on Apple silicon and on Intel.
+PLATFORMS = {"windows-x86_64": "Windows-x64", "linux-x86_64": "Linux-x64", "macos-universal": "macOS"}
+# The platforms as Rust names them, which the updater looks for in the manifest: those a build serves besides its own.
+SERVES = {"macos-universal": ["macos-aarch64", "macos-x86_64"]}
 
 
 def built(channel, version):
@@ -35,10 +37,10 @@ def built(channel, version):
     return {
         "windows-x86_64": {"program": f"{stem}.exe", "installer": f"{stem}.msi", "plugins": plugins("windows-x86_64")},
         "linux-x86_64": {"program": f"{stem}.AppImage", "installer": None, "plugins": plugins("linux-x86_64")},
-        "macos-aarch64": {
-            "program": f"LemonStudio-{version}-macos-aarch64.zip",
+        "macos-universal": {
+            "program": f"LemonStudio-{version}-macos-universal.zip",
             "installer": f"{stem}.dmg",
-            "plugins": plugins("macos-aarch64"),
+            "plugins": plugins("macos-universal"),
         },
     }
 
@@ -47,7 +49,7 @@ def published(channel, version):
     """The same files, as the release offers them."""
     out = built(channel, version)
     if channel == "nightly":
-        out["macos-aarch64"]["program"] = "Lemon-Studio-Nightly-macOS-arm64.zip"
+        out["macos-universal"]["program"] = "Lemon-Studio-Nightly-macOS.zip"
         for p, files in out.items():
             files["plugins"] = f"Lemon-Studio-Nightly-Plugins-{PLATFORMS[p]}.zip"
     return out
