@@ -24,6 +24,7 @@ pub mod harmonics;
 pub mod keys;
 pub mod kick;
 pub mod mini;
+pub mod more;
 pub mod parts;
 pub mod state;
 #[cfg(test)]
@@ -75,6 +76,9 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     }
     /// Writes setting `k` into the file's state.
     fn write(_own: &mut Vec<u8>, _k: usize, _v: i32) {}
+    /// The text the instrument keeps is the path of the sample a project file has for the channel.
+    const FILE_SAMPLE: bool = false;
+
     /// Settings, and the text, that suit the words found in a state with no public layout.
     fn guess(_words: &[String], _v: &mut [i32], _text: &mut String) {}
     /// What the settings say about the samples to load, beside the text: another value loads again, and
@@ -352,6 +356,22 @@ pub struct Entry {
     /// Whether a file's state holds what the instrument needs to play the channel ([`Instrument::plays`]).
     pub plays: fn(&[u8]) -> bool,
     pub spec: fn() -> &'static Spec,
+    /// The instrument's text is the sample a project file keeps for the channel ([`Instrument::FILE_SAMPLE`]): these
+    /// read it from the plugin's saved state and put another there.
+    pub file_sample: bool,
+    pub sample: fn(&[u8]) -> String,
+    pub with_sample: fn(&[u8], &str) -> Vec<u8>,
+}
+
+fn sample<I: Instrument>(blob: &[u8]) -> String {
+    params::fl_from_plugin_state(I::spec(), blob).map(|b| state::text(&b, I::defs().len()).to_string()).unwrap_or_default()
+}
+
+fn with_sample<I: Instrument>(blob: &[u8], path: &str) -> Vec<u8> {
+    match params::fl_from_plugin_state(I::spec(), blob) {
+        Some(b) => params::plugin_state_from_fl(I::spec(), &state::with_text(&b, I::defs().len(), path)),
+        None => blob.to_vec(),
+    }
 }
 
 const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
@@ -364,11 +384,14 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
         fl_from_plugin_state: |blob| state::to_fl::<I>(&params::fl_from_plugin_state(I::spec(), blob)?),
         plays: |fl| I::plays(&state::from_fl::<I>(fl)),
         spec: I::spec,
+        file_sample: I::FILE_SAMPLE,
+        sample: sample::<I>,
+        with_sample: with_sample::<I>,
     }
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 20] = [
+pub static ALL: [Entry; 31] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
@@ -389,6 +412,17 @@ pub static ALL: [Entry; 20] = [
     entry::<deep::drumhead::Drumhead>(&deep::drumhead::LINKED_PLUGIN),
     entry::<deep::acid::Acid>(&deep::acid::LINKED_PLUGIN),
     entry::<deep::six::Six>(&deep::six::LINKED_PLUGIN),
+    entry::<more::fm::Fm10>(&more::fm::LINKED_PLUGIN),
+    entry::<more::pluck::Pluck>(&more::pluck::LINKED_PLUGIN),
+    entry::<more::bassdrum::BassDrum>(&more::bassdrum::LINKED_PLUGIN),
+    entry::<more::drumpad::Drumpad>(&more::drumpad::LINKED_PLUGIN),
+    entry::<more::grains::Grains>(&more::grains::LINKED_PLUGIN),
+    entry::<more::cutter::LoopCutter>(&more::cutter::LINKED_PLUGIN),
+    entry::<more::traveler::Traveler>(&more::traveler::LINKED_PLUGIN),
+    entry::<more::image::ImageSynth>(&more::image::LINKED_PLUGIN),
+    entry::<more::speech::Speaker>(&more::speech::LINKED_PLUGIN),
+    entry::<more::roulette::Roulette>(&more::roulette::LINKED_PLUGIN),
+    entry::<more::twelve::Twelve>(&more::twelve::LINKED_PLUGIN),
 ];
 
 /// The instrument that plays the channels of a project file's plugin `name`.

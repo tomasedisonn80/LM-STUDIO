@@ -21,6 +21,19 @@ pub(crate) fn own<P: Planar + 'static>(rate: u32, sound: P) -> Box<dyn Sound> {
     Box::new(Own { sound, rate, silent: 0 })
 }
 
+/// The sound goes by: for the tools that only show something. They keep running in silence, as a clock has to.
+pub(crate) struct Through;
+
+impl Planar for Through {
+    fn set(&mut self, _: &[i32]) {}
+    fn set_sample_rate(&mut self, _: u32) {}
+    fn reset(&mut self) {}
+    fn hold(&self) -> f32 {
+        f32::INFINITY
+    }
+    fn process(&mut self, _: &mut [f32], _: &mut [f32]) {}
+}
+
 impl<P: Planar> Own<P> {
     fn note_silence(&mut self, before: bool, left: &[f32], right: &[f32]) {
         self.silent = if before && silent(left, right) { self.silent + left.len() as u64 } else { 0 };

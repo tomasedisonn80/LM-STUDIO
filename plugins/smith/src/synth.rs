@@ -2811,6 +2811,11 @@ impl Smith {
         }
     }
 
+    /// Whether note `id` still sounds or waits to.
+    pub fn sounds(&self, id: u64) -> bool {
+        self.notes.iter().any(|n| n.id == id) || self.waiting.iter().any(|w| w.id == id)
+    }
+
     pub fn voices(&self) -> usize {
         self.notes.len() + self.waiting.len()
     }

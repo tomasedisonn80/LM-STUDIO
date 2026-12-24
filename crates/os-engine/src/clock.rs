@@ -13,6 +13,17 @@ pub fn samples_per_tick(rate: u32, ppq: u16, bpm: f64) -> f64 {
     f64::from(rate) * 60.0 / (f64::from(bpm as f32) * f64::from(ppq.max(1)))
 }
 
+/// Tick boundaries of clocks made from now on fall on multiples of `ALIGNED_FRAMES` (Settings, Align tick lengths).
+static ALIGN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The grid of aligned ticks, in frames. FL Studio's own grid is not published; plugins process audio in groups of 4,
+/// 8 or 16 frames, and a multiple of 16 suits all of them.
+const ALIGNED_FRAMES: u32 = 16;
+
+/// Whether engines made from now on align their ticks. One already playing keeps the clock it has.
+pub fn align_ticks(on: bool) {
+    ALIGN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The running tick clock of one pass through a song or pattern.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Clock {
@@ -24,12 +35,20 @@ pub struct Clock {
     end: u64,
     /// Ticks started so far; the current tick is `ticks - 1`.
     ticks: u64,
+    /// Tick ends are rounded to multiples of this many frames (1: to the frame). The sum stays exact, so an aligned
+    /// clock never drifts from the beat.
+    grid: u32,
 }
 
 impl Clock {
     /// A clock before its first tick.
     pub fn new(rate: u32, ppq: u16, bpm: f64) -> Self {
-        Clock { spt: samples_per_tick(rate, ppq, bpm), sum: 0.0, start: 0, end: 0, ticks: 0 }
+        let align = ALIGN.load(std::sync::atomic::Ordering::Relaxed);
+        Self::with_grid(rate, ppq, bpm, if align { ALIGNED_FRAMES } else { 1 })
+    }
+
+    fn with_grid(rate: u32, ppq: u16, bpm: f64, grid: u32) -> Self {
+        Clock { spt: samples_per_tick(rate, ppq, bpm), sum: 0.0, start: 0, end: 0, ticks: 0, grid }
     }
 
     /// Starts the next tick and returns its first sample and its length (at least 1). Its length is settled with the
@@ -37,7 +56,9 @@ impl Clock {
     pub fn advance(&mut self) -> (u64, usize) {
         self.start = self.end;
         self.sum += self.spt;
-        self.end = (self.sum.round_ties_even().max(0.0) as u64).max(self.start + 1);
+        // Ticks hardly longer than the grid stay as they are: aligned, they could fall behind the beat.
+        let grid = if self.spt >= 2.0 * f64::from(self.grid) { f64::from(self.grid) } else { 1.0 };
+        self.end = (((self.sum / grid).round_ties_even() * grid).max(0.0) as u64).max(self.start + 1);
         self.ticks += 1;
         (self.start, (self.end - self.start) as usize)
     }
@@ -156,5 +177,24 @@ mod tests {
         c.set_tempo(44100, 96, 60.0);
         let (_, b) = c.advance();
         assert_eq!((a, b), (230, 459));
+    }
+
+    #[test]
+    fn aligned_ticks_keep_the_beat() {
+        for bpm in [60.0, 130.0, 173.3, 522.0] {
+            let mut plain = Clock::with_grid(44100, 96, bpm, 1);
+            let mut aligned = Clock::with_grid(44100, 96, bpm, ALIGNED_FRAMES);
+            for _ in 0..96 * 400 {
+                let (a, _) = plain.advance();
+                let (b, len) = aligned.advance();
+                assert!(a.abs_diff(b) <= 9, "{bpm}: {a} and {b}");
+                assert!(b % 16 == 0 && len % 16 == 0 && len > 0, "{bpm}: {len} frames from {b}");
+            }
+        }
+        // Too fast for the grid: to the frame, as without it.
+        let (mut a, mut b) = (Clock::with_grid(44100, 960, 200.0, 1), Clock::with_grid(44100, 960, 200.0, ALIGNED_FRAMES));
+        for _ in 0..1000 {
+            assert_eq!(a.advance(), b.advance());
+        }
     }
 }

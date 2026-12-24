@@ -5,6 +5,8 @@
 //! What an open editor pictures of the sound: the last stretch of it before and after the effect, the song's position
 //! and numbers of the effect's own. The audio thread fills it in while an editor is open.
 
+use std::sync::{Arc, Mutex};
+
 use nih_plug::prelude::Transport;
 
 /// How many numbers an effect can show.
@@ -28,6 +30,13 @@ pub struct Live {
     pub seconds: f64,
     /// Beats in a bar.
     pub bar: f64,
+    /// Frames heard of each signal since the editor opened.
+    pub heard: [u64; 2],
+    /// The saved state, for a picture that shows more of it than the settings. The editor fills it in.
+    pub raw: Vec<u8>,
+    /// What a picture remembers from one painting to the next (a peak held, a rolling display). The audio thread
+    /// leaves it alone.
+    pub memory: Arc<Mutex<Vec<f32>>>,
 }
 
 impl Live {
@@ -42,6 +51,7 @@ impl Live {
         if ring.is_empty() {
             return;
         }
+        self.heard[which] += left.len() as u64;
         for (l, r) in left.iter().zip(right) {
             ring[self.at[which]] = [*l, *r];
             self.at[which] = (self.at[which] + 1) % ring.len();
@@ -65,6 +75,11 @@ impl Live {
         let ring = &self.rings[which];
         let n = n.min(ring.len());
         (0..n).map(move |i| ring[(self.at[which] + ring.len() - n + i) % ring.len()])
+    }
+
+    /// Runs `f` on what the picture remembers.
+    pub fn remember<T>(&self, f: impl FnOnce(&mut Vec<f32>) -> T) -> T {
+        f(&mut self.memory.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// The peaks of the last `n` frames, left and right.

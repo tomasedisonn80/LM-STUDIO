@@ -8,7 +8,7 @@
 //! Audio ▸ CPU's switches, "Multithreaded mixer processing", "Multithreaded instrument processing" and "Extra cores only
 //! when needed", which engines read every tick.
 
-use crate::prefs::{MIXING_PRIORITY, MULTITHREADED_AUTO, MULTITHREADED_GENERATORS, MULTITHREADED_MIXER};
+use crate::prefs::{ALIGN_TICK_LENGTHS, MIXING_PRIORITY, MIX_IN_SWITCH, SAFE_OVERLOADS, TRIPLE_BUFFER, MULTITHREADED_AUTO, MULTITHREADED_GENERATORS, MULTITHREADED_MIXER};
 use os_engine::parallel::{self, Pool};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,10 +53,13 @@ mod tests {
     }
 }
 
-/// Applies the two switches as set (at startup, and when either is clicked).
+/// Applies the switches as set (at startup, and when one is clicked).
 pub fn apply(st: &crate::settings_file::SettingsStore) {
     parallel::configure(st.check(&MULTITHREADED_MIXER), st.check(&MULTITHREADED_GENERATORS));
     parallel::configure_auto(st.check(&MULTITHREADED_AUTO));
+    os_engine::clock::align_ticks(st.check(&ALIGN_TICK_LENGTHS));
+    crate::transport::set_buffering(st.check(&MIX_IN_SWITCH), st.check(&TRIPLE_BUFFER));
+    crate::transport::set_safe_overloads(st.check(&SAFE_OVERLOADS));
 }
 
 /// The machine's physical cores, when the system says.

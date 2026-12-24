@@ -422,8 +422,18 @@ pub const MIXING_PRIORITY: Combo =
 /// spec: audio/auto-bypass.md).
 pub const SMART_DISABLE: Check = Check { key: "smart_disable", label: "Auto-bypass when silent", default: true };
 
-/// Audio ▸ CPU: preserve the stored preference while the audio engine has no tick alignment mode.
+/// Audio ▸ CPU: ticks a whole number of 16-frame groups long, for plugins that mishandle other block lengths
+/// (`os_engine::clock::align_ticks`); from the next Play or export.
 pub const ALIGN_TICK_LENGTHS: Check = Check { key: "align_tick_lengths", label: "Align tick lengths", default: false };
+
+/// Audio ▸ Input / output: how much is kept mixed ahead of the device (`crate::transport::set_buffering`). FL's "Mix in
+/// buffer switch" (nothing beyond the device's own block) and "Triple buffer" (one block more).
+pub const MIX_IN_SWITCH: Check = Check { key: "mix_in_buffer_switch", label: "Mix at buffer boundaries", default: false };
+pub const TRIPLE_BUFFER: Check = Check { key: "triple_buffer", label: "Triple buffer", default: false };
+
+/// Audio ▸ Input / output: FL's "Safe overloads". The mixing thread gives up its high priority while it cannot keep up,
+/// so that the windows still answer.
+pub const SAFE_OVERLOADS: Check = Check { key: "safe_overloads", label: "Avoid dropouts under load", default: true };
 
 /// Audio ▸ CPU: the mixer's tracks, and the generator channels with the sampler's voices, render on several cores
 /// (`crate::mix_threads`). Spec: audio/multicore.md "Settings".
@@ -655,6 +665,9 @@ pub const CHECKS: &[&Check] = &[
     &AUTO_CLOSE,
     &SMART_DISABLE,
     &ALIGN_TICK_LENGTHS,
+    &MIX_IN_SWITCH,
+    &TRIPLE_BUFFER,
+    &SAFE_OVERLOADS,
     &MULTITHREADED_MIXER,
     &MULTITHREADED_GENERATORS,
     &MULTITHREADED_AUTO,

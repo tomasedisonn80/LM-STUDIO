@@ -104,6 +104,8 @@ pub struct FlTheme {
     pub back_mode: i32,
     pub back_color: Option<Color>,
     pub back_picture: String,
+    /// `BackHTMLFileName`: the HTML document shown when no picture is named.
+    pub back_page: String,
     /// Lemon Studio's own key (`COLORS_KEY`, ignored by FL): the theme is a skin's own colours, the Lemon or Citrus
     /// theme (spec: ui/theme-presets.md §B).
     pub colors: Option<crate::Design>,
@@ -150,6 +152,7 @@ impl FlTheme {
         let mut back_mode = 2i32;
         let mut back_color = None;
         let mut back_picture = "";
+        let mut back_page = "";
         let mut colors = None;
 
         for line in text.trim_start_matches('\u{feff}').lines() {
@@ -188,6 +191,8 @@ impl FlTheme {
                 back_color = v.parse::<i64>().ok().map(colorref);
             } else if k.eq_ignore_ascii_case("backpicfilename") {
                 back_picture = v;
+            } else if k.eq_ignore_ascii_case("backhtmlfilename") {
+                back_page = v;
             } else if k.eq_ignore_ascii_case(COLORS_KEY) {
                 colors = crate::Design::parse(v);
             } else if k.eq_ignore_ascii_case("prgridback") {
@@ -250,6 +255,7 @@ impl FlTheme {
             back_mode,
             back_color,
             back_picture: back_picture.to_string(),
+            back_page: back_page.to_string(),
             colors,
         }
     }
@@ -291,6 +297,7 @@ impl FlTheme {
             && self.back_mode == other.back_mode
             && self.back_color == other.back_color
             && self.back_picture == other.back_picture
+            && self.back_page == other.back_page
             && self.colors == other.colors
     }
 }
@@ -597,9 +604,9 @@ pub fn palette(th: &FlTheme) -> Palette {
 }
 
 /// The workspace picture theme `th` shows (spec §3): its `BackPicFilename` while `BackMode` is a picture mode (0, 2 and,
-/// its gradient part not being known, 3), `None` with the solid colour (1) or no file name.
+/// its gradient part not being known, 3), else its `BackHTMLFileName`; `None` with the solid colour (1) or no file name.
 pub fn wallpaper(th: &FlTheme) -> Option<String> {
-    let name = th.back_picture.trim();
+    let name = Some(th.back_picture.trim()).filter(|n| !n.is_empty()).unwrap_or(th.back_page.trim());
     (matches!(th.back_mode, 0 | 2 | 3) && !name.is_empty()).then(|| name.to_string())
 }
 
@@ -838,6 +845,8 @@ WaveClr3=65280
         }
         assert_eq!(pic("BackMode=1\nBackColor=255\nBackPicFilename=wall.png\n"), None);
         assert_eq!(pic("BackMode=2\nBackPicFilename=\n"), None);
+        assert_eq!(pic("BackMode=2\nBackPicFilename=\nBackHTMLFileName=a.html\n"), Some("a.html".to_string()));
+        assert_eq!(pic("BackPicFilename=wall.png\nBackHTMLFileName=a.html\n"), Some("wall.png".to_string()), "the picture first");
         assert_eq!(Palette::default().wallpaper, None);
         let lemon = crate::design::palette(crate::Design::Lemon, Some(&FlTheme::parse("BackPicFilename=wall.png\n")));
         assert_eq!(lemon.wallpaper.as_deref(), Some("wall.png"), "either skin");

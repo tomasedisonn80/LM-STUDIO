@@ -908,6 +908,15 @@ mod tests {
             true, // Lemon Classic Vocoder
             true, // Lemon XY Controller
             true, // Lemon XYZ Controller
+            true, // Lemon Clock
+            true, // Lemon Level Meter
+            true, // Lemon Spectrum
+            true, // Lemon Tuner
+            true, // Lemon Notebook
+            true, // Lemon Rich Notebook
+            true, // Lemon Web Notebook
+            true, // Lemon Visualizer
+            true, // Lemon Keyboard Lights
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

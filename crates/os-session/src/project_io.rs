@@ -63,7 +63,8 @@ pub fn store_builtin_states(ses: &mut Session) {
     crate::osc3::store(&ses.settings, ses.project.get_mut(), &ses.plugins);
     crate::citrus::store(ses.project.get_mut(), &ses.plugins);
     crate::smith::store(ses.project.get_mut(), &ses.plugins);
-    crate::instruments::store(ses.project.get_mut(), &ses.plugins);
+    let settings = &ses.settings;
+    crate::instruments::store(ses.project.get_mut(), &ses.plugins, |p| crate::plugins::resolve_sample(settings, p));
     crate::slicer::store(ses.project.get_mut(), &ses.plugins);
     crate::drums::store(ses.project.get_mut(), &ses.plugins);
     crate::soundfont::store(ses.project.get_mut(), &ses.plugins);

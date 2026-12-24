@@ -1415,13 +1415,8 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
 /// A check showing `on`; one that is not `enabled` (not in `LIVE`) is greyed out.
 fn check(ui: &mut Ui, key: &'static str, on: bool, x: f32, cy: f32, enabled: bool) {
     use crate::prefs as p;
-    if key == "Avoid dropouts under load" {
-        return disabled_check(ui, key, on, x, cy, "Adaptive mixer priority under CPU load is unavailable");
-    }
     let unavailable = match key {
-        k if k == p::ALIGN_TICK_LENGTHS.label => Some("Tick alignment is unavailable with the current audio engine"),
         k if k == p::SILENT_STARTUP.label => Some("Lemon Studio starts without playing a sound"),
-        "Mix at buffer boundaries" | "Triple buffer" => Some("This ASIO buffering option is unavailable with the current audio engine"),
         k if k == p::INVERT_PENCIL_BUTTONS.label && p::choice(&p::OPTIMIZE_FOR) != "Pencil" => {
             Some("Choose Pencil under Optimize for to use this setting")
         }

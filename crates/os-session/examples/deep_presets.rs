@@ -18,6 +18,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use lemon_instruments::deep::{acid, drumhead, duo, matrix, morph, prism, saw, six, strings};
+use lemon_instruments::more::{bassdrum, drumpad, fm, speech, twelve};
 use lemon_instruments::state::Block;
 use lemon_instruments::voices::{Sound, Voices};
 use lemon_instruments::{def, Instrument};
@@ -100,9 +101,13 @@ fn write<I: Instrument>(volume: &str, check: bool) {
         let (mut v, text) = read::<I>(name, spec);
         // C5 is key 60 in Lemon Studio.
         let key = 12 * key[1..].parse::<u8>().unwrap();
-        let slow = I::defs().iter().zip(&v).filter(|(d, _)| d.id.ends_with("attack")).map(|(_, v)| def::seconds(*v));
+        let slow = I::defs().iter().zip(&v).filter(|(d, _)| d.id.ends_with("attack")).filter_map(|(d, v)| match d.unit {
+            def::Unit::Time(seconds) => Some(seconds(*v)),
+            _ => None,
+        });
         let seconds = 2.6 + 2.0 * slow.fold(0.0, f64::max) as f32;
-        let volume = place::<I>(name, volume);
+        // An instrument with no volume of its own ("") plays as it is.
+        let volume = (!volume.is_empty()).then(|| place::<I>(name, volume));
         let (mut loud, mut peak) = (0.0, 0.0);
         for _ in 0..6 {
             let a = play::<I>(&v, &text, key, seconds);
@@ -110,15 +115,19 @@ fn write<I: Instrument>(volume: &str, check: bool) {
             loud = (0..a[0].len() - w).step_by(w / 4).map(|x| rms(&a, x, x + w)).fold(0.0, f32::max);
             peak = a.iter().flatten().fold(0.0f32, |m, x| m.max(x.abs()));
             let gain = (TARGET / loud).min(PEAK / peak);
-            if (gain - 1.0).abs() < 0.03 {
-                break;
-            }
-            v[volume] = ((v[volume] as f32 * gain) as i32).clamp(1, I::defs()[volume].range.1);
+            let Some(volume) = volume.filter(|_| (gain - 1.0).abs() >= 0.03) else { break };
+            let (low, high) = I::defs()[volume].range;
+            v[volume] = if low < 0 {
+                // Its ends are 20 dB up and down.
+                (v[volume] + (high as f32 * gain.log10()).round() as i32).clamp(low, high)
+            } else {
+                ((v[volume] as f32 * gain) as i32).clamp(1, high)
+            };
         }
         println!(
             "{:14} {category:9} {name:18} volume {:4} rms {:5.1} peak {:5.1}",
             I::NAME,
-            v[volume],
+            volume.map_or(0, |k| v[k]),
             20.0 * loud.log10(),
             20.0 * peak.log10()
         );
@@ -152,6 +161,13 @@ fn main() {
         s.spawn(|| {
             write::<morph::Morph>("level", check);
             write::<drumhead::Drumhead>("volume", check);
+        });
+        s.spawn(|| {
+            write::<fm::Fm10>("", check);
+            write::<bassdrum::BassDrum>("level", check);
+            write::<drumpad::Drumpad>("volume", check);
+            write::<speech::Speaker>("volume", check);
+            write::<twelve::Twelve>("volume", check);
         });
         s.spawn(|| write::<prism::Prism>("post_volume", check));
     });

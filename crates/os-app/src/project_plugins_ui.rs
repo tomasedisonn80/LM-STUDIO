@@ -283,6 +283,17 @@ mod tests {
             let p = a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass).unwrap();
             // The far side of the range, so a switch moves too.
             let n = if p.default < (p.min + p.max) / 2.0 { 0.8 } else { 0.2 };
+            let Some(p) = a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass) else {
+                assert_eq!(*name, "Lemon Web Notebook", "no settings");
+                set.push((u32::MAX, 0.0));
+                continue;
+            };
+            let n = match p.steps {
+                0 if (p.default - 0.3).abs() > 0.1 => 0.3,
+                0 => 0.8,
+                // A list goes to its far end: between two choices it could round back.
+                _ => f64::from(p.default < 0.5),
+            };
             assert!(a.state.session.plugins.set_param_named(key(k), &p.name, p.min + n * (p.max - p.min)), "{name}");
             // The edit reaches the plugin at its next idle (the app idles its plugins every tick).
             a.state.session.plugins.hosted[&key(k)].plugin.lock().unwrap().idle();
@@ -322,6 +333,9 @@ mod tests {
             }
             if *name == crate::plugins::LEMON_DROP {
                 assert_eq!(drop_gain_of(b.state.session.plugins.state(key(k))), Some(42), "Lemon Drop kept its state");
+                continue;
+            }
+            if set[k].0 == u32::MAX {
                 continue;
             }
             assert_eq!(b.state.session.plugins.param_value(key(k), set[k].0), Some(set[k].1), "{name} kept its setting");

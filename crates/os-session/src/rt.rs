@@ -217,6 +217,15 @@ fn demote(t: i32, normal: &libc::sched_param) {
     DEMOTED.fetch_add(1, Ordering::AcqRel);
 }
 
+/// The mix cannot keep up (`transport::Overload`): thread `tid` back to normal priority, if it is real-time. The watchdog
+/// then sees it stepped down and promotes it again once it has stayed calm.
+pub fn step_down(tid: i32) {
+    if is_realtime(tid) {
+        demote(tid, &libc::sched_param { sched_priority: 0 });
+        crate::dropout_log::write("feeder: the mix cannot keep up, normal priority");
+    }
+}
+
 /// Thread `tid`'s waits so far (its voluntary context switches) and its CPU time in ns, from `/proc`.
 fn waits_and_cpu(tid: i32) -> Option<(u64, u64)> {
     let status = std::fs::read_to_string(format!("/proc/self/task/{tid}/status")).ok()?;

@@ -97,6 +97,15 @@ const PLUGIN_PAGES: &[(&str, &str)] = &[
     ("Lemon Classic Vocoder", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
     ("Lemon XY Controller", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
     ("Lemon XYZ Controller", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Clock", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Level Meter", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Spectrum", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Tuner", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Notebook", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Rich Notebook", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Web Notebook", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Visualizer", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Keyboard Lights", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
     ("Lemon Peak Controller", "controllers/lemon-peak-controller"),
     ("Lemon Formula Controller", "controllers/lemon-formula-controller"),
     ("Tesla", "tools/tesla"),
@@ -106,9 +115,23 @@ const PLUGIN_PAGES: &[(&str, &str)] = &[
 /// The guide the instruments of `lemon-instruments` share.
 const INSTRUMENTS_PAGE: &str = "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/everyday-instruments.md";
 
-/// Those of them with a guide of their own.
+/// Those of them with guides of their own.
 const DEEP: [&str; 9] =
     ["Lemon Prism", "Lemon String", "Lemon Saw", "Lemon Matrix", "Lemon Morph", "Lemon Duo", "Lemon Drumhead", "Lemon Acid", "Lemon Six"];
+
+const MORE: [&str; 11] = [
+    "Lemon FM",
+    "Lemon Pluck",
+    "Lemon Bass Drum",
+    "Lemon Drumpad",
+    "Lemon Grains",
+    "Lemon Loop Cutter",
+    "Lemon Traveler",
+    "Lemon Image Synth",
+    "Lemon Speech",
+    "Lemon Roulette",
+    "Lemon Twelve",
+];
 
 /// The plugin menu's guide for `name` or the wiki's plugin overview.
 pub fn plugin_page(name: &str) -> String {
@@ -117,6 +140,7 @@ pub fn plugin_page(name: &str) -> String {
         Some((_, page)) => format!("{PLUGINS_URL}{page}/"),
         None if os_session::instruments::is_note_tool(name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "note-tools"),
         None if DEEP.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "deep-synths"),
+        None if MORE.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "more-instruments"),
         None if os_session::instruments::names().any(|n| n == name) => INSTRUMENTS_PAGE.to_owned(),
         None => PLUGINS_URL.to_owned(),
     }

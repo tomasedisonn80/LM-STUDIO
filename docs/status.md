@@ -634,6 +634,10 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - [Synthesizers that play FL Studio's](plugins/deep-synths.md): Lemon Prism, String, Saw, Matrix, Morph, Duo, Drumhead,
   Acid and Six play the FL channels of Harmor, Sakura, Sawer, Toxic Biohazard, Morphine, PoiZone, Drumaxx, Transistor
   Bass and Kepler. Only Kepler's settings are read; the others keep the file's settings but play sounds of their own.
+- [More instruments](plugins/more-instruments.md): Lemon FM, Pluck, Bass Drum, Drumpad, Grains, Loop Cutter, Traveler,
+  Image Synth, Speech, Roulette and Twelve play the FL channels of Fruity DX10, Plucked!, BassDrum, Drumpad, Fruity
+  Granulizer, Fruity Slicer 2, Wave Traveller, BeepMap, Speech Synthesizer, Autogun and Kepler Exo. The settings of
+  DX10, Plucked! and Granulizer are read; the others keep the file's settings but play sounds of their own.
 - Smith, an additive synthesizer (a recreation of Ogun) with a Pith editor: it plays every Ogun channel of a project
   and Ogun patches, keeping their state byte for byte; also a VST3 and CLAP plugin. Its timbre seeds make their own
   random patterns, so a patch built on a few surviving harmonics can sound different. A single cycle can supply the

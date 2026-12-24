@@ -72,9 +72,10 @@ fn holds<I: Instrument>() {
     let v = starts::<I>();
     // A drum synth's pads are 16 keys, 44 settings each.
     let drums = I::NAME == deep::drumhead::Drumhead::NAME;
-    // A loop's slices start at key 60.
-    let slices = I::NAME == chop::Chop::NAME;
-    for key in if drums { [36, 38, 50] } else if slices { [60, 64, 70] } else { [36, 60, 84] } {
+    // Slices start at a key of their own.
+    let is_chop = I::NAME == chop::Chop::NAME;
+    let cutter = I::NAME == more::cutter::LoopCutter::NAME;
+    for key in if drums { [36, 38, 50] } else if is_chop { [60, 64, 70] } else if cutter { [60, 70, 75] } else { [36, 60, 84] } {
         let (l, r, ended) = play::<I>(&v, key, 0.5, 12.0);
         let p = peak(&l).max(peak(&r));
         println!("{} key {key}: peak {p:.3}", I::NAME);
@@ -155,6 +156,17 @@ every! {
     drumhead_holds: deep::drumhead::Drumhead,
     acid_holds: deep::acid::Acid,
     six_holds: deep::six::Six,
+    fm_holds: more::fm::Fm10,
+    pluck_holds: more::pluck::Pluck,
+    bassdrum_holds: more::bassdrum::BassDrum,
+    drumpad_holds: more::drumpad::Drumpad,
+    grains_holds: more::grains::Grains,
+    cutter_holds: more::cutter::LoopCutter,
+    traveler_holds: more::traveler::Traveler,
+    image_holds: more::image::ImageSynth,
+    speech_holds: more::speech::Speaker,
+    roulette_holds: more::roulette::Roulette,
+    twelve_holds: more::twelve::Twelve,
 }
 
 /// PyFLP's sample kick reads as PyFLP says.

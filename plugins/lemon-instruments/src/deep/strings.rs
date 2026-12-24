@@ -182,7 +182,7 @@ const PAGE: Page = Page {
 const LONGEST: usize = 8192;
 
 /// One string: a loop as long as its period, losing highs at both ends.
-struct Wire {
+pub(crate) struct Wire {
     buf: Box<[f32; LONGEST]>,
     at: usize,
     /// The poles of the near and the far end.
@@ -192,7 +192,7 @@ struct Wire {
 }
 
 #[derive(Clone, Copy)]
-struct Tight {
+pub(crate) struct Tight {
     /// Samples round the loop, without the filters' own delay and the step they are written with.
     length: f32,
     gain: f32,
@@ -204,10 +204,10 @@ struct Tight {
 }
 
 impl Wire {
-    fn new() -> Wire {
+    pub(crate) fn new() -> Wire {
         Wire { buf: vec![0.0; LONGEST].into_boxed_slice().try_into().unwrap(), at: 0, ends: [[0.0; 2]; 2], comb: 0.0 }
     }
-    fn still(&mut self) {
+    pub(crate) fn still(&mut self) {
         self.buf.fill(0.0);
         self.ends = [[0.0; 2]; 2];
         self.comb = 0.0;
@@ -221,7 +221,7 @@ impl Wire {
         let (g, h, j) = (f + 1.0, f - 1.0, f - 2.0);
         a * (-f * h * j / 6.0) + b * (g * h * j / 2.0) + c * (-g * f * j / 2.0) + d * (g * f * h / 6.0)
     }
-    fn step(&mut self, x: f32, t: &Tight) -> f32 {
+    pub(crate) fn step(&mut self, x: f32, t: &Tight) -> f32 {
         let mut y = self.read(t.length);
         for (end, &c) in self.ends.iter_mut().zip(&t.poles) {
             end[0] += (y - end[0]) * c;
@@ -240,7 +240,7 @@ impl Wire {
 
 /// How a string of `hz` is set: its loop's length makes up for what its end filters delay.
 #[allow(clippy::too_many_arguments)]
-fn tight(
+pub(crate) fn tight(
     hz: f32,
     decay: f32,
     flip: bool,

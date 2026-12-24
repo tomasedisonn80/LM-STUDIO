@@ -292,6 +292,7 @@ pub use os_session::transport;
 pub use os_session::typein;
 pub mod typein_ui;
 pub mod views;
+pub mod html_wall;
 pub mod wallpaper;
 pub mod waves;
 pub mod win_clamp;

@@ -23,6 +23,15 @@ sound: the controls and what they do are the manual's, and the curves and times 
 | Lemon Classic Vocoder | Fruity Vocoder | Yes | |
 | Lemon XY Controller | Fruity X-Y Controller | No | Joysticks. |
 | Lemon XYZ Controller | Fruity X-Y-Z Controller | No | Input mapping, relative mode, pinching for Z. |
+| Lemon Tuner | Tuner | Yes | |
+| Lemon Notebook | Fruity NoteBook 2 | Yes | Resizing the text. |
+| Lemon Rich Notebook | Fruity NoteBook | Yes | Showing fonts and colors: a page keeps them until its text is changed. |
+| Lemon Web Notebook | Fruity HTML NoteBook | Yes | Drawing the page: its text shows, and the page opens in the web browser. |
+| Lemon Clock | Fruity Big Clock | Yes | |
+| Lemon Level Meter | Fruity dB Meter | No | |
+| Lemon Spectrum | Fruity Spectroman | Yes | Reading a frequency under the mouse. |
+| Lemon Visualizer | ZGameEditor Visualizer | No | ZGameEditor's own scenes, layers and add-ons. |
+| Lemon Keyboard Lights | Razer Chroma | Yes | Not tried on a real device. |
 | Lemon Turntable | Fruity Scratcher | No | Timecode vinyl and CDs. |
 
 "No" means that no public source gives the layout FL saves the effect in. Such a slot keeps its bytes when a project is
@@ -43,3 +52,10 @@ opened and saved, and passes the sound through.
 - **Lemon Classic Vocoder** takes the voice from the left side and the synth from the right. Pan them there, or press
   **Swap L and R**.
 - **Lemon XY** and **XYZ Controller**: link a control to the controller's *X*, *Y* or *Z*, then drag in the field.
+- **Lemon Clock** and **Lemon Spectrum** read FL Studio's settings, but the public layout does not say what each value of
+  *color*, *amp* and *scale* looks like there. Those looks are guesses.
+- **Lemon Notebook**: automate **Page** to turn the pages with the song. Click a line to write in it.
+- **Lemon Visualizer** has nine scenes, six sets of colors and a line of text. To save a video with visuals, use FILE,
+  *Export video...*.
+- **Lemon Keyboard Lights** talks to Razer Synapse on the same computer, through Razer's public web interface. The keyboard
+  gets a light for each key; the other devices get one color each. Without Synapse the editor shows a preview.

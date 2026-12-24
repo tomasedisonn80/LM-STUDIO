@@ -2674,6 +2674,8 @@ dependencies = [
 name = "lemon-instruments"
 version = "0.0.1"
 dependencies = [
+ "citrus",
+ "jpeg-decoder",
  "lemon-slicer",
  "lemon-small-fx",
  "lemon-soundfont",
@@ -2684,6 +2686,7 @@ dependencies = [
  "os-plugkit",
  "os-theme",
  "os-ui",
+ "smith",
  "tempfile",
  "tiny-skia",
 ]

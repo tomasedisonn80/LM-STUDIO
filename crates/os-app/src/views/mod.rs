@@ -392,7 +392,7 @@ pub(crate) fn paint_base(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let work = Rect::new(left, top, w - left, h - top);
     let docked = s.docked();
     // spec: ui/flstheme.md §3 (BackMode, BackPicFilename); no watermark over a picture (`wallpaper`).
-    if docked.is_none() && !crate::wallpaper::paint(ui, work) {
+    if docked.is_none() && !crate::wallpaper::paint(ui, s, work) {
         let wm = ui.t.watermark;
         icons::logo(ui.c, work.cx(), work.cy() + 40.0, 170.0, wm);
         let version = format!("Lemon Studio v{}", crate::version::staged());

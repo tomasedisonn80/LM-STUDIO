@@ -31,7 +31,7 @@ const FORCE: usize = 6;
 const M_DECAY: usize = 7;
 const M_NOISE: usize = 8;
 const M_PHASE: usize = 9;
-const M_RETRIG: usize = 10;
+pub(crate) const M_RETRIG: usize = 10;
 const DECAY: usize = 11;
 const TENSION: usize = 12;
 const MATERIAL: usize = 13;
@@ -58,7 +58,7 @@ const HOLD: usize = 33;
 const LOFI: usize = 34;
 const PITCH: usize = 35;
 const VEL: usize = 36;
-const PAD: usize = 44;
+pub(crate) const PAD: usize = 44;
 
 const SEQ: usize = PADS * PAD;
 const SEQ_ON: usize = SEQ;
@@ -339,7 +339,7 @@ const KIT: [&[(usize, i32)]; PADS] = [
     ],
 ];
 
-static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
+pub(crate) static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
     let mut t: Vec<Def> = Vec::with_capacity(COUNT);
     let mut add = |id: String, name: String, cap: &'static str, (unit, range, start): (Unit, (i32, i32), i32)| {
         t.push(Def { id: made(id), name: made(name), cap, unit, range, start });
@@ -499,7 +499,7 @@ fn parse(text: &str) -> Option<Vec<Line>> {
 const ACROSS: usize = 20;
 const ROW: usize = ACROSS + 2;
 
-struct Drum {
+pub(crate) struct Drum {
     /// The points now, one step ago, and what pulls on them.
     now: [f32; ROW * ROW],
     before: [f32; ROW * ROW],
@@ -509,7 +509,7 @@ struct Drum {
     across: usize,
     shaped: i32,
     /// The stroke that owns the drum, 0: none.
-    owner: u64,
+    pub(crate) owner: u64,
     velocity: f32,
     t: f32,
     noise: Noise,
@@ -527,7 +527,7 @@ struct Drum {
 }
 
 impl Drum {
-    fn new(k: u32) -> Drum {
+    pub(crate) fn new(k: u32) -> Drum {
         Drum {
             now: [0.0; ROW * ROW],
             before: [0.0; ROW * ROW],
@@ -552,7 +552,7 @@ impl Drum {
         }
     }
 
-    fn still(&mut self) {
+    pub(crate) fn still(&mut self) {
         (self.now, self.before) = ([0.0; ROW * ROW], [0.0; ROW * ROW]);
     }
 
@@ -602,61 +602,31 @@ impl Drum {
         }
         std::mem::swap(&mut self.now, &mut self.before);
     }
-}
 
-pub struct Kit {
-    drums: Vec<Drum>,
-    strokes: u64,
-    lines: Option<Arc<Vec<Line>>>,
-    starting: Vec<Line>,
-    eq: Graphic,
-    gain: f32,
-}
-
-pub struct Voice {
-    token: u64,
-    /// Plays the sequence: the next step and the seconds until it.
-    leads: Option<(usize, f32)>,
-}
-
-impl Kit {
-    fn strike(&mut self, pad: usize, velocity: f32, token: u64, c: &Ctx) {
-        let at = pad * PAD;
-        let solo = (0..PADS).any(|p| c.on(p * PAD + SOLO));
-        if c.on(at + MUTE) || (solo && !c.on(at + SOLO)) {
-            return;
+    /// A stroke that owns the drum from now on. A drum that still rings keeps ringing under it.
+    pub(crate) fn struck(&mut self, again: bool, seed: u32, velocity: f32, token: u64) {
+        if self.owner == 0 || self.cutting {
+            self.still();
+            (self.low, self.mid, self.high, self.out) = Default::default();
         }
-        let group = c.v[at + CUT];
-        if group > 0 {
-            for p in (0..PADS).filter(|&p| p != pad && c.v[p * PAD + CUT] == group) {
-                self.drums[p].cutting = true;
-            }
+        if again {
+            self.noise = Noise::new(seed);
         }
-        let d = &mut self.drums[pad];
-        if d.owner == 0 || d.cutting {
-            // A drum that still rings keeps ringing under the new stroke.
-            d.still();
-            (d.low, d.mid, d.high, d.out) = Default::default();
-        }
-        if c.on(at + M_RETRIG) {
-            d.noise = Noise::new(pad as u32 + 1);
-        }
-        (d.owner, d.velocity, d.t, d.sweep, d.cut, d.cutting, d.quiet) =
+        (self.owner, self.velocity, self.t, self.sweep, self.cut, self.cutting, self.quiet) =
             (token, velocity, 0.0, Phase(0.0), 1.0, false, 0);
     }
 
-    /// Adds a drum's sound; whether it still sounds.
-    fn beat(&mut self, pad: usize, tuning: f32, c: &Ctx, l: &mut [f32], r: &mut [f32]) -> bool {
-        let d = &mut self.drums[pad];
-        let at = pad * PAD;
+    /// Adds the drum's sound with a pad's settings `s`; whether it still sounds.
+    pub(crate) fn beat(&mut self, s: &[i32], tuning: f32, c: &Ctx, l: &mut [f32], r: &mut [f32]) -> bool {
+        let d = self;
         let mut v = [0i32; VEL];
-        v.copy_from_slice(&c.v[at..at + VEL]);
+        v.copy_from_slice(&s[..VEL]);
         // Velocity leads a setting from where it is to the value given.
         for k in 0..4 {
-            let place = PLACES[c.v[at + VEL + 2 * k] as usize];
+            let place = PLACES[s[VEL + 2 * k] as usize];
             if place < VEL {
-                let (low, high) = TABLE[at + place].range;
-                let goal = low as f32 + (high - low) as f32 * c.v[at + VEL + 2 * k + 1] as f32 / 1000.0;
+                let (low, high) = TABLE[place].range;
+                let goal = low as f32 + (high - low) as f32 * s[VEL + 2 * k + 1] as f32 / 1000.0;
                 v[place] = (v[place] as f32 + (goal - v[place] as f32) * d.velocity).round() as i32;
             }
         }
@@ -776,6 +746,38 @@ impl Kit {
     }
 }
 
+pub struct Kit {
+    drums: Vec<Drum>,
+    strokes: u64,
+    lines: Option<Arc<Vec<Line>>>,
+    starting: Vec<Line>,
+    eq: Graphic,
+    gain: f32,
+}
+
+pub struct Voice {
+    token: u64,
+    /// Plays the sequence: the next step and the seconds until it.
+    leads: Option<(usize, f32)>,
+}
+
+impl Kit {
+    fn strike(&mut self, pad: usize, velocity: f32, token: u64, c: &Ctx) {
+        let at = pad * PAD;
+        let solo = (0..PADS).any(|p| c.on(p * PAD + SOLO));
+        if c.on(at + MUTE) || (solo && !c.on(at + SOLO)) {
+            return;
+        }
+        let group = c.v[at + CUT];
+        if group > 0 {
+            for p in (0..PADS).filter(|&p| p != pad && c.v[p * PAD + CUT] == group) {
+                self.drums[p].cutting = true;
+            }
+        }
+        self.drums[pad].struck(c.on(at + M_RETRIG), pad as u32 + 1, velocity, token);
+    }
+}
+
 impl Sound for Kit {
     type Voice = Voice;
     type Bank = Vec<Line>;
@@ -838,7 +840,7 @@ impl Sound for Kit {
         let mut alive = v.leads.is_some();
         for pad in 0..PADS {
             if self.drums[pad].owner == v.token {
-                alive |= self.beat(pad, n.pitch - f32::from(n.key), c, l, r);
+                alive |= self.drums[pad].beat(&c.v[pad * PAD..(pad + 1) * PAD], n.pitch - f32::from(n.key), c, l, r);
             }
         }
         alive

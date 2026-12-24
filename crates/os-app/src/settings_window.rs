@@ -25,7 +25,9 @@ impl App {
     pub fn pref_toggle(&mut self, label: &str) {
         let Some(c) = find_check(label) else { return };
         let on = toggle(c);
-        if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key {
+        if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key
+            || [&ALIGN_TICK_LENGTHS, &MIX_IN_SWITCH, &TRIPLE_BUFFER, &SAFE_OVERLOADS].iter().any(|p| p.key == c.key)
+        {
             crate::mix_threads::apply(&self.state.session.settings);
         }
         // Recording ▸ Start on input off ends a wait for input, as its toolbar button does.
@@ -536,7 +538,7 @@ mod tests {
     // Resampling quality (2026-10-16)"
     /// Auto close (off), Smart disable (on), Align tick lengths (off) and Resampling quality (24-point sinc, of nine,
     /// under three grey headings) have the defaults as found and are kept in the settings file. The Audio
-    /// page exposes the working controls and explains why tick alignment is unavailable.
+    /// page exposes the working controls.
     #[test]
     fn audio_cpu_and_mixer_settings() {
         let checks = |s: &Store| [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS].map(|c| check_in(s, c));
@@ -554,9 +556,6 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
-        assert!(app.hits.iter().any(|h| h.hint == "Tick alignment is unavailable with the current audio engine"));
-        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(ALIGN_TICK_LENGTHS.label))));
-        assert!(app.hits.iter().any(|h| h.hint == "Adaptive mixer priority under CPU load is unavailable"));
         assert!(app.hits.iter().any(|h| h.hint == "Playback uses the mixer position. Driver timing is unavailable."));
         let r = app.hits.iter().find(|h| matches!(h.action, Action::Settings(SAct::Combo(l, ..)) if l == MIXING_PRIORITY.label)).unwrap().rect;
         click(&mut app, &mut c, r);
@@ -565,7 +564,7 @@ mod tests {
         assert_eq!(choice(&MIXING_PRIORITY), "Normal");
         assert_eq!(app.state.message.as_deref(), Some("Priority: Normal (applies after restart)"));
         set_choice(&MIXING_PRIORITY, MIXING_PRIORITY.default);
-        for k in [&AUTO_CLOSE, &SMART_DISABLE] {
+        for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS, &MIX_IN_SWITCH, &TRIPLE_BUFFER, &SAFE_OVERLOADS] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
@@ -588,9 +587,10 @@ mod tests {
         let item = hit_rect(&app, &Action::PlPopup(11));
         click(&mut app, &mut c, item);
         assert_eq!((choice(&RESAMPLING_QUALITY), app.state.message.as_deref()), ("512-point sinc", Some("Resampling quality: 512-point sinc")));
-        for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS] {
+        for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS, &MIX_IN_SWITCH, &TRIPLE_BUFFER, &SAFE_OVERLOADS] {
             set_check(k, k.default);
         }
+        crate::mix_threads::apply(&app.state.session.settings);
         set_choice(&RESAMPLING_QUALITY, 3);
     }
 
