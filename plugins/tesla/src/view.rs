@@ -216,6 +216,14 @@ pub enum AmpCtl {
 pub enum WarpCtl {
     Source,
     Pin(usize),
+    /// Markers at the hits, or at the beats.
+    Hits,
+    Beats,
+    Clear,
+    /// How far the markers go to the grid.
+    Amount,
+    Groove,
+    CopyGroove,
     Preview,
     Apply,
     Cancel,
@@ -224,6 +232,14 @@ pub enum WarpCtl {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TuneCtl {
     Note(usize),
+    /// The notes' background: nothing picked.
+    Grid,
+    Param(crate::tune::Param),
+    Root,
+    Scale,
+    Cut,
+    Join,
+    Undo,
     Snap,
     Preview,
     Apply,
@@ -362,6 +378,9 @@ pub struct ViewState {
     pub amp: Option<AmpUi>,
     pub(crate) warp: Option<crate::warp::Draft>,
     pub(crate) tune: Option<crate::tune::Draft>,
+    /// The warp panel's Quantize amount and the groove it quantizes to.
+    pub(crate) quantize: f32,
+    pub(crate) groove: crate::warp::Groove,
     pub(crate) separation: Option<SeparationUi>,
     /// What the spectral panels draw behind their curve: heights 0 to 1 over the box's columns (Equalize: the range's
     /// spectrum; Clean up: the noise profile).
@@ -1516,9 +1535,9 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
 
 pub fn warp_parts(lay: &Layout) -> (Rect, Rect, Rect) {
     let w = (lay.w - 32.0).min(680.0);
-    let h = (lay.h - 64.0).min(360.0);
+    let h = (lay.h - 40.0).min(400.0);
     let p = Rect::new((lay.w - w) / 2.0, (lay.h - h) / 2.0, w, h);
-    let lane_h = (h - 169.0) / 2.0;
+    let lane_h = (h - 203.0) / 2.0;
     let source = Rect::new(p.x + 20.0, p.y + 79.0, w - 40.0, lane_h);
     let target = Rect::new(source.x, source.bottom() + 30.0, source.w, lane_h);
     (p, source, target)
@@ -1566,6 +1585,24 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
             ui.c.fill_circle(b, dest.y + 5.0, 4.0, color);
         }
     }
+    let amount = warp_amount(lay);
+    let any = warp.markers.len() > 2;
+    for (i, (ctl, label, on)) in [
+        (WarpCtl::Hits, "Mark hits", true),
+        (WarpCtl::Beats, "Mark beats", true),
+        (WarpCtl::Clear, "Clear", any),
+        (WarpCtl::Amount, "", any),
+        (WarpCtl::Groove, l.st.groove.name.as_str(), true),
+        (WarpCtl::CopyGroove, "Copy groove", any),
+    ].into_iter().enumerate() {
+        let r = Rect::new(p.x + 20.0 + (amount.w + 6.0) * i as f32, amount.y, amount.w, amount.h);
+        if ctl == WarpCtl::Amount {
+            value_bar(ui, r, Target::Warp(ctl), l.st.quantize, 0.0, &format!("Quantize {:.0}%", l.st.quantize * 100.0));
+        } else {
+            let col = ui.button(r, Target::Warp(ctl), false, on);
+            ui.c.text_center(LABEL, r, col, label);
+        }
+    }
     if warp.previewing && l.pos >= start as f64 && l.pos < end as f64 {
         let x = frame_x(dest, start as f64, per_px, l.pos);
         ui.c.line(x, dest.y, x, dest.bottom(), 1.0, brand::TEXT);
@@ -1582,11 +1619,28 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
     }
 }
 
+/// Where the warp panel's Quantize slider is.
+pub fn warp_amount(lay: &Layout) -> Rect {
+    let (p, ..) = warp_parts(lay);
+    let step = (p.w - 40.0) / 6.0;
+    Rect::new(p.x + 20.0 + step * 3.0, p.bottom() - 74.0, step - 6.0, 25.0)
+}
+
+/// A value bar: `at` is the value's place, 0 to 1, and `zero` where it rests.
+fn value_bar(ui: &mut Ui, r: Rect, t: Target, at: f32, zero: f32, text: &str) {
+    let hover = ui.state(r, t, false).hover;
+    ui.c.fill_rrect(r, 4.0, Color::rgb(0x23292f));
+    let (a, b) = (at.min(zero), at.max(zero));
+    ui.c.fill_rect(Rect::new(r.x + r.w * a, r.y, (r.w * (b - a)).max(2.0), r.h), Color::rgb(if hover { 0x4f8486 } else { 0x3c6466 }));
+    ui.c.text_center(SMALL, r, brand::TEXT, text);
+    ui.hit(r, t);
+}
+
 pub(crate) fn tune_parts(lay: &Layout, draft: &crate::tune::Draft) -> (Rect, Rect, f32, f32) {
-    let w = (lay.w - 32.0).min(680.0);
-    let h = (lay.h - 64.0).min(360.0);
+    let w = (lay.w - 32.0).min(1100.0);
+    let h = (lay.h - 40.0).min(620.0);
     let p = Rect::new((lay.w - w) / 2.0, (lay.h - h) / 2.0, w, h);
-    let notes = Rect::new(p.x + 53.0, p.y + 72.0, w - 76.0, h - 135.0);
+    let notes = Rect::new(p.x + 53.0, p.y + 72.0, w - 76.0, h - 183.0);
     let (low, high) = draft.regions.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
         (lo.min(r.measured), hi.max(r.measured))
     });
@@ -1595,12 +1649,19 @@ pub(crate) fn tune_parts(lay: &Layout, draft: &crate::tune::Draft) -> (Rect, Rec
     (p, notes, low, notes.h / rows)
 }
 
+/// A tune panel's value bar.
+pub(crate) fn tune_param(lay: &Layout, draft: &crate::tune::Draft, i: usize) -> Rect {
+    let (p, ..) = tune_parts(lay, draft);
+    let step = (p.w - 40.0) / crate::tune::Param::ALL.len() as f32;
+    Rect::new(p.x + 20.0 + step * i as f32, p.bottom() - 70.0, step - 6.0, 18.0)
+}
+
 fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
     let (p, grid, low, step) = tune_parts(lay, draft);
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
     ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, "Tune notes");
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 38.0, p.w - 40.0, plug::DIM,
-        "Drag a detected note to change its pitch. Right-click to reset that note.");
+        "Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset.");
     ui.c.fill_rect(grid, Color::rgb(0x23292f));
     let x = |frame: usize| grid.x + grid.w * (frame - draft.start) as f32 / (draft.end - draft.start) as f32;
     let y = |note: f32| grid.bottom() - (note - low) * step;
@@ -1612,11 +1673,20 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
             ui.c.text(SMALL, p.x + 20.0, y - 5.0, plug::DIM, &os_dsp::pitch::note_name(note));
         }
     }
+    let mask = crate::tune::SCALES[draft.scale].1;
+    if draft.scale > 0 {
+        for note in (low as i32..=(low + grid.h / step) as i32).filter(|n| mask >> (n - i32::from(draft.root)).rem_euclid(12) & 1 == 1) {
+            let r = Rect::new(grid.x, (y(note as f32) - step / 2.0).max(grid.y), grid.w, step);
+            ui.c.fill_rect(Rect { h: r.h.min(grid.bottom() - r.y), ..r }, Color::rgb(0x2a333a));
+        }
+    }
+    ui.hit(grid, Target::Tune(TuneCtl::Grid));
     ui.c.push_clip(grid);
     for (i, note) in draft.regions.iter().enumerate() {
-        let (left, right) = (x(note.start), x(note.end));
+        let (from, to) = draft.placed(i);
+        let (left, right) = (x(from), x(to));
         let measured = y(note.measured as f32);
-        let shown = note.target.map_or(measured, |key| y(f32::from(key))).clamp(grid.y + 7.0, grid.bottom() - 7.0);
+        let shown = y(note.pitch() as f32).clamp(grid.y + 7.0, grid.bottom() - 7.0);
         if note.target.is_some() {
             ui.c.line(left, measured, right, measured, 1.0, plug::DIM);
             ui.c.line(left, measured, left, shown, 1.0, plug::DIM);
@@ -1626,10 +1696,28 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         let color = if note.target.is_some() { FLAG } else { Color::rgb(0x8dc8ca) };
         let hover = ui.state(r, t, false).hover;
         ui.c.fill_rrect(r, 3.0, if hover { SEL } else { color });
+        if draft.picked == Some(i) {
+            ui.c.stroke_rrect(Rect::new(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0), 4.0, 1.5, brand::TEXT);
+        }
         ui.hit(r, t);
         if r.w >= 22.0 {
             ui.c.text_clip(SMALL, r.x + 4.0, r.y + 1.0, r.w - 8.0, Color::rgb(0x132023),
                 &os_dsp::pitch::note_name(i32::from(note.target.unwrap_or_else(|| note.nearest()))));
+        }
+    }
+    // The pitch as it will sound.
+    for i in 0..draft.regions.len() {
+        let (from, to) = draft.placed(i);
+        let (a, b) = (x(from), x(to));
+        let per_px = (to - from) as f64 / f64::from((b - a).max(1.0));
+        let mut last = None;
+        for px in 0..(b - a) as usize / 2 {
+            let at = y(draft.pitch_at(i, from as f64 + px as f64 * 2.0 * per_px) as f32);
+            let here = (a + px as f32 * 2.0, at);
+            if let Some((lx, ly)) = last {
+                ui.c.line(lx, ly, here.0, here.1, 1.2, brand::TEXT);
+            }
+            last = Some(here);
         }
     }
     if draft.regions.is_empty() {
@@ -1641,9 +1729,32 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
     }
     ui.c.pop_clip();
 
-    let snap = Rect::new(p.x + 20.0, p.bottom() - 40.0, 104.0, 27.0);
-    let col = ui.button(snap, Target::Tune(TuneCtl::Snap), false, !draft.regions.is_empty());
-    ui.c.text_center(LABEL, snap, col, "Snap all");
+    let one = draft.picked.is_some();
+    let who = draft.picked.map_or("All notes".to_string(), |i| format!("Note {}", i + 1));
+    ui.c.text(SMALL, p.x + p.w - 90.0, p.y + 16.0, brand::TEXT, &who);
+    for (i, param) in crate::tune::Param::ALL.into_iter().enumerate() {
+        let r = tune_param(lay, draft, i);
+        let (from, to) = param.range(one);
+        let (v, place) = (draft.get(param, draft.picked), |v: f64| ((v - from) / (to - from)) as f32);
+        ui.c.text_clip(SMALL, r.x, r.y - 15.0, r.w, plug::DIM, param.name(one));
+        value_bar(ui, r, Target::Tune(TuneCtl::Param(param)), place(v), place(param.default()), &param.text(one, v));
+    }
+    let root = os_dsp::pitch::note_name(i32::from(draft.root));
+    let any = !draft.regions.is_empty();
+    let mut left = p.x + 20.0;
+    for (ctl, label, w, on) in [
+        (TuneCtl::Snap, "Snap all", 62.0, any),
+        (TuneCtl::Root, root.trim_end_matches('0'), 30.0, true),
+        (TuneCtl::Scale, crate::tune::SCALES[draft.scale].0, 106.0, true),
+        (TuneCtl::Cut, "Cut", 38.0, one),
+        (TuneCtl::Join, "Join next", 64.0, draft.picked.is_some_and(|i| i + 1 < draft.regions.len())),
+        (TuneCtl::Undo, "Undo", 44.0, draft.can_undo()),
+    ] {
+        let r = Rect::new(left, p.bottom() - 40.0, w, 27.0);
+        left += w + 4.0;
+        let col = ui.button(r, Target::Tune(ctl), false, on);
+        ui.c.text_center(SMALL, r, col, label);
+    }
     for (i, (ctl, label)) in [
         (TuneCtl::Cancel, "Cancel"),
         (TuneCtl::Preview, if draft.previewing { "Stop" } else { "Preview" }),
@@ -1969,6 +2080,19 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Warp(WarpCtl::Preview) => "Audition the warp without editing the sample".into(),
         Target::Warp(WarpCtl::Apply) => "Apply the warp as one Undo step".into(),
         Target::Warp(WarpCtl::Cancel) => "Discard the warp draft".into(),
+        Target::Warp(WarpCtl::Hits) => "Put a marker at every hit".into(),
+        Target::Warp(WarpCtl::Beats) => "Put a marker at every beat of the detected tempo".into(),
+        Target::Warp(WarpCtl::Clear) => "Delete all markers".into(),
+        Target::Warp(WarpCtl::Amount) => "Drag: move the markers toward the quarter-beat grid".into(),
+        Target::Warp(WarpCtl::Groove) => "The groove Quantize follows. Click for the next, right-click for the one before.".into(),
+        Target::Warp(WarpCtl::CopyGroove) => "Take the timing of these markers as a groove for other samples".into(),
+        Target::Tune(TuneCtl::Grid) => "Click to pick no note: the controls then set every note".into(),
+        Target::Tune(TuneCtl::Param(p)) => format!("{}: drag, or right-click to reset", p.name(false)),
+        Target::Tune(TuneCtl::Root) => "The key's root note".into(),
+        Target::Tune(TuneCtl::Scale) => "The scale that notes snap to".into(),
+        Target::Tune(TuneCtl::Cut) => "Cut the picked note in the middle. Shift+click a note to cut it there.".into(),
+        Target::Tune(TuneCtl::Join) => "Join the picked note with the next one".into(),
+        Target::Tune(TuneCtl::Undo) => "Take back the last change to these notes".into(),
         Target::Tune(TuneCtl::Note(_)) => "Drag to tune this note. Right-click to reset.".into(),
         Target::Tune(TuneCtl::Snap) => "Tune all regions to their nearest notes".into(),
         Target::Tune(TuneCtl::Preview) => "Audition the tuned notes".into(),

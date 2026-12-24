@@ -129,6 +129,13 @@ pub fn tuning_regions(mono: &[f32], rate: u32) -> Vec<(usize, usize, f64)> {
     out
 }
 
+/// The pitch over time in fractional MIDI semitones, read `hop` frames apart: value `i` is centred at frame
+/// `i * hop + frame / 2` (`frame` comes back first). Unvoiced places are `None`.
+pub fn track(mono: &[f32], rate: u32, hop: usize) -> (usize, Vec<Option<f64>>) {
+    let frame = ((f64::from(rate) * FRAME_S).round() as usize).max(8);
+    (frame, mono.windows(frame).step_by(hop.max(1)).map(|frames| yin(frames, rate).map(semitones)).collect())
+}
+
 fn pitch_frames(mono: &[f32], rate: u32) -> (usize, usize, Vec<Option<f64>>) {
     let frame = ((f64::from(rate) * FRAME_S).round() as usize).max(8);
     let hop = ((f64::from(rate) * HOP_S).round() as usize).max(1);

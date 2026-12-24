@@ -407,6 +407,17 @@ impl Key {
     }
 }
 
+/// Copied in one Tesla, offered in all of them.
+static COPIED_GROOVE: std::sync::Mutex<Option<crate::warp::Groove>> = std::sync::Mutex::new(None);
+
+/// What of a note a drag holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NotePart {
+    Start,
+    Body,
+    End,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Drag {
     /// Selecting from `anchor` (frames), pressed at `x`.
@@ -424,7 +435,10 @@ enum Drag {
     /// A spectral panel's curve point.
     CurvePoint(usize),
     WarpPin { index: usize, grab: usize, target: usize },
-    TuneNote { index: usize, y: f32, key: u8, original: Option<u8> },
+    TuneNote { index: usize, x: f32, y: f32, part: NotePart, before: Box<crate::tune::Draft> },
+    /// A value bar of the tune panel, from its value at the press.
+    TuneParam { param: crate::tune::Param, x: f32, v: f64 },
+    WarpAmount { x: f32, v: f32 },
 }
 
 /// What the host saves that the user changes in the editor (`Logic::take_edit`): the document's version, file and
@@ -729,7 +743,7 @@ impl Logic {
             return self.warp_down(t, x, btn);
         }
         if self.view.tune.is_some() {
-            return self.tune_down(t, y, btn);
+            return self.tune_down(t, x, y, btn, m);
         }
         if self.view.separation.is_some() {
             return self.separation_down(t, btn);
@@ -853,12 +867,70 @@ impl Logic {
                     draft.remove(i);
                 }
             }
+            (Btn::Left, Target::Warp(ctl @ (WarpCtl::Hits | WarpCtl::Beats | WarpCtl::Clear))) => {
+                self.stop_warp_preview();
+                let frames = if ctl == WarpCtl::Clear { Vec::new() } else { self.doc(|d| {
+                    let (l, r) = (&d.sample.ch[0], d.sample.ch.last().unwrap_or(&d.sample.ch[0]));
+                    if ctl == WarpCtl::Hits {
+                        return os_dsp::transients::detect(l, r, d.sample.rate, os_dsp::transients::AUTO_DB[1]);
+                    }
+                    os_dsp::transients::find_beats(l, r, d.sample.rate).map_or_else(Vec::new, |b| b.frames(l.len()))
+                }) };
+                if let Some(draft) = &mut self.view.warp {
+                    draft.detect(&frames);
+                    self.view.quantize = 0.0;
+                    self.hint = format!("{} markers", draft.markers.len() - 2);
+                }
+            }
+            (Btn::Left, Target::Warp(WarpCtl::Amount)) => {
+                self.stop_warp_preview();
+                self.drag = Some(Drag::WarpAmount { x, v: self.view.quantize });
+            }
+            (_, Target::Warp(WarpCtl::Groove)) => {
+                self.stop_warp_preview();
+                let all = Self::grooves();
+                let i = all.iter().position(|g| *g == self.view.groove).unwrap_or(0);
+                let next = if btn == Btn::Left { i + 1 } else { i + all.len() - 1 };
+                self.view.groove = all[next % all.len()].clone();
+                if self.view.quantize > 0.0 {
+                    self.quantize_warp();
+                }
+            }
+            (Btn::Left, Target::Warp(WarpCtl::CopyGroove)) => {
+                let (origin, step) = self.warp_grid();
+                if let Some(draft) = &self.view.warp {
+                    let inner = &draft.markers[1..draft.markers.len() - 1];
+                    if let Some(groove) = crate::warp::Groove::of(inner.iter().map(|m| m.target), origin, step) {
+                        *COPIED_GROOVE.lock().unwrap() = Some(groove);
+                        self.hint = "Copied the groove. Pick it as \"Copied\" in any Tesla.".into();
+                    }
+                }
+            }
             (Btn::Left, Target::Warp(WarpCtl::Preview)) => self.preview_warp(),
             (Btn::Left, Target::Warp(WarpCtl::Apply)) => self.close_warp(true),
             (Btn::Left, Target::Warp(WarpCtl::Cancel)) => self.close_warp(false),
             _ => {}
         }
         vec![Act::Repaint]
+    }
+
+    /// The straight grooves and swings, and the one copied from a sample.
+    fn grooves() -> Vec<crate::warp::Groove> {
+        crate::warp::Groove::built_in().into_iter().chain(COPIED_GROOVE.lock().unwrap().clone()).collect()
+    }
+
+    /// The downbeat and a quarter beat in frames.
+    fn warp_grid(&self) -> (f64, f64) {
+        self.doc(|d| (d.sample.downbeat as f64, f64::from(d.sample.rate) * 15.0 / d.grid_tempo()))
+    }
+
+    fn quantize_warp(&mut self) {
+        let (origin, step) = self.warp_grid();
+        let (amount, groove) = (f64::from(self.view.quantize), self.view.groove.clone());
+        if let Some(draft) = &mut self.view.warp {
+            draft.quantize(origin, step, amount, &groove);
+            self.hint = format!("Quantize {:.0}%, {}", amount * 100.0, groove.name);
+        }
     }
 
     fn preview_warp(&mut self) {
@@ -908,29 +980,87 @@ impl Logic {
         }
     }
 
-    fn tune_down(&mut self, t: Target, y: f32, btn: Btn) -> Vec<Act> {
-        match (btn, t) {
-            (Btn::Left, Target::Tune(TuneCtl::Note(index))) => {
-                self.stop_tune_preview();
-                if let Some(note) = self.view.tune.as_ref().and_then(|draft| draft.regions.get(index)) {
-                    self.drag = Some(Drag::TuneNote { index, y, key: note.target.unwrap_or_else(|| note.nearest()), original: note.target });
+    fn tune_down(&mut self, t: Target, x: f32, y: f32, btn: Btn, m: Mods) -> Vec<Act> {
+        let Target::Tune(ctl) = t else { return vec![Act::Repaint] };
+        match ctl {
+            TuneCtl::Preview => {
+                if btn == Btn::Left {
+                    self.preview_tune();
+                }
+                return vec![Act::Repaint];
+            }
+            TuneCtl::Apply | TuneCtl::Cancel => {
+                if btn == Btn::Left {
+                    self.close_tune(ctl == TuneCtl::Apply);
+                }
+                return vec![Act::Repaint];
+            }
+            TuneCtl::Grid => {}
+            _ => self.stop_tune_preview(),
+        }
+        let lay = self.layout();
+        let Some(draft) = &mut self.view.tune else { return vec![Act::Repaint] };
+        if !matches!(ctl, TuneCtl::Undo | TuneCtl::Grid) {
+            draft.remember();
+        }
+        match (btn, ctl) {
+            (Btn::Left, TuneCtl::Note(index)) => {
+                let (_, grid, ..) = view::tune_parts(&lay, draft);
+                let frames = (draft.end - draft.start) as f32;
+                draft.picked = Some(index);
+                if m.shift {
+                    let at = draft.start + ((x - grid.x) / grid.w * frames).max(0.0) as usize;
+                    if !draft.cut(at) {
+                        self.hint = "Too close to the end of the note to cut it".into();
+                    }
+                } else {
+                    let (from, to) = draft.placed(index);
+                    let px = |frame: usize| grid.x + grid.w * (frame - draft.start) as f32 / frames;
+                    let (left, right) = (px(from), px(to));
+                    const END: f32 = 5.0;
+                    let part = if right - left < 6.0 * END {
+                        NotePart::Body
+                    } else if x - left < END {
+                        NotePart::Start
+                    } else if right - x < END {
+                        NotePart::End
+                    } else {
+                        NotePart::Body
+                    };
+                    self.drag = Some(Drag::TuneNote { index, x, y, part, before: Box::new(draft.clone()) });
                 }
             }
-            (Btn::Right, Target::Tune(TuneCtl::Note(index))) => {
-                self.stop_tune_preview();
-                if let Some(note) = self.view.tune.as_mut().and_then(|draft| draft.regions.get_mut(index)) {
-                    note.target = None;
+            (Btn::Right, TuneCtl::Note(index)) => draft.reset(index),
+            (Btn::Left, TuneCtl::Grid) => draft.picked = None,
+            (Btn::Left, TuneCtl::Param(param)) => {
+                let v = draft.get(param, draft.picked);
+                self.drag = Some(Drag::TuneParam { param, x, v });
+            }
+            (Btn::Right, TuneCtl::Param(param)) => draft.set(param, draft.picked, param.default()),
+            (_, TuneCtl::Root | TuneCtl::Scale) => {
+                let step = |v: usize, n: usize| if btn == Btn::Left { (v + 1) % n } else { (v + n - 1) % n };
+                if ctl == TuneCtl::Root {
+                    draft.root = step(draft.root.into(), 12) as u8;
+                } else {
+                    draft.scale = step(draft.scale, crate::tune::SCALES.len());
+                }
+                if draft.center > 0.0 {
+                    draft.set(crate::tune::Param::Center, None, draft.center);
                 }
             }
-            (Btn::Left, Target::Tune(TuneCtl::Snap)) => {
-                self.stop_tune_preview();
-                if let Some(draft) = &mut self.view.tune {
-                    draft.snap_all();
+            (Btn::Left, TuneCtl::Cut) => {
+                if let Some(i) = draft.picked {
+                    let (a, b) = draft.placed(i);
+                    draft.cut(a + (b - a) / 2);
                 }
             }
-            (Btn::Left, Target::Tune(TuneCtl::Preview)) => self.preview_tune(),
-            (Btn::Left, Target::Tune(TuneCtl::Apply)) => self.close_tune(true),
-            (Btn::Left, Target::Tune(TuneCtl::Cancel)) => self.close_tune(false),
+            (Btn::Left, TuneCtl::Join) => {
+                if let Some(i) = draft.picked {
+                    draft.join(i);
+                }
+            }
+            (Btn::Left, TuneCtl::Undo) => draft.undo(),
+            (Btn::Left, TuneCtl::Snap) => draft.snap_all(),
             _ => {}
         }
         vec![Act::Repaint]
@@ -1426,15 +1556,57 @@ impl Logic {
                     self.hint = Self::warp_hint(draft.markers[index], rate);
                 }
             }
-            Some(Drag::TuneNote { index, y: grabbed, key, original }) => {
+            Some(Drag::TuneNote { index, x: from_x, y: from_y, part, before }) => {
+                let rate = self.doc(|d| d.sample.rate);
                 if let Some(draft) = &mut self.view.tune {
-                    let (_, grid, low, height) = view::tune_parts(&lay, draft);
-                    let delta = ((grabbed - y) / height).round() as i32;
-                    let (min, max) = (low.ceil() as i32, (low + grid.h / height).floor().min(127.0) as i32);
-                    let note = &mut draft.regions[index];
-                    note.target = if delta == 0 { original } else { Some((i32::from(key) + delta).clamp(min, max) as u8) };
-                    self.hint = Self::tune_hint(*note);
+                    let (_, grid, low, height) = view::tune_parts(&lay, &before);
+                    let by = (f64::from((x - from_x) / grid.w) * (draft.end - draft.start) as f64) as i64;
+                    *draft = (*before).clone();
+                    let (a, b) = draft.placed(index);
+                    let moved = |frame: usize| (frame as i64 + by).max(0) as usize;
+                    match part {
+                        NotePart::Start => draft.move_edge(index, false, moved(a)),
+                        NotePart::End => draft.move_edge(index, true, moved(b)),
+                        NotePart::Body => {
+                            // A drag up or down doesn't nudge the note in time by accident.
+                            const SLIP: f32 = 6.0;
+                            if (x - from_x).abs() > SLIP {
+                                draft.move_note(index, by);
+                            }
+                            let rows = f64::from((from_y - y) / height);
+                            let (min, max) = (f64::from(low).ceil(), f64::from(low + grid.h / height).floor().min(127.0));
+                            let was = draft.regions[index];
+                            if m.alt {
+                                draft.regions[index].set_pitch((was.pitch() + rows).clamp(min, max));
+                            } else if rows.round() != 0.0 {
+                                let key = was.target.unwrap_or_else(|| was.nearest());
+                                let to = draft.snap((f64::from(key) + rows.round()).clamp(min, max));
+                                (draft.regions[index].target, draft.regions[index].cents) = (Some(to), 0.0);
+                            }
+                        }
+                    }
+                    self.hint = if part == NotePart::Body {
+                        Self::tune_hint(draft.regions[index])
+                    } else {
+                        let (a, b) = draft.placed(index);
+                        format!("Note length {:.0} ms", (b - a) as f64 * 1000.0 / f64::from(rate.max(1)))
+                    };
                 }
+            }
+            Some(Drag::TuneParam { param, x: from, v }) => {
+                if let Some(draft) = &mut self.view.tune {
+                    let r = view::tune_param(&lay, draft, 0);
+                    let one = draft.picked.is_some();
+                    let (low, high) = param.range(one);
+                    // Shift for fine steps.
+                    let scale = if m.shift { 0.1 } else { 1.0 };
+                    draft.set(param, draft.picked, v + f64::from((x - from) / r.w) * (high - low) * scale);
+                    self.hint = format!("{}: {}", param.name(one), param.text(one, draft.get(param, draft.picked)));
+                }
+            }
+            Some(Drag::WarpAmount { x: from, v }) => {
+                self.view.quantize = (v + (x - from) / view::warp_amount(&lay).w).clamp(0.0, 1.0);
+                self.quantize_warp();
             }
             Some(Drag::CurvePoint(i)) => {
                 if let Some(ui) = &mut self.view.amp {
@@ -1511,8 +1683,11 @@ impl Logic {
         let nearest = i32::from(note.nearest());
         let name = os_dsp::pitch::note_name(nearest);
         let cents = (note.measured - f64::from(nearest)) * 100.0;
-        note.target.map_or_else(|| format!("{name} {cents:+.0} cents"),
-            |key| format!("{name} {cents:+.0} cents → {}", os_dsp::pitch::note_name(i32::from(key))))
+        note.target.map_or_else(|| format!("{name} {cents:+.0} cents"), |key| {
+            let to = os_dsp::pitch::note_name(i32::from(key));
+            let fine = if note.cents == 0.0 { String::new() } else { format!(" {:+.0} cents", note.cents) };
+            format!("{name} {cents:+.0} cents → {to}{fine}")
+        })
     }
 
     fn hover_hint(&self, x: f32, y: f32) -> String {
@@ -1618,6 +1793,7 @@ impl Logic {
                 let (a, b) = d.range()?;
                 crate::warp::Draft::new(d.version, a, b + 1)
             });
+            self.view.quantize = 0.0;
             if self.view.warp.is_some() {
                 self.shared.send(Play::Pause);
                 self.drag = None;
@@ -2487,6 +2663,12 @@ impl Logic {
             match k {
                 Key::Escape => self.close_tune(false),
                 Key::Space => self.preview_tune(),
+                Key::Char('Z') if m.ctrl => {
+                    self.stop_tune_preview();
+                    if let Some(draft) = &mut self.view.tune {
+                        draft.undo();
+                    }
+                }
                 _ => {}
             }
             return vec![Act::Repaint];
@@ -5467,6 +5649,82 @@ mod tests {
         let mut pitches = trace.to_vec();
         pitches.sort_by(f64::total_cmp);
         (pitches.iter().sum::<f64>() / pitches.len() as f64, pitches[pitches.len() - 1] - pitches[0])
+    }
+
+    /// Every control of the two panels, by mouse, on the sung phrase. `TESLA_PNG` saves pictures of them.
+    #[test]
+    fn tune_and_warp_panel_controls_edit_the_drafts() {
+        let picture = |l: &mut Logic, name: &str| {
+            let Some(dir) = std::env::var_os("TESLA_PNG") else { return };
+            let (w, h) = l.size();
+            let mut c = Canvas::new(w, h, 1.0).unwrap();
+            l.paint(&mut c);
+            let mut px = vec![0u32; (w * h) as usize];
+            c.copy_to_xrgb(&mut px);
+            let mut pm = tiny_skia::Pixmap::new(w, h).unwrap();
+            for (o, p) in pm.data_mut().chunks_mut(4).zip(&px) {
+                o.copy_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
+            }
+            pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
+        };
+        let mut editor = logic();
+        load(&mut editor, vocal_phrase());
+        editor.doc(|doc| doc.select(VOCAL_START, VOCAL_END - 1));
+        editor.run_tool(ToolCmd::Tune);
+        paint(&mut editor);
+        let click = |editor: &mut Logic, t: Target, btn, mods| {
+            let (x, y) = centre(editor, t);
+            editor.down(x, y, btn, mods, false);
+            editor.up(btn);
+            paint(editor);
+        };
+        let plain = Mods::default();
+        click(&mut editor, Target::Tune(TuneCtl::Note(0)), Btn::Left, plain);
+        assert_eq!(editor.view.tune.as_ref().unwrap().picked, Some(0));
+        // A control moves the picked note only.
+        let (x, y) = centre(&editor, Target::Tune(TuneCtl::Param(crate::tune::Param::Formant)));
+        editor.down(x, y, Btn::Left, plain, false);
+        editor.moved(x + 20.0, y, plain);
+        editor.up(Btn::Left);
+        paint(&mut editor);
+        let draft = editor.view.tune.as_ref().unwrap();
+        assert!(draft.regions[0].formant > 1.0 && draft.regions[1].formant == 0.0);
+        // The end of a note drags in time.
+        let (from, to) = draft.placed(1);
+        let (_, grid, low, height) = view::tune_parts(&editor.layout(), draft);
+        let px = |f: usize| grid.x + grid.w * (f - VOCAL_START) as f32 / (VOCAL_END - VOCAL_START) as f32;
+        let row = grid.bottom() - (draft.regions[1].measured as f32 - low) * height;
+        editor.down(px(from) + 2.0, row, Btn::Left, plain, false);
+        editor.moved(px(from) + 12.0, row, plain);
+        editor.up(Btn::Left);
+        paint(&mut editor);
+        let draft = editor.view.tune.as_ref().unwrap();
+        assert!(draft.placed(1).0 > from && draft.placed(1).1 == to);
+        click(&mut editor, Target::Tune(TuneCtl::Note(1)), Btn::Left, Mods { shift: true, ..plain });
+        assert_eq!(editor.view.tune.as_ref().unwrap().regions.len(), 3);
+        click(&mut editor, Target::Tune(TuneCtl::Join), Btn::Left, plain);
+        assert_eq!(editor.view.tune.as_ref().unwrap().regions.len(), 2);
+        click(&mut editor, Target::Tune(TuneCtl::Scale), Btn::Left, plain);
+        click(&mut editor, Target::Tune(TuneCtl::Snap), Btn::Left, plain);
+        picture(&mut editor, "tune");
+        click(&mut editor, Target::Tune(TuneCtl::Apply), Btn::Left, plain);
+        assert_eq!(editor.hint, "Applied note tuning");
+
+        editor.run_tool(ToolCmd::Warp);
+        paint(&mut editor);
+        click(&mut editor, Target::Warp(WarpCtl::Hits), Btn::Left, plain);
+        assert!(editor.view.warp.as_ref().unwrap().markers.len() > 2);
+        click(&mut editor, Target::Warp(WarpCtl::Groove), Btn::Left, plain);
+        assert_eq!(editor.view.groove.name, "Swing 54%");
+        let (x, y) = centre(&editor, Target::Warp(WarpCtl::Amount));
+        editor.down(x, y, Btn::Left, plain, false);
+        editor.moved(x + 200.0, y, plain);
+        editor.up(Btn::Left);
+        paint(&mut editor);
+        assert!(editor.view.quantize == 1.0 && editor.view.warp.as_ref().unwrap().changed());
+        picture(&mut editor, "warp");
+        click(&mut editor, Target::Warp(WarpCtl::Clear), Btn::Left, plain);
+        assert_eq!(editor.view.warp.as_ref().unwrap().markers.len(), 2);
     }
 
     #[test]

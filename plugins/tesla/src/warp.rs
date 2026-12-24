@@ -130,6 +130,13 @@ impl Draft {
                 }
             }
         }
+        self.move_marks(&mut sample);
+        sample.quantize();
+        Some(sample)
+    }
+
+    /// The sample's regions, loop and downbeat go where the audio under them goes.
+    pub fn move_marks(&self, sample: &mut Sample) {
         let map = |pos: usize| self.map(pos as f64).round() as usize;
         for cue in &mut sample.cues {
             let pos = map(cue.pos);
@@ -141,7 +148,142 @@ impl Draft {
             (start, map(b + 1).saturating_sub(1).max(start))
         });
         sample.downbeat = map(sample.downbeat);
-        sample.quantize();
-        Some(sample)
+    }
+
+    /// Moves the span between markers `i` and `j` by `by` frames, as far as the sound on both sides can stretch.
+    pub fn move_span(&mut self, i: usize, j: usize, by: i64) {
+        if i == 0 || j + 1 >= self.markers.len() || i >= j {
+            return;
+        }
+        let gap = |a: Marker, b: Marker| ((b.source - a.source) as i64, (b.target - a.target) as i64);
+        let (before, now_before) = gap(self.markers[i - 1], self.markers[i]);
+        let (after, now_after) = gap(self.markers[j], self.markers[j + 1]);
+        let low = ((before + 3) / 4 - now_before).max(now_after - after * 4);
+        let high = (before * 4 - now_before).min(now_after - (after + 3) / 4);
+        if low <= high {
+            let by = by.clamp(low, high);
+            for m in &mut self.markers[i..=j] {
+                m.target = (m.target as i64 + by) as usize;
+            }
+        }
+    }
+
+    /// Replaces the markers between the ends by one at each of `frames`.
+    pub fn detect(&mut self, frames: &[usize]) {
+        self.clear();
+        // Closer than this, two markers would only pull at the same hit.
+        const NEAR: usize = 256;
+        for &frame in frames {
+            if self.markers.iter().all(|m| m.source.abs_diff(frame) > NEAR) {
+                self.insert(frame);
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        let ends = [self.markers[0], self.markers[self.markers.len() - 1]];
+        self.markers = ends.to_vec();
+    }
+
+    /// Moves every marker `amount` (0 to 1) of the way to the nearest line of a grid of `step` frames through
+    /// `origin`, each line shifted by the groove.
+    pub fn quantize(&mut self, origin: f64, step: f64, amount: f64, groove: &Groove) {
+        let last = self.markers.len() - 1;
+        for m in &mut self.markers {
+            m.target = m.source;
+        }
+        if step < 1.0 {
+            return;
+        }
+        for i in 1..last {
+            let source = self.markers[i].source as f64;
+            let line = ((source - origin) / step).round();
+            let goal = origin + (line + groove.shift(line as i64)) * step;
+            self.move_target(i, (source + (goal - source) * amount).round().max(0.0) as usize);
+        }
+    }
+}
+
+/// How far each quarter-beat step of a bar sits from the straight grid, in steps.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Groove {
+    pub name: String,
+    pub steps: [f64; Groove::STEPS],
+}
+
+impl Default for Groove {
+    fn default() -> Self {
+        Self { name: "Straight".into(), steps: [0.0; Self::STEPS] }
+    }
+}
+
+impl Groove {
+    pub const STEPS: usize = 16;
+
+    /// Straight time, then more and more swing: the share of each pair of steps that the first one lasts.
+    pub fn built_in() -> Vec<Groove> {
+        [50, 54, 58, 62, 66].into_iter().map(|share| Groove {
+            name: if share == 50 { "Straight".into() } else { format!("Swing {share}%") },
+            steps: std::array::from_fn(|i| if i % 2 == 1 { f64::from(share) / 50.0 - 1.0 } else { 0.0 }),
+        }).collect()
+    }
+
+    fn shift(&self, line: i64) -> f64 {
+        self.steps[line.rem_euclid(Self::STEPS as i64) as usize]
+    }
+
+    /// The feel of a performance: the mean distance of its hits from each step of the bar. `step` is a quarter beat.
+    pub fn of(hits: impl Iterator<Item = usize>, origin: f64, step: f64) -> Option<Groove> {
+        let mut sums = [(0.0, 0u32); Self::STEPS];
+        for hit in hits {
+            let at = (hit as f64 - origin) / step;
+            let line = at.round();
+            let slot = &mut sums[(line as i64).rem_euclid(Self::STEPS as i64) as usize];
+            slot.0 += at - line;
+            slot.1 += 1;
+        }
+        sums.iter().any(|s| s.1 > 0).then(|| Groove {
+            name: "Copied".into(),
+            steps: sums.map(|(sum, n)| if n > 0 { sum / f64::from(n) } else { 0.0 }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantize_moves_detected_hits_to_a_swung_grid() {
+        let mut d = Draft::new(0, 0, 96_000).unwrap();
+        d.detect(&[0, 6_300, 11_800, 18_200, 18_300, 24_000]);
+        assert_eq!(d.markers.len(), 6, "a hit at the edge and a double are dropped: {:?}", d.markers);
+        d.quantize(0.0, 6_000.0, 1.0, &Groove::built_in()[0]);
+        assert_eq!(d.markers.iter().map(|m| m.target).collect::<Vec<_>>(), [0, 6_000, 12_000, 18_000, 24_000, 96_000]);
+        d.quantize(0.0, 6_000.0, 0.5, &Groove::built_in()[0]);
+        assert_eq!(d.markers[1].target, 6_150);
+        d.quantize(0.0, 6_000.0, 1.0, &Groove::built_in()[4]);
+        assert_eq!(d.markers[1].target, 7_920);
+        assert_eq!(d.markers[2].target, 12_000);
+    }
+
+    #[test]
+    fn a_copied_groove_puts_other_hits_at_the_same_offsets() {
+        let g = Groove::of([0, 6_600, 12_000, 18_600].into_iter(), 0.0, 6_000.0).unwrap();
+        let mut d = Draft::new(0, 0, 48_000).unwrap();
+        d.detect(&[6_000, 12_000, 18_000]);
+        d.quantize(0.0, 6_000.0, 1.0, &g);
+        assert_eq!(d.markers[1..4].iter().map(|m| m.target).collect::<Vec<_>>(), [6_600, 12_000, 18_600]);
+    }
+
+    #[test]
+    fn a_span_moves_whole_until_its_neighbours_cannot_stretch() {
+        let mut d = Draft::new(0, 0, 40_000).unwrap();
+        d.detect(&[10_000, 20_000]);
+        d.move_span(1, 2, 3_000);
+        assert_eq!(d.markers[1..3].iter().map(|m| m.target).collect::<Vec<_>>(), [13_000, 23_000]);
+        d.move_span(1, 2, 90_000);
+        assert_eq!(d.markers[2].target, 35_000);
+        assert_eq!(d.markers[1].target, 25_000);
     }
 }

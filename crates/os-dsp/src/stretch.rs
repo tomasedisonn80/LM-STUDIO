@@ -164,6 +164,58 @@ impl Stream {
     }
 }
 
+/// What [`shaped`] does at one output frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    /// Pitch factor, 1 = as recorded.
+    pub transpose: f64,
+    /// Formant factor on top of keeping the formants in place, 1 = kept.
+    pub formant: f64,
+}
+
+/// Renders `frames` output frames in one pass whose timing, pitch and formants all move: `source` gives the input
+/// frame heard at an output frame (it never runs backwards; it may be before or after the input, which reads as
+/// silence) and `shape` the pitch and formants there. One pass leaves no seams between notes edited differently.
+pub fn shaped(left: &[f32], right: &[f32], rate: u32, frames: usize, source: impl Fn(f64) -> f64, shape: impl Fn(f64) -> Shape) -> (Vec<f32>, Vec<f32>) {
+    // Short enough to follow a vibrato; the stretcher reads the pitch at each of its own steps.
+    const BLOCK: usize = 256;
+    let mut st = Stretch::preset_default(2, rate.max(1));
+    let (lead, delay) = (st.input_latency() as i64, st.output_latency());
+    let n = left.len().min(right.len()) as i64;
+    let feed = |from: i64, to: i64, into: &mut Vec<f32>| {
+        into.clear();
+        for i in from..to {
+            let (l, r) = if (0..n).contains(&i) { (left[i as usize], right[i as usize]) } else { (0.0, 0.0) };
+            into.extend([l, r]);
+        }
+    };
+    let set = |st: &mut Stretch, at: f64| {
+        let s = shape(at.clamp(0.0, frames as f64));
+        st.set_transpose_factor(s.transpose as f32, None);
+        st.set_formant_factor(s.formant as f32, true);
+    };
+    let at = |out: f64| source(out).round() as i64;
+    let mut input = Vec::new();
+    let first = at(0.0);
+    // The stretcher hears what comes before the start too, so that the first frames are not a fade in from silence.
+    feed(first + lead - (f64::from(rate) * 0.15) as i64, first + lead, &mut input);
+    set(&mut st, 0.0);
+    st.seek(&input, ((at(BLOCK as f64) - first) as f64 / BLOCK as f64).max(0.01));
+    let total = frames + delay;
+    let mut out = vec![0.0f32; total * 2];
+    let mut consumed = first;
+    for k in (0..total).step_by(BLOCK) {
+        let end = (k + BLOCK).min(total);
+        let until = at(end as f64).max(consumed);
+        feed(consumed + lead, until + lead, &mut input);
+        consumed = until;
+        set(&mut st, (k + end) as f64 / 2.0);
+        st.process(&input[..], &mut out[k * 2..end * 2]);
+    }
+    let out = &out[delay * 2..];
+    (out.iter().step_by(2).copied().collect(), out.iter().skip(1).step_by(2).copied().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,5 +345,23 @@ mod tests {
         let f = freq(&out[20000..40000], rate);
         assert!((f - 660.0).abs() < 4.0, "{f}");
         assert!(rms(&out[20000..40000]) > 0.25, "level kept");
+    }
+
+    /// One pass that raises the second half by a fifth and gives the first half twice the time.
+    #[test]
+    fn shaped_moves_time_and_pitch_together() {
+        let rate = 48_000;
+        let x: Vec<f32> = [sine(300.0, 0.5, rate), sine(500.0, 0.5, rate)].concat();
+        let (l, r) = shaped(&x, &x, rate, 72_000, |t| if t < 48_000.0 { t / 2.0 } else { t - 24_000.0 },
+            |t| Shape { transpose: if t < 48_000.0 { 1.0 } else { 1.5 }, formant: 1.0 });
+        assert_eq!((l.len(), r.len()), (72_000, 72_000));
+        let hz = |a: usize| crate::pitch::yin(&l[a..a + 4096], rate).unwrap();
+        assert!((hz(4000) - 300.0).abs() < 2.0 && (hz(36_000) - 300.0).abs() < 2.0, "{} {}", hz(4000), hz(36_000));
+        assert!((hz(54_000) - 750.0).abs() < 4.0, "{}", hz(54_000));
+        // The change of note is heard at the time asked for.
+        let energy = |a: usize| l[a..a + 960].iter().map(|v| v * v).sum::<f32>();
+        assert!(energy(100) > 0.3 * energy(20_000), "no fade in from silence");
+        let early = crate::pitch::yin(&l[44_000..46_500], rate).unwrap();
+        assert!((early - 300.0).abs() < 8.0, "{early}");
     }
 }
