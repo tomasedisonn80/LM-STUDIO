@@ -469,7 +469,7 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
         Action::Knob(KnobId::MixPan(t)) => (target::mixer(t, target::MIXER_PAN), r(track(t)?.pan.unwrap_or(0.0) * 6400.0)),
         Action::Knob(KnobId::MixSep(t)) => (target::mixer(t, target::MIXER_SEPARATION), r(track(t)?.stereo_separation.unwrap_or(0.0) * 64.0)),
         Action::Knob(KnobId::Send(t, d)) => (target::send(t, d), r(crate::edit::mixer::send(&s.session, t, d)? * 16000.0)),
-        Action::Knob(KnobId::SlotMix(t, k)) => (target::slot(t, k.min(9), target::SLOT_MIX), r(track(t)?.slot_mix[usize::from(k.min(9))] * 12800.0)),
+        Action::Knob(KnobId::SlotMix(t, k)) => (target::slot(t, k.min(os_model::MAX_FX_SLOTS as u8 - 1), target::SLOT_MIX), r(track(t)?.slot_mix[usize::from(k).min(os_model::MAX_FX_SLOTS - 1)] * 12800.0)),
         Action::Knob(KnobId::Eq(t, b, f)) => {
             let (b, f) = (b.min(2), f.min(2));
             let id = [target::EQ_GAIN, target::EQ_FREQ, target::EQ_WIDTH][usize::from(f)] + b;

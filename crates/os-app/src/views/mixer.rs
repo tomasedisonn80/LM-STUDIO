@@ -969,11 +969,18 @@ fn strip_effects(ui: &mut Ui, s: &State, track: u16, area: Rect, clip: Rect) {
     }
     let Some(mixer) = mx::track(&s.session, track) else { return };
     let first_free = mixer.slots.iter().position(Option::is_none);
-    let height = (area.h / mixer.slots.len() as f32).min(16.0).floor();
+    // As many rows as fit at full height, ten at least; the wheel scrolls to the others.
+    let rows = mx::strip_slot_rows(mixer);
+    let room = ((area.h / 16.0) as usize).max(mx::SLOT_ROOM);
+    let window = mx::slot_window(s.mixer.strip_slot_top, rows, room);
+    let height = (area.h / rows.clamp(mx::SLOT_ROOM, room) as f32).min(16.0).floor();
     let px = (height as u16).saturating_sub(2).clamp(8, 11);
     let font = Font::new(px);
-    for (slot, plugin) in mixer.slots.iter().enumerate() {
-        let row = Rect::new(area.x, area.y + slot as f32 * height, area.w, height - 1.0);
+    if rows > room {
+        slot_scroll_mark(ui, Rect::new(area.right() + 1.0, area.y, 2.0, height * room as f32), &window, rows);
+    }
+    for (slot, plugin) in mixer.slots.iter().enumerate().take(window.end).skip(window.start) {
+        let row = Rect::new(area.x, area.y + (slot - window.start) as f32 * height, area.w, height - 1.0);
         let name = plugin.as_ref().and_then(|_| mx::slot_name(&s.session, track, slot as u8));
         let enabled = mixer.slot_on[slot];
         let hint = match &name {
@@ -994,6 +1001,12 @@ fn strip_effects(ui: &mut Ui, s: &State, track: u16, area: Rect, clip: Rect) {
         let label = Rect::new(row.x + 10.0, row.y, row.w - 12.0, row.h);
         ui.c.text_clip(font, label.x, label.y + (label.h - px as f32) * 0.5, label.w, color, caption);
     }
+}
+
+/// How far a scrolled slot list is: `window` of its `rows`, along `area`.
+fn slot_scroll_mark(ui: &mut Ui, area: Rect, window: &std::ops::Range<usize>, rows: usize) {
+    let at = |k: usize| area.h * k as f32 / rows as f32;
+    ui.c.fill_rect(Rect::new(area.x, area.y + at(window.start), area.w, at(window.len())), ui.t.s(0x5a6266));
 }
 
 /// The current track's green ⬇ (centred on `ay`): where its cables leave.
@@ -1131,10 +1144,24 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         ui.c.glyph(ink, &g);
     }
 
-    // Ten effect slots.
-    for i in 0..10 {
-        let row = Rect::new(r.x + 1.0, r.y + 61.0 + 33.0 * kp * i as f32, r.w - 2.0, 28.0 * kp);
+    // The effect slots, ten in view, and "+ Add slot" after the last (FL Studio's manual, "Mixer").
+    let shown = track.map_or(usize::from(os_model::DEFAULT_FX_SLOTS), |m| m.slots_shown());
+    let rows = mx::slot_rows(shown);
+    let window = mx::slot_window(s.mixer.slot_top, rows, mx::SLOT_ROOM);
+    if rows > mx::SLOT_ROOM {
+        slot_scroll_mark(ui, Rect::new(r.right() - 1.0, r.y + 61.0, 1.0, 328.0 * kp), &window, rows);
+    }
+    for i in window.clone() {
+        let row = Rect::new(r.x + 1.0, r.y + 61.0 + 33.0 * kp * (i - window.start) as f32, r.w - 2.0, 28.0 * kp);
         let k = i as u8;
+        if i == shown {
+            let hov = ui.hit(row, Action::Mix(MHit::SlotAdd), "Add an effect slot  (shift: empty)");
+            let f = Font::new((18.0 * kp.max(0.62)).round() as u16);
+            let ink = ui.hover_ink(hov, row, ui.t.s(0x5a6266), ui.t.tx(0xffffff));
+            let ty = (row.cy() + 0.36 * f32::from(f.size) - ui.c.ascent(f)).round();
+            ui.c.text(f, row.x + 19.0, ty, ink, "+ Add slot");
+            continue;
+        }
         let plugin = mx::slot_name(&s.session, n, k);
         let fs = (18.0 * kp.max(0.62)).round() as u16;
         let hint = format!("FX slot {} options", i + 1);

@@ -11,7 +11,7 @@
 #![allow(unused_imports)]
 
 use std::collections::HashMap;
-use os_model::{MixerTrack, Project, Rgb};
+use os_model::{MixerTrack, Project, Rgb, MAX_FX_SLOTS};
 use crate::control::command::Region;
 use crate::knob_id::KnobId;
 
@@ -124,6 +124,78 @@ pub fn swap_slots(s: &mut crate::session::Session, t: u16, a: u8, b: u8) {
     let swap = move |u: u16, k: u8| Some((u, if u != t { k } else if k == a { b } else if k == b { a } else { k }));
     follow_places(s, &Some, &swap);
     s.fx_requests.push(FxReq::Remap(vec![((t, a), (t, b)), ((t, b), (t, a))]));
+    changed(s);
+}
+
+/// Whether track `t` can be given another effect slot.
+pub fn can_add_slot(s: &crate::session::Session, t: u16) -> bool {
+    track(s, t).is_some_and(|m| m.slots_shown() < MAX_FX_SLOTS)
+}
+
+/// Opens an empty slot at `at` of track `t`: the effects from there on move down a slot, with what is linked to them (the
+/// slot menu's Insert slot; `at` just past the last slot adds one).
+pub fn insert_slot(s: &mut crate::session::Session, t: u16, at: u8) -> Result<(), String> {
+    let shown = track(s, t).ok_or("no such track")?.slots_shown();
+    if shown >= MAX_FX_SLOTS {
+        return Err(format!("A mixer track has at most {MAX_FX_SLOTS} effect slots"));
+    }
+    if usize::from(at) > shown {
+        return Err(format!("slots are 0..={}, not {at}", shown - 1));
+    }
+    if let Some(m) = track_mut(s, t) {
+        m.show_slot(shown);
+        // The slot past the last one shown may keep a switch or level of its own.
+        reset_slot(m, shown);
+        turn_slots(m, usize::from(at), shown, true);
+    }
+    let last = shown as u8;
+    follow_slots(s, t, at, last, &|k| Some(if k == last { at } else { k + 1 }));
+    Ok(())
+}
+
+/// Takes slot `at` of track `t` out, with its effect: the effects below move up a slot, with what is linked to them (the
+/// slot menu's Delete slot). A track keeps at least one slot.
+pub fn remove_slot(s: &mut crate::session::Session, t: u16, at: u8) -> Result<(), String> {
+    let shown = track(s, t).ok_or("no such track")?.slots_shown();
+    if usize::from(at) >= shown {
+        return Err(format!("slots are 0..={}, not {at}", shown - 1));
+    }
+    if shown == 1 {
+        return Err("A mixer track has at least one effect slot".into());
+    }
+    if track(s, t).is_some_and(|m| m.slots[usize::from(at)].is_some()) {
+        clear_slot(s, t, at);
+    }
+    crate::edit::automation::remove_controller_sources(s.project.get_mut(), t, Some(at));
+    let last = shown as u8 - 1;
+    if let Some(m) = track_mut(s, t) {
+        reset_slot(m, usize::from(at));
+        turn_slots(m, usize::from(at), shown - 1, false);
+        m.slot_count = last;
+    }
+    follow_slots(s, t, at, last, &|k| (k != at).then(|| k - 1));
+    Ok(())
+}
+
+/// Slots `from..=to` of `m` each move down one, the last to the front (`down`), or up one, the first to the end.
+fn turn_slots(m: &mut MixerTrack, from: usize, to: usize, down: bool) {
+    fn turn<T>(v: &mut [T], down: bool) {
+        if down { v.rotate_right(1) } else { v.rotate_left(1) }
+    }
+    let r = from..=to;
+    turn(&mut m.slots[r.clone()], down);
+    turn(&mut m.slot_on[r.clone()], down);
+    turn(&mut m.slot_mix[r.clone()], down);
+    turn(&mut m.slot_cpu[r.clone()], down);
+    turn(&mut m.slot_names[r.clone()], down);
+    turn(&mut m.slot_colors[r.clone()], down);
+    turn(&mut m.slot_icons[r], down);
+}
+
+/// Automation, links and hosted instances follow slots `from..=to` of track `t`, which moved as `new` says (`None`: gone).
+fn follow_slots(s: &mut crate::session::Session, t: u16, from: u8, to: u8, new: &dyn Fn(u8) -> Option<u8>) {
+    follow_places(s, &Some, &|u, k| Some((u, if u == t && (from..=to).contains(&k) { new(k)? } else { k })));
+    s.fx_requests.push(FxReq::Remap((from..=to).filter_map(|k| Some(((t, k), (t, new(k)?)))).collect()));
     changed(s);
 }
 
@@ -310,7 +382,8 @@ pub fn add_track_in(s: &mut crate::session::Session, at: Option<u16>) -> u16 {
     s.project.get_mut().mixer.push(MixerTrack::new(len));
     // The hidden last track moves too, keeping what it had (spec: flp/events/mixer.md "Adding tracks").
     shift_tracks(s, n, len, 1);
-    let fresh = MixerTrack::new(n);
+    let slot_count = s.settings.number(&crate::prefs::NEW_TRACK_SLOTS) as u8;
+    let fresh = MixerTrack { slot_count, ..MixerTrack::new(n) };
     if let Some(m) = track_mut(s, n) {
         *m = fresh;
     }
@@ -353,7 +426,7 @@ pub fn renumber(s: &mut crate::session::Session, m: &dyn Fn(u16) -> u16, from: u
     follow_places(s, &|t| Some(m(t)), &|t, k| Some((m(t), k)));
     let mut map = Vec::new();
     for t in &old {
-        for k in 0..10u8 {
+        for k in 0..MAX_FX_SLOTS as u8 {
             map.push(((t.index, k), (m(t.index), k)));
         }
     }
@@ -377,7 +450,7 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
         c.mixer_track = 0;
     }
     s.project.get_mut().remap_link_mixers(|t| (t != n).then_some(t));
-    for k in 0..10 {
+    for k in 0..MAX_FX_SLOTS as u8 {
         s.fx_requests.push(FxReq::Delete { track: n, slot: k });
     }
     // The hidden last track stays last; the default track comes before it (spec: flp/events/mixer.md "The last track").
@@ -409,7 +482,7 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
     follow_places(s, &|t| (t != n).then(|| m(t)), &|t, k| (t != n).then(|| (m(t), k)));
     let mut map = Vec::new();
     for t in n + 1..hidden {
-        for k in 0..10u8 {
+        for k in 0..MAX_FX_SLOTS as u8 {
             map.push(((t, k), (t - 1, k)));
         }
     }
@@ -433,14 +506,14 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
     }
     let m = |t: u16| new_of.get(&t).copied();
     for &t in gone {
-        for slot in 0..10 {
+        for slot in 0..MAX_FX_SLOTS as u8 {
             s.fx_requests.push(FxReq::Delete { track: t, slot });
         }
     }
     let mut map = Vec::new();
     for (&o, &n) in &new_of {
         if o != n {
-            map.extend((0..10u8).map(|slot| ((o, slot), (n, slot))));
+            map.extend((0..MAX_FX_SLOTS as u8).map(|slot| ((o, slot), (n, slot))));
         }
     }
     s.fx_requests.push(FxReq::Remap(map));
@@ -468,8 +541,8 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
 /// Back to a fresh track (name, colour, levels, slots kept out), routed to the master (§6.1 Reset).
 pub fn reset_track(s: &mut crate::session::Session, n: u16) {
     if let Some(m) = track_mut(s, n) {
-        let (id, slots, origin) = (m.id, m.slots.clone(), m.origin);
-        *m = MixerTrack { id, slots, origin, ..MixerTrack::new(n) };
+        let (id, slots, slot_count, origin) = (m.id, m.slots.clone(), m.slot_count, m.origin);
+        *m = MixerTrack { id, slots, slot_count, origin, ..MixerTrack::new(n) };
     }
     changed(s);
 }
@@ -477,7 +550,7 @@ pub fn reset_track(s: &mut crate::session::Session, n: u16) {
 /// Puts the saved state in `path` on track `n` (`named`: with its name and colour); the track's old effects go.
 pub fn open_state(s: &mut crate::session::Session, n: u16, path: &std::path::Path, named: bool) -> Option<String> {
     let Some(st) = crate::mixer_state::load(path) else { return Some(format!("Couldn't read the mixer track state {}", path.display())) };
-    for k in 0..10u8 {
+    for k in 0..MAX_FX_SLOTS as u8 {
         if track(s, n).is_some_and(|m| m.slots[usize::from(k)].is_some()) {
             clear_slot(s, n, k);
         }

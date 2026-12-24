@@ -6853,7 +6853,7 @@ impl App {
                 crate::mixer::track(&s.session, t)?;
                 let tgt = match k {
                     crate::knobs::KnobId::Send(_, d) => target::send(t, d),
-                    crate::knobs::KnobId::SlotMix(_, slot) => target::slot(t, slot.min(9), target::SLOT_MIX),
+                    crate::knobs::KnobId::SlotMix(_, slot) => target::slot(t, slot.min(os_model::MAX_FX_SLOTS as u8 - 1), target::SLOT_MIX),
                     _ => target::mixer(t, target::MIXER_SEPARATION),
                 };
                 (tgt, crate::init_ui::name(s, tgt), f64::from(s.knob(k)))
@@ -9430,15 +9430,37 @@ impl App {
             self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
             return None;
         }
-        // The wheel over a mixer effect slot moves its effect up or down the track's chain (spec: ui/mixer.md §7).
-        if let Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) = area
-            && dy + dx != 0.0
-        {
-            let notches = self.notches(area.as_ref(), dy + dx);
-            if notches != 0 {
-                crate::mixer::slot_wheel(self, k, notches);
+        // Over the mixer's effect slots the wheel scrolls their list; with Shift it moves the effect up or down the
+        // track's chain (FL Studio 26.2's manual, "Mixer").
+        if let Some(Action::Mix(h)) = area && dy + dx != 0.0 {
+            use crate::mixer::MHit;
+            match h {
+                MHit::SlotName(k) | MHit::SlotArrow(k) if shift => {
+                    let notches = self.notches(area.as_ref(), dy + dx);
+                    if notches != 0 {
+                        crate::mixer::slot_wheel(self, k, notches);
+                    }
+                    return None;
+                }
+                MHit::SlotName(_) | MHit::SlotArrow(_) | MHit::SlotLed(_) | MHit::SlotAdd => {
+                    let notches = self.notches(Some(&Action::Mix(MHit::SlotAdd)), dy + dx);
+                    if notches != 0 {
+                        crate::mixer::scroll_slots(&mut self.state, notches);
+                    }
+                    return Some(Win::Mixer);
+                }
+                MHit::StripEffect(t, _) if !shift && dy != 0.0 => {
+                    let room = self.hits.iter().filter(|h| matches!(h.action, Action::Mix(MHit::StripEffect(n, _)) if n == t)).count();
+                    if crate::mixer::track(&self.state.session, t).is_some_and(|m| crate::mixer::strip_slot_rows(m) > room) {
+                        let notches = self.notches(Some(&Action::Mix(MHit::StripEffect(t, 0))), dy);
+                        if notches != 0 {
+                            crate::mixer::scroll_strip_slots(&mut self.state, t, room, notches);
+                        }
+                        return Some(Win::Mixer);
+                    }
+                }
+                _ => {}
             }
-            return None;
         }
         // Channel rack value boxes (spec: ui/channel-rack.md §7, §12, §15): one per notch.
         let moves = shift && matches!(area, Some(Action::ChannelSelect(_)));
@@ -22560,15 +22582,15 @@ mod tests {
         let at = |app: &App, k: u8| hit_rect(app, &Action::Mix(MHit::SlotName(k)));
         let r = at(&app, 0);
         app.mouse_move(r.cx(), r.cy());
-        app.wheel(0.0, -1.0, false, false);
+        app.wheel(0.0, -1.0, true, false);
         assert_eq!(slots(&app)[..4], ["", "FX A", "", "FX B"], "down a slot");
-        app.wheel(0.0, -1.0, false, false);
-        app.wheel(0.0, -1.0, false, false);
+        app.wheel(0.0, -1.0, true, false);
+        app.wheel(0.0, -1.0, true, false);
         assert_eq!(slots(&app)[..4], ["", "", "FX B", "FX A"], "the same effect, past the other one");
         frame(&mut app, &mut c, None);
         let r = at(&app, 2);
         app.mouse_move(r.cx(), r.cy());
-        app.wheel(0.0, 3.0, false, false);
+        app.wheel(0.0, 3.0, true, false);
         assert_eq!(slots(&app)[..4], ["FX B", "", "", "FX A"], "up, and no further than the first slot");
     }
 

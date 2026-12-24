@@ -703,6 +703,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     combo("24-point sinc", 122.0, "Resampling quality"),
                     Value(crate::prefs::number_text(&crate::prefs::BROWSER_PREVIEW_TRACK), "Browser preview track"),
                     Value(crate::prefs::number_text(&crate::prefs::METRONOME_TRACK), "Metronome track"),
+                    Value(crate::prefs::number(&crate::prefs::NEW_TRACK_SLOTS).to_string(), "Number of effect slots on new mixer tracks"),
                     Check("Play truncated notes on transport", true),
                     Check("Reset plugins on transport", false),
                 ]),

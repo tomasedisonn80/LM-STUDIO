@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 pub use crate::edit::mixer::*;
 
-use os_model::Rgb;
+use os_model::{Rgb, MAX_FX_SLOTS};
 
 use crate::app::{App, State};
 
@@ -107,6 +107,8 @@ pub enum MHit {
     SlotName(u8),
     SlotArrow(u8),
     SlotLed(u8),
+    /// "+ Add slot" under the current track's last effect slot.
+    SlotAdd,
     /// An effect slot in an Extra large strip, even if another track is selected.
     StripEffect(u16, u8),
     /// The Current utility track at the top of the scale.
@@ -201,6 +203,9 @@ pub enum MCmd {
     SurfacePreset(u32, crate::control_surface_ui::PresetAction),
     SlotDelete(u8),
     SlotMove(u8, i8),
+    /// The slot menu's Insert slot... (an empty slot above this one) and Delete slot... (the slot with its effect).
+    SlotInsert(u8),
+    SlotRemove(u8),
     SlotRename(u8),
     /// The slot menu's Change color... (`None`: Default) and Random color, on the current track's slot.
     SlotColor(u8, Option<Rgb>),
@@ -350,6 +355,10 @@ pub struct MixerUi {
     pub solo: Option<(Vec<u32>, Vec<(u32, bool)>)>,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
+    /// The first effect slot shown in the current track's panel, and in Extra large strips, kept in range as they are
+    /// drawn (`slot_window`).
+    pub slot_top: u8,
+    pub strip_slot_top: u8,
     /// View ▸ Waveforms (Lemon Studio's design, saved in `.lemon` files, `lemon_state`): each strip's meter shows its recent peaks as a waveform
     /// scrolling up, newest at the bottom; `waves` holds them per track (L, R, linear), newest last.
     pub waveforms: bool,
@@ -420,7 +429,7 @@ pub const WAVE_LEN: usize = 600;
 impl Default for MixerUi {
     fn default() -> Self {
         MixerUi { sel: Vec::new(), layout: saved_layout(), current_source: 0, meters: Vec::new(),
-            meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, waveforms: false, waves: Vec::new(), extra: true,
+            meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, slot_top: 0, strip_slot_top: 0, waveforms: false, waves: Vec::new(), extra: true,
             faders: FaderGroup::default(), move_grab: None, submix: None }
     }
 }
@@ -667,6 +676,17 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             }
             None
         }
+        // FL Studio's manual, "Mixer": "+" adds a slot and chooses its effect, Shift+click adds a slot alone.
+        MHit::SlotAdd => {
+            let shown = track(&s.session, s.selected_mixer)?.slots_shown();
+            if shift {
+                return run(app, MCmd::SlotInsert(shown as u8));
+            }
+            if shown < MAX_FX_SLOTS {
+                effect_palette(app, shown as u8, at);
+            }
+            None
+        }
         MHit::SlotLed(i) => {
             let t = s.selected_mixer;
             track_ids(s);
@@ -868,6 +888,8 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             let t = s.selected_mixer;
             if slot_name(&s.session, t, i).is_some() {
                 app.state.playlist.popup = Some(slot_menu(app, i, at.0, at.1));
+            } else if matches!(h, MHit::SlotArrow(_)) {
+                app.state.playlist.popup = Some(empty_slot_menu(&app.state, i, at));
             } else {
                 effect_palette(app, i, at);
             }
@@ -887,8 +909,9 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             let t = s.selected_mixer;
             track_ids(s);
             if let (Some(m), Some(id)) = (track(&s.session, t), id_of(s, t)) {
-                let only = (0..10).all(|k| m.slot_on[k] == (k == usize::from(i)));
-                let c = (0..10u8).map(|k| Command::SetSlot { track: id, slot: k, enabled: Some(only || k == i), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }).collect();
+                let n = m.slots_shown();
+                let only = (0..n).all(|k| m.slot_on[k] == (k == usize::from(i)));
+                let c = (0..n as u8).map(|k| Command::SetSlot { track: id, slot: k, enabled: Some(only || k == i), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }).collect();
                 if let Some(e) = apply(s, SLOT, c) {
                     s.message = Some(e);
                 }
@@ -923,7 +946,48 @@ pub fn middle(app: &mut App, h: MHit) -> bool {
     false
 }
 
-/// The wheel over effect slot `slot` of the current track (§7): what the slot holds, an effect or nothing, trades places
+/// The effect slots a list with room for `room` rows shows, from slot `top` on or as near as it gets: the first one, and
+/// the one past the last. `rows` is how many there are in all.
+pub fn slot_window(top: u8, rows: usize, room: usize) -> std::ops::Range<usize> {
+    let from = usize::from(top).min(rows.saturating_sub(room));
+    from..rows.min(from + room)
+}
+
+/// The rows of the current track's slot list: its slots, and "+ Add slot" while it can have more.
+pub fn slot_rows(shown: usize) -> usize {
+    shown + usize::from(shown < MAX_FX_SLOTS)
+}
+
+/// The rows the current track's slot list has room for.
+pub const SLOT_ROOM: usize = 10;
+
+/// The wheel over the current track's slot list scrolls it, a slot per notch, up for `notches` > 0 (FL Studio's manual,
+/// "Mixer": the wheel "on its own scrolls the list of effect slots").
+pub fn scroll_slots(s: &mut State, notches: i32) {
+    let shown = track(&s.session, s.selected_mixer).map_or(0, |m| m.slots_shown());
+    let from = slot_window(s.mixer.slot_top, slot_rows(shown), SLOT_ROOM).start as i32;
+    s.mixer.slot_top = slot_window((from - notches).clamp(0, MAX_FX_SLOTS as i32) as u8, slot_rows(shown), SLOT_ROOM).start as u8;
+}
+
+/// The wheel over the effects of Extra large strip `t`, which shows `room` of them: scrolls the strips' effects. False
+/// when all of its slots are in view.
+pub fn scroll_strip_slots(s: &mut State, t: u16, room: usize, notches: i32) -> bool {
+    let rows = track(&s.session, t).map_or(0, strip_slot_rows);
+    if rows <= room {
+        return false;
+    }
+    let from = slot_window(s.mixer.strip_slot_top, rows, room).start as i32;
+    s.mixer.strip_slot_top = slot_window((from - notches).clamp(0, MAX_FX_SLOTS as i32) as u8, rows, room).start as u8;
+    true
+}
+
+/// The rows of an Extra large strip's effects: its slots, and the next one when they are all taken.
+pub fn strip_slot_rows(m: &os_model::MixerTrack) -> usize {
+    let shown = m.slots_shown();
+    shown + usize::from(shown < MAX_FX_SLOTS && m.slots[..shown].iter().all(Option::is_some))
+}
+
+/// Shift+wheel over effect slot `slot` of the current track (§7): what the slot holds, an effect or nothing, trades places
 /// with its neighbour, one slot per notch, up for `notches` > 0. While the mouse stays still, more notches move the
 /// same slot, which has left the cursor.
 pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
@@ -934,9 +998,10 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
         _ => slot,
     };
     let d: i8 = if notches > 0 { -1 } else { 1 };
+    let shown = track(&app.state.session, t).map_or(0, |m| m.slots_shown() as i32);
     for _ in 0..notches.unsigned_abs() {
         let to = i32::from(slot) + i32::from(d);
-        if !(0..10).contains(&to) {
+        if !(0..shown).contains(&to) {
             break;
         }
         run(app, MCmd::SlotMove(slot, d));
@@ -1490,6 +1555,22 @@ fn effect_palette(app: &mut App, slot: u8, at: (f32, f32)) {
     app.open_plugin_palette(crate::plugin_menu::Target::Fx(Some(slot)), at, None);
 }
 
+/// Empty slot ▸, right click: the effect list, and the slots themselves.
+fn empty_slot_menu(s: &State, slot: u8, at: (f32, f32)) -> Popup {
+    let mut items = vec![PItem::sub("Add effect", crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true)), PItem::sep()];
+    items.extend(slot_items(s, slot));
+    Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2] }
+}
+
+/// Insert slot... and Delete slot... for `slot` of the current track.
+fn slot_items(s: &State, slot: u8) -> [PItem; 2] {
+    let shown = track(&s.session, s.selected_mixer).map_or(0, |m| m.slots_shown());
+    [
+        PItem { enabled: shown < MAX_FX_SLOTS, ..PItem::new("Insert slot", Cmd::Mixer(MCmd::SlotInsert(slot))) },
+        PItem { enabled: shown > 1, ..PItem::new("Delete slot", Cmd::Mixer(MCmd::SlotRemove(slot))) },
+    ]
+}
+
 /// Filled slot ▸ (§7.2). Its Presets section works as in the plugin's window menu.
 pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
     let s = &app.state;
@@ -1498,6 +1579,7 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
     // CPU: the plugin's switches, as in its window menu (spec: ui/plugin-window.md "CPU", audio/auto-bypass.md).
     let key = crate::plugins::fx_key(s.selected_mixer, slot);
     let cpu = crate::edit::playlist::plugin_cpu(&s.session, key).unwrap_or_default();
+    let [insert, remove] = slot_items(s, slot);
     let mut items = vec![
         PItem::sub("Replace", replace),
         PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
@@ -1541,6 +1623,8 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
         PItem::sep(),
         PItem::new("Move up", mx(MCmd::SlotMove(slot, -1))),
         PItem::new("Move down", mx(MCmd::SlotMove(slot, 1))),
+        insert,
+        remove,
         PItem::sep(),
         PItem::new("View editor", mx(MCmd::SlotView(slot))).mark(Mark::Check(false)),
         PItem::new("Rename, color and icon...", mx(MCmd::SlotRename(slot))).key("F2"),
@@ -1762,9 +1846,12 @@ fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Command>)> {
         MCmd::SlotDelete(k) => ("Remove effect", vec![Command::RemoveEffect { track: id_of(s, s.selected_mixer)?, slot: k }]),
         MCmd::SlotMove(k, d) => {
             let o = i32::from(k) + i32::from(d);
-            let c = (0..10).contains(&o).then(|| id_of(s, s.selected_mixer).map(|track| Command::MoveEffect { track, slot: k, to: o as u8 })).flatten();
+            let shown = track(&s.session, s.selected_mixer)?.slots_shown() as i32;
+            let c = (0..shown).contains(&o).then(|| id_of(s, s.selected_mixer).map(|track| Command::MoveEffect { track, slot: k, to: o as u8 })).flatten();
             ("Move effect", c.into_iter().collect())
         }
+        MCmd::SlotInsert(k) => ("Insert effect slot", vec![Command::InsertSlot { track: id_of(s, s.selected_mixer)?, slot: Some(k) }]),
+        MCmd::SlotRemove(k) => ("Delete effect slot", vec![Command::RemoveSlot { track: id_of(s, s.selected_mixer)?, slot: k }]),
         MCmd::SlotColor(k, col) => ("Effect slot color", vec![slot_color_cmd(s, k, col)?]),
         MCmd::SlotRandomColor(k) => {
             let t = s.selected_mixer;
@@ -1931,7 +2018,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         // Answered in `run`.
         MCmd::SlotHelp(_) | MCmd::SlotScale(..) | MCmd::SaveState(_) => None,
-        MCmd::AddEffect(..) | MCmd::RemoveTeslasNow | MCmd::SlotDelete(_) | MCmd::SlotMove(..) | MCmd::SlotColor(..) | MCmd::SlotRandomColor(_) => None,
+        MCmd::AddEffect(..) | MCmd::RemoveTeslasNow | MCmd::SlotDelete(_) | MCmd::SlotMove(..) | MCmd::SlotInsert(_) | MCmd::SlotRemove(_) | MCmd::SlotColor(..) | MCmd::SlotRandomColor(_) => None,
         MCmd::Color(..)
         | MCmd::RandomColor(_)
         | MCmd::GradientColor
@@ -2851,6 +2938,44 @@ mod tests {
         assert_eq!(MixerUi::default().layout, 5);
         assert_eq!(a.state.session.history.done, history);
         assert!(!a.unsaved());
+    }
+
+    /// The slot list shows ten rows and scrolls to the others; "+ Add slot" offers the next slot's effect, with Shift the
+    /// slot alone, until the track has 25.
+    #[test]
+    fn the_slot_list_scrolls_and_grows() {
+        use crate::app::{Action, Win};
+        let mut a = app();
+        a.state.z = vec![Win::Mixer];
+        select(&mut a.state, 1, false);
+        let mut canvas = os_ui::Canvas::new(1920, 1080, 1.0).unwrap();
+        let mut shown = |a: &mut App| {
+            a.paint(&mut canvas, None);
+            let mut v: Vec<u8> = a.hits.iter().filter_map(|h| if let Action::Mix(MHit::SlotName(k)) = h.action { Some(k) } else { None }).collect();
+            v.sort_unstable();
+            (v, a.hits.iter().find(|h| h.action == Action::Mix(MHit::SlotAdd)).map(|h| h.rect))
+        };
+        assert_eq!(shown(&mut a), ((0..10).collect(), None));
+        let r = a.hits.iter().find(|h| h.action == Action::Mix(MHit::SlotName(5))).unwrap().rect;
+        a.mouse_move(r.cx(), r.cy());
+        a.wheel(0.0, -5.0, false, false);
+        let (rows, add) = shown(&mut a);
+        assert_eq!(rows, (1..10).collect::<Vec<_>>());
+        a.shift = true;
+        for _ in 0..20 {
+            hit(&mut a, MHit::SlotAdd);
+        }
+        a.shift = false;
+        assert!(add.is_some() && a.state.palette.target != crate::plugin_menu::Target::Fx(Some(10)));
+        assert_eq!(track(&a.state.session, 1).unwrap().slots_shown(), 25);
+        a.wheel(0.0, -40.0, false, false);
+        assert_eq!(shown(&mut a), ((15..25).collect(), None), "the last ten, and no more to add");
+        run(&mut a, MCmd::SlotRemove(24));
+        shown(&mut a);
+        hit(&mut a, MHit::SlotAdd);
+        assert!(a.state.shown(Win::PluginPalette));
+        assert_eq!(a.state.palette.target, crate::plugin_menu::Target::Fx(Some(24)));
+        assert_eq!(track(&a.state.session, 1).unwrap().slots_shown(), 24, "no slot until an effect is chosen");
     }
 
     #[test]

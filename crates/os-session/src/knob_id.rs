@@ -280,7 +280,7 @@ impl KnobId {
             KnobId::MixPan(t) => set_track(t, None, Some(bipolar), None),
             // In 64ths, as the file keeps it and FL's knob sets it (12% merged is 8, a typed 1% is 1).
             KnobId::MixSep(t) => set_track(t, None, None, Some((bipolar * 64.0).round() / 64.0)),
-            KnobId::SlotMix(t, k) => Some(Command::SetSlot { track: track(t)?, slot: k.min(9), enabled: None, mix: Some(f64::from(v)), name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }),
+            KnobId::SlotMix(t, k) => Some(Command::SetSlot { track: track(t)?, slot: k.min(os_model::MAX_FX_SLOTS as u8 - 1), enabled: None, mix: Some(f64::from(v)), name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }),
             KnobId::Send(a, b) => Some(Command::SetSend { from: track(a)?, to: track(b)?, level: Some(f64::from(v)) }),
             KnobId::ChanVol(row) => set_channel(row, Some(f64::from(v)), None),
             KnobId::ChanPan(row) => set_channel(row, None, Some(bipolar)),
@@ -357,7 +357,7 @@ impl crate::session::Session {
                 let sep = self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.stereo_separation).unwrap_or(0.0);
                 (0.5 + sep as f32 / 2.0).clamp(0.0, 1.0)
             }
-            KnobId::SlotMix(t, k) => self.project.mixer.iter().find(|m| m.index == t).map_or(1.0, |m| m.slot_mix[usize::from(k).min(9)] as f32),
+            KnobId::SlotMix(t, k) => self.project.mixer.iter().find(|m| m.index == t).map_or(1.0, |m| m.slot_mix[usize::from(k).min(os_model::MAX_FX_SLOTS - 1)] as f32),
             KnobId::Send(a, b) => crate::edit::mixer::send(self, a, b).unwrap_or(0.8) as f32,
             KnobId::ChanVol(i) => self.project.channels.get(i).map_or(0.8, |c| c.volume as f32).clamp(0.0, 1.0),
             KnobId::ChanPan(i) => self.project.channels.get(i).map_or(0.5, |c| 0.5 + c.pan as f32 / 2.0).clamp(0.0, 1.0),

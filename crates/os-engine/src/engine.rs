@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use os_model::target::Target;
-use os_model::{ChannelKind, ClipSource, ControlPoint, Project, SlotPlugin, Stretching};
+use os_model::{ChannelKind, ClipSource, ControlPoint, Project, SlotPlugin, Stretching, MAX_FX_SLOTS};
 
 use crate::channel_notes;
 use crate::clock::Clock;
@@ -945,10 +945,10 @@ struct MixTrack {
     /// Insert effects in slot order (applied before the fader).
     effects: Vec<FxSlot>,
     /// Slot switches and stored mix levels (0..12800) by slot, for hosted effects attached later.
-    slot_on: [bool; 10],
-    slot_mix: [i32; 10],
+    slot_on: [bool; MAX_FX_SLOTS],
+    slot_mix: [i32; MAX_FX_SLOTS],
     /// Auto-bypass when silent, by slot (`auto_bypass`), for hosted effects attached later.
-    slot_smart: [bool; 10],
+    slot_smart: [bool; MAX_FX_SLOTS],
     /// Largest |sample| per side after the fader since the meters last read them.
     peak: [f32; 2],
     /// The fader matrix's target gains `[[L←L, L←R], [R←L, R←R]]`, and the gains as they glide towards them.
@@ -1048,8 +1048,8 @@ struct Stored {
     pan: i32,
     sep: i32,
     eq: [[i32; 3]; 3],
-    slot_on: [bool; 10],
-    slot_mix: [i32; 10],
+    slot_on: [bool; MAX_FX_SLOTS],
+    slot_mix: [i32; MAX_FX_SLOTS],
     /// Send gains, one per route.
     sends: Vec<f32>,
 }
@@ -1193,9 +1193,9 @@ impl MixTrack {
             threaded: true,
             eq: os_dsp::mixer::TrackEq::default(),
             effects: Vec::new(),
-            slot_on: [true; 10],
-            slot_mix: [12800; 10],
-            slot_smart: [false; 10],
+            slot_on: [true; MAX_FX_SLOTS],
+            slot_mix: [12800; MAX_FX_SLOTS],
+            slot_smart: [false; MAX_FX_SLOTS],
             peak: [0.0; 2],
             matrix: unity,
             gains: unity.map(|r| r.map(Glide::new)),
@@ -1205,8 +1205,8 @@ impl MixTrack {
                 pan: 0,
                 sep: 0,
                 eq: os_dsp::mixer::EQ_DEFAULT,
-                slot_on: [true; 10],
-                slot_mix: [12800; 10],
+                slot_on: [true; MAX_FX_SLOTS],
+                slot_mix: [12800; MAX_FX_SLOTS],
                 sends: vec![],
             },
             latency: (0.0, 0.0),
@@ -1247,7 +1247,7 @@ impl MixTrack {
                 }
             }
         }
-        for k in 0..10 {
+        for k in 0..MAX_FX_SLOTS {
             self.set_slot_on(k, s.slot_on[k]);
             self.set_slot_mix(k, s.slot_mix[k]);
         }
@@ -2209,7 +2209,7 @@ impl Engine {
     /// Runs mixer slot `slot` of track `track` through a hosted effect plugin (replacing whatever the slot had).
     pub fn set_effect(&mut self, track: usize, slot: usize, fx: crate::instrument::SharedEffect) {
         let Some(t) = self.tracks.get_mut(track) else { return };
-        if slot >= 10 {
+        if slot >= MAX_FX_SLOTS {
             return;
         }
         t.effects.retain(|e| e.slot != slot);
@@ -12355,6 +12355,15 @@ mod tests {
             p.mixer[1].slots[0] = Some(shaper(k));
             assert!(same(&render_with(&p, false), &plain, 1.0), "difference output {k}");
         }
+        // The last of a track's slots plays as the first does.
+        p.mixer[1].slots[0] = None;
+        p.mixer[1].slots[24] = Some(shaper(1));
+        assert!(same(&render_with(&p, false), &plain, 1.0), "slot 25");
+        p.mixer[1].slot_on[24] = false;
+        p.mixer[1].slot_mix[24] = 0.0;
+        assert!(same(&render_with(&p, false), &plain, 1.0), "slot 25 off");
+        p.mixer[1].slots[24] = None;
+        p.mixer[1].slots[0] = Some(shaper(1));
         p.mixer[1].slot_on[0] = false;
         assert!(same(&render_with(&p, false), &plain, 1.0), "a slot that is off passes its input and nothing else");
         // On the master: behind the effect, or in the dry part at mix 0 (the input twice).

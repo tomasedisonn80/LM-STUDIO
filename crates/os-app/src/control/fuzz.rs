@@ -98,7 +98,7 @@ fn command(r: &mut Rng, a: &App) -> Value {
         21 => json!({"op": "add_clip", "track": r.below(8), "position": r.below(16) * 96, "pattern": r.id(&pa)}),
         22 => json!({"op": "set_clip", "clip": r.id(&clips), "position": r.below(16) * 96, "track": r.below(8), "length": 1 + r.below(384), "muted": r.chance(0.5)}),
         23 => json!({"op": "delete_clip", "clip": r.id(&clips)}),
-        24 => json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "enabled": r.chance(0.5), "mix": r.unit()}),
+        24 => json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(25), "enabled": r.chance(0.5), "mix": r.unit()}),
         25 => json!({"op": "set_clip_lfo", "channel": r.id(&ch), "on": r.chance(0.5), "amount": r.below(129), "speed": r.below(65537), "tension": r.below(257) as i64 - 128}),
         26 => json!({"op": "set_midi_out", "channel": r.id(&ch), "midi_channel": r.below(16), "patch": r.below(129), "bank": r.below(129) as i64 - 1, "send_levels": r.chance(0.5)}),
         27 => json!({"op": "set_project", "beats": 1 + r.below(32), "steps": 1 + r.below(16), "signature": r.chance(0.5), "panning_law": if r.chance(0.5) { "circular" } else { "triangular" }, "play_truncated": r.chance(0.5), "pdc": r.chance(0.5)}),
@@ -107,7 +107,7 @@ fn command(r: &mut Rng, a: &App) -> Value {
         30 => json!({"op": "set_auto_bypass", "on": r.chance(0.5)}),
         31 => json!({"op": "move_track", "track": r.id(&tr), "to": 1 + r.below(8)}),
         32 => json!({"op": "remove_tracks", "tracks": [r.id(&tr), r.id(&tr)]}),
-        33 => json!({"op": "move_effect", "track": r.id(&tr), "slot": r.below(10), "to": r.below(10)}),
+        33 => json!({"op": "move_effect", "track": r.id(&tr), "slot": r.below(25), "to": r.below(25)}),
         35 => json!({"op": "shift_patterns", "from": 1 + r.below(6), "by": if r.chance(0.5) { 1 } else { -1 }}),
         36 => json!({"op": "move_pattern", "from": 1 + r.below(8), "to": 1 + r.below(8)}),
         37 => json!({"op": "clone_pattern", "pattern": r.id(&pa)}),
@@ -134,7 +134,7 @@ fn command(r: &mut Rng, a: &App) -> Value {
         49 => json!({"op": "reset_playlist_track", "track": 1 + r.below(8)}),
         45 => json!({"op": "replace_instrument", "channel": r.id(&ch), "plugin": if r.chance(0.5) { Some("MIDI Out") } else { None }}),
         42 => json!({"op": "set_step", "pattern": r.id(&pa), "channel": r.id(&ch), "step": r.below(32), "on": r.chance(0.5), "mute": r.chance(0.5)}),
-        34 => json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(10), "name": format!("S{}", r.below(9)), "color": r.color()}),
+        34 => json!({"op": "set_slot", "track": r.id(&tr), "slot": r.below(25), "name": format!("S{}", r.below(9)), "color": r.color()}),
         _ => json!({"op": "load_sample", "channel": r.id(&ch), "path": "/no/such/folder/snare.wav"}),
     }
 }

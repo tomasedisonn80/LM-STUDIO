@@ -1031,6 +1031,91 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// Slots past the tenth: an effect goes in the last one, a slot inserted or deleted above takes the effects below, with
+    /// their names, instances and automation, along, and a `.lemon` file keeps it all.
+    #[test]
+    fn effect_slots_are_added_inserted_and_deleted() {
+        use crate::control::command::Command;
+        use crate::plugins::{fx_key, Plugins};
+        use os_model::target;
+        let new_session = || {
+            let st = crate::settings_file::SettingsStore::memory();
+            let mut ses = Session::new(crate::projects::empty_project(&st), crate::transport::Transport::new(None), st);
+            ses.plugins = Plugins::builtins();
+            ses.plugins.set_rate(8000);
+            ses
+        };
+        let mut ses = new_session();
+        ses.control.settle(ses.project.get_mut());
+        let track = ses.project.mixer[1].id.0;
+        let m = |ses: &Session| ses.project.mixer[1].clone();
+        let add = |ses: &mut Session, slot| Command::AddEffect { track, slot, plugin: "Fruity Balance".into() }.apply(ses).unwrap();
+        for _ in 0..11 {
+            add(&mut ses, None);
+        }
+        assert_eq!(m(&ses).slots_shown(), 11, "an eleventh slot as the ten are full");
+        add(&mut ses, Some(23));
+        assert_eq!(m(&ses).slots_shown(), 24);
+        assert!(Command::AddEffect { track, slot: Some(25), plugin: "Fruity Balance".into() }.apply(&mut ses).is_err());
+        // The effects are hosted on the first tick, and known by their slots' ids on the next.
+        host_tick(&mut ses);
+        host_tick(&mut ses);
+        let id = m(&ses).slots[23].as_ref().unwrap().id.0;
+        crate::edit::mixer::set_slot_label(&mut ses, 1, 23, Some("Last".into()));
+        let Some(m1) = crate::edit::mixer::track_mut(&mut ses, 1) else { panic!() };
+        m1.slot_mix[23] = 0.5;
+        ses.project.get_mut().init_controls.push(os_model::InitControl { head: 0, target: target::slot(1, 23, target::SLOT_MIX), value: 6400 });
+        let hosted = |ses: &Session, k| ses.plugins.hosted.get(&fx_key(1, k)).map(|h| h.owner.0);
+        let at = |ses: &Session| {
+            let m = m(ses);
+            let k = m.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.id.0 == id)).unwrap();
+            assert_eq!((m.slot_names[k].as_deref(), m.slot_mix[k]), (Some("Last"), 0.5));
+            assert_eq!(ses.project.init_controls[0].target, target::slot(1, k as u8, target::SLOT_MIX));
+            assert_eq!(hosted(ses, k as u8), Some(id));
+            k
+        };
+        assert_eq!(at(&ses), 23);
+        let undo = Command::InsertSlot { track, slot: Some(2) }.apply(&mut ses).unwrap().undo;
+        host_tick(&mut ses);
+        assert_eq!((at(&ses), m(&ses).slots_shown(), m(&ses).slots[2].is_none()), (24, 25, true));
+        assert!(Command::InsertSlot { track, slot: None }.apply(&mut ses).is_err(), "25 at most");
+        undo.apply(&mut ses).unwrap();
+        host_tick(&mut ses);
+        assert_eq!((at(&ses), m(&ses).slots_shown()), (23, 24));
+        Command::InsertSlot { track, slot: None }.apply(&mut ses).unwrap();
+        assert_eq!((at(&ses), m(&ses).slots_shown()), (23, 25));
+        let gone = m(&ses).slots[4].as_ref().unwrap().id.0;
+        let undo = Command::RemoveSlot { track, slot: 4 }.apply(&mut ses).unwrap().undo;
+        host_tick(&mut ses);
+        assert_eq!((at(&ses), m(&ses).slots_shown()), (22, 24));
+        assert!((0..25).all(|k| hosted(&ses, k) != Some(gone)));
+        undo.apply(&mut ses).unwrap();
+        host_tick(&mut ses);
+        assert_eq!((at(&ses), hosted(&ses, 4)), (23, Some(gone)));
+
+        let channel = Command::AddChannel {
+            name: None, plugin: None, sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None,
+        };
+        channel.apply(&mut ses).unwrap();
+        let dir = std::env::temp_dir().join(format!("lemon-25-slots-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("slots.lemon");
+        let (saved, message) = save(&mut ses, &path);
+        assert!(saved.is_ok(), "{message}");
+        let mut again = new_session();
+        open_headless(&mut again, &path).unwrap();
+        let (a, b) = (m(&ses), m(&again));
+        assert_eq!((b.slots_shown(), &b.slot_names, b.slot_mix), (25, &a.slot_names, a.slot_mix));
+        assert_eq!(b.slots[23].as_ref().map(|s| s.id.0), Some(id));
+        // A track of one slot keeps it.
+        Command::RemoveSlot { track, slot: 24 }.apply(&mut ses).unwrap();
+        while m(&ses).slots_shown() > 1 {
+            Command::RemoveSlot { track, slot: 0 }.apply(&mut ses).unwrap();
+        }
+        assert!(Command::RemoveSlot { track, slot: 0 }.apply(&mut ses).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn editing_clip_targets_keeps_opaque_imported_link_records() {
         use crate::control::{apply_in, By, Command};

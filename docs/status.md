@@ -182,6 +182,10 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 ## ✅ Mixing and routing
 
 - Mixer tracks, sends, effect slots and meters
+- Up to 25 effect slots per mixer track. The wheel scrolls the slot list and Shift+wheel moves the effect; + Add slot
+  adds a slot and chooses its effect (Shift+click adds only the slot), and the slot menu inserts and deletes slots.
+  Audio settings ▸ Mixer sets how many slots new tracks get (10 unless changed). Slots past the tenth are saved in both
+  `.lemon` and FLP projects; their FLP layout has not been checked against a file saved by FL Studio
 - The mixer layout menu offers eight insert-strip layouts, from Compact to Extra large. Alternate layouts move
   the fader and meter to the other side of each insert. Extra large shows the active and bypassed effects on
   each track and the fixed master. Open an effect or its menu directly from its strip. The choice is saved in settings.

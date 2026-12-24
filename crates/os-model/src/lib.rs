@@ -213,7 +213,7 @@ impl ControllerLink {
     pub fn source_slot(&self) -> Option<(u16, u8)> {
         let place = self.source().checked_sub(0x7000)?;
         let (track, slot) = (place / 64, (place % 64) as u8);
-        (track <= MAX_MIXER_INSERTS && slot < 10).then_some((track, slot))
+        (track <= MAX_MIXER_INSERTS && usize::from(slot) < MAX_FX_SLOTS).then_some((track, slot))
     }
 
     /// The driven target, as an automation target id ([`target`]).
@@ -1550,11 +1550,18 @@ impl Note {
     }
 }
 
-/// Sparse 10-slot array (`[Option<T>; 10]`) allocated out-of-line only when populated, keeping empty mixer tracks compact.
-pub struct SlotArray<T>(Option<Box<[Option<T>; 10]>>);
+/// The effect slots a mixer track can have (FL Studio 26.2's manual, "Mixer": "There are a maximum of 25 slots per Mixer
+/// Track").
+pub const MAX_FX_SLOTS: usize = 25;
+
+/// The effect slots a new mixer track shows; more are added as they are needed ([`MixerTrack::slots_shown`]).
+pub const DEFAULT_FX_SLOTS: u8 = 10;
+
+/// Sparse per-slot array (`[Option<T>; MAX_FX_SLOTS]`) allocated out-of-line only when populated, keeping empty mixer tracks compact.
+pub struct SlotArray<T>(Option<Box<[Option<T>; MAX_FX_SLOTS]>>);
 
 impl<T> SlotArray<T> {
-    const EMPTY: [Option<T>; 10] = [const { None }; 10];
+    const EMPTY: [Option<T>; MAX_FX_SLOTS] = [const { None }; MAX_FX_SLOTS];
 }
 
 impl<T> Default for SlotArray<T> {
@@ -1587,7 +1594,7 @@ impl<T: PartialEq> PartialEq for SlotArray<T> {
 impl<T: Eq> Eq for SlotArray<T> {}
 
 impl<T> std::ops::Deref for SlotArray<T> {
-    type Target = [Option<T>; 10];
+    type Target = [Option<T>; MAX_FX_SLOTS];
     #[inline]
     fn deref(&self) -> &Self::Target {
         match &self.0 {
@@ -1600,12 +1607,12 @@ impl<T> std::ops::Deref for SlotArray<T> {
 impl<T> std::ops::DerefMut for SlotArray<T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.0.get_or_insert_with(|| Box::new([const { None }; 10]))
+        self.0.get_or_insert_with(|| Box::new([const { None }; MAX_FX_SLOTS]))
     }
 }
 
-impl<T> From<[Option<T>; 10]> for SlotArray<T> {
-    fn from(arr: [Option<T>; 10]) -> Self {
+impl<T> From<[Option<T>; MAX_FX_SLOTS]> for SlotArray<T> {
+    fn from(arr: [Option<T>; MAX_FX_SLOTS]) -> Self {
         if arr.iter().any(Option::is_some) {
             SlotArray(Some(Box::new(arr)))
         } else {
@@ -1639,8 +1646,10 @@ pub struct MixerTrack {
     pub name: Option<String>,
     pub color: Option<Rgb>,
     pub enabled: bool,
-    /// Effects by slot (0..10); `None` = empty slot.
+    /// Effects by slot (0..[`MAX_FX_SLOTS`]); `None` = empty slot.
     pub slots: SlotArray<SlotPlugin>,
+    /// How many slots the track was given, 1..=[`MAX_FX_SLOTS`]; read it through [`MixerTrack::slots_shown`].
+    pub slot_count: u8,
     /// Destination tracks this track sends to.
     pub routes: Vec<u16>,
     /// Explicit send levels `(destination, level 0..=1)`; routes without an entry send at unity
@@ -1668,8 +1677,8 @@ pub struct MixerTrack {
     /// is (spec: ui/mixer-selection.md §4).
     pub mute_lock: bool,
     /// Per slot: enabled (the slot LED) and mix level 0..=1 (spec: ui/mixer.md §7).
-    pub slot_on: [bool; 10],
-    pub slot_mix: [f64; 10],
+    pub slot_on: [bool; MAX_FX_SLOTS],
+    pub slot_mix: [f64; MAX_FX_SLOTS],
     /// The three-band equaliser as stored, per band `[gain, frequency, width]`: gain -1800..=1800 in 0.01 dB,
     /// frequency and width 0..=65536 (spec: audio/mixer.md "Equaliser"). Band 1 low shelf, 2 peaking, 3 high shelf.
     pub eq: [[i32; 3]; 3],
@@ -1697,7 +1706,7 @@ pub struct MixerTrack {
     pub rec_source: u8,
     pub monitor: u8,
     /// Per slot: the slot plugin's CPU switches (event 212 flags; they follow the plugin when it moves).
-    pub slot_cpu: [PluginCpu; 10],
+    pub slot_cpu: [PluginCpu; MAX_FX_SLOTS],
     /// Lemon Studio's own per slot: a name typed for it, its colour and its icon (by name), kept in `.lemon` (FL's file
     /// has none); they follow the slot's track when it moves.
     pub slot_names: SlotArray<String>,
@@ -1725,6 +1734,7 @@ impl PartialEq for MixerTrack {
             color,
             enabled,
             slots,
+            slot_count: _,
             routes,
             send_levels,
             volume,
@@ -1762,6 +1772,7 @@ impl PartialEq for MixerTrack {
             && *color == o.color
             && *enabled == o.enabled
             && *slots == o.slots
+            && self.slots_shown() == o.slots_shown()
             && *routes == o.routes
             && *send_levels == o.send_levels
             && *volume == o.volume
@@ -1824,6 +1835,17 @@ impl MixerTrack {
         (ok(self.latency_out), ok(self.latency_in))
     }
 
+    /// The effect slots the track shows and its file stores: as many as it was given, and at least up to its last effect.
+    pub fn slots_shown(&self) -> usize {
+        let filled = self.slots.iter().rposition(Option::is_some).map_or(0, |k| k + 1);
+        usize::from(self.slot_count).clamp(1, MAX_FX_SLOTS).max(filled)
+    }
+
+    /// Gives the track slot `k` when it doesn't show it yet.
+    pub fn show_slot(&mut self, k: usize) {
+        self.slot_count = self.slots_shown().max((k + 1).min(MAX_FX_SLOTS)) as u8;
+    }
+
     /// A default track: unnamed, enabled, unity volume, centred, empty slots, routed to the master (except the master).
     pub fn new(index: u16) -> Self {
         MixerTrack {
@@ -1833,6 +1855,7 @@ impl MixerTrack {
             color: None,
             enabled: true,
             slots: Default::default(),
+            slot_count: DEFAULT_FX_SLOTS,
             routes: if index == 0 { Vec::new() } else { vec![0] },
             send_levels: Vec::new(),
             volume: Some(0.8),
@@ -1845,8 +1868,8 @@ impl MixerTrack {
             dock: if index == 0 { DOCK_LEFT } else { DOCK_MIDDLE },
             threaded: true,
             mute_lock: false,
-            slot_on: [true; 10],
-            slot_mix: [1.0; 10],
+            slot_on: [true; MAX_FX_SLOTS],
+            slot_mix: [1.0; MAX_FX_SLOTS],
             eq: EQ_DEFAULT,
             latency_out: 0.0,
             latency_in: 0.0,
@@ -1857,7 +1880,7 @@ impl MixerTrack {
             audio_out: if index == 0 { 0 } else { -1 },
             rec_source: REC_POST_EQ,
             monitor: MONITOR_ARMED,
-            slot_cpu: [PluginCpu::default(); 10],
+            slot_cpu: [PluginCpu::default(); MAX_FX_SLOTS],
             slot_names: Default::default(),
             slot_colors: Default::default(),
             slot_icons: Default::default(),
@@ -2836,7 +2859,7 @@ pub mod target {
     /// Send levels from FL 24.2 on: `0x2000 + destination` at the sending track's place.
     pub const SEND: u16 = 0x2000;
     const LAST_SEND: u16 = SEND + super::MAX_MIXER_INSERTS;
-    const LAST_MIXER_PLACE: u16 = 0x7000 + super::MAX_MIXER_INSERTS * 64 + 9;
+    const LAST_MIXER_PLACE: u16 = 0x7000 + super::MAX_MIXER_INSERTS * 64 + super::MAX_FX_SLOTS as u16 - 1;
     const LEGACY_SEND: u16 = 0x1F40;
     const LAST_LEGACY_SEND: u16 = 0x1FBE;
 
@@ -2862,7 +2885,7 @@ pub mod target {
         u32::from(0x7000 + track * 64) << 16 | 0x1F00 | u32::from(id)
     }
 
-    /// Setting `id` ([`SLOT_ON`], [`SLOT_MIX`]) of mixer track `track`'s slot `slot` (0..9).
+    /// Setting `id` ([`SLOT_ON`], [`SLOT_MIX`]) of mixer track `track`'s slot `slot`.
     pub fn slot(track: u16, slot: u8, id: u8) -> u32 {
         u32::from(0x7000 + track * 64 + u16::from(slot)) << 16 | 0x1F00 | u32::from(id)
     }
@@ -2881,7 +2904,7 @@ pub mod target {
         channel(ch, PLUGIN_PARAM | (k & 0x7FFF))
     }
 
-    /// Parameter `k` of the plugin in mixer track `track`'s slot `slot` (0..9).
+    /// Parameter `k` of the plugin in mixer track `track`'s slot `slot`.
     pub fn slot_param(track: u16, slot: u8, k: u16) -> u32 {
         u32::from(0x7000 + track * 64 + u16::from(slot)) << 16 | u32::from(PLUGIN_PARAM | (k & 0x7FFF))
     }
@@ -3034,7 +3057,7 @@ pub mod target {
         let lo = t as u16;
         if (0x7000..=LAST_MIXER_PLACE).contains(&hi) && lo >= PLUGIN_PARAM {
             let loc = hi - 0x7000;
-            if loc % 64 < 10 {
+            if usize::from(loc % 64) < super::MAX_FX_SLOTS {
                 return Target::SlotParam(loc / 64, (loc % 64) as u8, lo - PLUGIN_PARAM);
             }
         }
@@ -3042,7 +3065,7 @@ pub mod target {
             return Target::ChannelParam(hi, lo - PLUGIN_PARAM);
         }
         // Mixer places from FL 24.2 on (spec: flp/layouts.md "Mixer places", "Parameter ids in an automation link").
-        if (0x7000..=LAST_MIXER_PLACE).contains(&hi) && (hi - 0x7000) % 64 < 10 {
+        if (0x7000..=LAST_MIXER_PLACE).contains(&hi) && usize::from((hi - 0x7000) % 64) < super::MAX_FX_SLOTS {
             let (track, slot) = ((hi - 0x7000) / 64, ((hi - 0x7000) % 64) as u8);
             let id = lo as u8;
             if slot == 0 && let Some(dest) = send_destination(lo) {
@@ -3170,6 +3193,10 @@ pub mod target {
             assert_eq!(decode(mixer(500, MIXER_VOLUME)), Target::MixerVolume(500));
             assert_eq!(decode(slot(499, 9, SLOT_MIX)), Target::SlotMix(499, 9));
             assert_eq!(decode(slot_param(500, 9, 25)), Target::SlotParam(500, 9, 25));
+            // The last of a track's 25 slots, and the place after it, which is none.
+            assert_eq!(decode(slot(500, 24, SLOT_ON)), Target::SlotOn(500, 24));
+            assert_eq!(decode(slot_param(1, 24, 3)), Target::SlotParam(1, 24, 3));
+            assert_eq!(decode(slot(1, 25, SLOT_ON)), Target::Other(slot(1, 25, SLOT_ON)));
             assert_eq!(decode(send(499, 500)), Target::MixerSend(499, 500));
             assert_eq!(send_destination(0x21F4), Some(500));
             assert_eq!(decode(send(499, 501)), Target::Other(send(499, 501)));

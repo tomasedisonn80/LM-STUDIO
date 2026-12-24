@@ -184,7 +184,7 @@ impl View {
     pub fn places(p: &os_model::Project, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) -> View {
         let n = p.mixer.len() as u16 + 1;
         let tracks = (0..n).map(track).collect();
-        let slots = (0..n).flat_map(|t| (0..10u8).map(move |k| (t, k))).map(|(t, k)| ((t, k), slot(t, k))).filter(|&(at, to)| to != Some(at)).collect();
+        let slots = (0..n).flat_map(|t| (0..os_model::MAX_FX_SLOTS as u8).map(move |k| (t, k))).map(|(t, k)| ((t, k), slot(t, k))).filter(|&(at, to)| to != Some(at)).collect();
         View::Places { tracks, slots }
     }
 }

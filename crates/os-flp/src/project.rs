@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 use os_model::clip_lfo::ClipLfo;
 use os_model::{
+    MAX_FX_SLOTS,
     Arrangement, AutoMode, AutoPoint, Automation, Channel, ChannelKind, ChannelMisc, ChannelRack, ChannelSound, Clip, ClipSource, ControlPoint,
     DataFolder, Envelope, InitControl, MixerTrack,
     Note, Pattern, PerfSettings, PlaylistTrack, PlaylistView, TrackLink, Project, ProjectInfo, Rgb, SampleFx, SlotPlugin, TimeMarker, WorkTime, CLIP_RECORD_LEN,
@@ -1952,19 +1953,19 @@ const MX_EQ_GAIN: u8 = 0xD0;
 const MX_EQ_FREQ: u8 = 0xD8;
 const MX_EQ_WIDTH: u8 = 0xE0;
 
-/// Per mixer track, the plugin-state event (213) of each slot 0-9 that holds a plugin (spec: flp/events/mixer.md
+/// Per mixer track, the plugin-state event (213) of each slot that holds a plugin (spec: flp/events/mixer.md
 /// "Slot sub-block": a slot's plugin events come before its 98 marker). Track ranges as in `load_mixer`.
-fn slot_state_events(events: &[Event], l: &Layout) -> Vec<[Option<usize>; 10]> {
+fn slot_state_events(events: &[Event], l: &Layout) -> Vec<[Option<usize>; MAX_FX_SLOTS]> {
     slot_events(events, l, id::PLUGIN_STATE)
 }
 
 /// Per stored track, per slot: the slot plugin's event `want` (its state 213 or window record 212).
-fn slot_events(events: &[Event], l: &Layout, want: u8) -> Vec<[Option<usize>; 10]> {
+fn slot_events(events: &[Event], l: &Layout, want: u8) -> Vec<[Option<usize>; MAX_FX_SLOTS]> {
     let starts: Vec<usize> = l.mixer.iter().map(|m| m.color.or(m.color_flag).or(m.name).or(m.flags).unwrap_or(0)).collect();
     (0..l.mixer.len())
         .map(|n| {
             let to = starts.get(n + 1).copied().or(l.mixer_params).unwrap_or(events.len());
-            let mut out = [None; 10];
+            let mut out = [None; MAX_FX_SLOTS];
             let mut pending: Option<Option<usize>> = None;
             for (i, e) in events.iter().enumerate().take(to).skip(starts[n]) {
                 match e.id {
@@ -2162,7 +2163,7 @@ fn with_flags5(b: u8, m: &MixerTrack) -> u8 {
 struct SlotArea {
     from: usize,
     to: usize,
-    runs: [Option<(usize, usize)>; 10],
+    runs: [Option<(usize, usize)>; MAX_FX_SLOTS],
 }
 
 fn slot_areas(events: &[Event], l: &Layout) -> Vec<Option<SlotArea>> {
@@ -2173,7 +2174,7 @@ fn slot_areas(events: &[Event], l: &Layout) -> Vec<Option<SlotArea>> {
             if t <= f {
                 return None;
             }
-            let mut runs = [None; 10];
+            let mut runs = [None; MAX_FX_SLOTS];
             let mut start = None;
             for (i, e) in events.iter().enumerate().take(t).skip(f + 1) {
                 match e.id {
@@ -2352,8 +2353,8 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
     // Pre-index mixer parameter records in a single O(N) pass instead of scanning all records 14x per track.
     #[derive(Clone)]
     struct ParsedParams {
-        slot_on: [bool; 10],
-        slot_mix: [f64; 10],
+        slot_on: [bool; MAX_FX_SLOTS],
+        slot_mix: [f64; MAX_FX_SLOTS],
         eq: [[i32; 3]; 3],
         eq_set: [[bool; 3]; 3],
         volume: Option<i32>,
@@ -2363,8 +2364,8 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
     }
     let mut by_rt: Vec<ParsedParams> = (0..num_tracks)
         .map(|_| ParsedParams {
-            slot_on: [true; 10],
-            slot_mix: [1.0; 10],
+            slot_on: [true; MAX_FX_SLOTS],
+            slot_mix: [1.0; MAX_FX_SLOTS],
             eq: os_model::EQ_DEFAULT,
             eq_set: [[false; 3]; 3],
             volume: None,
@@ -2392,7 +2393,7 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         }
         let dst = &mut by_rt[n];
         if kind == MX_KIND_PARAM {
-            if slot < 10 {
+            if slot < MAX_FX_SLOTS {
                 match pid {
                     MX_SLOT_ON => dst.slot_on[slot] = v != 0,
                     MX_SLOT_MIX => dst.slot_mix[slot] = f64::from(v) / SLOT_MIX_FULL,
@@ -2449,9 +2450,10 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let from = starts[n];
         // Parameters (225) out of place, before the last track, leave it no events (as `slot_events` reads it).
         let to = starts.get(n + 1).copied().or(l.mixer_params).unwrap_or(events.len()).max(from);
-        let mut slots: [Option<SlotPlugin>; 10] = Default::default();
+        let mut slots: [Option<SlotPlugin>; MAX_FX_SLOTS] = Default::default();
         let mut pending_plugin: Option<SlotPlugin> = None;
-        let mut slot_cpu = [os_model::PluginCpu::default(); 10];
+        let mut markers = 0;
+        let mut slot_cpu = [os_model::PluginCpu::default(); MAX_FX_SLOTS];
         let mut pending_cpu = None;
         let mut routes = Vec::new();
         for e in &events[from..to] {
@@ -2470,6 +2472,7 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
                 id::MX_SLOT => {
                     let k = slot_number(e);
                     if let Some(s) = slots.get_mut(k) {
+                        markers = markers.max(k as u8 + 1);
                         *s = pending_plugin.take();
                         if let (Some(c), Some(_)) = (pending_cpu.take(), s.as_ref()) {
                             slot_cpu[k] = c;
@@ -2525,6 +2528,8 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
             delay_output,
             adjust_recorded,
             slots: slots.into(),
+            // One marker per slot; files up to FL 12.4 have none.
+            slot_count: if markers == 0 { os_model::DEFAULT_FX_SLOTS } else { markers },
             routes,
             send_levels,
             volume,
@@ -3529,7 +3534,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         let from = if t + 1 == n { file_tracks.checked_sub(1) } else { (t + 1 < file_tracks).then_some(t) };
         from.map(|f| f as u16)
     };
-    // Tracks whose slots gained, lost or swapped plugins get their whole slot area rewritten (spec:
+    // Tracks whose slots changed in number, or gained, lost or swapped plugins get their whole slot area rewritten (spec:
     // flp/events/plugins.md §2-3), and so do tracks holding plugins that came from another block (moved, deleted or
     // trimmed tracks: their slots follow them, spec: flp/events/mixer.md "Removing tracks"). A plugin that stays (or
     // moves) keeps its own events.
@@ -3539,7 +3544,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         .iter()
         .zip(&current.mixer)
         .enumerate()
-        .map(|(t, (m, old))| slot_names(m) != slot_names(old) || (m.slots.iter().any(Option::is_some) && m.origin != file_track(t)))
+        .map(|(t, (m, old))| slot_names(m) != slot_names(old) || m.slots_shown() != old.slots_shown() || (m.slots.iter().any(Option::is_some) && m.origin != file_track(t)))
         .collect();
     if !skip_mixer && rewrite.iter().any(|&r| r) {
         let areas = slot_areas(events, &l);
@@ -3560,7 +3565,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         for (t, m) in project.mixer.iter().enumerate().filter(|&(t, _)| rewrite[t]) {
             let area = areas[t].as_ref().expect("checked above");
             let mut block = Vec::new();
-            for (k, slot) in m.slots.iter().enumerate() {
+            for (k, slot) in m.slots.iter().enumerate().take(m.slots_shown()) {
                 if let Some(p) = slot {
                     let rt = record_track(t as u16, n);
                     block.extend(slot_plugin_events(p, m.slot_cpu[k], rt, k as u8, runs.next().flatten(), enc));
@@ -3576,8 +3581,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         .iter()
         .zip(&current.mixer)
         .zip(&l.mixer)
-        .zip(slot_states.iter().chain(std::iter::repeat(&[None; 10])))
-        .zip(slot_recs.iter().chain(std::iter::repeat(&[None; 10])))
+        .zip(slot_states.iter().chain(std::iter::repeat(&[None; MAX_FX_SLOTS])))
+        .zip(slot_recs.iter().chain(std::iter::repeat(&[None; MAX_FX_SLOTS])))
         .zip(rewrite.iter())
         .enumerate()
     {
@@ -3598,7 +3603,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
         // Slot LED and mix level (spec: flp/events/plugins.md §5): kind 0x1F records ID 0 / 1 at the slot's location.
         if let Some(data) = params.as_mut() {
-            for k in 0..10u16 {
+            for k in 0..MAX_FX_SLOTS as u16 {
                 let loc = mixer_location(record_track(m.index, project.mixer.len()), k);
                 let s = usize::from(k);
                 if m.slot_on[s] != old.slot_on[s] {
@@ -4442,7 +4447,7 @@ fn track_records(t: u16, m: Option<&MixerTrack>) -> Vec<u8> {
     let d = MixerTrack::new(t);
     let m = m.unwrap_or(&d);
     let mut out = Vec::new();
-    for k in 0..10u16 {
+    for k in 0..m.slots_shown() as u16 {
         let s = usize::from(k);
         out.extend(param_rec(MX_SLOT_ON, MX_KIND_PARAM, mixer_location(t, k), i32::from(m.slot_on[s])));
         out.extend(param_rec(MX_SLOT_MIX, MX_KIND_PARAM, mixer_location(t, k), (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32));
@@ -4477,7 +4482,7 @@ fn route_bytes(routes: &[u16]) -> Vec<u8> {
     bytes
 }
 
-/// One mixer track block (spec: flp/events/mixer.md "Track blocks"): colour, icon, name, flags, the ten slots, routing
+/// One mixer track block (spec: flp/events/mixer.md "Track blocks"): colour, icon, name, flags, its slots, routing
 /// and the trailing events with the values untouched tracks have.
 fn track_block_events(m: &MixerTrack, last: bool, enc: TextEnc) -> Vec<Event> {
     let mut ev = Vec::new();
@@ -4499,7 +4504,7 @@ fn track_block_events(m: &MixerTrack, last: bool, enc: TextEnc) -> Vec<Event> {
     flags[4] = with_flags(flags[4], m, last && m.index > 0);
     flags[5] = with_flags5(flags[5], m);
     ev.push(Event::new(id::MX_FLAGS, Value::var(flags.to_vec())));
-    for (k, slot) in m.slots.iter().enumerate() {
+    for (k, slot) in m.slots.iter().enumerate().take(m.slots_shown()) {
         if let Some(p) = slot {
             ev.extend(slot_plugin_events(p, m.slot_cpu[k], rt, k as u8, None, enc));
         }
@@ -4573,6 +4578,7 @@ fn mixer_is_default(mixer: &[MixerTrack]) -> bool {
             && t.color.is_none()
             && t.enabled
             && t.slots.iter().all(Option::is_none)
+            && t.slots_shown() == usize::from(os_model::DEFAULT_FX_SLOTS)
             && t.slot_on.iter().all(|&on| on)
             && t.slot_mix.iter().all(|&m| m == 1.0)
             && !t.polarity
@@ -6235,6 +6241,53 @@ mod tests {
         edited.mixer[2].slot_mix[9] = 0.75;
         apply(&edited, &mut file).unwrap();
         assert_eq!(load(&file).unwrap().mixer, edited.mixer);
+    }
+
+    /// A track's slots are its slot markers (98): ten in a new file, more when the track has more, up to 25, whose
+    /// plugins, switches and levels come back; a track of ten slots keeps the bytes it had.
+    #[test]
+    fn tracks_keep_up_to_25_slots() {
+        use os_model::{MixerTrack, MAX_FX_SLOTS};
+        let fx = |name: &str, n: u8| Some(SlotPlugin { id: os_model::Id::NONE, name: name.into(), state: vec![n; 4] });
+        let markers = |f: &FlpFile| -> Vec<usize> {
+            let ev = events_of(f).unwrap();
+            let l = scan(ev).unwrap();
+            slot_areas(ev, &l).iter().map(|a| a.as_ref().map_or(0, |a| ev[a.from..a.to].iter().filter(|e| e.id == id::MX_SLOT).count())).collect()
+        };
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..5).map(MixerTrack::new).collect();
+        p.mixer[4].routes.clear();
+        let mut plain = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        assert_eq!(markers(&plain), [10; 5]);
+        for k in 0..MAX_FX_SLOTS {
+            p.mixer[2].slots[k] = fx("Fruity Limiter", k as u8);
+        }
+        (p.mixer[2].slot_on[24], p.mixer[2].slot_mix[24]) = (false, 0.25);
+        p.mixer[3].slot_count = 14;
+        p.mixer[1].slot_count = 3;
+        // Written new, and into the file of ten slots.
+        let made = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        apply(&p, &mut plain).unwrap();
+        let mut plain = FlpFile::parse(&plain.to_bytes().unwrap()).unwrap();
+        for f in [&made, &plain] {
+            assert_eq!(markers(f), [10, 3, 25, 14, 10]);
+            let back = load(f).unwrap();
+            assert_eq!(back.mixer, p.mixer);
+            assert_eq!(back.mixer.iter().map(MixerTrack::slots_shown).collect::<Vec<_>>(), [10, 3, 25, 14, 10]);
+        }
+        // Nothing changed: not a byte does; back to ten: the rest goes.
+        let before = plain.to_bytes().unwrap();
+        let same = load(&plain).unwrap();
+        apply(&same, &mut plain).unwrap();
+        assert_eq!(plain.to_bytes().unwrap(), before);
+        for k in 10..MAX_FX_SLOTS {
+            p.mixer[2].slots[k] = None;
+        }
+        p.mixer[2].slot_count = 10;
+        apply(&p, &mut plain).unwrap();
+        assert_eq!(markers(&plain), [10, 3, 10, 14, 10]);
+        assert_eq!(load(&plain).unwrap().mixer[2].slots, p.mixer[2].slots);
     }
 
     /// A track's audio input and output, record source and monitor mode are events 154, 147, 165 and 166 (spec:

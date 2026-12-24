@@ -726,7 +726,7 @@ pub fn track_targets(s: &crate::session::Session, t: u16) -> Vec<Target> {
     routes.sort_unstable();
     routes.dedup();
     v.extend(routes.into_iter().map(|d| Target::Knob(KnobId::Send(t, d))));
-    v.extend((0..10u8).filter(|&k| crate::edit::mixer::slot_name(s, t, k).is_some()).map(|k| Target::Knob(KnobId::SlotMix(t, k))));
+    v.extend((0..os_model::MAX_FX_SLOTS as u8).filter(|&k| crate::edit::mixer::slot_name(s, t, k).is_some()).map(|k| Target::Knob(KnobId::SlotMix(t, k))));
     v
 }
 
