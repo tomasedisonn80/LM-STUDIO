@@ -317,7 +317,8 @@ impl Plugins {
             // A crash stopped it (spec: plugins/plugin-formats.md, "Crash containment"): said once, window closed.
             if let (Some(code), false) = (p.stopped(), h.stop_told) {
                 h.stop_told = true;
-                stopped = Some(stopped_message(&p.desc().name, code, row >= FX_KEY));
+                let bridged = crate::plugin_bridge::program_of(p.desc()).is_some();
+                stopped = Some(if bridged { bridge_stopped_message(&p.desc().name, code, row >= FX_KEY) } else { stopped_message(&p.desc().name, code, row >= FX_KEY) });
             }
             p.idle();
             // A menu the plugin asked to pop up over its editor: at its point on the screen, or closed at once
@@ -532,6 +533,10 @@ pub fn load_file(path: &Path, format: os_host::Format) -> Result<Arc<dyn Library
             os_host::Format::Vst2 => os_vst2::Module::load(path).map(|l| l as Arc<dyn Library>),
             #[cfg(not(feature = "vst2"))]
             os_host::Format::Vst2 => Err(format!("{}: VST 2 is not in this build", path.display())),
+            #[cfg(target_os = "macos")]
+            os_host::Format::Au => os_au::Component::load(path).map(|l| l as Arc<dyn Library>),
+            #[cfg(not(target_os = "macos"))]
+            os_host::Format::Au => Err(format!("{}: Audio Units run on macOS only", path.display())),
             #[cfg(feature = "fl-native")]
             os_host::Format::Native => os_native::NativeLibrary::load(path).map(|l| l as Arc<dyn Library>),
             #[cfg(not(feature = "fl-native"))]
@@ -589,6 +594,7 @@ pub fn format_name(f: os_host::Format) -> &'static str {
         os_host::Format::Clap => "CLAP",
         os_host::Format::Vst3 => "VST3",
         os_host::Format::Vst2 => "VST2",
+        os_host::Format::Au => "AU",
         os_host::Format::Native => "native",
     }
 }
@@ -1321,6 +1327,12 @@ impl Plugins {
         self.editor_events.push(EditorEvent::Remap(map));
     }
 
+}
+
+/// `stopped_message` for one that ran in a process of its own: nothing else was harmed, and it can start again.
+fn bridge_stopped_message(name: &str, code: u32, effect: bool) -> String {
+    let now = if effect { "its slot passes the sound through" } else { "its channel is silent" };
+    format!("{}: {now}. Choose Restart plugin in its menu to use it again", os_host::guard::stopped_text(name, code))
 }
 
 /// What the user is told when instance `name` stopped after exception `code`.

@@ -391,13 +391,14 @@ impl SearchDir {
             DirKind::Standard(Format::Clap) => "CLAP",
             DirKind::Standard(Format::Vst3) => "VST3",
             DirKind::Standard(Format::Vst2) => "VST2",
+            DirKind::Standard(Format::Au) => "AU",
             DirKind::Standard(Format::Native) => "native",
             DirKind::Added => "All formats",
         }
     }
 }
 
-/// Every search folder: the VST 3, CLAP and VST 2 standard folders, then the added ones.
+/// Every search folder: the VST 3, CLAP, VST 2 and Audio Unit standard folders, then the added ones.
 pub fn search_dirs(p: &Prefs) -> Vec<SearchDir> {
     #[cfg(feature = "vst3")]
     let vst3 = os_vst3::standard_dirs();
@@ -411,7 +412,8 @@ pub fn search_dirs(p: &Prefs) -> Vec<SearchDir> {
         .into_iter()
         .map(|d| (d, Format::Vst3))
         .chain(os_clap::standard_dirs().into_iter().map(|d| (d, Format::Clap)))
-        .chain(vst2.into_iter().map(|d| (d, Format::Vst2)));
+        .chain(vst2.into_iter().map(|d| (d, Format::Vst2)))
+        .chain(os_au::standard_dirs().into_iter().map(|d| (d, Format::Au)));
     let mut v: Vec<SearchDir> = Vec::new();
     for (path, f) in standard {
         if !v.iter().any(|d| d.kind == DirKind::Standard(f) && same_path(&d.path, &path)) {
@@ -450,8 +452,8 @@ pub struct Found {
 const MAX_DEPTH: u32 = 8;
 
 /// The plugin files in the switched-on folders (§4): `.clap` files (and bundles on macOS), `.vst3` bundles or files and
-/// VST 2 plugins (`.vst` bundles on macOS; elsewhere libraries that export a VST 2 entry point: `os_vst2::is_plugin`); a
-/// bundle is not searched inside. Then the `native` files; each file once, files of the built-in Lemon plugins left out.
+/// VST 2 plugins (`.vst` bundles on macOS; elsewhere libraries that export a VST 2 entry point: `os_vst2::is_plugin`)
+/// and Audio Units (`.component` bundles, macOS); a bundle is not searched inside. Then the `native` files; each file once, files of the built-in Lemon plugins left out.
 pub fn discover(dirs: &[SearchDir], native: Vec<PathBuf>) -> Vec<Found> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -461,8 +463,9 @@ pub fn discover(dirs: &[SearchDir], native: Vec<PathBuf>) -> Vec<Found> {
             DirKind::Standard(Format::Clap) => Formats { clap: true, ..Formats::NONE },
             DirKind::Standard(Format::Vst3) => Formats { vst3: true, ..Formats::NONE },
             DirKind::Standard(Format::Vst2) => Formats { vst2: true, ..Formats::NONE },
+            DirKind::Standard(Format::Au) => Formats { au: true, ..Formats::NONE },
             DirKind::Standard(Format::Native) => Formats::NONE,
-            DirKind::Added => Formats { clap: true, vst3: true, vst2: true },
+            DirKind::Added => Formats { clap: true, vst3: true, vst2: true, au: true },
         };
         walk(&d.path, 0, formats, &mut walked, &mut seen, &mut out);
     }
@@ -481,10 +484,11 @@ struct Formats {
     clap: bool,
     vst3: bool,
     vst2: bool,
+    au: bool,
 }
 
 impl Formats {
-    const NONE: Formats = Formats { clap: false, vst3: false, vst2: false };
+    const NONE: Formats = Formats { clap: false, vst3: false, vst2: false, au: false };
 }
 
 fn walk(dir: &Path, depth: u32, formats: Formats, walked: &mut HashSet<(PathBuf, Formats)>, seen: &mut HashSet<String>, out: &mut Vec<Found>) {
@@ -503,6 +507,7 @@ fn walk(dir: &Path, depth: u32, formats: Formats, walked: &mut HashSet<(PathBuf,
             Some("vst3") if cfg!(feature = "vst3") && formats.vst3 && (p.is_dir() || p.is_file()) => Some(Format::Vst3),
             #[cfg(feature = "vst2")]
             Some(x) if x == os_vst2::EXTENSION && formats.vst2 && os_vst2::is_plugin(&p) => Some(Format::Vst2),
+            Some("component") if formats.au && os_au::is_plugin(&p) => Some(Format::Au),
             _ => None,
         };
         match format {
@@ -534,6 +539,7 @@ pub fn stamp(path: &Path, format: Format) -> (u64, u64) {
         Format::Clap => os_clap::module_file(path),
         #[cfg(feature = "vst2")]
         Format::Vst2 => os_vst2::module_file(path),
+        Format::Au => os_au::module_file(path),
         _ => path.to_path_buf(),
     };
     let file = if module.exists() { module } else { path.to_path_buf() };
@@ -690,7 +696,7 @@ fn vendors_match(a: &str, b: &str) -> bool {
     a.is_empty() || b.is_empty() || a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Lower ranks are listed first: the built-in plugins, the preferred format, then VST3, CLAP, VST2, native.
+/// Lower ranks are listed first: the built-in plugins, the preferred format, then VST3, CLAP, VST2, AU, native.
 fn rank(d: &Descriptor, prefer: Prefer) -> usize {
     if crate::project_plugins::is_builtin(d) {
         return 0;
@@ -707,7 +713,8 @@ fn rank(d: &Descriptor, prefer: Prefer) -> usize {
         Format::Vst3 => 2,
         Format::Clap => 3,
         Format::Vst2 => 4,
-        Format::Native => 5,
+        Format::Au => 5,
+        Format::Native => 6,
     }
 }
 

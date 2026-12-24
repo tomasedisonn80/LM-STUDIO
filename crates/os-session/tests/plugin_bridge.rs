@@ -54,4 +54,16 @@ fn an_effect_moves_out_and_back_with_its_settings() {
         }
         assert_eq!(children(), processes);
     }
+    // Its process is ended from outside: the instance says so, and made again it has the setting still.
+    let mine: Vec<String> = std::fs::read_dir("/proc/self/task").unwrap().flatten().flat_map(|t| std::fs::read_to_string(t.path().join("children")).unwrap_or_default().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
+    assert!(std::process::Command::new("kill").arg("-9").args(&mine).status().unwrap().success());
+    let end = Instant::now() + Duration::from_secs(5);
+    while p.hosted[&key].plugin.lock().unwrap().stopped().is_none() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(p.hosted[&key].plugin.lock().unwrap().stopped().is_some());
+    assert_eq!(p.remake(&project, &uid), Ok(1));
+    let x = p.hosted[&key].plugin.lock().unwrap();
+    assert_eq!(x.stopped(), None);
+    assert!((x.param_value(id).unwrap() - 0.25).abs() < 0.01);
 }

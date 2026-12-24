@@ -6821,9 +6821,13 @@ pub const MAKE_BRIDGED: &str = "Make bridged";
 
 /// `MAKE_BRIDGED` for the plugin under `key`: ticked while it runs in a process of its own, greyed where that is not its
 /// own choice (a built-in plugin, a plugin for another processor, all of them bridged).
+/// Once its process stopped, the row starts it again instead.
 pub fn bridge_item(s: &crate::session::Session, key: usize) -> PItem {
     use crate::plugin_bridge::{bridging, Bridging};
     let b = s.plugins.descriptor(key).map_or(Bridging::No, |d| bridging(&d));
+    if !matches!(b, Bridging::No | Bridging::Chosen(false)) && s.plugins.hosted.get(&key).is_some_and(|h| h.stopped()) {
+        return PItem::new("Restart plugin", Cmd::PluginBridge(key));
+    }
     PItem { enabled: matches!(b, Bridging::Chosen(_)), ..PItem::new(MAKE_BRIDGED, Cmd::PluginBridge(key)) }.mark(Mark::Check(!matches!(b, Bridging::No | Bridging::Chosen(false))))
 }
 

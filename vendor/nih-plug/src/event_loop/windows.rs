@@ -198,7 +198,7 @@ unsafe extern "system" fn window_proc(
             assert!(!poll_callback.is_null());
 
             // Store this for later use
-            SetWindowLongPtrA(handle, GWLP_USERDATA, poll_callback as isize);
+            SetWindowLongPtrA(handle, GWLP_USERDATA, poll_callback as isize as _);
         }
         NOTIFY_MESSAGE_ID => {
             let callback = GetWindowLongPtrA(handle, GWLP_USERDATA) as *mut PollCallback;

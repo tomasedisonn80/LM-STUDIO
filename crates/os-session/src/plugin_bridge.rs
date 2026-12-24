@@ -7,8 +7,8 @@
 //! - One the user chose ("Make bridged" in a plugin's menu, or all of them in Settings > Plugins) runs in a process of
 //!   Lemon Studio itself: a crash or a hang silences that plugin and nothing else.
 //! - One built for another processor always does, as it can run in no other way: a 32-bit plugin in the small bridge
-//!   program built for 32 bits (`lemonstudio-bridge`), a plugin for Intel Macs, on Apple silicon, in the Intel half of
-//!   Lemon Studio's universal program, under Rosetta.
+//!   program built for 32 bits (`lemonstudio-bridge`), a plugin for Intel Macs, on Apple silicon, in the Intel build of
+//!   Lemon Studio its app carries (`tools/bundle-app`), under Rosetta.
 //!
 //! Built-in plugins never do.
 
@@ -107,6 +107,7 @@ pub fn foreign(path: &Path, format: Format) -> Option<Cpu> {
             // On Windows `os_vst2` carries 32-bit VST 2 plugins itself (the same bridge program, an older protocol).
             arch::foreign(&os_vst2::module_file(path)).filter(|&cpu| !(cfg!(windows) && cpu == Cpu::X86 && helper32().is_some()))
         }
+        Format::Au => arch::foreign(&os_au::module_file(path)),
         _ => None,
     }
 }
@@ -122,14 +123,20 @@ pub fn program(cpu: Cpu) -> Result<Program, String> {
             None => Err("a 32-bit plugin, which a 64-bit program cannot load (the 32-bit bridge is missing)".into()),
         },
         Cpu::X86 => Err("a 32-bit plugin, which this version of macOS cannot run".into()),
-        Cpu::X64 if cfg!(target_os = "macos") => intel().ok_or_else(|| "built for Intel Macs only, and this copy of Lemon Studio has no Intel half to run it in (the universal download does)".into()),
+        Cpu::X64 if cfg!(target_os = "macos") => intel().ok_or_else(|| "built for Intel Macs only, and this copy of Lemon Studio does not carry the Intel program to run it in".into()),
         cpu => Err(format!("built for {} processors, which this one is not", cpu.name())),
     }
 }
 
-/// This program's Intel half, when it has one, started under Rosetta: `arch` picks that half of a universal program.
+/// This program built for Intel, which macOS runs under Rosetta: the copy the app carries, else this program's own Intel
+/// half, when it is a universal one (`arch` picks that half).
 fn intel() -> Option<Program> {
-    let file = named("OS_PLUGIN_BRIDGE_INTEL").or_else(|| std::env::current_exe().ok())?;
+    let exe = std::env::current_exe().ok()?;
+    let carried = named("OS_PLUGIN_BRIDGE_INTEL").unwrap_or_else(|| exe.with_file_name("lemonstudio-intel"));
+    if arch::cpus(&carried) == [Cpu::X64] {
+        return Some(Program { file: carried, args: Vec::new() });
+    }
+    let file = exe;
     arch::cpus(&file).contains(&Cpu::X64).then(|| Program { file: "/usr/bin/arch".into(), args: vec!["-x86_64".into(), file.into()] })
 }
 

@@ -19,6 +19,7 @@ pub fn available(name: &str, format: Format, kind: Kind, log: &Log) -> crate::pl
     let ext = match format {
         Format::Clap => "clap",
         Format::Vst3 => "vst3",
+        Format::Au => "component",
         Format::Vst2 | Format::Native => "dll",
     };
     let desc = Descriptor {

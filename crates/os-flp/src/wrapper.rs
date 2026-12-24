@@ -118,6 +118,8 @@ fn format_of(r: &Records, path: &str) -> &'static str {
         "vst3"
     } else if lower.ends_with(".clap") {
         "clap"
+    } else if lower.ends_with(".component") {
+        "au"
     } else if r.get(rec::FOURCC).is_some() {
         "vst2"
     } else if r.get(rec::GUID).is_some_and(|g| g.len() == 16) {

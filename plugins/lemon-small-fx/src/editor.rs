@@ -655,7 +655,7 @@ mod win32 {
                 let cs = lp as *const CREATESTRUCTW;
                 let w = (*cs).lpCreateParams as *mut Win;
                 (*w).hwnd = hwnd;
-                SetWindowLongPtrW(hwnd, GWLP_USERDATA, w as isize);
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, w as isize as _);
                 return DefWindowProcW(hwnd, msg, wp, lp);
             }
             if msg == WM_NCDESTROY {

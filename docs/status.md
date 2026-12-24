@@ -306,9 +306,19 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
   if the isolated editor cannot open. The macOS window path still needs a runtime check. Lemon Studio probes VST3
   editor availability in its own process. Built-in and VST2 editors, and editors with isolation turned off, can
   receive AppKit callbacks there.
-- 32-bit VST2 plugins on Windows, through a bridge: each runs in a 32-bit helper process of its own (carried inside
-  the program), with its editor, state, MIDI and automation; one that crashes goes silent and the app carries on
-- Not yet: 32-bit VST3 and CLAP plugins, and Intel-only plugins on Apple silicon (they need a bridge)
+- The plugin bridge: any installed plugin (CLAP, VST3, VST2, Audio Unit) can run in a process of its own. **Make
+  bridged** in a plugin's window or slot menu chooses it for that plugin, "Run installed plugins in separate
+  processes" (Settings > Plugins) for all. One that crashes or hangs goes silent, the app carries on, and **Restart
+  plugin** in the same menu starts it again. The choice is
+  the plugin's, not the instance's; effects inside a container follow it when next loaded
+- 32-bit plugins run bridged by themselves: VST2, VST3 and CLAP on Windows (in a 32-bit program the app carries), and
+  on Linux with `lemonstudio-bridge` built for 32 bits placed beside the app (releases do not carry it)
+- Plugins built for Intel Macs only run bridged on Apple silicon under Rosetta, in the Intel build the released app
+  carries
+- On macOS a bridged plugin's editor opens in a window of its own process and mirrors the parameters
+- Audio Units (version 2) on macOS: instruments, generators and effects, with side-chain inputs, extra outputs,
+  automation, state and their own or the system's editor. Version 3 units that exist only as app extensions are not
+  hosted, nor MIDI processors
 
 ## 🚧 Plugin delay compensation
 

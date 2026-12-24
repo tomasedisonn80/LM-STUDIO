@@ -228,6 +228,9 @@ jobs:
                 cargo build --release --locked -p lemonstudio || return
                 mkdir -p target/release || return
                 cp "target/$CARGO_BUILD_TARGET/release/lemonstudio" target/release/lemonstudio || return
+                # The Intel build it carries for plugins made for Intel Macs only (os_session::plugin_bridge).
+                cargo build --release --locked -p lemonstudio --target x86_64-apple-darwin || return
+                export LEMON_INTEL_PROGRAM=target/x86_64-apple-darwin/release/lemonstudio
                 cargo run --release --locked --target x86_64-apple-darwin -p bundle-app || return
                 lipo -info "target/bundled/Lemon Studio.app/Contents/MacOS/lemonstudio" || return
                 test "$(lipo -archs "target/bundled/Lemon Studio.app/Contents/MacOS/lemonstudio")" = arm64 || return
@@ -242,6 +245,12 @@ jobs:
               fi
               tail -12 "$log"
             else
+              if [ "$RUNNER_ARCH" = ARM64 ]; then
+                # The Intel build it carries for plugins made for Intel Macs only (os_session::plugin_bridge).
+                rustup target add x86_64-apple-darwin
+                cargo build --release --locked -p lemonstudio --target x86_64-apple-darwin
+                export LEMON_INTEL_PROGRAM=target/x86_64-apple-darwin/release/lemonstudio
+              fi
               cargo run --release --locked -p bundle-app
             fi
           elif [ "$RUNNER_OS" = Windows ] && [ "$LEMON_CHANNEL" = beta ]; then

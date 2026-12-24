@@ -265,7 +265,7 @@ fn popup_at<C: Clone>(owner: HWND, x: i32, y: i32, def: &MenuDef<C>, pal: &Palet
             std::ptr::null(),
         );
         let pop = Box::into_raw(pop);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, pop as isize);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, pop as isize as _);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetCapture(hwnd);
         let rect = RECT { left: px, top: py, right: px + w, bottom: py + h };

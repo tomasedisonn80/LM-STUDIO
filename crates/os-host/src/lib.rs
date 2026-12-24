@@ -41,24 +41,27 @@ pub enum Format {
     Clap,
     Vst3,
     Vst2,
+    /// Audio Units, version 2 (macOS).
+    Au,
     /// Plugins written against the native SDK of the DAW whose projects Lemon Studio opens (`os-native`).
     Native,
 }
 
 impl Format {
-    /// Short lowercase name, used in plugin identities (`Descriptor::uid`): "clap", "vst3", "vst2", "native".
+    /// Short lowercase name, used in plugin identities (`Descriptor::uid`): "clap", "vst3", "vst2", "au", "native".
     pub fn as_str(self) -> &'static str {
         match self {
             Format::Clap => "clap",
             Format::Vst3 => "vst3",
             Format::Vst2 => "vst2",
+            Format::Au => "au",
             Format::Native => "native",
         }
     }
 
     /// The format named by `as_str`.
     pub fn parse(s: &str) -> Option<Format> {
-        [Format::Clap, Format::Vst3, Format::Vst2, Format::Native].into_iter().find(|f| f.as_str() == s)
+        [Format::Clap, Format::Vst3, Format::Vst2, Format::Au, Format::Native].into_iter().find(|f| f.as_str() == s)
     }
 }
 
@@ -79,7 +82,8 @@ pub enum Kind {
 pub struct Descriptor {
     pub format: Format,
     /// Format-specific id, stable across versions and machines: the CLAP plugin id, the VST3 class id as 32
-    /// uppercase hex digits, the VST2 unique id as 8 uppercase hex digits, a native plugin's file stem.
+    /// uppercase hex digits, the VST2 unique id as 8 uppercase hex digits, an
+    /// Audio Unit's type, subtype and manufacturer as 24, a native plugin's file stem.
     pub id: String,
     pub name: String,
     pub vendor: String,

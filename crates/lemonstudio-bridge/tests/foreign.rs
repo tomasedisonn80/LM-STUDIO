@@ -20,7 +20,9 @@ fn a_foreign_plugin_plays() {
     let path = Path::new(&plugin);
     assert_eq!(arch::foreign(path), arch::cpus(Path::new(&program)).first().copied(), "the bridge fits the plugin");
     let program = Program { file: program.into(), args: vec![] };
-    for format in [Format::Clap, Format::Vst3] {
+    // macOS loads VST 3 plugins from bundles only, and this is the bare library.
+    let formats: &[Format] = if cfg!(target_os = "macos") { &[Format::Clap] } else { &[Format::Clap, Format::Vst3] };
+    for &format in formats {
         let lib = BridgedLibrary::load(program.clone(), path, format).expect("load");
         let d = lib.plugins()[0].clone();
         println!("{} {} {:?} {:?}", d.uid(), d.name, d.kind, d.features);

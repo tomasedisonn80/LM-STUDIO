@@ -75,6 +75,7 @@ os-clap = { path = "../os-clap" }
 os-native = { path = "../os-native", optional = true }
 os-host.workspace = true
 os-bridge.workspace = true
+os-au.workspace = true
 os-vst3 = { workspace = true, optional = true }
 os-vst2 = { workspace = true, optional = true }
 os-paths.workspace = true

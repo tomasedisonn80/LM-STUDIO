@@ -37,8 +37,8 @@ fn editor(args: &mut impl Iterator<Item = OsString>) -> Result<(), String> {
     let (Some(format), Some(path), Some(id)) = (format, path, id) else {
         return Err(format!("usage: lemonstudio {} <format> <path> <id>", editor_process::ARG));
     };
-    // VST 2 plugins (macOS) are mirrored when they run in a bridge (`editor_host::Isolated::open`).
-    let can_mirror = format == Format::Clap || cfg!(all(feature = "vst2", target_os = "macos")) && format == Format::Vst2 || cfg!(feature = "vst3") && format == Format::Vst3;
+    // VST 2 plugins and Audio Units (macOS) are mirrored when they run in a bridge (`editor_host::Isolated::open`).
+    let can_mirror = format == Format::Clap || cfg!(target_os = "macos") && matches!(format, Format::Vst2 | Format::Au) || cfg!(feature = "vst3") && format == Format::Vst3;
     let mirrored = match args.next() {
         None => false,
         Some(arg) if arg == editor_process::MIRROR_ARG && args.next().is_none() && can_mirror => true,

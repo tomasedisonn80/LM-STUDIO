@@ -4022,6 +4022,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "os-au"
+version = "0.0.1"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "os-engine",
+ "os-host",
+]
+
+[[package]]
 name = "os-bridge"
 version = "0.0.1"
 dependencies = [
@@ -4226,6 +4236,7 @@ dependencies = [
  "libc",
  "midir",
  "mp3lame-encoder",
+ "os-au",
  "os-bridge",
  "os-clap",
  "os-dsp",

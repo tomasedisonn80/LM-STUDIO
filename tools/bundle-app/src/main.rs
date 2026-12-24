@@ -16,6 +16,10 @@
 //! it is `Lemon Studio Nightly.app`, an app of its own beside Lemon Studio, with the icon made from
 //! `assets/logo/macOS-nightly.icon` (`tools/logo/macos-icon.sh nightly`).
 //!
+//! `LEMON_INTEL_PROGRAM` names the same program built for Intel (`--target x86_64-apple-darwin`): an Apple silicon
+//! bundle carries it as `lemonstudio-intel`, and runs plugins built for Intel Macs only in it, under Rosetta
+//! (`os_session::plugin_bridge`).
+//!
 //! The macOS counterpart of Linux's desktop entry (`crates/os-app/assets/lemonstudio.desktop`).
 
 use std::path::PathBuf;
@@ -67,6 +71,12 @@ fn main() {
     std::fs::create_dir_all(&macos).expect("bundle folders");
     std::fs::create_dir_all(&resources).expect("bundle folders");
     std::fs::copy(target.join("release").join(EXE), macos.join(EXE)).expect("copy the program");
+    if let Some(intel) = std::env::var_os("LEMON_INTEL_PROGRAM").filter(|p| !p.is_empty()) {
+        let to = macos.join(format!("{EXE}-intel"));
+        std::fs::copy(root.join(intel), &to).expect("copy the Intel program");
+        // Code inside a bundle is signed before the bundle.
+        run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&to), "codesign");
+    }
     std::fs::write(contents.join("Info.plist"), info_plist(&id)).expect("Info.plist");
     std::fs::write(contents.join("PkgInfo"), "APPL????").expect("PkgInfo");
     let assets = root.join("crates/os-app/assets");

@@ -66,9 +66,9 @@ pub fn has_recreation(id: &str) -> bool {
 pub fn is_wrapped(d: &Descriptor) -> bool {
     #[cfg(any(test, feature = "test-util"))]
     if WRAP_BUILTINS.with(|w| w.get()) {
-        return matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2);
+        return matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2 | Format::Au);
     }
-    matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2) && (!is_builtin(d) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()))
+    matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2 | Format::Au) && (!is_builtin(d) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()))
 }
 
 /// The project-file identity of a hosted plugin with its saved state. A built-in effect with no file plugin of its own
@@ -83,7 +83,7 @@ pub fn plugin_ref(d: &Descriptor, state: Vec<u8>) -> PluginRef {
     };
     PluginRef {
         format: d.format.as_str().into(),
-        // A CLAP id has no place in the wrapper state (spec §4): such plugins are found by file and name.
+        // A CLAP or Audio Unit id has no place in the wrapper state (spec §4): such plugins are found by file and name.
         id: if matches!(d.format, Format::Vst3 | Format::Vst2) { d.id.clone() } else { String::new() },
         name: d.name.clone(),
         vendor: d.vendor.clone(),

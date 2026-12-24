@@ -105,8 +105,21 @@ impl App {
 
     /// A plugin's menu ▸ Make bridged: the plugin under `key` runs in a process of its own from now on, or no longer.
     /// The choice is the plugin's: its other instances follow at once, those inside containers when next loaded.
+    /// Or Restart plugin, for a bridged one that stopped: it is made again with the state it last gave.
     pub fn toggle_bridged(&mut self, key: usize) {
         use crate::plugin_bridge::{bridging, Bridging};
+        let ses = &mut self.state.session;
+        if ses.plugins.hosted.get(&key).is_some_and(|h| h.stopped()) {
+            let Some(d) = ses.plugins.descriptor(key).filter(|d| !matches!(bridging(d), Bridging::No | Bridging::Chosen(false))) else { return };
+            let made = ses.plugins.remake(&ses.project, &d.uid());
+            ses.transport.set_instruments(ses.plugins.instruments());
+            ses.transport.set_effects(ses.plugins.effects());
+            self.state.message = Some(match made {
+                Ok(_) => format!("{} started again", d.name),
+                Err(e) => format!("{} did not start: {e}", d.name),
+            });
+            return;
+        }
         let Some(d) = self.state.session.plugins.descriptor(key).filter(|d| matches!(bridging(d), Bridging::Chosen(_))) else { return };
         let uid = d.uid();
         self.state.plugdb.prefs.toggle_bridged(&uid);

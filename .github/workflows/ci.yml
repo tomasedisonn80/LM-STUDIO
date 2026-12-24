@@ -89,6 +89,27 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      # Real plugins for another processor through the bridge: a 32-bit one on Windows, an Intel one on Apple silicon.
+      - name: Test the bridge with a 32-bit plugin
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --locked -p lemon-soft-clipper --lib --target i686-pc-windows-msvc
+          cargo test --locked -p lemonstudio-bridge --test foreign -- --nocapture
+        env:
+          OS_BRIDGE_PROGRAM: ${{ github.workspace }}\target\i686-pc-windows-msvc\debug\lemonstudio-bridge.exe
+          OS_BRIDGE_PLUGIN: ${{ github.workspace }}\target\i686-pc-windows-msvc\debug\lemon_soft_clipper.dll
+
+      - name: Test the bridge with an Intel plugin
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --locked -p lemonstudio-bridge --target x86_64-apple-darwin
+          cargo build --locked -p lemon-soft-clipper --lib --target x86_64-apple-darwin
+          cargo test --locked -p lemonstudio-bridge --test foreign -- --nocapture
+        env:
+          OS_BRIDGE_PROGRAM: ${{ github.workspace }}/target/x86_64-apple-darwin/debug/lemonstudio-bridge
+          OS_BRIDGE_PLUGIN: ${{ github.workspace }}/target/x86_64-apple-darwin/debug/liblemon_soft_clipper.dylib
+
       # What only the release workflow builds: a nightly's and a tagged release's settings still compile.
       - name: Check a nightly
         run: cargo check --locked -p lemonstudio
