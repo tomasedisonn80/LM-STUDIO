@@ -915,7 +915,7 @@ pub mod stretch_mode {
     pub const E3_MONO: i32 = 2;
     pub const SLICE_STRETCH: i32 = 3;
     pub const SLICE_MAP: i32 = 4;
-    /// Plain playback when there is nothing to do, else e3 generic.
+    /// Plain playback when there is nothing to do, else the method that suits the sample.
     pub const AUTO: i32 = 5;
     pub const E2_GENERIC: i32 = 6;
     pub const E2_TRANSIENT: i32 = 7;

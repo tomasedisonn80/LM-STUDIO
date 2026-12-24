@@ -27,7 +27,12 @@ pub fn whole_formant(left: &[f32], right: &[f32], rate: u32, frames: usize, tran
     if frames == 0 || n == 0 {
         return (vec![0.0; frames], vec![0.0; frames]);
     }
-    let mut st = Stretch::preset_default(2, rate.max(1));
+    whole_with(Stretch::preset_default(2, rate.max(1)), left, right, frames, transpose, formant)
+}
+
+/// `whole_formant` through a stretcher set up by the caller.
+pub(crate) fn whole_with(mut st: Stretch, left: &[f32], right: &[f32], frames: usize, transpose: f64, formant: Option<f64>) -> (Vec<f32>, Vec<f32>) {
+    let n = left.len().min(right.len());
     st.set_transpose_factor(transpose as f32, None);
     if let Some(f) = formant {
         st.set_formant_factor(f as f32, true);

@@ -875,6 +875,8 @@ pub struct FxKey {
     /// Time stretching in a method that stretches the sample first: MUL ratio, TIME target length in seconds (0 = off)
     /// and the pitch shift in cents.
     pub stretch: bool,
+    /// The method, as project files store it (`STRETCH_FILE`).
+    pub method: i32,
     pub ratio: f32,
     pub time: f32,
     pub shift: f32,
@@ -885,7 +887,7 @@ pub struct FxKey {
 impl FxKey {
     /// No setting at all (the file as it is) at 44100 Hz.
     pub fn neutral() -> FxKey {
-        FxKey { fx: SampleFx::default(), knob_loop: None, rate: 44100, stretch: false, ratio: 1.0, time: 0.0, shift: 0.0, reversed: false }
+        FxKey { fx: SampleFx::default(), knob_loop: None, rate: 44100, stretch: false, method: 0, ratio: 1.0, time: 0.0, shift: 0.0, reversed: false }
     }
 
     /// Stretch ratio for a sample of `secs` seconds: TIME's target length when set, else MUL.
@@ -991,6 +993,7 @@ impl SamplerParams {
             knob_loop: (ls > 0.0 || le < 1.0).then_some((ls, le)),
             rate,
             stretch,
+            method: if stretch { STRETCH_FILE.get(self.ts_mode.live() as usize).copied().unwrap_or(5) } else { 0 },
             ratio: if stretch { mul_of(self.ts_mul.live()) as f32 } else { 1.0 },
             time,
             shift: if stretch { ts_cents(self.ts_pitch.live()) as f32 } else { 0.0 },

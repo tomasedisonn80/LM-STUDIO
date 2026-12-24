@@ -8,6 +8,7 @@
 //!
 // spec: flp/sample-paths.md (placeholders, formats), audio/sample-formats.md (Vorbis in WAV, MP3, AIFF)
 
+use os_dsp::stretch_modes::{Method, guess, whole_as};
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -2110,8 +2111,8 @@ pub struct SampleLibrary {
     pub failures: Vec<(String, String)>,
     /// Source samples and their reversed copies for native sampler playback.
     reversed: Vec<(Arc<Sample>, Arc<Sample>)>,
-    /// Stretched copies made so far: (source, length in frames, pitch factor bits, copy).
-    stretched: Vec<(Arc<Sample>, usize, u64, Arc<Sample>)>,
+    /// Stretched copies made so far: (source, length in frames, pitch factor bits, stretch method, copy).
+    stretched: Vec<(Arc<Sample>, usize, u64, i32, Arc<Sample>)>,
     /// Engines built from this library play every stretch method by resampling, at the stretched length: for a host
     /// whose sampler plugin stretches for itself (spec: audio/time-stretch.md "Lemon Studio").
     pub resample_stretches: bool,
@@ -2334,21 +2335,25 @@ impl SampleLibrary {
         copy
     }
 
-    /// `raw` stretched to `frames` frames with its pitch multiplied by `transpose` (spec: audio/time-stretch.md), made
-    /// once per library.
-    pub fn stretched(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64) -> Arc<Sample> {
+    /// `raw` stretched to `frames` frames with its pitch multiplied by `transpose` by the stretch method `mode`
+    /// (`os_model::stretch_mode`; spec: audio/time-stretch.md), made once per library.
+    pub fn stretched(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64, mode: i32) -> Arc<Sample> {
         let bits = transpose.to_bits();
-        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits) {
-            return e.3.clone();
+        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && (e.1, e.2, e.3) == (frames, bits, mode)) {
+            return e.4.clone();
         }
-        let (left, right) = if let Some((l, r)) = raw.as_stereo_f32() {
-            os_dsp::stretch::whole(l, r, raw.rate, frames, transpose)
-        } else {
-            let (l, r) = raw.to_stereo_f32();
-            os_dsp::stretch::whole(&l, &r, raw.rate, frames, transpose)
+        let decoded;
+        let (l, r) = match raw.as_stereo_f32() {
+            Some(sides) => sides,
+            None => {
+                decoded = raw.to_stereo_f32();
+                (&decoded.0[..], &decoded.1[..])
+            }
         };
+        let method = Method::of_file(mode).unwrap_or_else(|| guess(l, r, raw.rate));
+        let (left, right) = whole_as(method, l, r, raw.rate, frames, transpose);
         let s = Arc::new(Sample::new(raw.rate, left, right));
-        self.stretched.push((raw.clone(), frames, bits, s.clone()));
+        self.stretched.push((raw.clone(), frames, bits, mode, s.clone()));
         s
     }
 

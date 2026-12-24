@@ -31,5 +31,6 @@ pub mod num;
 pub mod pitch;
 pub mod resample;
 pub mod stretch;
+pub mod stretch_modes;
 pub mod tone;
 pub mod transients;

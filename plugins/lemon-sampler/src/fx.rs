@@ -15,6 +15,8 @@ use os_dsp::resample::{self, Quality};
 use os_engine::Sample;
 use os_model::SampleFx;
 
+use os_dsp::stretch_modes::{Method, guess, whole_as};
+
 use crate::params::{FxKey, loop_frame};
 
 /// What the steps need to know of the file beyond its frames.
@@ -70,7 +72,8 @@ pub fn build(raw: &Sample, src: &Source, k: &FxKey) -> Built {
         let shift = 2f64.powf(f64::from(k.shift) / 1200.0);
         if (ratio - 1.0).abs() > 1e-4 || (shift - 1.0).abs() > 1e-4 {
             let frames = (s[0].len() as f64 * ratio).round().max(1.0) as usize;
-            let (l, r) = os_dsp::stretch::whole(&s[0], &s[1], rate as u32, frames, shift);
+            let method = Method::of_file(k.method).unwrap_or_else(|| guess(&s[0], &s[1], rate as u32));
+            let (l, r) = whole_as(method, &s[0], &s[1], rate as u32, frames, shift);
             let scale = frames as f64 / s[0].len() as f64;
             lp = lp.map(|(a, b)| ((a as f64 * scale).round_ties_even() as usize, ((b + 1) as f64 * scale).round_ties_even() as usize - 1));
             lp = limit(lp, frames);

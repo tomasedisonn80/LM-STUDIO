@@ -1661,7 +1661,7 @@ impl Engine {
                     Stretching::Resample { speed: s } => speed = s,
                     Stretching::Whole { factor, cents } => {
                         from_scale = factor;
-                        sample = sample.map(|s| library.stretched(&s, stretched_frames(s.frames(), factor), 2f64.powf(cents / 1200.0)));
+                        sample = sample.map(|s| library.stretched(&s, stretched_frames(s.frames(), factor), 2f64.powf(cents / 1200.0), ch.sound.stretch_mode()));
                         // The instrument plays it: the stretched copy's length is all the trims need.
                         length = length.map(|(frames, r)| (stretched_frames(frames, factor), r));
                     }
@@ -5153,7 +5153,7 @@ fn keyed_copy(ch: &mut ChannelState, library: &mut SampleLibrary, key: u16) -> O
         Some(i) => i,
         None => {
             let transpose = laws::playback_rate(key, 0) * laws::cents_rate(ch.pitch_from_60()) * 2f64.powf(cents / 1200.0);
-            ch.keyed.push((key, library.stretched(&s, stretched_frames(s.frames(), factor), transpose)));
+            ch.keyed.push((key, library.stretched(&s, stretched_frames(s.frames(), factor), transpose, os_model::stretch_mode::STRETCH)));
             ch.keyed.len() - 1
         }
     })
