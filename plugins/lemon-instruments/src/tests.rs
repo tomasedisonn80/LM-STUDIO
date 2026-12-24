@@ -142,6 +142,7 @@ every! {
     harmonics_holds: harmonics::Harmonics,
     drums_holds: drums::Drums,
     zones_holds: zones::Zones,
+    flow_holds: flow::Flow,
     prism_holds: deep::prism::Prism,
     strings_holds: deep::strings::Strings,
     saw_holds: deep::saw::Saw,

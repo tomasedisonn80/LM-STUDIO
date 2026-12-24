@@ -286,16 +286,17 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         // A list taller than a row has its column to itself.
         let tall = |cell: &Cell| matches!(cell, Cell::List(k) if list(&defs[*k]).len() > 4);
         let cols = (cells.len() + cells.iter().filter(|c| tall(c)).count() * (s.rows - 1)).div_ceil(s.rows);
-        let mut spots: Vec<(usize, usize)> = Vec::new();
+        let mut spots = vec![(0, 0); cells.len()];
         let mut taken = vec![false; cols * s.rows];
-        for cell in &cells {
-            let whole = (0..cols).find(|c| tall(cell) && (0..s.rows).all(|r| !taken[r * cols + c]));
-            let at = whole.or_else(|| taken.iter().position(|t| !t)).expect("a place for every setting");
-            let (c, r) = (at % cols, at / cols);
-            for row in if tall(cell) { r..s.rows } else { r..r + 1 } {
-                taken[row * cols + c] = true;
+        // The tall ones first: they need a whole column.
+        for high in [true, false] {
+            for (cell, spot) in cells.iter().zip(&mut spots).filter(|(cell, _)| tall(cell) == high) {
+                let at = taken.iter().position(|t| !t).expect("a place for every setting");
+                *spot = (at % cols, at / cols);
+                for row in if high { 0..s.rows } else { spot.1..spot.1 + 1 } {
+                    taken[row * cols + spot.0] = true;
+                }
             }
-            spots.push((c, r));
         }
         let widths: Vec<f32> = (0..cols).map(|c| cells.iter().zip(&spots).filter(|(_, s)| s.0 == c).map(|(cell, _)| cell.width(defs)).fold(0.0, f32::max)).collect();
         let inner: f32 = widths.iter().sum();
