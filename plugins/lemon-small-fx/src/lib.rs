@@ -26,8 +26,8 @@ pub mod bass_harmonics;
 pub mod chorus;
 pub mod compressor;
 pub mod convolver;
-#[cfg(feature = "editor")]
 pub mod delay_bank;
+#[cfg(feature = "editor")]
 pub mod editor;
 pub mod fast_distortion;
 pub mod filter;
