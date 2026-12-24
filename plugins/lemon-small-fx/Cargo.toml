@@ -30,6 +30,9 @@ os-script = { path = "../../crates/os-script", optional = true }
 os-ui = { path = "../../crates/os-ui" }
 os-theme = { path = "../../crates/os-theme" }
 serde_json = "1"
+# The pictures of Lemon Video Player.
+rusty_h264-common = { version = "1", default-features = false }
+rusty_h264-decoder = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_System_LibraryLoader"] }

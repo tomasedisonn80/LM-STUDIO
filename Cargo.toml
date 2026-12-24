@@ -51,6 +51,10 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.os-stems]
 opt-level = 3
+[profile.release.package.rusty_h264-decoder]
+opt-level = 3
+[profile.release.package.rusty_h264-common]
+opt-level = 3
 [profile.release.package.os-ui]
 opt-level = 3
 [profile.release.package.smith]

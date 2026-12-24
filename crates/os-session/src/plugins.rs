@@ -546,6 +546,7 @@ pub fn builtin_effects() -> Vec<Available> {
         Some(&lemon_small_fx::visualizer::LINKED_PLUGIN),
         Some(&lemon_small_fx::keyboard_lights::LINKED_PLUGIN),
         Some(&lemon_small_fx::midi_synth::LINKED_PLUGIN),
+        Some(&lemon_small_fx::video_player::LINKED_PLUGIN),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter().zip(entries).zip(names).filter_map(|((lib, entry), name)| Some(linked(lib, entry?, name))).flatten().collect()
@@ -1438,7 +1439,7 @@ pub const LEMON_EQ: &str = "Lemon Parametric EQ";
 /// Lemon Studio's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`). A new Lemon Send is the exception: it is stored as Fruity Send (`new_slot`).
-pub const LINKED_EFFECTS: [&str; 70] = [
+pub const LINKED_EFFECTS: [&str; 71] = [
     "Lemon Limiter",
     "Lemon Reverb",
     "Lemon Delay",
@@ -1509,6 +1510,7 @@ pub const LINKED_EFFECTS: [&str; 70] = [
     lemon_small_fx::visualizer::NAME,
     lemon_small_fx::keyboard_lights::NAME,
     lemon_small_fx::midi_synth::NAME,
+    lemon_small_fx::video_player::NAME,
 ];
 /// Lemon Studio's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.

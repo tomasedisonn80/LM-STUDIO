@@ -1359,6 +1359,7 @@ The patched pulseaudio crate on Linux is built from vendor/pulseaudio.
   rustversion 1.0.23 (MIT OR Apache-2.0)
   rusty_h264-accel 1.0.0 (BSD-2-Clause)
   rusty_h264-common 1.0.0 (BSD-2-Clause)
+  rusty_h264-decoder 1.0.0 (BSD-2-Clause)
   rusty_h264-encoder 1.0.0 (BSD-2-Clause)
   rustyline 18.0.1 (MIT)
   ryu 1.0.23 (Apache-2.0 OR BSL-1.0)
@@ -3477,6 +3478,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 --- BSD 2-Clause "Simplified" License: rusty_h264-common 1.0.0,
+    rusty_h264-decoder 1.0.0,
     rusty_h264-encoder 1.0.0
 
 Copyright (c) <year> <owner>
