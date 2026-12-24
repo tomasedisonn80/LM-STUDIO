@@ -38,6 +38,29 @@ impl NoteOutput {
     }
 }
 
+/// What a sounding note can be given beside its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteShape {
+    /// Semitones from the key.
+    Pitch,
+    /// The gain over the note's velocity.
+    Gain,
+    /// -1 (left) to 1.
+    Pan,
+    /// -1 to 1, as [`crate::NoteLevels`] has them.
+    ModX,
+    ModY,
+}
+
+/// A change a plugin makes to a note it has put out, or gives one from its start when both have the same offset.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShapeOutput {
+    /// The note as [`NoteOutput::releases`] finds it.
+    pub note: NoteOutput,
+    pub shape: NoteShape,
+    pub value: f32,
+}
+
 /// A plugin's non-note MIDI message at its sample offset within the current block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MidiOutput {
@@ -166,6 +189,12 @@ pub trait Instrument: Send {
     /// Tunes the scheduled voice named at note-on.
     fn tune_scheduled(&mut self, offset: u32, key: u8, semitones: f32, _id: u32) {
         self.tune(offset, key, semitones);
+    }
+    /// Shapes the scheduled voice named at note-on. Without support only the pitch is followed.
+    fn shape_scheduled(&mut self, offset: u32, key: u8, shape: NoteShape, value: f32, id: u32) {
+        if shape == NoteShape::Pitch {
+            self.tune_scheduled(offset, key, value, id);
+        }
     }
     /// The pitch-bend range (semitones) the plugin wrapper keeps for the plugin (spec: flp/events/plugins.md, record
     /// 1): an instrument that cannot take a note's tuning plays `tune` as MIDI pitch bend scaled by it ([`TuningBend`]).
@@ -314,6 +343,8 @@ pub trait Instrument: Send {
     }
     /// Append the channel messages generated for an internal event cable. Uses the same capture lifetime as notes.
     fn drain_midi_output(&mut self, _events: &mut Vec<MidiOutput>) {}
+    /// Append what the plugin does to the notes it puts out. Uses the same capture lifetime as notes.
+    fn drain_shape_output(&mut self, _events: &mut Vec<ShapeOutput>) {}
     /// The delay the instrument puts its output out late by, in samples, as it reports it (a hosted plugin's latency).
     /// The engine reads it right after `process` and delays the channel's other paths to match (spec:
     /// audio/delay-compensation.md). Default: none.

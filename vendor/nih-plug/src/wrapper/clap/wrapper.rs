@@ -513,6 +513,17 @@ impl<P: ClapPlugin> MainThreadExecutor<Task<P>> for Wrapper<P> {
     }
 }
 
+/// The port a note event goes out of and its channel there: with several ports, the port is in the
+/// channel's upper four bits.
+fn note_output_port<P: ClapPlugin>(channel: u8) -> (i16, i16) {
+    if P::CLAP_NOTE_OUTPUT_PORTS > 1 {
+        let port = (channel >> 4).min(P::CLAP_NOTE_OUTPUT_PORTS - 1);
+        (port as i16, (channel & 15) as i16)
+    } else {
+        (0, channel as i16)
+    }
+}
+
 impl<P: ClapPlugin> Wrapper<P> {
     const EXT_AUDIO_PORTS_CONFIG: clap_plugin_audio_ports_config = clap_plugin_audio_ports_config {
         count: Some(Self::ext_audio_ports_config_count),
@@ -1207,8 +1218,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                             flags: 0,
                         },
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         velocity: velocity as f64,
                     };
@@ -1231,8 +1242,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                             flags: 0,
                         },
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         velocity: velocity as f64,
                     };
@@ -1256,8 +1267,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                             flags: 0,
                         },
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         velocity: 0.0,
                     };
@@ -1281,8 +1292,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_PRESSURE,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: pressure as f64,
                     };
@@ -1306,8 +1317,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_VOLUME,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: gain as f64,
                     };
@@ -1331,8 +1342,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_PAN,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: (pan as f64 + 1.0) / 2.0,
                     };
@@ -1356,8 +1367,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_TUNING,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: tuning as f64,
                     };
@@ -1381,8 +1392,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_VIBRATO,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: vibrato as f64,
                     };
@@ -1406,8 +1417,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_EXPRESSION,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: expression as f64,
                     };
@@ -1431,8 +1442,8 @@ impl<P: ClapPlugin> Wrapper<P> {
                         },
                         expression_id: CLAP_NOTE_EXPRESSION_BRIGHTNESS,
                         note_id: voice_id.unwrap_or(-1),
-                        port_index: 0,
-                        channel: channel as i16,
+                        port_index: note_output_port::<P>(channel).0,
+                        channel: note_output_port::<P>(channel).1,
                         key: note as i16,
                         value: brightness as f64,
                     };
@@ -2962,7 +2973,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     unsafe extern "C" fn ext_note_ports_count(_plugin: *const clap_plugin, is_input: bool) -> u32 {
         match is_input {
             true if P::MIDI_INPUT >= MidiConfig::Basic => 1,
-            false if P::MIDI_OUTPUT >= MidiConfig::Basic => 1,
+            false if P::MIDI_OUTPUT >= MidiConfig::Basic => P::CLAP_NOTE_OUTPUT_PORTS as u32,
             _ => 0,
         }
     }
@@ -2987,17 +2998,24 @@ impl<P: ClapPlugin> Wrapper<P> {
 
                 true
             }
-            (0, false) if P::MIDI_OUTPUT >= MidiConfig::Basic => {
+            (_, false)
+                if P::MIDI_OUTPUT >= MidiConfig::Basic
+                    && index < P::CLAP_NOTE_OUTPUT_PORTS as u32 =>
+            {
                 *info = std::mem::zeroed();
 
                 let info = &mut *info;
-                info.id = 0;
+                info.id = index;
                 // If `P::MIDI_OUTPUT < MidiConfig::MidiCCs` we'll throw away MIDI CCs, pitch bend
                 // messages, and other messages that are not basic note on, off and polyphonic
                 // pressure messages. This way the behavior is the same as the VST3 wrapper.
                 info.supported_dialects = CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI;
                 info.preferred_dialect = CLAP_NOTE_DIALECT_CLAP;
-                strlcpy(&mut info.name, "Note Output");
+                if P::CLAP_NOTE_OUTPUT_PORTS > 1 {
+                    strlcpy(&mut info.name, &format!("Note Output {}", index + 1));
+                } else {
+                    strlcpy(&mut info.name, "Note Output");
+                }
 
                 true
             }

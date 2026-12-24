@@ -264,8 +264,12 @@ const fn moved(control: Control, dx: f32, dy: f32) -> Control {
         Control::List { id, rect, names } => Control::List { id, rect: shifted(rect, dx, dy), names },
         Control::Names { id, rect, cols, names } => Control::Names { id, rect: shifted(rect, dx, dy), cols, names },
         Control::Switch { id, x, y, name } => Control::Switch { id, x: x + dx, y: y + dy, name },
+        Control::Slot { id, cx, cy, show } => Control::Slot { id, cx: cx + dx, cy: cy + dy, show },
         Control::Pad { id, x, y, rect, off } => Control::Pad { id, x, y, rect: shifted(rect, dx, dy), off },
         Control::Picture { rect, draw } => Control::Picture { rect: shifted(rect, dx, dy), draw },
+        Control::Label { x, y, text } => Control::Label { x: x + dx, y: y + dy, text },
+        // What it holds is already where it goes on the page.
+        Control::When { .. } => control,
         _ => panic!("not laid out by a page"),
     }
 }
@@ -314,15 +318,13 @@ pub(crate) const PLAIN: Spec = Spec {
     rings: false,
 };
 
-/// An effect whose settings are its engine module's `KNOBS` and whose editor is laid out from `page`.
-macro_rules! effect {
+/// `NAME` and `SPEC` of a plugin whose settings are `knobs` and whose editor is laid out from `page`.
+macro_rules! described {
     (
-        $plugin:ident, $kind:ident, $id:literal, $class:literal, [$($feature:ident),*], $vst:ident,
         $name:literal, $word:literal, $about:literal, $knobs:expr,
         page $wide:literal [$($part:expr),* $(,)?],
         sound $sound:expr
         $(, with { $($field:ident : $value:expr),* $(,)? })?
-        $(, ports { $($item:item)* })?
     ) => {
         pub const NAME: &str = $name;
         const PARTS: &[crate::page::Part] = &[$($part),*];
@@ -343,10 +345,30 @@ macro_rules! effect {
             mark: crate::page::mark(SIZE),
             text: |k, v| $knobs[k].text(v),
             parse: |k, s| $knobs[k].parse(s),
-            sound: |rate, v| crate::planar::own(rate, $sound(rate, v)),
+            sound: $sound,
             $($($field: $value,)*)?
             ..crate::page::PLAIN
         };
+    };
+}
+pub(crate) use described;
+
+/// An effect whose settings are its engine module's `KNOBS` and whose editor is laid out from `page`.
+macro_rules! effect {
+    (
+        $plugin:ident, $kind:ident, $id:literal, $class:literal, [$($feature:ident),*], $vst:ident,
+        $name:literal, $word:literal, $about:literal, $knobs:expr,
+        page $wide:literal [$($part:expr),* $(,)?],
+        sound $sound:expr
+        $(, with { $($field:ident : $value:expr),* $(,)? })?
+        $(, ports { $($item:item)* })?
+    ) => {
+        crate::page::described!(
+            $name, $word, $about, $knobs,
+            page $wide [$($part),*],
+            sound |rate, v| crate::planar::own(rate, $sound(rate, v))
+            $(, with { $($field : $value),* })?
+        );
         crate::planar::kind!($plugin, $kind, $id, $class, [$($feature),*], $vst $($(, $item)*)?);
     };
 }

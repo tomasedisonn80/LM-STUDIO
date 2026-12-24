@@ -41,6 +41,7 @@ pub mod loudness;
 pub mod multiband_delay;
 mod page;
 pub mod morph_eq;
+pub mod notes;
 pub mod multiband;
 pub mod overdrive;
 pub mod params;
@@ -148,7 +149,7 @@ pub enum Control {
     /// pointer (as in [`Stroke`]) while it is over the graph; `edit` gives the saved state after a stroke, `None` when
     /// it changes nothing. `help` is the hint.
     Graph { id: &'static str, rect: Rect, help: &'static str, draw: GraphDraw, edit: GraphEdit },
-    /// A button that changes the saved state: `act` gives the new one, `on` says whether it is lit. `help` is the hint.
+    /// A button that changes the saved state, and the settings with those in it: `act` gives the new one, `on` says whether it is lit. `help` is the hint.
     Button { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, on: fn(&[u8]) -> bool, act: fn(&[u8], &[i32]) -> Option<Vec<u8>> },
     /// A picture of the sound while it plays (a meter, a spectrum, a clock), from what the audio thread leaves in
     /// [`Live`].
@@ -164,10 +165,13 @@ pub enum Control {
     Cells { id: &'static str, rect: Rect, cols: usize, name: fn(&[u8], i32) -> String },
     /// A pad that moves two other settings at once. While it is held, the setting `off` (if any) is 0.
     Pad { id: &'static str, x: &'static str, y: &'static str, rect: Rect, off: Option<&'static str> },
+    /// A dial whose name and value text `show` reads from the saved state and the value; not there without them.
+    Slot { id: &'static str, cx: f32, cy: f32, show: SlotShow },
     /// `control`, there only while setting number `setting` has a value whose bit is set in `values`.
     When { setting: usize, values: u64, control: &'static Control },
 }
 
+pub type SlotShow = fn(&[u8], i32) -> Option<(String, String)>;
 pub type LiveDraw = fn(&mut Canvas, Rect, &[i32], &Live);
 pub type GraphDraw = fn(&mut Canvas, Rect, &[u8], &[i32], Option<(f32, f32)>);
 pub type GraphEdit = fn(&[u8], &[i32], &mut Stroke) -> Option<Vec<u8>>;
@@ -202,6 +206,7 @@ impl Control {
             | Control::List { id, .. }
             | Control::Names { id, .. }
             | Control::Switch { id, .. }
+            | Control::Slot { id, .. }
             | Control::Cells { id, .. }
             | Control::Pad { id, .. } => id,
             Control::When { control, .. } => control.id(),
@@ -601,7 +606,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 45] = [
+    pub const SPECS: [&Spec; 52] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -647,6 +652,13 @@ pub(crate) mod tests {
         classic_vocoder::SPEC,
         xy_controller::SPEC,
         xyz_controller::SPEC,
+        notes::color_mapper::SPEC,
+        notes::envelope::SPEC,
+        notes::key_mapper::SPEC,
+        notes::keyboard_splitter::SPEC,
+        notes::level_scaler::SPEC,
+        notes::script::SPEC,
+        notes::sequencer::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -715,6 +727,13 @@ pub(crate) mod tests {
             <classic_vocoder::LemonClassicVocoder as ClapPlugin>::CLAP_ID,
             <xy_controller::LemonXyController as ClapPlugin>::CLAP_ID,
             <xyz_controller::LemonXyzController as ClapPlugin>::CLAP_ID,
+            <notes::color_mapper::LemonColorMapper as ClapPlugin>::CLAP_ID,
+            <notes::envelope::LemonNoteEnvelope as ClapPlugin>::CLAP_ID,
+            <notes::key_mapper::LemonKeyMapper as ClapPlugin>::CLAP_ID,
+            <notes::keyboard_splitter::LemonKeyboardSplitter as ClapPlugin>::CLAP_ID,
+            <notes::level_scaler::LemonLevelScaler as ClapPlugin>::CLAP_ID,
+            <notes::script::LemonNoteScript as ClapPlugin>::CLAP_ID,
+            <notes::sequencer::LemonNoteSequencer as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -759,6 +778,13 @@ pub(crate) mod tests {
             <classic_vocoder::LemonClassicVocoder as Vst3Plugin>::VST3_CLASS_ID,
             <xy_controller::LemonXyController as Vst3Plugin>::VST3_CLASS_ID,
             <xyz_controller::LemonXyzController as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::color_mapper::LemonColorMapper as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::envelope::LemonNoteEnvelope as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::key_mapper::LemonKeyMapper as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::keyboard_splitter::LemonKeyboardSplitter as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::level_scaler::LemonLevelScaler as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::script::LemonNoteScript as Vst3Plugin>::VST3_CLASS_ID,
+            <notes::sequencer::LemonNoteSequencer as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

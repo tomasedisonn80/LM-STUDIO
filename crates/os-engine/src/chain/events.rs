@@ -6,7 +6,7 @@
 //! can release those voices while other inputs on the same instrument keep playing.
 
 use super::{Member, Node};
-use crate::{MidiOutput, NoteLevels, NoteOutput};
+use crate::{MidiOutput, NoteLevels, NoteOutput, NoteShape, ShapeOutput};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NoteRoute {
@@ -32,12 +32,14 @@ struct Voice {
 pub(super) struct Output {
     pub notes: Vec<NoteOutput>,
     pub midi: Vec<MidiOutput>,
+    pub shapes: Vec<ShapeOutput>,
 }
 
 impl Output {
     fn clear(&mut self) {
         self.notes.clear();
         self.midi.clear();
+        self.shapes.clear();
     }
 }
 
@@ -69,6 +71,7 @@ impl Events {
         }
         self.output.notes.reserve(MAX_OUTPUT_EVENTS);
         self.output.midi.reserve(MAX_OUTPUT_EVENTS);
+        self.output.shapes.reserve(MAX_OUTPUT_EVENTS);
         if self.held.capacity() < MAX_HELD {
             self.held.reserve(MAX_HELD - self.held.len());
         }
@@ -110,7 +113,7 @@ impl Events {
     }
 
     pub(super) fn dispatch(&mut self, from: u32, frames: usize, members: &[Member]) {
-        if frames == 0 || (self.output.notes.is_empty() && self.output.midi.is_empty()) {
+        if frames == 0 || (self.output.notes.is_empty() && self.output.midi.is_empty() && self.output.shapes.is_empty()) {
             return;
         }
         for (&route, &index) in self.routes.iter().zip(&self.port_indices).filter(|(route, _)| route.from == from) {
@@ -133,7 +136,15 @@ impl Events {
                     let Some(receiver) = receiver.as_mut().filter(|_| self.held.len() < MAX_HELD) else { continue };
                     let id = self.next_id | ROUTED_NOTE_ID;
                     self.next_id = self.next_id.wrapping_add(1) & !(ROUTED_NOTE_ID | crate::instrument::MIDI_PORT_NOTE_ID);
-                    let levels = NoteLevels { channel: e.channel, ..NoteLevels::default() };
+                    let mut levels = NoteLevels { channel: e.channel, ..NoteLevels::default() };
+                    for s in self.output.shapes.iter().filter(|s| s.note.offset == e.offset && s.note.releases(e)) {
+                        match s.shape {
+                            NoteShape::Pan => levels.pan = s.value,
+                            NoteShape::ModX => levels.mod_x = s.value,
+                            NoteShape::ModY => levels.mod_y = s.value,
+                            NoteShape::Pitch | NoteShape::Gain => {}
+                        }
+                    }
                     receiver.scheduled_note_start(e.offset, e.key, e.velocity.clamp(0.0, 1.0), 0.0, levels, id);
                     self.held.push(Voice { route, id, note: *e, pending_release: None });
                 } else if let Some(at) = self.held.iter().position(|v|
@@ -146,6 +157,15 @@ impl Events {
                     } else {
                         self.held[at].pending_release = Some(velocity);
                     }
+                }
+            }
+            let Some(receiver) = receiver.as_mut() else { continue };
+            for s in self.output.shapes.iter().filter(|s| accepts(s.note.port) && (s.note.offset as usize) < frames && s.value.is_finite()) {
+                let Some(voice) = self.held.iter().rev().find(|v| v.route == route && s.note.releases(&v.note)) else { continue };
+                // The note's start had them already.
+                let begun = self.output.notes.iter().any(|n| n.on && n.offset == s.note.offset && s.note.releases(n));
+                if !begun || matches!(s.shape, NoteShape::Pitch | NoteShape::Gain) {
+                    receiver.shape_scheduled(s.note.offset, voice.note.key, s.shape, s.value, voice.id);
                 }
             }
         }

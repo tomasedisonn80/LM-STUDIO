@@ -24,7 +24,7 @@ use clap_sys::entry::clap_plugin_entry;
 use clap_sys::events::{
     clap_event_header, clap_event_midi, clap_event_midi_sysex, clap_event_note, clap_event_note_expression, clap_event_param_gesture, clap_event_param_mod, clap_event_param_value,
     clap_event_transport, clap_input_events, clap_output_events, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_CHOKE, CLAP_EVENT_NOTE_EXPRESSION,
-    CLAP_EVENT_MIDI, CLAP_EVENT_MIDI_SYSEX, CLAP_EVENT_NOTE_END, CLAP_EVENT_NOTE_OFF, CLAP_EVENT_NOTE_ON, CLAP_NOTE_EXPRESSION_PAN, CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_VOLUME, CLAP_EVENT_PARAM_GESTURE_BEGIN, CLAP_EVENT_PARAM_GESTURE_END,
+    CLAP_EVENT_MIDI, CLAP_EVENT_MIDI_SYSEX, CLAP_EVENT_NOTE_END, CLAP_EVENT_NOTE_OFF, CLAP_EVENT_NOTE_ON, CLAP_NOTE_EXPRESSION_BRIGHTNESS, CLAP_NOTE_EXPRESSION_EXPRESSION, CLAP_NOTE_EXPRESSION_PAN, CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_VOLUME, CLAP_EVENT_PARAM_GESTURE_BEGIN, CLAP_EVENT_PARAM_GESTURE_END,
     CLAP_EVENT_PARAM_MOD, CLAP_EVENT_PARAM_VALUE, CLAP_EVENT_TRANSPORT, CLAP_TRANSPORT_HAS_BEATS_TIMELINE, CLAP_TRANSPORT_HAS_SECONDS_TIMELINE,
     CLAP_TRANSPORT_HAS_TEMPO, CLAP_TRANSPORT_HAS_TIME_SIGNATURE, CLAP_TRANSPORT_IS_LOOP_ACTIVE, CLAP_TRANSPORT_IS_PLAYING,
 };
@@ -625,6 +625,8 @@ enum Kind {
     Tune,
     /// A named voice's gain (note expression); `velocity` holds the gain.
     Gain,
+    /// Another note expression of a named voice, by its CLAP id; `velocity` holds the value.
+    Express(i32),
 }
 
 /// One entry of a chunk's event order: an index into `notes`, `mods` or `exprs`.
@@ -661,6 +663,24 @@ impl Ev {
     }
 }
 
+fn note_expression(time: u32, expression_id: i32, note_id: i32, channel: i16, key: impl Into<i16>, value: f64) -> clap_event_note_expression {
+    clap_event_note_expression {
+        header: clap_event_header {
+            size: std::mem::size_of::<clap_event_note_expression>() as u32,
+            time,
+            space_id: CLAP_CORE_EVENT_SPACE_ID,
+            type_: CLAP_EVENT_NOTE_EXPRESSION,
+            flags: 0,
+        },
+        expression_id,
+        note_id,
+        port_index: 0,
+        channel,
+        key: key.into(),
+        value,
+    }
+}
+
 /// Named voices kept for their gains and chokes; the oldest go beyond this.
 const NAMED_VOICES: usize = 512;
 
@@ -669,6 +689,8 @@ const NAMED_VOICES: usize = 512;
 #[derive(Clone, Copy, Default)]
 struct NoteParams {
     mods: [Option<(u32, f64)>; 2],
+    /// The mods go as the expression and brightness note expressions, -1 to 1 over 0 to 1.
+    expresses: bool,
 }
 
 /// A voice started with note levels: its note id and key, the note's mod X / Y, the modulation amounts it was sent.
@@ -868,6 +890,7 @@ pub struct Plugin {
     /// The notes it put out, kept while capturing (`os_host::Plugin::capture_notes`).
     capture: bool,
     notes_out: Vec<os_host::NoteOut>,
+    shapes_out: Vec<os_engine::ShapeOutput>,
     /// Audio-block MIDI collected for Container cables. The standalone note-capture API does not consume it.
     capture_routed_midi: bool,
     midi_out: Vec<os_engine::MidiOutput>,
@@ -888,6 +911,8 @@ enum OutEv {
     Midi(os_engine::MidiOutput),
     /// A note the plugin put out in the CLAP or MIDI dialect.
     Note(os_host::NoteOut),
+    /// What it does to one (a note expression).
+    Shape(os_engine::ShapeOutput),
 }
 
 /// The CC number that carries a controller output's 7 bits below its pitch bend (spec: plugins/lemon-peak-controller.md
@@ -945,6 +970,30 @@ unsafe extern "C" fn push_out(l: *const clap_output_events, e: *const clap_event
                     port: n.port_index.max(0) as u32,
                     voice: (n.note_id >= 0).then_some(n.note_id),
                 }));
+            }
+            return true;
+        }
+        if (*e).type_ == CLAP_EVENT_NOTE_EXPRESSION {
+            let x = &*(e as *const clap_event_note_expression);
+            let value = x.value as f32;
+            let (shape, value) = match x.expression_id {
+                CLAP_NOTE_EXPRESSION_TUNING => (os_engine::NoteShape::Pitch, value),
+                CLAP_NOTE_EXPRESSION_VOLUME => (os_engine::NoteShape::Gain, value),
+                CLAP_NOTE_EXPRESSION_PAN => (os_engine::NoteShape::Pan, value * 2.0 - 1.0),
+                CLAP_NOTE_EXPRESSION_EXPRESSION => (os_engine::NoteShape::ModX, value * 2.0 - 1.0),
+                CLAP_NOTE_EXPRESSION_BRIGHTNESS => (os_engine::NoteShape::ModY, value * 2.0 - 1.0),
+                _ => return true,
+            };
+            if v.len() < MAX_OUT + MAX_ENDS {
+                let note = os_host::NoteOut {
+                    offset: (*e).time,
+                    key: x.key.clamp(0, 127) as u8,
+                    channel: x.channel.clamp(0, 15) as u8,
+                    port: x.port_index.max(0) as u32,
+                    voice: (x.note_id >= 0).then_some(x.note_id),
+                    ..os_host::NoteOut::default()
+                };
+                v.push(OutEv::Shape(os_engine::ShapeOutput { note, shape, value }));
             }
             return true;
         }
@@ -1228,6 +1277,7 @@ impl Plugin {
                 controls: [None; 16],
                 capture: false,
                 notes_out: Vec::new(),
+                shapes_out: Vec::new(),
                 capture_routed_midi: false,
                 midi_out: Vec::new(),
                 note_outputs,
@@ -1465,6 +1515,12 @@ impl Plugin {
                         self.notes_out.push(note);
                     }
                 }
+                OutEv::Shape(mut shape) => {
+                    if self.capture_routed_midi && self.shapes_out.len() < MAX_OUT {
+                        shape.note.offset = shape.note.offset.saturating_add(block_offset.unwrap_or(0));
+                        self.shapes_out.push(shape);
+                    }
+                }
                 e => {
                     self.param_out[w] = e;
                     w += 1;
@@ -1587,7 +1643,7 @@ impl Plugin {
     /// modulatable per note id, the amount being the mod value times the parameter's range (an OpenStudio choice: a
     /// mod of 1 is the knob's whole range). Sounding voices get the new amounts when the channel's mods change.
     pub fn use_note_levels(&mut self) -> bool {
-        let mut np = NoteParams::default();
+        let mut np = NoteParams { expresses: os_engine::Instrument::note_only(self), ..NoteParams::default() };
         if !self.params.is_null() {
             unsafe {
                 let count = (*self.params).count.map_or(0, |c| c(self.plugin));
@@ -2022,6 +2078,24 @@ impl Plugin {
                     value: f64::from(e.velocity).clamp(0.0, 4.0),
                 });
                 self.seq.push(Seq::Expr(self.exprs.len() - 1));
+            } else if let (true, Kind::Express(expression)) = (e.time < n, e.kind) {
+                let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
+                // The mods go to the parameters the plugin has for them, as at the note's start.
+                let k = (expression == CLAP_NOTE_EXPRESSION_BRIGHTNESS) as usize;
+                let own = matches!(expression, CLAP_NOTE_EXPRESSION_EXPRESSION | CLAP_NOTE_EXPRESSION_BRIGHTNESS);
+                if own && let Some((param, span)) = self.note_levels.and_then(|np| np.mods[k]) {
+                    let chan = self.chan_mods[k];
+                    if let Some(v) = self.level_voices.iter_mut().find(|v| v.id == id) {
+                        v.mods[k] = e.velocity * 2.0 - 1.0;
+                        v.sent[k] = f64::from(v.mods[k] + chan) * span;
+                        let (key, amount) = (v.key, v.sent[k]);
+                        self.mods.push(param_mod(e.time, param, id, key, amount));
+                        self.seq.push(Seq::Mod(self.mods.len() - 1));
+                    }
+                    continue;
+                }
+                self.exprs.push(note_expression(e.time, expression, id, channel, key, f64::from(e.velocity)));
+                self.seq.push(Seq::Expr(self.exprs.len() - 1));
             } else if e.time < n {
                 let named = if matches!(e.kind, Kind::Off | Kind::Choke) && e.voice.is_some() {
                     self.named.iter().position(|v| Some(v.0) == e.voice).map(|i| self.named.remove(i))
@@ -2052,7 +2126,7 @@ impl Plugin {
                     Kind::Off if id >= 0 => self.ledger.release_voice(id),
                     Kind::Off => self.ledger.release(key),
                     Kind::Choke if id >= 0 => self.ledger.choke_voice(id),
-                    Kind::Choke | Kind::Tune | Kind::Gain => self.ledger.choke(e.key),
+                    Kind::Choke | Kind::Tune | Kind::Gain | Kind::Express(_) => self.ledger.choke(e.key),
                 }
                 self.notes.push(clap_event_note {
                     header: clap_event_header {
@@ -2062,7 +2136,7 @@ impl Plugin {
                         type_: match e.kind {
                             Kind::On => CLAP_EVENT_NOTE_ON,
                             Kind::Off => CLAP_EVENT_NOTE_OFF,
-                            Kind::Choke | Kind::Tune | Kind::Gain => CLAP_EVENT_NOTE_CHOKE,
+                            Kind::Choke | Kind::Tune | Kind::Gain | Kind::Express(_) => CLAP_EVENT_NOTE_CHOKE,
                         },
                         flags: 0,
                     },
@@ -2110,6 +2184,12 @@ impl Plugin {
                     let own = [e.levels.mod_x, e.levels.mod_y];
                     let mut sent = [0.0; 2];
                     for k in 0..2 {
+                        // A plugin that passes notes on gets the mods as expressions.
+                        if np.expresses && own[k] != 0.0 {
+                            let expression = [CLAP_NOTE_EXPRESSION_EXPRESSION, CLAP_NOTE_EXPRESSION_BRIGHTNESS][k];
+                            self.exprs.push(note_expression(e.time, expression, id, ch, e.key, f64::from((own[k] + 1.0) * 0.5).clamp(0.0, 1.0)));
+                            self.seq.push(Seq::Expr(self.exprs.len() - 1));
+                        }
                         let Some((param, span)) = np.mods[k] else { continue };
                         sent[k] = f64::from(own[k] + self.chan_mods[k]) * span;
                         if sent[k] != 0.0 {
@@ -2527,7 +2607,7 @@ impl os_host::Plugin for Plugin {
                 OutEv::Begin(id) => os_host::ParamEvent::Begin(id),
                 OutEv::Value(id, v) => os_host::ParamEvent::Value(id, self.normalize(id, v)),
                 OutEv::End(id) => os_host::ParamEvent::End(id),
-                OutEv::NoteEnd(..) | OutEv::Midi(..) | OutEv::Note(..) => continue,
+                OutEv::NoteEnd(..) | OutEv::Midi(..) | OutEv::Note(..) | OutEv::Shape(..) => continue,
             };
             out.push(ev);
         }
@@ -2562,6 +2642,7 @@ impl os_engine::Instrument for Plugin {
         self.queue.clear();
         self.midi_queue.clear();
         self.midi_out.clear();
+        self.shapes_out.clear();
         self.sounding = false;
         self.ledger.clear();
         if let Some(m) = self.bend.as_mut().and_then(|b| b.reset()) {
@@ -2631,9 +2712,11 @@ impl os_engine::Instrument for Plugin {
         if capture {
             self.notes_out.reserve(MAX_OUT);
             self.midi_out.reserve(MAX_OUT);
+            self.shapes_out.reserve(MAX_OUT);
         }
         self.capture_routed_midi = capture;
         self.midi_out.clear();
+        self.shapes_out.clear();
         os_host::Plugin::capture_notes(self, capture);
         self.note_outputs
     }
@@ -2645,6 +2728,22 @@ impl os_engine::Instrument for Plugin {
 
     fn drain_midi_output(&mut self, events: &mut Vec<os_engine::MidiOutput>) {
         events.append(&mut self.midi_out);
+    }
+
+    fn drain_shape_output(&mut self, events: &mut Vec<os_engine::ShapeOutput>) {
+        events.append(&mut self.shapes_out);
+    }
+
+    fn shape_scheduled(&mut self, offset: u32, key: u8, shape: os_engine::NoteShape, value: f32, id: u32) {
+        let half = (value + 1.0) * 0.5;
+        let (expression, value) = match shape {
+            os_engine::NoteShape::Pitch => return self.tune_scheduled(offset, key, value, id),
+            os_engine::NoteShape::Gain => (CLAP_NOTE_EXPRESSION_VOLUME, value.clamp(0.0, 4.0)),
+            os_engine::NoteShape::Pan => (CLAP_NOTE_EXPRESSION_PAN, half.clamp(0.0, 1.0)),
+            os_engine::NoteShape::ModX => (CLAP_NOTE_EXPRESSION_EXPRESSION, half.clamp(0.0, 1.0)),
+            os_engine::NoteShape::ModY => (CLAP_NOTE_EXPRESSION_BRIGHTNESS, half.clamp(0.0, 1.0)),
+        };
+        self.queue.push(Ev { voice: Some(id), ..Ev::new(offset, Kind::Express(expression), key, value) });
     }
 
     fn note_on_from(&mut self, offset: u32, key: u8, velocity: f32, start: f32) {
@@ -3722,6 +3821,46 @@ mod tests {
         assert!(extra[128..].iter().all(|&v| v == 0.0));
     }
 
+    /// What notes carry goes through two of the note tools: in as the engine gives it, out on the output of its colour
+    /// with its pan and mods, and on into the next tool as a chain passes it.
+    #[test]
+    fn note_tools_pass_on_what_notes_carry() {
+        use os_engine::{NoteLevels, NoteShape};
+        let host = |entry: *const std::ffi::c_void| {
+            let lib = unsafe { Library::from_entry(entry, Path::new("Note Tool.clap")) }.expect("linked tool");
+            let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+            assert!(os_host::Plugin::activate(&mut p, 48000) && p.use_note_levels() && p.note_only());
+            assert!(os_engine::Instrument::capture_note_output(&mut p, true));
+            p
+        };
+        let run = |p: &mut Plugin| {
+            let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
+            p.process(48000, &mut l, &mut r);
+            let (mut notes, mut shapes) = (Vec::new(), Vec::new());
+            p.drain_note_output(&mut notes);
+            p.drain_shape_output(&mut shapes);
+            (notes, shapes)
+        };
+        let mut mapper = host(lemon_small_fx::notes::color_mapper::LINKED_PLUGIN.entry);
+        assert_eq!(os_engine::Instrument::note_output_ports(&mapper).len(), 16);
+        let levels = NoteLevels { channel: 3, pan: 0.5, mod_x: -0.5, ..NoteLevels::default() };
+        mapper.scheduled_note_start(10, 60, 0.75, 0.0, levels, 7);
+        mapper.shape_scheduled(20, 60, NoteShape::ModY, 0.25, 7);
+        let (notes, shapes) = run(&mut mapper);
+        assert_eq!(notes.iter().map(|n| (n.offset, n.key, n.channel, n.port, n.velocity, n.on)).collect::<Vec<_>>(), [(10, 60, 3, 3, 0.75, true)]);
+        let got: Vec<_> = shapes.iter().map(|s| (s.note.offset, s.note.port, s.shape, s.value, s.note.releases(&notes[0]))).collect();
+        assert_eq!(got, [(10, 3, NoteShape::Pan, 0.5, true), (10, 3, NoteShape::ModX, -0.5, true), (20, 3, NoteShape::ModY, 0.25, true)]);
+        mapper.scheduled_note_off(5, 60, Some(64), 7);
+        let (notes, _) = run(&mut mapper);
+        assert_eq!(notes.iter().map(|n| (n.offset, n.port, n.on)).collect::<Vec<_>>(), [(5, 3, false)]);
+        let mut scaler = host(lemon_small_fx::notes::level_scaler::LINKED_PLUGIN.entry);
+        assert_eq!(os_engine::Instrument::note_output_ports(&scaler).len(), 1);
+        scaler.scheduled_note_start(0, 60, 0.5, 0.0, levels, 1);
+        scaler.shape_scheduled(0, 60, NoteShape::Pitch, 0.25, 1);
+        let (_, shapes) = run(&mut scaler);
+        assert_eq!(shapes.iter().map(|s| (s.shape, s.value)).collect::<Vec<_>>(), [(NoteShape::Pitch, 0.25), (NoteShape::Pan, 0.5), (NoteShape::ModX, -0.5)]);
+    }
+
     /// A plugin with ports besides its main ones (Lemon Limiter's sidechain input) gets a buffer for every port, as
     /// CLAP requires: given only the main input, nih-plug read a second buffer past the list and crashed.
     #[test]
@@ -3861,7 +4000,7 @@ mod tests {
         assert!(p.use_note_levels());
         assert!(p.note_levels.is_some_and(|n| n.mods == [None, None]));
         let param = os_host::Plugin::param_info(&p, 0).unwrap().id;
-        p.note_levels = Some(NoteParams { mods: [Some((param, 2.0)), None] });
+        p.note_levels = Some(NoteParams { mods: [Some((param, 2.0)), None], expresses: false });
         p.channel_levels(os_engine::ChannelLevels { mod_x: 0.25, ..Default::default() });
         p.note_start(5, 61, 0.8, 0.0, own);
         p.process_fx(48000, &mut l, &mut r);

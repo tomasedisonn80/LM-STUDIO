@@ -276,9 +276,15 @@ impl Logic {
             crate::Control::Button { id: i, act, .. } if i == id => Some(act),
             _ => None,
         });
-        let raw = self.params.raw_copy();
+        let raw = self.params.fl_state();
         let values = self.params.settings(&raw);
         if let Some(edited) = act.and_then(|f| f(&raw, &values[..self.spec.settings.len()])) {
+            for (k, s) in self.spec.settings.iter().enumerate() {
+                let new = params::setting(self.spec, &edited, k);
+                if new != params::setting(self.spec, &raw, k) {
+                    self.vals.edit_plain(s.id, new as f32);
+                }
+            }
             self.raw().set_raw(edited);
         }
     }
@@ -1286,6 +1292,21 @@ mod tests {
         spec.controls.iter().find_map(|c| if let Control::Tabs { names, .. } = c { Some(names.len()) } else { None }).unwrap_or(1)
     }
 
+    /// Every way to set the settings that say which controls show.
+    fn shown_by(spec: &Spec) -> Vec<Vec<(usize, i32)>> {
+        let mut by = std::collections::BTreeSet::new();
+        for mut c in spec.controls {
+            while let Control::When { setting, control, .. } = c {
+                by.insert(*setting);
+                c = control;
+            }
+        }
+        by.into_iter().fold(vec![vec![]], |all, k| {
+            let (a, b) = spec.settings[k].range;
+            all.iter().flat_map(|way| (a..=b).map(move |v| way.iter().copied().chain([(k, v)]).collect())).collect()
+        })
+    }
+
     #[test]
     fn every_setting_has_a_control_and_controls_do_not_overlap() {
         for spec in SPECS {
@@ -1293,11 +1314,19 @@ mod tests {
             let mut seen = std::collections::BTreeSet::new();
             for page in 0..pages(spec) {
                 l.view.tab = page;
-                paint(&mut l);
-                seen.extend(l.hits.iter().map(|h| h.t.id().to_string()));
-                one_page_is_tidy(spec, &l, page);
+                // With every value of the settings others depend on.
+                for shown in shown_by(spec) {
+                    for (k, v) in shown {
+                        l.vals.edit_plain(spec.settings[k].id, v as f32);
+                    }
+                    paint(&mut l);
+                    seen.extend(l.hits.iter().map(|h| h.t.id().to_string()));
+                    one_page_is_tidy(spec, &l, page);
+                }
             }
-            for s in spec.settings {
+            // A slot shows when the saved state has something for it.
+            let slot = |id: &str| spec.controls.iter().any(|c| matches!(c, Control::Slot { id: i, .. } if *i == id));
+            for s in spec.settings.iter().filter(|s| !slot(s.id)) {
                 assert!(seen.contains(s.id), "{} {}", spec.name, s.id);
             }
         }

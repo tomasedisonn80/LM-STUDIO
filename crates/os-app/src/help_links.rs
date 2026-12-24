@@ -115,6 +115,7 @@ pub fn plugin_page(name: &str) -> String {
     match PLUGIN_PAGES.iter().find(|&&(plugin, _)| plugin == name) {
         Some((_, page)) if page.starts_with("https://") => (*page).to_owned(),
         Some((_, page)) => format!("{PLUGINS_URL}{page}/"),
+        None if os_session::instruments::is_note_tool(name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "note-tools"),
         None if DEEP.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "deep-synths"),
         None if os_session::instruments::names().any(|n| n == name) => INSTRUMENTS_PAGE.to_owned(),
         None => PLUGINS_URL.to_owned(),

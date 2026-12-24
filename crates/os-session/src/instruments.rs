@@ -34,9 +34,14 @@ pub fn file_name(name: &str) -> Option<&'static str> {
     named(name).filter(|e| e.layout_known).map(|e| e.file_names[0])
 }
 
-/// Whether `name` is an instrument saved in the wrapper: it has no file plugin it could be written as.
+/// Whether `name` is an instrument or a note tool saved in the wrapper: it has no file plugin it could be written as.
 pub fn is_wrapped(name: &str) -> bool {
-    named(name).is_some_and(|e| !e.layout_known)
+    named(name).is_some_and(|e| !e.layout_known) || is_note_tool(name)
+}
+
+/// Whether `name` is one of the tools that change notes on their way to an instrument.
+pub fn is_note_tool(name: &str) -> bool {
+    lemon_small_fx::notes::ALL.iter().any(|t| t.0 == name)
 }
 
 /// Whether the plugin hosted on rack row `key` plays the file's own plugin of its channel.
@@ -113,9 +118,9 @@ pub fn sync_instruments(s: &mut crate::session::Session) {
     s.touched.repaint = true;
 }
 
-/// The names of the instruments.
+/// The names of the instruments and the note tools.
 pub fn names() -> impl Iterator<Item = &'static str> {
-    ALL.iter().map(|e| e.name)
+    ALL.iter().map(|e| e.name).chain(lemon_small_fx::notes::ALL.iter().map(|t| t.0))
 }
 
 #[cfg(test)]

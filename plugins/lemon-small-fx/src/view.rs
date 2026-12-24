@@ -165,6 +165,16 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
                 list(&mut ui, id, rect, min, names);
             }
+            Control::Slot { id, cx, cy, show } => {
+                let value = spec.index(id).map_or(0, |k| values(spec, m)[k]);
+                if let Some((name, text)) = show(&st.raw, value) {
+                    let name = fitted(ui.c, LABEL, &name, 74.0);
+                    knob(&mut ui, id, cx, cy, 16.0, &name, false);
+                    let lh = ui.c.line_height(LABEL);
+                    let text = fitted(ui.c, LABEL, &text, 74.0);
+                    ui.c.text_center(LABEL, Rect::new(cx - 37.0, cy + 36.0, 74.0, lh), brand::MAIN, &text);
+                }
+            }
             Control::Switch { id, x, y, name } => switch(&mut ui, id, x, y, name),
             Control::Cells { id, rect, cols, name } => {
                 let range = spec.index(id).map_or((0, 0), |k| spec.settings[k].range);

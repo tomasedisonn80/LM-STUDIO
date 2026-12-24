@@ -148,6 +148,7 @@ impl Member {
                     }
                     if let Some(events) = generated {
                         i.drain_midi_output(&mut events.midi);
+                        i.drain_shape_output(&mut events.shapes);
                         supplied_notes = Some(i.drain_note_output(&mut events.notes));
                     }
                     i.reported_delay()
@@ -628,6 +629,10 @@ impl Instrument for Chain {
 
     fn tune_scheduled(&mut self, offset: u32, key: u8, semitones: f32, id: u32) {
         self.instruments(None, |i| i.tune_scheduled(offset, key, semitones, id));
+    }
+
+    fn shape_scheduled(&mut self, offset: u32, key: u8, shape: crate::NoteShape, value: f32, id: u32) {
+        self.instruments(None, |i| i.shape_scheduled(offset, key, shape, value, id));
     }
 
     fn set_bend_range(&mut self, semitones: u32) {

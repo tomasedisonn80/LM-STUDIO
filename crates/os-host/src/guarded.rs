@@ -138,6 +138,9 @@ impl<P: Plugin> Instrument for Guarded<P> {
     fn tune_scheduled(&mut self, offset: u32, key: u8, semitones: f32, id: u32) {
         self.run((), |p| p.tune_scheduled(offset, key, semitones, id))
     }
+    fn shape_scheduled(&mut self, offset: u32, key: u8, shape: os_engine::NoteShape, value: f32, id: u32) {
+        self.run((), |p| p.shape_scheduled(offset, key, shape, value, id))
+    }
     fn takes_tuning(&self) -> bool {
         self.look(false, |p| p.takes_tuning())
     }
@@ -242,6 +245,9 @@ impl<P: Plugin> Instrument for Guarded<P> {
     }
     fn drain_midi_output(&mut self, events: &mut Vec<os_engine::MidiOutput>) {
         self.run((), |p| p.drain_midi_output(events))
+    }
+    fn drain_shape_output(&mut self, events: &mut Vec<os_engine::ShapeOutput>) {
+        self.run((), |p| p.drain_shape_output(events))
     }
     fn channel_levels(&mut self, levels: ChannelLevels) -> bool {
         self.run(false, |p| p.channel_levels(levels))

@@ -2812,6 +2812,7 @@ dependencies = [
  "os-engine",
  "os-hostlink",
  "os-plugkit",
+ "os-script",
  "os-theme",
  "os-ui",
  "rfd",

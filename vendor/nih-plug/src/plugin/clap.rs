@@ -20,6 +20,10 @@ pub trait ClapPlugin: Plugin {
     /// If set, this informs the host about the plugin's capabilities for polyphonic modulation.
     const CLAP_POLY_MODULATION_CONFIG: Option<PolyModulationConfig> = None;
 
+    /// How many note output ports the plugin has when `MIDI_OUTPUT` allows notes. With more than
+    /// one, the upper four bits of a note event's channel say which it goes out of.
+    const CLAP_NOTE_OUTPUT_PORTS: u8 = 1;
+
     /// This function can be implemented to define plugin-specific [remote control
     /// pages](https://github.com/free-audio/clap/blob/main/include/clap/ext/draft/remote-controls.h)
     /// that the host can use to provide better hardware mapping for a plugin. See the linked

@@ -14,7 +14,7 @@ use os_ui::kit::lemon::plug;
 use os_ui::{Canvas, Rect};
 
 use crate::page::{effect, Part};
-use crate::planar::{draw_line, own};
+use crate::planar::draw_line;
 use crate::{view, Control, Stroke};
 
 effect!(LemonMultibandDelay, MultibandDelayKind, "lemon-multiband-delay", b"LemonStudioMbDly", [Delay], Delay,

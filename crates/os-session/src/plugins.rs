@@ -460,6 +460,8 @@ pub fn builtin() -> Vec<Available> {
     v.extend(stock!("stock-soundfont", lemon_soundfont).map(|e| linked(&SOUNDFONT, e, crate::soundfont::LEMON_SOUNDFONT)).unwrap_or_default());
     static MORE: [OnceLock<Option<Arc<os_clap::Library>>>; lemon_instruments::ALL.len()] = [const { OnceLock::new() }; lemon_instruments::ALL.len()];
     v.extend(MORE.iter().zip(&lemon_instruments::ALL).flat_map(|(lib, e)| linked(lib, e.linked, e.name)));
+    static TOOLS: [OnceLock<Option<Arc<os_clap::Library>>>; lemon_small_fx::notes::ALL.len()] = [const { OnceLock::new() }; lemon_small_fx::notes::ALL.len()];
+    v.extend(TOOLS.iter().zip(&lemon_small_fx::notes::ALL).flat_map(|(lib, &(name, plugin))| linked(lib, plugin, name)));
     v
 }
 

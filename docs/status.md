@@ -619,6 +619,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   [More effects](plugins/more-effects.md) stand in for the rest of FL Studio's list, from Transmitter, PitchHiker and
   Pressure to the utilities.
   [Lemon Vocal Harmony](plugins/lemon-vocal-harmony.md) provides monophonic key and scale correction plus pitched harmony.
+  [Note tools](plugins/note-tools.md) do what the VFX plugins do in a container: they split, map, shape, sequence and
+  script notes on their way to an instrument.
 - Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts
 - Citrus, a six-operator synthesizer (a recreation of Sytrus) with its editor: it plays every Sytrus channel of a
