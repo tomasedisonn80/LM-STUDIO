@@ -1,0 +1,112 @@
+# Lemon Studio's own presets for the deep synths, one a line; `deep_presets.rs` tells the notation.
+# Written for Lemon Studio. Licence of the sounds: CC0 1.0.
+
+[Lemon Six]
+Pads | Sundeck | C4 | env: 600ms 2s 80 1.5s ; dco_pwm 45 ; dco_pulse on ; dco_sub on ; dco_sub_level 30 ; vcf_cutoff 45 ; vcf_env 15 ; chorus I ; lfo_rate 35
+Pads | Slow Ferry | C4 | env: 1.2s 3s 90 2.5s ; vcf_cutoff 38 ; vcf_env 20 ; vcf_resonance 25 ; vcf_lfo 12 ; lfo_rate 15 ; chorus II ; hpf 10
+Pads | Paper Lanterns | C5 | env: 300ms 1.5s 60 1.2s ; dco_saw off ; dco_pulse on ; dco_pwm 70 ; lfo_rate 40 ; vcf_cutoff 55 ; vcf_env 10 ; chorus II ; hpf 25
+Strings | Six Violas | C4 | env: 180ms 1s 85 500ms ; dco_pulse on ; dco_pwm 40 ; lfo_rate 50 ; vcf_cutoff 58 ; vcf_env 8 ; chorus I ; hpf 20
+Brass | Town Brass | C4 | env: 40ms 700ms 70 200ms ; vcf_cutoff 28 ; vcf_env 45 ; vcf_resonance 10 ; chorus I
+Bass | Corner Shop Bass | C2 | env: 2ms 400ms 45 80ms ; dco_sub on ; dco_sub_level 80 ; vcf_cutoff 25 ; vcf_env 40 ; vcf_resonance 30 ; chorus Off
+Bass | Square Boots | C2 | env: 2ms 250ms 20 60ms ; dco_saw off ; dco_pulse on ; dco_pwm_source Man ; dco_pwm 10 ; dco_sub on ; vcf_cutoff 30 ; vcf_env 35 ; chorus Off
+Keys | Rainy Organ | C4 | env: 2ms 300ms 90 60ms ; dco_saw off ; dco_pulse on ; dco_pwm_source Man ; dco_pwm 5 ; dco_sub on ; vcf_cutoff 50 ; vcf_env 5 ; vcf_key 80 ; chorus I + II
+Plucks | Ticket Pluck | C5 | env: 2ms 350ms 0 300ms ; vcf_cutoff 30 ; vcf_env 50 ; vcf_resonance 35 ; chorus II ; hpf 15
+Arps | Commuter Arp | C4 | arpeggio on ; arpeggio_mode Up & down ; arpeggio_range 2 octaves ; env: 2ms 200ms 20 120ms ; vcf_cutoff 40 ; vcf_env 40 ; vcf_resonance 40 ; chorus I
+
+[Lemon Duo]
+Leads | Twin Kite | C5 | a_sync off ; b_detune 0.12 ; filter_cutoff 6kHz ; unison 5 ; unison_detune 30 ; mono on ; glide 60ms ; delay_on on ; delay_wet 25
+Leads | Hard Tail | C5 | a_sync on ; b_pitch 7 ; env_dest Freq A ; env_amount 60 ; env: 0ms 700ms 10 200ms ; filter_cutoff 9kHz ; osc_balance 15 ; mono on
+Leads | Ring Road | C5 | a_ring on ; b_pitch 7 ; filter_cutoff 5kHz ; amp: 5ms 800ms 70 250ms ; delay_on on ; delay_wet 30
+Bass | Kerbstone | C2 | filter_cutoff 220Hz ; filter_resonance 40 ; env_amount 45 ; env: 0ms 220ms 0 100ms ; amp: 0ms 500ms 60 80ms ; b_pitch -12 ; mono on
+Bass | Wide Load | C2 | a_pulse on ; b_pulse on ; a_pw 60 ; b_pw 70 ; b_detune 0.2 ; filter_cutoff 700Hz ; env_amount 20 ; unison 3 ; unison_pan 40
+Bass | Wobble Board | C2 | filter_cutoff 300Hz ; filter_resonance 45 ; lfo_dest Cutoff ; lfo_amount 50 ; lfo_sync 2/16 ; lfo_shape Sine ; amp: 0ms 1s 100 80ms ; b_detune 0.15
+Pads | Duvet Day | C4 | amp: 700ms 2s 90 1.8s ; filter_cutoff 1.2kHz ; unison 6 ; unison_detune 35 ; chorus_on on ; lfo_dest Cutoff ; lfo_amount 12 ; lfo_rate 0.2Hz
+Pads | Breathing Room | C4 | noise 12 ; amp: 900ms 2s 85 2s ; filter_mode BP ; filter_cutoff 1.4kHz ; filter_resonance 20 ; unison 5 ; chorus_on on ; chorus_wet 60
+Plucks | Skipping Stone | C5 | amp: 0ms 300ms 0 300ms ; filter_cutoff 1kHz ; env_amount 45 ; env: 0ms 160ms 0 150ms ; delay_on on ; delay_wet 35 ; delay_feedback 50
+Arps | Night Tram | C4 | arp_mode Up/Down ; arp_range 2 ; arp_sync 1/16 ; amp: 0ms 200ms 20 100ms ; filter_cutoff 1.5kHz ; env_amount 30 ; filter_resonance 35 ; delay_on on
+Gated | Picket Fence | C4 | gate_on on ; unison 6 ; unison_detune 30 ; filter_cutoff 5kHz ; amp: 10ms 1s 100 300ms ; delay_on on ; delay_wet 20
+
+[Lemon Saw]
+Leads | Seven Kites | C5 | unison 7 ; unison_detune 35 ; filter_cutoff 9kHz ; sub_level 25 ; reverb_on on ; delay_on on ; delay_mix 20
+Leads | Torn Sail | C5 | sync_on on ; sync_freq 45 ; env_dest Sync freq ; env_amount 50 ; env: 0ms 900ms 10 200ms ; filter_cutoff 8kHz ; mono on ; glide 50ms
+Leads | Warm Kettle | C5 | sub_octave 0 ; sub_detune 0.1 ; sub_level 80 ; filter_cutoff 2.5kHz ; lfo_dest Pitch ; lfo_amount 6 ; lfo_attack 600ms ; lfo_speed 62 ; reverb_on on
+Bass | Anchor Chain | C2 | sub_level 80 ; sub_square on ; filter_cutoff 260Hz ; env_amount 40 ; env: 0ms 260ms 0 100ms ; filter_resonance 35 ; amp: 0ms 500ms 65 80ms ; mono on
+Bass | Night Reese | C2 | unison 4 ; unison_detune 40 ; unison_pan 30 ; filter_cutoff 600Hz ; env_amount 0 ; amp: 5ms 1s 100 150ms ; phaser_on on ; phaser_rate 0.2Hz
+Bass | Tar Bubble | C2 | filter_mode LP 12 ; filter_cutoff 180Hz ; filter_resonance 70 ; env_amount 55 ; env: 0ms 180ms 0 80ms ; sub_level 60 ; amp: 0ms 400ms 40 60ms
+Pads | Harbour Lights | C4 | unison 8 ; unison_detune 30 ; amp: 900ms 2s 90 2.5s ; filter_cutoff 1.6kHz ; env_amount 10 ; env: 1.5s 3s 40 2s ; reverb_on on ; reverb_decay 5s ; reverb_mix 40
+Pads | Static Meadow | C4 | noise 20 ; filter_mode BP ; filter_cutoff 1.8kHz ; amp: 700ms 2s 90 2s ; unison 5 ; phaser_on on ; reverb_on on ; reverb_mix 35
+Plucks | Copper Drop | C5 | amp: 0ms 350ms 0 350ms ; filter_cutoff 900Hz ; env_amount 50 ; env: 0ms 200ms 0 200ms ; unison 3 ; delay_on on ; reverb_on on
+Arps | Turnstile | C4 | arp_on on ; arp_mode Up/Dn ; arp_range 2 ; amp: 0ms 200ms 10 120ms ; filter_cutoff 1.4kHz ; env_amount 35 ; delay_on on ; delay_mix 25
+Effects | Long Climb | C4 | amp: 100ms 1s 100 800ms ; env_dest Pitch ; env_amount 50 ; env: 3s 1s 100 500ms ; noise 30 ; unison 6 ; filter_cutoff 7kHz ; reverb_on on ; reverb_mix 35
+
+[Lemon Acid]
+Bass | Lime Squeeze | C2 | cutoff 35 ; resonance 80 ; env_mod 60 ; decay 250ms
+Bass | Pencil Lead | C2 | waveform 0 ; cutoff 30 ; resonance 75 ; env_mod 45 ; decay 180ms
+Bass | Burnt Rubber | C2 | cutoff 32 ; resonance 85 ; env_mod 55 ; decay 400ms ; dist_on on ; dist_drive 75
+Bass | Quiet Corridor | C2 | cutoff 28 ; resonance 40 ; env_mod 20 ; decay 300ms ; reverb_on on ; reverb_wet 25
+Bass | Rubber Duck | C3 | waveform 30 ; fixed_pulse off ; width 40 ; lfo_to_width 50 ; cutoff 40 ; resonance 65 ; env_mod 50
+Leads | Echo Lemon | C4 | cutoff 45 ; resonance 82 ; env_mod 55 ; decay 350ms ; delay_on on ; delay_amount 45 ; dist_on on ; dist_drive 35
+Sequences | Warehouse Steps | C3 | seq_on on ; cutoff 34 ; resonance 80 ; env_mod 60 ; decay 220ms ; text C3 C3! D#3 C3~ C4 - C3 G2! C3~ C4 A#2 C3! - C3 D#3~ F3
+Sequences | Midnight Drip | C3 | seq_on on ; waveform 0 ; cutoff 30 ; resonance 78 ; env_mod 50 ; delay_on on ; text C3 - C3! - G3~ C4 - C3 - A#2! C3 - F3~ D#3 C3! -
+Sequences | Square Dancefloor | C3 | seq_on on ; waveform 10 ; seq_shuffle 25 ; dist_on on ; dist_drive 60 ; cutoff 32 ; resonance 74 ; text C3! C4 C3 C4 D#3! C3 - C4 C3! C4 G2 A#2 C3! C3~ C4 -
+Sequences | Slow Leak | C3 | seq_on on ; seq_gate 90 ; cutoff 25 ; resonance 86 ; env_mod 70 ; decay 700ms ; delay_on on ; reverb_on on ; text C3 - - C3! - - G2 - C3~ F3 - - D#3! - C3 -
+
+[Lemon String]
+Guitars | Porch Guitar | C4 | exciter_noise 30 ; string1_decay 4s ; string2_decay 5s ; string1_damping 40 ; string2_damping 35 ; mix 45 ; matrix1_amount 40 ; amp_release 300ms
+Guitars | Nylon Evening | C4 | exciter_noise 10 ; high_cut 1.6kHz ; string1_decay 3s ; string1_damping 55 ; string2_damping 55 ; reverb_mix 22
+Guitars | Garage Wire | C3 | overdrive 40 ; saturation 70 ; string1_decay 10s ; string2_decay 10s ; string1_damping 20 ; string2_damping 20 ; string1_pickup 15 ; delay_on on ; reverb_mix 8
+Bass | Upright Friend | C2 | exciter_noise 15 ; high_cut 900Hz ; string1_decay 3s ; string1_damping 60 ; string2_damping 60 ; body1_feedback 55 ; amp_release 120ms ; reverb_mix 5
+Bass | Finger Five | C2 | high_cut 2kHz ; string1_decay 6s ; string2_decay 6s ; string1_damping 40 ; string2_damping 45 ; string1_pickup 70 ; saturation 20 ; amp_release 100ms ; reverb_mix 4
+Harps | Window Harp | C5 | exciter_noise 5 ; string1_decay 8s ; string2_decay 8s ; string2_ratio 2/1 ; mix 25 ; amp_release 2s ; reverb_decay 4s ; reverb_mix 30
+Bells | Tin Star | C5 | exciter_noise 60 ; string1_sharpness 90 ; string2_sharpness 90 ; string1_damping 10 ; string2_damping 10 ; string1_flip on ; string2_ratio 5/2 ; mix 50 ; amp_release 2s ; reverb_mix 25
+Bowed | Attic Cello | C3 | exciter_noise 60 ; exciter_attack 200ms ; exciter_decay 2s ; exciter_sustain 60 ; high_cut 1.5kHz ; string1_decay 1.5s ; string2_decay 1.5s ; amp: 80ms 1s 100 300ms ; matrix2_source LFO ; matrix2_amount 4 ; matrix2_dest Pitch ; reverb_mix 25
+Bowed | Winter Bows | C4 | exciter_noise 80 ; exciter_attack 700ms ; exciter_decay 3s ; exciter_sustain 80 ; string1_decay 3s ; string2_decay 3s ; spread 80 ; amp: 500ms 1s 100 1.2s ; chorus_on on ; reverb_decay 5s ; reverb_mix 40
+Winds | Bottle Choir | C4 | exciter_noise 90 ; exciter_attack 80ms ; exciter_sustain 70 ; exciter_decay 1s ; high_cut 1.2kHz ; string1_flip on ; string2_flip on ; string1_decay 700ms ; string2_decay 700ms ; string1_damping 65 ; string2_damping 65 ; amp: 50ms 1s 100 250ms
+
+[Lemon Matrix]
+Keys | Tine Garden | C4 | osc1: 0ms 2.5s 0 400ms ; osc2: 0ms 900ms 0 300ms ; fm1_2 28 ; osc3_on on ; osc3: 0ms 2s 0 400ms ; osc3_level 45 ; osc4_on on ; osc4_pitch 48 ; osc4: 0ms 90ms 0 80ms ; fm3_4 18 ; fx1_kind Chorus ; osc2_velocity 60
+Keys | Drawbar Six | C4 | fm1_2 0 ; osc2_level 70 ; osc2_pitch 12 ; osc2_sustain 100 ; osc3_on on ; osc3_pitch 19 ; osc3_level 45 ; osc4_on on ; osc4_pitch -12 ; osc4_level 60 ; osc5_on on ; osc5_pitch 24 ; osc5_level 25 ; amp: 2ms 100ms 100 60ms ; fx1_kind Chorus ; fx1_rate 60
+Bells | Bronze Hour | C5 | osc1: 0ms 5s 0 3s ; osc2: 0ms 4s 0 3s ; osc2_pitch 17 ; fm1_2 35 ; amp_release 3s ; fx1_kind Reverb ; fx1_mix 35
+Bells | Ice Counter | C5 | osc1: 0ms 2s 0 1.5s ; osc2: 0ms 700ms 0 1s ; osc2_pitch 31 ; fm1_2 25 ; osc3_on on ; osc3_pitch 12 ; osc3_level 30 ; osc3: 0ms 1.2s 0 1s ; amp_release 1.5s ; fx1_kind Delay ; fx2_kind Reverb
+Bass | Toolbox Bass | C2 | osc1_sustain 80 ; osc2: 0ms 250ms 20 80ms ; fm1_2 55 ; amp: 0ms 600ms 70 80ms ; drive 25
+Bass | Wire Brush | C2 | osc1_shape Saw ; osc2: 0ms 300ms 30 80ms ; osc2_pitch 12 ; fm1_2 40 ; fm1_1 20 ; filter_cutoff 500Hz ; filter_env 40 ; filter_decay 250ms ; filter_resonance 35 ; amp: 0ms 500ms 60 80ms ; drive 40
+Leads | Angry Kazoo | C5 | osc1_shape Square ; osc2_shape Triangle ; osc2_sustain 90 ; fm1_2 45 ; osc2_pitch 7 ; filter_cutoff 6kHz ; drive 45 ; pitch_lfo2 5 ; fx1_kind Delay ; fx1_mix 25
+Leads | Clear Signal | C5 | osc1_shape Soft saw ; osc2_sustain 60 ; fm1_2 20 ; unison 4 ; unison_detune 25 ; fx1_kind Delay ; fx1_mix 28 ; fx2_kind Reverb ; fx2_mix 20
+Pads | Glasshouse | C4 | osc1_shape Glass ; amp: 800ms 1s 100 2s ; osc2: 1.5s 2s 70 2s ; fm1_2 18 ; osc3_on on ; osc3_shape Soft saw ; osc3_level 50 ; osc3_detune 0.08 ; filter_cutoff 2kHz ; filter_lfo1 15 ; lfo1_speed 0.2Hz ; fx1_kind Chorus ; fx2_kind Reverb ; fx2_mix 40
+Pads | Slow Vowels | C4 | osc1_shape Vowel A ; osc2_on on ; osc2_shape Vowel O ; osc2_level 80 ; osc2_sustain 100 ; osc2_detune 0.1 ; fm1_2 0 ; osc1_lfo1 60 ; lfo1_speed 0.3Hz ; amp: 600ms 1s 100 1.8s ; unison 3 ; fx1_kind Reverb ; fx1_mix 40
+Sequences | Relay Station | C4 | seq_on on ; osc1_shape Saw ; osc2: 0ms 150ms 10 80ms ; fm1_2 30 ; amp: 0ms 200ms 30 100ms ; filter_cutoff 1.2kHz ; filter_env 40 ; filter_decay 180ms ; filter_resonance 35 ; fx1_kind Delay ; fx1_mix 30
+
+[Lemon Morph]
+Pads | Tide Pool | C4 | a_spectrum Soft pad ; b_spectrum Voice ooh ; c_spectrum Bright pad ; d_spectrum Glass ; path_loop Ping-Pong ; path1_time 4s ; path2_time 4s ; path3_time 5s ; amp: 900ms 2s 100 2.5s ; chorus_on on ; reverb_mix 40 ; reverb_decay 5s
+Pads | Cloud Choir | C4 | a_spectrum Voice ah ; b_spectrum Voice ooh ; c_spectrum Vowels ; d_spectrum Soft pad ; path_loop Ping-Pong ; amp: 500ms 1s 100 1.5s ; chorus_on on ; reverb_mix 35
+Pads | Steel Sunrise | C4 | a_spectrum Bright pad ; b_spectrum Metal ; c_spectrum Sweep ; d_spectrum Bowed ; path1_time 3s ; path2_time 5s ; amp: 1.2s 2s 90 3s ; reverb_mix 45 ; reverb_decay 6s
+Voices | Vowel Ladder | C4 | a_spectrum Vowels ; b_spectrum Vowels ; c_spectrum Voice ah ; d_spectrum Voice ooh ; a_loop Ping-Pong ; b_loop Ping-Pong ; amp: 60ms 1s 100 400ms ; reverb_mix 20
+Keys | Half a Piano | C4 | a_spectrum Piano ; b_spectrum Mallet ; c_spectrum Piano ; d_spectrum Bell ; path_loop Off ; path1_time 1s ; amp: 0ms 4s 0 300ms ; reverb_mix 15
+Keys | Church Mouse | C4 | a_spectrum Organ ; b_spectrum Organ ; c_spectrum Flute ; d_spectrum Reed ; amp: 5ms 1s 100 120ms ; path_loop Ping-Pong ; reverb_mix 30 ; reverb_decay 3.5s
+Bells | Melting Bell | C5 | a_spectrum Bell ; b_spectrum Glass ; c_spectrum Voice ooh ; d_spectrum Sine ; path1_time 700ms ; path2_time 1.5s ; amp: 0ms 4s 20 2s ; reverb_mix 35
+Winds | Reed Bed | C4 | a_spectrum Reed ; b_spectrum Flute ; c_spectrum Bowed ; d_spectrum Brass ; noise_mix 15 ; noise_filter BP ; noise_cutoff 2kHz ; noise_level 40 ; amp: 60ms 1s 90 200ms ; route1_dest Morph Y ; reverb_mix 20
+Leads | Brass Wasp | C5 | a_spectrum Brass ; b_spectrum Saw ; c_spectrum Pulse ; d_spectrum Square ; path1_time 200ms ; path2_time 400ms ; drive 35 ; amp: 10ms 1s 90 200ms ; delay_on on ; delay_mix 20
+Bass | Low Tide | C2 | a_spectrum Pulse ; b_spectrum Saw ; c_spectrum Sine ; d_spectrum Soft pad ; path1_time 120ms ; path2_time 300ms ; drive 30 ; amp: 0ms 800ms 70 100ms ; reverb_on off
+
+[Lemon Prism]
+Pads | Northern Glass | C4 | a: 900ms 2s 90 2.5s ; a_timbre2 Glass ; a_timbre_mix 40 ; a_blur 60 ; a_blur_harmonics 8 ; a_unison 5 ; a_filter1_freq 1.5kHz ; a_lfo_rate 0.2Hz ; a_lfo_filter 25 ; reverb_on on ; reverb_decay 5s ; reverb_volume 40
+Pads | Two Oceans | C4 | a: 700ms 2s 90 2s ; a_unison 4 ; a_phaser 60 ; a_phaser_speed 15 ; a_filter1_freq 2kHz ; b_on on ; b: 1.5s 2s 90 2s ; b_timbre1 Vowel O ; b_unison 3 ; b_coarse 12 ; reverb_on on ; chorus_on on
+Pads | Warped Halo | C4 | a: 600ms 2s 90 2s ; a_prism 12 ; a_prism_volume 30 ; a_timbre1 Soft saw ; a_blur 50 ; a_unison 6 ; a_tremolo 25 ; a_tremolo_speed 3Hz ; reverb_on on ; reverb_volume 45
+Leads | Prism Stack | C5 | a_unison 7 ; a_unison_pitch 30 ; a_harmonizer 25 ; a_filter1_freq 9kHz ; delay_on on ; delay_volume 25 ; compression 20
+Leads | Bent Light | C5 | slide Legato ; slide_time 80ms ; a_prism 6 ; a_timbre1 Square ; a_filter1_freq 3kHz ; a_filter1_res 40 ; a_filter1_env 25 ; a_env_decay 600ms ; distortion 20 ; delay_on on
+Plucks | Grain of Salt | C5 | a_pluck 35 ; a_timbre1 Saw ; a: 0ms 1s 0 500ms ; a_harmonizer 20 ; a_unison 3 ; reverb_on on ; delay_on on ; delay_volume 25
+Plucks | Marble Run | C5 | a_pluck 50 ; a_prism 15 ; a_timbre1 Triangle ; a: 0ms 1.5s 0 800ms ; reverb_on on
+Keys | Fog Piano | C4 | a_pluck 75 ; a_timbre1 Soft saw ; a: 0ms 5s 0 400ms ; a_blur 40 ; a_blur_decay 1.5s ; b_on on ; b_timbre1 Sine ; b: 0ms 3s 0 400ms ; b_coarse 12 ; b_volume 25 ; reverb_on on
+Bass | Undertow | C2 | a_sub1 60 ; a_filter1_freq 200Hz ; a_filter1_env 45 ; a_filter1_res 40 ; a_env_decay 250ms ; a: 0ms 600ms 60 80ms ; a_protect 40 ; slide Legato ; compression 30
+Bass | Folded Steel | C2 | a_harmonizer 60 ; a_harmonizer_width 4 ; a_phaser 70 ; a_phaser_speed 20 ; a_filter1_freq 1.2kHz ; a_unison 3 ; distortion 45 ; a: 0ms 1s 90 100ms ; compression 40
+Effects | Comb Weather | C4 | a: 300ms 1s 100 1.5s ; a_timbre1 Spike ; a_phaser 100 ; a_phaser_kind Box ; a_phaser_speed 35 ; a_blur 70 ; a_filter2_kind Phaser ; a_filter_mix 60 ; reverb_on on ; reverb_volume 50
+
+[Lemon Drumhead]
+Kits | Skins and Shells | C3 | pad1_tension 13
+Kits | Pocket Machine | C3 | pad1_size 95 ; pad1_decay 700ms ; pad1_sweep_level 100 ; pad1_sweep_decay 40ms ; pad1_sweep_freq 700Hz ; pad2_decay 120ms ; pad2_mid_level 40 ; pad2_high_level 80 ; pad2_mallet_decay 90ms ; pad8_material 10 ; pad9_material 10 ; pad10_material 10 ; pad8_sweep_level 60 ; pad9_sweep_level 60 ; pad10_sweep_level 60 ; limiter_on on
+Kits | Tin Kitchen | C3 | pad1_material 90 ; pad1_tension 25 ; pad2_material 100 ; pad2_tension 70 ; pad2_mallet_noise 40 ; pad8_material 95 ; pad9_material 95 ; pad10_material 95 ; pad8_decay 1.5s ; pad9_decay 1.5s ; pad10_decay 1.5s ; pad11_material 100 ; pad12_material 100 ; eq_on on ; eq5 30
+Kits | Crumbled Tape | C3 | pad1_lofi 45 ; pad2_lofi 55 ; pad3_lofi 50 ; pad5_lofi 40 ; pad7_lofi 40 ; pad8_lofi 45 ; pad9_lofi 45 ; pad10_lofi 45 ; eq_on on ; eq1 30 ; eq7 -50 ; eq8 -80 ; limiter_on on
+Kits | Big Hall Toms | C3 | pad8_size 100 ; pad9_size 95 ; pad10_size 85 ; pad8_tension 15 ; pad9_tension 22 ; pad10_tension 30 ; pad8_decay 2.5s ; pad9_decay 2.2s ; pad10_decay 2s ; pad1_decay 900ms ; pad2_decay 500ms ; pad2_size 80 ; limiter_on on
+Loops | Steady Hands | C3 | seq_on on ; text 1:X-----x-X------- 2:----X-------X--o 5:x-o-x-o-x-o-x-o- 7:--------------x-
+Loops | Broken Escalator | C3 | seq_on on ; seq_swing 20 ; text 1:X--x--X---x----- 2:----X--o-o--X--- 4:--x----x--x---x- 5:xoxoxoxoxoxoxoxo 15:--x---x---x---x-
+Loops | Hill Parade | C3 | seq_on on ; text 1:X---x---X---x--- 8:--x--x----x--x-- 9:------X-------X- 10:---x-------x---- 11:x-xx-xx-x-xx-xx- 13:X---x-x-X---x-x-

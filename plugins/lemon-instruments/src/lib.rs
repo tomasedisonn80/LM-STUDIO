@@ -13,6 +13,7 @@
 
 pub mod analog;
 pub mod bass;
+pub mod deep;
 pub mod def;
 pub mod drums;
 pub mod groove;
@@ -202,6 +203,9 @@ impl<I: Instrument> Plugin for Player<I> {
         let v = &settings[..I::defs().len()];
         let Some(voices) = &mut self.voices else { return ProcessStatus::Normal };
         voices.tempo = ctx.transport().tempo.unwrap_or(140.0).max(1.0) as f32;
+        if let Some(b) = ctx.transport().pos_beats() {
+            voices.beat = b;
+        }
         let len = buffer.samples();
         let out = buffer.as_slice();
         for ch in out.iter_mut() {
@@ -224,8 +228,8 @@ impl<I: Instrument> Plugin for Player<I> {
                 NoteEvent::Choke { note, .. } => voices.choke(note),
                 NoteEvent::PolyTuning { note, voice_id, tuning, .. } => voices.tune(note, voice_id, tuning),
                 NoteEvent::PolyPan { note, voice_id, pan, .. } => voices.pan(note, voice_id, pan),
-                // ±2 semitones, as Lemon Sampler.
-                NoteEvent::MidiPitchBend { value, .. } => voices.bend = (value * 2.0 - 1.0) * 2.0,
+                NoteEvent::MidiPitchBend { value, .. } => voices.bend = value * 2.0 - 1.0,
+                NoteEvent::MidiCC { cc: 1, value, .. } => voices.wheel = value,
                 NoteEvent::MidiCC { cc: 120 | 123, .. } => voices.all_off(),
                 _ => {}
             }
@@ -325,7 +329,7 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 8] = [
+pub static ALL: [Entry; 17] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
@@ -334,6 +338,15 @@ pub static ALL: [Entry; 8] = [
     entry::<groove::Groove>(&groove::LINKED_PLUGIN),
     entry::<harmonics::Harmonics>(&harmonics::LINKED_PLUGIN),
     entry::<drums::Drums>(&drums::LINKED_PLUGIN),
+    entry::<deep::prism::Prism>(&deep::prism::LINKED_PLUGIN),
+    entry::<deep::strings::Strings>(&deep::strings::LINKED_PLUGIN),
+    entry::<deep::saw::Saw>(&deep::saw::LINKED_PLUGIN),
+    entry::<deep::matrix::Matrix>(&deep::matrix::LINKED_PLUGIN),
+    entry::<deep::morph::Morph>(&deep::morph::LINKED_PLUGIN),
+    entry::<deep::duo::Duo>(&deep::duo::LINKED_PLUGIN),
+    entry::<deep::drumhead::Drumhead>(&deep::drumhead::LINKED_PLUGIN),
+    entry::<deep::acid::Acid>(&deep::acid::LINKED_PLUGIN),
+    entry::<deep::six::Six>(&deep::six::LINKED_PLUGIN),
 ];
 
 /// The instrument that plays the channels of a project file's plugin `name`.

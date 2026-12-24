@@ -109,6 +109,10 @@ impl Default for Env {
 }
 
 impl Env {
+    /// One whose rise starts from `level`.
+    pub fn from(level: f32) -> Env {
+        Env { level, ..Env::default() }
+    }
     pub fn release(&mut self) {
         if self.stage != Stage::Done {
             self.stage = Stage::Release;

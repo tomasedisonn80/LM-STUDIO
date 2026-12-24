@@ -1,0 +1,56 @@
+# Synthesizers that play FL Studio's
+
+These nine instruments do what the FL Studio instrument beside them does, with Lemon Studio's own names, look and
+presets. A channel of an FL Studio project that holds one of them opens as the Lemon instrument.
+
+| Instrument | Plays | What it is |
+|---|---|---|
+| Lemon Prism | Harmor | Two additive parts of up to 512 partials: timbres, blur, prism, harmonizer, unison, two filters, pluck, phaser, and the partials of an audio file |
+| Lemon String | Sakura | Two modelled strings struck, plucked or bowed, with a body of eight resonances |
+| Lemon Saw | Sawer | A vintage saw with sync, sub oscillator, unison, arpeggiator and four effects |
+| Lemon Matrix | Toxic Biohazard | Six operators that modulate each other, a filter, a 64-step sequencer and two effects |
+| Lemon Morph | Morphine | Four additive generators mixed by a moving path |
+| Lemon Duo | PoiZone | Two oscillators, unison, arpeggiator, trance gate, delay and chorus |
+| Lemon Drumhead | Drumaxx | Sixteen modelled drums with a sequence |
+| Lemon Acid | Transistor Bass | A bass line machine with accents, slides, sequence, distortion, delay and reverb |
+| Lemon Six | Kepler | A six-voice analog polysynth with a chorus |
+
+## What loads from an FL Studio project
+
+**Lemon Six** loads Kepler's settings and saves them back. The order of the settings is public; what each number means
+on its knob is Lemon Studio's reading of the manual.
+
+How FL Studio stores the settings of the other eight is not public. Their channels open with a sound that suits the
+preset's name when the file holds one, such as a bass or a pad, and with the instrument's first sound otherwise. **They
+will not sound like the original until you set them by hand.** The original settings stay in the project and are
+written back when you save it as an FL Studio project.
+
+## Sequences and files
+
+Five of the instruments have a line of text at the bottom of the window. Click it to edit it.
+
+- **Lemon Acid**: up to 16 steps, such as `C3 C3! - G2~`. `!` accents a step, `~` slides into the next one and `-`
+  rests. Turn on **SEQ**, and hold a key to play it.
+- **Lemon Matrix**: up to 64 steps that play the chord you hold.
+- **Lemon Drumhead**: pads and their sixteenths, such as `1:x---x--- 2:----X---`. `x` plays, `X` plays loud, `o` plays
+  soft and `-` rests. One key plays the sequence, C7 (84) at first; the pads start at C3 (36).
+- **Lemon Prism** and **Lemon Morph**: the path of an audio file. Turn on **FILE** in a part of Lemon Prism, or choose the
+  **File** spectrum in Lemon Morph, to play its partials at any pitch and speed. A project keeps the path, not the sound.
+
+## What is missing
+
+| Instrument | Missing |
+|---|---|
+| Lemon Prism | Envelopes drawn for every control, images as sound, strumming, and changing the order of the units |
+| Lemon String | Aftertouch and release velocity in the modulation matrix |
+| Lemon Matrix | Waves loaded from files |
+| Lemon Morph | Hand-drawn breakpoints, key zones and noise samples |
+| Lemon Drumhead | More than one sequence, and an output for each pad |
+| Lemon Acid | The 128 programs: an instance holds one sound and one sequence |
+
+## Where this comes from
+
+The controls and signal paths follow Image-Line's public manual. The order of Kepler's settings comes from the
+open-source reader [DawVert](https://github.com/SatyrDiamond/DawVert). Where the manual gives no number (the curve behind
+a knob, a filter's scale), Lemon Studio uses its own. None of the instruments has been compared with FL Studio's own
+sound. The presets are Lemon Studio's; `crates/os-session/examples/deep_presets.txt` lists them.

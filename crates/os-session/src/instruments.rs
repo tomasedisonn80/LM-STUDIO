@@ -131,7 +131,9 @@ mod tests {
     fn sounds(s: &Session, row: usize) -> f32 {
         let mut p = s.plugins.hosted[&row].plugin.lock().unwrap();
         let (mut l, mut r) = (vec![0.0f32; 4800], vec![0.0f32; 4800]);
+        // A drum synth has no sound on 60, the others do.
         p.note_on(0, 60, 0.78);
+        p.note_on(0, 36, 0.78);
         // A drum may be over in the first block, and a sound with samples start in the second.
         let mut peak = 0.0f32;
         for _ in 0..2 {
@@ -139,6 +141,7 @@ mod tests {
             peak = l.iter().fold(peak, |m, v| m.max(v.abs()));
         }
         p.note_off(0, 60);
+        p.note_off(0, 36);
         peak
     }
 

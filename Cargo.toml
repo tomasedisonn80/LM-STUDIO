@@ -86,6 +86,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.lemon-vocoder]
 opt-level = 3
+[profile.release.package.lemon-instruments]
+opt-level = 3
 [profile.release.package.pulp-filter]
 opt-level = 3
 [profile.release.package.press]

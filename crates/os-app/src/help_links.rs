@@ -88,11 +88,16 @@ const PLUGIN_PAGES: &[(&str, &str)] = &[
 /// The guide the instruments of `lemon-instruments` share.
 const INSTRUMENTS_PAGE: &str = "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/everyday-instruments.md";
 
+/// Those of them with a guide of their own.
+const DEEP: [&str; 9] =
+    ["Lemon Prism", "Lemon String", "Lemon Saw", "Lemon Matrix", "Lemon Morph", "Lemon Duo", "Lemon Drumhead", "Lemon Acid", "Lemon Six"];
+
 /// The plugin menu's guide for `name` or the wiki's plugin overview.
 pub fn plugin_page(name: &str) -> String {
     match PLUGIN_PAGES.iter().find(|&&(plugin, _)| plugin == name) {
         Some((_, page)) if page.starts_with("https://") => (*page).to_owned(),
         Some((_, page)) => format!("{PLUGINS_URL}{page}/"),
+        None if DEEP.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "deep-synths"),
         None if os_session::instruments::names().any(|n| n == name) => INSTRUMENTS_PAGE.to_owned(),
         None => PLUGINS_URL.to_owned(),
     }

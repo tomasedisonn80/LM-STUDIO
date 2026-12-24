@@ -624,6 +624,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   analyze a single-cycle audio file and export the operator waveform as WAV.
 - [Everyday instruments](plugins/everyday-instruments.md): Lemon Kick, Lemon Bass, Lemon Keys and Lemon Analog play the
   FL channels of Fruit Kick, BooBass, FL Keys and SimSynth, with their settings read and written back.
+- [Synthesizers that play FL Studio's](plugins/deep-synths.md): Lemon Prism, String, Saw, Matrix, Morph, Duo, Drumhead,
+  Acid and Six play the FL channels of Harmor, Sakura, Sawer, Toxic Biohazard, Morphine, PoiZone, Drumaxx, Transistor
+  Bass and Kepler. Only Kepler's settings are read; the others keep the file's settings but play sounds of their own.
 - Smith, an additive synthesizer (a recreation of Ogun) with a Pith editor: it plays every Ogun channel of a project
   and Ogun patches, keeping their state byte for byte; also a VST3 and CLAP plugin. Its timbre seeds make their own
   random patterns, so a patch built on a few surviving harmonics can sound different. A single cycle can supply the

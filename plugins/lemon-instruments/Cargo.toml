@@ -19,6 +19,7 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-featur
 lemon-small-fx = { path = "../lemon-small-fx", default-features = false }
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
 os-ui = { path = "../../crates/os-ui" }
+os-engine = { path = "../../crates/os-engine" }
 os-theme = { path = "../../crates/os-theme" }
 
 [dev-dependencies]

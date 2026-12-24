@@ -36,6 +36,10 @@ pub struct Ctx<'a> {
     pub tempo: f32,
     /// Frames since the instrument started, for sources that run on between notes.
     pub time: u64,
+    /// The modulation wheel, 0..1.
+    pub wheel: f32,
+    /// The pitch wheel, -1..1. A note's pitch has its bend already.
+    pub pitch: f32,
 }
 
 impl Ctx<'_> {
@@ -70,10 +74,41 @@ pub enum Mode {
     Legato,
 }
 
+/// What a step of an instrument's own clock plays.
+#[derive(Clone, Copy, Debug)]
+pub struct Beat {
+    /// Keys and velocities, the first `count` of them.
+    pub keys: [(u8, f32); 16],
+    pub count: usize,
+    /// How much of the step they are held; from 1 on they last into the next one.
+    pub gate: f32,
+}
+
+impl Beat {
+    pub const REST: Beat = Beat { keys: [(0, 0.0); 16], count: 0, gate: 0.0 };
+
+    pub fn one(key: u8, velocity: f32, gate: f32) -> Beat {
+        let mut b = Beat { count: 1, gate, ..Beat::REST };
+        b.keys[0] = (key, velocity);
+        b
+    }
+    pub fn add(&mut self, key: u8, velocity: f32) {
+        if self.count < self.keys.len() {
+            self.keys[self.count] = (key, velocity);
+            self.count += 1;
+        }
+    }
+}
+
+/// The voice ids of notes the clock plays: this and the key. The host never hears of them.
+const OWN: i32 = i32::MIN;
+
 struct Held {
     key: u8,
     id: Option<i32>,
     velocity: f32,
+    /// Let go, and played on by a clock that holds.
+    gone: bool,
 }
 
 struct Slot<V> {
@@ -97,10 +132,21 @@ pub struct Voices<I: Instrument> {
     time: u64,
     count: u64,
     pub tempo: f32,
-    /// Pitch bend in semitones.
+    /// The pitch wheel, -1..1.
     pub bend: f32,
+    pub wheel: f32,
+    /// Where the song is, beats.
+    pub beat: f64,
     /// The last note's pitch, where a slide starts.
     last: Option<f32>,
+    /// The notes held for the instrument's clock.
+    chord: Vec<Held>,
+    /// The clock's next step, the frames until it, and the frames until the last step's keys are let go.
+    step: u32,
+    due: f64,
+    gate: Option<f64>,
+    /// The keys the clock holds.
+    own: Vec<u8>,
 }
 
 /// The most voices an instrument plays.
@@ -123,6 +169,35 @@ pub trait Sound: Send + 'static {
     }
     fn mode(&self, _c: &Ctx) -> Mode {
         Mode::Poly(32)
+    }
+    /// The pitch wheel's range, semitones.
+    fn bend(&self, _c: &Ctx) -> f32 {
+        2.0
+    }
+    /// The seconds step `index` of the instrument's own clock lasts (an arpeggiator, a sequencer); 0: it is off and
+    /// notes play as they come.
+    fn clock(&self, _c: &Ctx, _index: u32) -> f32 {
+        0.0
+    }
+    /// What step `index` plays while `held` (keys and velocities, the newest last) are held.
+    fn beat(&mut self, _c: &Ctx, _held: &[(u8, f32)], _index: u32) -> Beat {
+        Beat::REST
+    }
+    /// The clock starts on the song's next step, not with the first note.
+    fn waits(&self, _c: &Ctx) -> bool {
+        false
+    }
+    /// The clock goes on with notes that are let go, until the next ones.
+    fn holds(&self, _c: &Ctx) -> bool {
+        false
+    }
+    /// Only a note played while another is held slides.
+    fn slides_tied_only(&self, _c: &Ctx) -> bool {
+        false
+    }
+    /// Slides run at an even speed: [`Sound::glide`] is the time of an octave.
+    fn slides_evenly(&self, _c: &Ctx) -> bool {
+        false
     }
     /// Seconds a slide between two notes takes (0: none).
     fn glide(&self, _c: &Ctx) -> f32 {
@@ -155,7 +230,14 @@ impl<I: Instrument> Voices<I> {
             count: 0,
             tempo: 140.0,
             bend: 0.0,
+            wheel: 0.0,
+            beat: 0.0,
             last: None,
+            chord: Vec::with_capacity(128),
+            step: 0,
+            due: 0.0,
+            gate: None,
+            own: Vec::with_capacity(16),
         }
     }
 
@@ -164,11 +246,14 @@ impl<I: Instrument> Voices<I> {
         self.held.clear();
         self.ended.clear();
         self.last = None;
+        self.chord.clear();
+        self.own.clear();
+        (self.step, self.due, self.gate) = (0, 0.0, None);
         self.sound.reset();
     }
 
     pub fn has_voices(&self) -> bool {
-        !self.slots.is_empty()
+        !self.slots.is_empty() || !self.chord.is_empty()
     }
 
     pub fn sounding(&self) -> impl Iterator<Item = u8> + '_ {
@@ -180,21 +265,50 @@ impl<I: Instrument> Voices<I> {
     }
 
     fn end(ended: &mut Vec<(u8, Option<i32>)>, key: u8, id: Option<i32>) {
-        if ended.len() < ended.capacity() {
+        if ended.len() < ended.capacity() && id.is_none_or(|i| i >= OWN + 128) {
             ended.push((key, id));
         }
     }
 
     fn ctx<'a>(&self, v: &'a [i32]) -> Ctx<'a> {
-        Ctx { v, rate: self.rate, tempo: self.tempo, time: self.time }
+        Ctx { v, rate: self.rate, tempo: self.tempo, time: self.time, wheel: self.wheel, pitch: self.bend }
     }
 
     pub fn note_on(&mut self, key: u8, velocity: f32, id: Option<i32>, v: &[i32]) {
+        if self.sound.clock(&self.ctx(v), 0) > 0.0 {
+            // New notes after all are let go take a held chord's place.
+            if self.chord.iter().all(|h| h.gone) {
+                let first = self.chord.is_empty();
+                self.chord.clear();
+                if first {
+                    let c = self.ctx(v);
+                    let step = f64::from(self.sound.clock(&c, 0));
+                    let frames = step * f64::from(self.rate);
+                    let steps = self.beat * 60.0 / f64::from(self.tempo) / step;
+                    (self.step, self.due) = (0, if self.sound.waits(&c) { (steps.ceil() - steps) * frames } else { 0.0 });
+                }
+            }
+            if self.chord.len() == self.chord.capacity() {
+                let h = self.chord.remove(0);
+                if !h.gone {
+                    Self::end(&mut self.ended, h.key, h.id);
+                }
+            }
+            self.chord.push(Held { key, id, velocity, gone: false });
+            return;
+        }
+        self.start(key, velocity, id, v);
+    }
+
+    fn start(&mut self, key: u8, velocity: f32, id: Option<i32>, v: &[i32]) {
         let c = self.ctx(v);
+        let bend = self.bend * self.sound.bend(&c);
         let mode = self.sound.mode(&c);
         let slide = self.sound.glide(&c) > 0.0;
         self.count += 1;
-        let note = Note { key, velocity, pitch: f32::from(key) + self.bend, on: true };
+        let note = Note { key, velocity, pitch: f32::from(key) + bend, on: true };
+        let tied = self.slots.iter().any(|s| s.note.on);
+        let slide = slide && (tied || !self.sound.slides_tied_only(&c));
         let from = if slide { self.last.unwrap_or(f32::from(key)) } else { f32::from(key) };
         self.last = Some(f32::from(key));
         if let Mode::Poly(most) = mode {
@@ -209,7 +323,7 @@ impl<I: Instrument> Voices<I> {
                 let h = self.held.remove(0);
                 Self::end(&mut self.ended, h.key, h.id);
             }
-            self.held.push(Held { key, id, velocity });
+            self.held.push(Held { key, id, velocity, gone: false });
             // Voices of an earlier poly setting end.
             while self.slots.len() > 1 {
                 let s = self.slots.remove(0);
@@ -241,6 +355,86 @@ impl<I: Instrument> Voices<I> {
     }
 
     pub fn note_off(&mut self, key: u8, id: Option<i32>, v: &[i32]) {
+        if let Some(at) = self.chord.iter().rposition(|h| !h.gone && Self::matches(key, id, h.key, h.id)) {
+            Self::end(&mut self.ended, self.chord[at].key, self.chord[at].id);
+            if self.sound.holds(&self.ctx(v)) {
+                self.chord[at].gone = true;
+            } else {
+                self.chord.remove(at);
+            }
+            if self.chord.is_empty() {
+                self.let_go(v);
+            }
+            return;
+        }
+        self.stop(key, id, v);
+    }
+
+    /// The clock's keys are let go.
+    fn let_go(&mut self, v: &[i32]) {
+        self.gate = None;
+        while let Some(key) = self.own.pop() {
+            self.stop(key, Some(OWN + i32::from(key)), v);
+        }
+    }
+
+    /// Runs the clock to the present; the frames until it wants to be asked again.
+    fn tick(&mut self, v: &[i32]) -> usize {
+        if !self.sound.holds(&self.ctx(v)) && self.chord.iter().any(|h| h.gone) {
+            self.chord.retain(|h| !h.gone);
+            if self.chord.is_empty() {
+                self.let_go(v);
+            }
+        }
+        if self.chord.is_empty() {
+            return STEP;
+        }
+        if self.sound.clock(&self.ctx(v), self.step) <= 0.0 {
+            self.let_go(v);
+            return STEP;
+        }
+        if self.gate.is_some_and(|g| g < 0.5) {
+            self.let_go(v);
+        }
+        if self.due < 0.5 {
+            let mut held = [(0u8, 0.0f32); 32];
+            let n = self.chord.len().min(32);
+            for (to, h) in held.iter_mut().zip(&self.chord[self.chord.len() - n..]) {
+                *to = (h.key, h.velocity);
+            }
+            let c = self.ctx(v);
+            let frames = (f64::from(self.sound.clock(&c, self.step)) * f64::from(self.rate)).max(16.0);
+            let beat = self.sound.beat(&c, &held[..n], self.step);
+            // Keys of a step that lasts into this one are let go after the new ones start, so a mono voice ties them.
+            let before = std::mem::take(&mut self.own);
+            let mut own = [255u8; 16];
+            for (to, k) in own.iter_mut().zip(&before) {
+                *to = *k;
+            }
+            self.own = before;
+            self.own.clear();
+            let same = |k: u8| own.contains(&k) && beat.keys[..beat.count].iter().any(|b| b.0 == k);
+            for &(key, velocity) in &beat.keys[..beat.count] {
+                // A key that goes on in the next step is one long note.
+                if !same(key) {
+                    self.start(key, velocity, Some(OWN + i32::from(key)), v);
+                }
+                if !self.own.contains(&key) {
+                    self.own.push(key);
+                }
+            }
+            for key in own.into_iter().filter(|&k| k != 255 && !same(k)) {
+                self.stop(key, Some(OWN + i32::from(key)), v);
+            }
+            self.gate = (beat.count > 0 && beat.gate < 1.0).then_some((frames * f64::from(beat.gate)).max(16.0));
+            self.due += frames;
+            self.step = self.step.wrapping_add(1);
+        }
+        let next = self.gate.map_or(self.due, |g| g.min(self.due));
+        (next.round() as usize).clamp(1, STEP)
+    }
+
+    fn stop(&mut self, key: u8, id: Option<i32>, v: &[i32]) {
         let c = self.ctx(v);
         if !self.held.is_empty() {
             let Some(at) = self.held.iter().rposition(|h| Self::matches(key, id, h.key, h.id)) else { return };
@@ -278,6 +472,12 @@ impl<I: Instrument> Voices<I> {
     pub fn choke(&mut self, key: u8) {
         self.held.retain(|h| h.key != key);
         let ended = &mut self.ended;
+        self.chord.retain(|h| {
+            if h.key == key && !h.gone {
+                Self::end(ended, h.key, h.id);
+            }
+            h.key != key
+        });
         self.slots.retain(|s| {
             if s.note.key == key {
                 Self::end(ended, s.note.key, s.id);
@@ -288,6 +488,11 @@ impl<I: Instrument> Voices<I> {
 
     /// Every note is let go.
     pub fn all_off(&mut self) {
+        for h in self.chord.drain(..).filter(|h| !h.gone) {
+            Self::end(&mut self.ended, h.key, h.id);
+        }
+        self.own.clear();
+        self.gate = None;
         for h in self.held.drain(..) {
             // The sounding one ends with its voice.
             if !self.slots.iter().any(|s| s.id == h.id && s.note.key == h.key) {
@@ -321,17 +526,20 @@ impl<I: Instrument> Voices<I> {
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32], v: &[i32]) {
         let mut at = 0;
         while at < l.len() {
-            let n = STEP.min(l.len() - at);
+            let n = self.tick(v).min(l.len() - at);
             let c = self.ctx(v);
+            let bend = self.bend * self.sound.bend(&c);
             let (mut a, mut b) = ([0.0f32; STEP], [0.0f32; STEP]);
             let glide = self.sound.glide(&c);
             // Two thirds of the way in a third of the time.
             let near = if glide > 0.0 { 1.0 - (-3.0 * n as f32 / (glide * self.rate)).exp() } else { 1.0 };
+            let even = if glide > 0.0 && self.sound.slides_evenly(&c) { 12.0 * n as f32 / (glide * self.rate) } else { 0.0 };
             let mut k = 0;
             while k < self.slots.len() {
                 let s = &mut self.slots[k];
-                s.glide += (f32::from(s.note.key) - s.glide) * near;
-                s.note.pitch = s.glide + s.tuning + self.bend;
+                let way = f32::from(s.note.key) - s.glide;
+                s.glide += if even > 0.0 { way.clamp(-even, even) } else { way * near };
+                s.note.pitch = s.glide + s.tuning + bend;
                 let (mut x, mut y) = ([0.0f32; STEP], [0.0f32; STEP]);
                 let alive = self.sound.render(&mut s.voice, &s.note, &c, &mut x[..n], &mut y[..n]);
                 let (gl, gr) = ((1.0 - s.pan).min(1.0), (1.0 + s.pan).min(1.0));
@@ -355,6 +563,11 @@ impl<I: Instrument> Voices<I> {
                 l[at + i] += a[i];
                 r[at + i] += b[i];
             }
+            self.due -= n as f64;
+            if let Some(g) = &mut self.gate {
+                *g -= n as f64;
+            }
+            self.beat += n as f64 / f64::from(self.rate) * f64::from(self.tempo) / 60.0;
             self.time += n as u64;
             at += n;
         }

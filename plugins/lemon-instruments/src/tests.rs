@@ -65,7 +65,9 @@ fn holds<I: Instrument>() {
         }
     }
     let v = starts::<I>();
-    for key in [36, 60, 84] {
+    // A drum synth's pads are 16 keys, 44 settings each.
+    let drums = I::NAME == deep::drumhead::Drumhead::NAME;
+    for key in if drums { [36, 38, 50] } else { [36, 60, 84] } {
         let (l, r, ended) = play::<I>(&v, key, 0.5, 12.0);
         let p = peak(&l).max(peak(&r));
         println!("{} key {key}: peak {p:.3}", I::NAME);
@@ -77,7 +79,7 @@ fn holds<I: Instrument>() {
         for x in [I::defs()[k].range.0, I::defs()[k].range.1] {
             let mut v = v.clone();
             v[k] = x;
-            let (l, r, _) = play::<I>(&v, 48, 0.1, 0.1);
+            let (l, r, _) = play::<I>(&v, if drums { 36 + (k / 44).min(15) as u8 } else { 48 }, 0.1, 0.1);
             let p = peak(&l).max(peak(&r));
             assert!(p < 8.0, "{} {} {x}: {p}", I::NAME, I::defs()[k].id);
         }
@@ -134,6 +136,15 @@ every! {
     groove_holds: groove::Groove,
     harmonics_holds: harmonics::Harmonics,
     drums_holds: drums::Drums,
+    prism_holds: deep::prism::Prism,
+    strings_holds: deep::strings::Strings,
+    saw_holds: deep::saw::Saw,
+    matrix_holds: deep::matrix::Matrix,
+    morph_holds: deep::morph::Morph,
+    duo_holds: deep::duo::Duo,
+    drumhead_holds: deep::drumhead::Drumhead,
+    acid_holds: deep::acid::Acid,
+    six_holds: deep::six::Six,
 }
 
 /// PyFLP's sample kick reads as PyFLP says.

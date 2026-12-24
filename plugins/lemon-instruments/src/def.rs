@@ -101,7 +101,11 @@ pub fn text(d: &Def, v: i32) -> String {
         Unit::Cents(step) => format!("{:.2} semitones", x * f64::from(step) / 100.0),
         Unit::Time(f) => {
             let s = f(v);
-            if s < 0.99995 { format!("{:.1} ms", s * 1000.0) } else { format!("{s:.2} s") }
+            match s {
+                s if s < 0.99995 => format!("{:.1} ms", s * 1000.0),
+                s if s < 9.9995 => format!("{s:.3} s"),
+                s => format!("{s:.2} s"),
+            }
         }
         Unit::Hertz(f) => {
             let hz = f(v);
@@ -333,15 +337,20 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         cards[e].x1 = wide - SIDE;
     }
     y = low;
-    if let Some(t) = &page.text {
-        y += 28.0;
-        cards.push(Card { x0: SIDE, x1: wide - SIDE, y0: y, y1: y + 48.0, heading: t.heading });
-        controls.push(Control::Text { id: t.id, x0: SIDE + 8.0, y0: y + 8.0, x1: wide - SIDE - 8.0, y1: y + 28.0, show: t.show, edit: t.edit });
-        y += 48.0;
+    // The line of text stands on every page.
+    let top = y + 28.0;
+    let words = || {
+        page.text.as_ref().map(|t| {
+            let card = Card { x0: SIDE, x1: wide - SIDE, y0: top, y1: top + 48.0, heading: t.heading };
+            (card, Control::Text { id: t.id, x0: SIDE + 8.0, y0: top + 8.0, x1: wide - SIDE - 8.0, y1: top + 28.0, show: t.show, edit: t.edit })
+        })
+    };
+    if page.text.is_some() {
+        y = top + 48.0;
     }
     y += 8.0;
     if !pages.is_empty() {
-        assert!(page.secs[0].tab.is_some() && page.text.is_none(), "{}: every card on a page", page.name);
+        assert!(page.secs[0].tab.is_some(), "{}: every card on a page", page.name);
         let mut paged = vec![Control::Tabs { rect: Rect::new(SIDE, 8.0, wide - 2.0 * SIDE + 4.0, 22.0), names: Vec::leak(pages) }];
         let (mut all_cards, mut all_controls) = (cards.into_iter(), controls.into_iter());
         for (n, &(card, control)) in starts.iter().enumerate() {
@@ -349,8 +358,12 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
             paged.push(Control::Tab(n));
             paged.extend(all_cards.by_ref().take(end.0 - card).map(Control::Card));
             paged.extend(all_controls.by_ref().take(end.1 - control));
+            paged.extend(words().into_iter().flat_map(|(card, line)| [Control::Card(card), line]));
         }
         (cards, controls) = (Vec::new(), paged);
+    } else if let Some((card, line)) = words() {
+        cards.push(card);
+        controls.push(line);
     }
     Spec {
         name: page.name,
