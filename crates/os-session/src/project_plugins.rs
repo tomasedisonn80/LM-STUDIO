@@ -871,6 +871,9 @@ mod tests {
             true, // Lemon Multiband Compressor
             true, // Lemon Seven-Band EQ
             true, // Lemon Sweetener
+            true, // Lemon Squeeze
+            true, // Lemon Convolver
+            true, // Lemon Morph EQ
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

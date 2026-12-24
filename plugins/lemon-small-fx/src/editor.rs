@@ -111,6 +111,10 @@ type TextShow = fn(&[u8]) -> (String, String);
 type TextEdit = fn(&[u8], &str) -> Vec<u8>;
 type LinesShow = fn(&[u8]) -> String;
 
+/// The title of the dialog a [`crate::Control::File`] opens, and the files it lists.
+const OPEN: &str = "Open an audio file";
+const AUDIO: [&str; 8] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"];
+
 // ---------------------------------------------------------------------------------------------------------------
 // Laws (spec §4, as Lemon Delay's)
 
@@ -155,6 +159,8 @@ pub enum Act {
     TypeIn(String, f32, f32),
     /// Ask the host for an automation clip of parameter `index` (host link).
     Automate(usize),
+    /// The desktop's dialog for the file of a [`crate::Control::File`].
+    Browse(String),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -245,13 +251,35 @@ impl Logic {
         self.stroke = Some((id, rect, stroke));
     }
 
+    /// A click on a button: its description edits the state.
+    fn press(&mut self, id: &str) {
+        let act = self.spec.controls.iter().find_map(|c| match *c {
+            crate::Control::Button { id: i, act, .. } if i == id => Some(act),
+            _ => None,
+        });
+        let raw = self.params.raw_copy();
+        let values = self.params.settings(&raw);
+        if let Some(edited) = act.and_then(|f| f(&raw, &values[..self.spec.settings.len()])) {
+            self.raw().set_raw(edited);
+        }
+    }
+
+    /// A file dropped on the editor goes to its file field; whether it has one.
+    pub fn dropped(&mut self, path: &str) -> bool {
+        let id = self.spec.controls.iter().find_map(|c| matches!(c, crate::Control::File { .. }).then(|| c.id()));
+        if let Some(id) = id {
+            self.typed(id, path);
+        }
+        id.is_some()
+    }
+
     fn hit(&self, x: f32, y: f32) -> Option<(Target, os_ui::Rect)> {
         self.hits.iter().rev().find(|h| h.r.contains(x, y)).map(|h| (h.t.clone(), h.r))
     }
 
     fn hint_for(&self, t: Option<&Target>) -> String {
         match t {
-            Some(Target::Text(id)) => match self.text_control(id) {
+            Some(Target::Text(id) | Target::File(id)) => match self.text_control(id) {
                 Some((show, _)) => {
                     let mut name = id.clone();
                     name[..1].make_ascii_uppercase();
@@ -269,7 +297,7 @@ impl Logic {
     /// A text field's readers ([`crate::Control::Text`]).
     fn text_control(&self, id: &str) -> Option<(TextShow, TextEdit)> {
         self.spec.controls.iter().find_map(|c| match *c {
-            crate::Control::Text { id: i, show, edit, .. } if i == id => Some((show, edit)),
+            crate::Control::Text { id: i, show, edit, .. } | crate::Control::File { id: i, show, edit, .. } if i == id => Some((show, edit)),
             _ => None,
         })
     }
@@ -353,6 +381,11 @@ impl Logic {
             // A text field types its text in (it has no value to reset or automate).
             (Target::Text(_), Btn::Left | Btn::Right) => acts.push(Act::TypeIn(id, x, y)),
             (Target::Text(_), _) => {}
+            (Target::File(_), Btn::Left) => acts.push(Act::Browse(id)),
+            (Target::File(_), Btn::Right) => acts.push(Act::TypeIn(id, x, y)),
+            (Target::File(_), _) => {}
+            (Target::Button(_), Btn::Left) => self.press(&id),
+            (Target::Button(_), _) => {}
             (Target::TextLine(_, index), Btn::Left) => acts.push(Act::TypeIn(format!("{id}/{index}"), x, y)),
             (Target::TextLine(_, index), Btn::Right) => acts.push(Act::Menu(MenuReq::TextLine(id, *index), x, y)),
             (Target::TextScroll(_), Btn::Left) => {
@@ -424,7 +457,7 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_) | Target::Graph(_))) else { return vec![] };
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Button(_))) else { return vec![] };
         if let Target::TextLine(id, _) | Target::TextScroll(id) = &t {
             let end = self.last_scroll(id);
             self.view.text_scroll = self.view.text_scroll.min(end).saturating_add_signed(-notches.signum() as isize).min(end);
@@ -530,8 +563,7 @@ impl Logic {
         if let Some((_, edit)) = self.text_control(id) {
             let raw = edit(&self.params.raw_copy(), text);
             self.raw().set_raw(raw);
-            let t = Target::Text(id.into());
-            self.hint = self.hint_for(Some(&t));
+            self.hint = self.hint_for(Some(&Target::Text(id.into())));
             return;
         }
         let Some(k) = self.spec.index(id) else { return };
@@ -547,7 +579,7 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
-        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. })) {
+        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. })) {
             self.view.raw = self.params.raw_copy();
         }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
@@ -576,6 +608,8 @@ mod win32 {
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -672,6 +706,9 @@ mod win32 {
                 Box::into_raw(win) as *const c_void,
             );
             slot.store(hwnd as isize, Ordering::Release);
+            if spec.controls.iter().any(|c| matches!(c, crate::Control::File { .. })) {
+                DragAcceptFiles(hwnd, 1);
+            }
             // About 33 checks a second (edits the host confirms, the hint).
             SetTimer(hwnd, TIMER, 30, None);
             Handle(hwnd as isize, slot, shared)
@@ -783,6 +820,16 @@ mod win32 {
                     w.run(acts);
                     0
                 }
+                WM_DROPFILES => {
+                    let drop = wp as HDROP;
+                    let mut buf = vec![0u16; 1024];
+                    let n = DragQueryFileW(drop, 0, buf.as_mut_ptr(), buf.len() as u32) as usize;
+                    DragFinish(drop);
+                    if n > 0 && w.logic.dropped(&String::from_utf16_lossy(&buf[..n])) {
+                        w.invalidate();
+                    }
+                    0
+                }
                 WM_DESTROY => {
                     KillTimer(hwnd, TIMER);
                     w.lock.unlock();
@@ -848,6 +895,12 @@ mod win32 {
                     Act::Automate(i) => {
                         os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
                     }
+                    Act::Browse(id) => {
+                        if let Some(path) = file_dialog(self.hwnd) {
+                            self.logic.typed(&id, &path);
+                        }
+                        repaint = true;
+                    }
                 }
             }
             if repaint {
@@ -888,6 +941,33 @@ mod win32 {
             pw::blit(hdc, &self.buf, self.size.0, self.size.1);
             pw::end_paint(self.hwnd, &ps);
         }
+    }
+
+    /// The open dialog; `None` when cancelled or in tests that allow no modal loops.
+    fn file_dialog(owner: HWND) -> Option<String> {
+        if os_plugkit::no_modal() {
+            return None;
+        }
+        let mut file = vec![0u16; 1024];
+        let kinds = super::AUDIO.map(|e| format!("*.{e}")).join(";");
+        let filter: Vec<u16> = format!("Audio files\0{kinds}\0All files\0*.*\0\0").encode_utf16().collect();
+        let title = pw::wide(super::OPEN);
+        // SAFETY: the texts and the buffer outlive the call.
+        unsafe {
+            let mut ofn: OPENFILENAMEW = std::mem::zeroed();
+            ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+            ofn.hwndOwner = owner;
+            ofn.lpstrFilter = filter.as_ptr();
+            ofn.lpstrFile = file.as_mut_ptr();
+            ofn.nMaxFile = file.len() as u32;
+            ofn.lpstrTitle = title.as_ptr();
+            ofn.Flags = OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST;
+            if GetOpenFileNameW(&mut ofn) == 0 {
+                return None;
+            }
+        }
+        let end = file.iter().position(|&c| c == 0).unwrap_or(file.len());
+        Some(String::from_utf16_lossy(&file[..end]))
     }
 }
 
@@ -958,6 +1038,10 @@ mod gui {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(spec, params, shared, Some(ctx));
             let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            #[cfg(target_os = "macos")]
+            if spec.controls.iter().any(|c| matches!(c, crate::Control::File { .. })) {
+                ed.win.accept_files();
+            }
             ed.run();
         });
         if thread.is_none() {
@@ -1009,7 +1093,8 @@ mod gui {
                         let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
-                    Input::Key { .. } | Input::Drop { .. } => {}
+                    Input::Drop { path } => self.dirty |= self.logic.dropped(&path),
+                    Input::Key { .. } => {}
                 }
                 if self.dirty && self.win.idle() {
                     self.paint();
@@ -1069,6 +1154,12 @@ mod gui {
                     Act::Automate(i) => {
                         self.link.to_host(Cmd::Automate, i as isize);
                     }
+                    Act::Browse(id) => {
+                        if let Some(path) = file_dialog(&self.win) {
+                            self.logic.typed(&id, &path);
+                        }
+                        self.dirty = true;
+                    }
                 }
             }
         }
@@ -1080,6 +1171,15 @@ mod gui {
             self.canvas.copy_to_xrgb(&mut self.buf);
             self.win.blit(&self.buf, self.size.0, self.size.1);
         }
+    }
+
+    /// The desktop's open dialog (through its portal on Linux; on macOS AppKit's).
+    fn file_dialog(win: &Window) -> Option<String> {
+        if os_plugkit::no_modal() {
+            return None;
+        }
+        let path = win.dialog(|| rfd::FileDialog::new().set_title(super::OPEN).add_filter("Audio files", &super::AUDIO).pick_file());
+        path.flatten().map(|p| p.to_string_lossy().into_owned())
     }
 }
 
@@ -1492,7 +1592,7 @@ mod tests {
             }
             pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
         };
-        let settings: [(&Spec, &str, &[(&str, i32)]); 22] = [
+        let settings: [(&Spec, &str, &[(&str, i32)]); 25] = [
             (soft_clipper::SPEC, "soft_clipper", &[("threshold", 64), ("post", 150)]),
             (fast_distortion::SPEC, "fast_distortion", &[("pre", 192), ("threshold", 3), ("type", 1), ("mix", 100), ("post", 110)]),
             (balance::SPEC, "balance", &[("balance", -70), ("volume", 220)]),
@@ -1519,6 +1619,9 @@ mod tests {
             (crate::multiband::SPEC, "multiband", &[("low_threshold", 30000), ("low_ratio", 50000), ("low_gain", 40000), ("mid_state", 2), ("filter", 1)]),
             (crate::seven_band::SPEC, "seven_band", &[("level1", 600), ("level4", -900), ("type6", 4), ("type7", 1), ("main", 200)]),
             (crate::sweetener::SPEC, "sweetener", &[("mode", 3), ("amount", 1000)]),
+            (crate::squeeze::SPEC, "squeeze", &[("squarize", 900), ("preserve", 150), ("relation", 1), ("freq", 700)]),
+            (crate::convolver::SPEC, "convolver", &[("wet", 700), ("in_separation", 400), ("stretch", -300)]),
+            (crate::morph_eq::SPEC, "morph_eq", &[("show", 1), ("bank", 0), ("mix", -400), ("tool", 2)]),
         ];
         for (spec, name, values) in settings {
             let mut l = logic(spec);

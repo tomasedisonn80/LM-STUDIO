@@ -67,6 +67,10 @@ pub enum Target {
     TextScroll(String),
     /// A graph drawn on with the mouse.
     Graph(String),
+    /// A button that changes the saved state.
+    Button(String),
+    /// A file's field (a click opens the file dialog).
+    File(String),
     /// The wordmark (the About menu).
     Logo,
 }
@@ -75,7 +79,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Button(id) | Target::File(id) => id,
             Target::Logo => "",
         }
     }
@@ -151,7 +155,19 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             Control::Tile { id, x0, y0, x1, y1, caption } => tile(&mut ui, id, Rect::span(x0, x1, y0, y1), caption),
             Control::Text { id, x0, y0, x1, y1, show, .. } => {
                 let (text, status) = show(&st.raw);
-                text_field(&mut ui, id, Rect::span(x0, x1, y0, y1), &text, &status);
+                text_field(&mut ui, Target::Text(id.into()), Rect::span(x0, x1, y0, y1), &text, &status);
+            }
+            Control::File { id, x0, y0, x1, y1, show, .. } => {
+                let (text, status) = show(&st.raw);
+                text_field(&mut ui, Target::File(id.into()), Rect::span(x0, x1, y0, y1), &text, &status);
+            }
+            Control::Button { id, rect, caption, on, .. } => {
+                let target = Target::Button(id.into());
+                let state = State { on: on(&st.raw), ..ui.state(rect, &target) };
+                let ink = lemon::plug_button(ui.c, rect, 5.0, state);
+                let lh = ui.c.line_height(LABEL);
+                ui.c.text_center(LABEL, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
+                ui.hit(rect, target);
             }
             Control::TextLines { id, rect, show, .. } => {
                 let text = show(&st.raw);
@@ -367,8 +383,7 @@ fn tile(ui: &mut Ui, id: &str, r: Rect, caption: &str) {
 
 /// A text field: the text in a field (clipped at its right end), the status under it in the caption's grey. A click
 /// types the text in.
-fn text_field(ui: &mut Ui, id: &str, r: Rect, text: &str, status: &str) {
-    let target = Target::Text(id.into());
+fn text_field(ui: &mut Ui, target: Target, r: Rect, text: &str, status: &str) {
     let st = ui.state(r, &target);
     lemon::field(ui.c, r, st);
     let vh = ui.c.line_height(VALUE);
@@ -541,6 +556,10 @@ pub fn hint(spec: &Spec, t: &Target, m: &dyn Model) -> String {
         Target::Logo => spec.name.into(),
         Target::Graph(id) => spec.controls.iter().find_map(|c| match c {
             Control::Graph { id: i, help, .. } if i == id => Some((*help).into()),
+            _ => None,
+        }).unwrap_or_default(),
+        Target::Button(id) => spec.controls.iter().find_map(|c| match c {
+            Control::Button { id: i, help, .. } if i == id => Some((*help).into()),
             _ => None,
         }).unwrap_or_default(),
         t => format!("{}: {}", name(spec, t.id()), m.text(t.id())),

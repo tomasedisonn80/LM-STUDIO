@@ -605,6 +605,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   [Lemon Step Repeat](plugins/lemon-step-repeat.md) repeats or reverses the previous beat division using a 16-step pattern.
   [Nine mix effects](plugins/mix-effects.md) play the FL slots of Fruity Compressor, Delay 2, Send, WaveShaper, Blood
   Overdrive, PanOMatic, Multiband Compressor, Parametric EQ and Soundgoodizer.
+  Lemon Squeeze, Lemon Convolver and Lemon Morph EQ work like Fruity Squeeze, Fruity Convolver and EQUO, but do not read
+  their settings from FL projects.
   [Lemon Vocal Harmony](plugins/lemon-vocal-harmony.md) provides monophonic key and scale correction plus pitched harmony.
 - Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts

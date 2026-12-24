@@ -23,12 +23,14 @@ pub mod auto_pan;
 pub mod balance;
 pub mod chorus;
 pub mod compressor;
+pub mod convolver;
 #[cfg(feature = "editor")]
 pub mod editor;
 pub mod fast_distortion;
 pub mod filter;
 pub mod flanger;
 pub mod formula_controller;
+pub mod morph_eq;
 pub mod multiband;
 pub mod overdrive;
 pub mod params;
@@ -38,6 +40,7 @@ mod planar;
 pub mod send;
 pub mod seven_band;
 pub mod soft_clipper;
+pub mod squeeze;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
 pub mod step_gate;
@@ -108,6 +111,11 @@ pub enum Control {
     /// pointer (as in [`Stroke`]) while it is over the graph; `edit` gives the saved state after a stroke, `None` when
     /// it changes nothing. `help` is the hint.
     Graph { id: &'static str, rect: Rect, help: &'static str, draw: GraphDraw, edit: GraphEdit },
+    /// A button that changes the saved state: `act` gives the new one, `on` says whether it is lit. `help` is the hint.
+    Button { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, on: fn(&[u8]) -> bool, act: fn(&[u8], &[i32]) -> Option<Vec<u8>> },
+    /// As [`Control::Text`], for the path of an audio file: a click opens the desktop's file dialog, and a file dropped
+    /// on the editor goes here.
+    File { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, show: fn(&[u8]) -> (String, String), edit: fn(&[u8], &str) -> Vec<u8> },
 }
 
 pub type GraphDraw = fn(&mut Canvas, Rect, &[u8], &[i32], Option<(f32, f32)>);
@@ -136,7 +144,9 @@ impl Control {
             | Control::Tile { id, .. }
             | Control::Text { id, .. }
             | Control::TextLines { id, .. }
-            | Control::Graph { id, .. } => id,
+            | Control::Graph { id, .. }
+            | Control::Button { id, .. }
+            | Control::File { id, .. } => id,
         }
     }
 }
@@ -435,7 +445,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 24] = [
+    pub const SPECS: [&Spec; 27] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -460,6 +470,9 @@ mod tests {
         multiband::SPEC,
         seven_band::SPEC,
         sweetener::SPEC,
+        squeeze::SPEC,
+        convolver::SPEC,
+        morph_eq::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -505,6 +518,9 @@ mod tests {
             <multiband::LemonMultibandCompressor as ClapPlugin>::CLAP_ID,
             <seven_band::LemonSevenBandEq as ClapPlugin>::CLAP_ID,
             <sweetener::LemonSweetener as ClapPlugin>::CLAP_ID,
+            <squeeze::LemonSqueeze as ClapPlugin>::CLAP_ID,
+            <convolver::LemonConvolver as ClapPlugin>::CLAP_ID,
+            <morph_eq::LemonMorphEq as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -528,6 +544,9 @@ mod tests {
             <multiband::LemonMultibandCompressor as Vst3Plugin>::VST3_CLASS_ID,
             <seven_band::LemonSevenBandEq as Vst3Plugin>::VST3_CLASS_ID,
             <sweetener::LemonSweetener as Vst3Plugin>::VST3_CLASS_ID,
+            <squeeze::LemonSqueeze as Vst3Plugin>::VST3_CLASS_ID,
+            <convolver::LemonConvolver as Vst3Plugin>::VST3_CLASS_ID,
+            <morph_eq::LemonMorphEq as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

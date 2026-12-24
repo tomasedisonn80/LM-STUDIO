@@ -130,6 +130,17 @@ pub(crate) fn parse_hz(s: &str) -> Option<f64> {
     Some(if s.to_ascii_lowercase().contains('k') { x * 1000.0 } else { x })
 }
 
+/// Draws the line between two places of a graph over evenly spread values: every value from the one nearest the first
+/// place to the one nearest the second gets `of` its height.
+pub(crate) fn draw_line(values: &mut [i16], from: (f32, f32), to: (f32, f32), of: impl Fn(f32) -> i16) {
+    let at = |x: f32| (x * (values.len() - 1) as f32).round() as usize;
+    let (a, b) = (at(from.0), at(to.0));
+    for k in a.min(b)..=a.max(b) {
+        let t = if a == b { 1.0 } else { (k as f32 - a as f32) / (b as f32 - a as f32) };
+        values[k] = of(from.1 + (to.1 - from.1) * t);
+    }
+}
+
 /// What a plugin of one of these effects is, and its place among the built-in ones.
 macro_rules! kind {
     ($plugin:ident, $kind:ident, $id:literal, $class:literal, [$($feature:ident),*], $vst:ident $(, $item:item)*) => {
