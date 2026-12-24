@@ -105,6 +105,18 @@ impl Zone {
         }
     }
 
+    /// All of a recording, at key 60.
+    pub fn whole(sample: Arc<Sample>) -> Zone {
+        Zone::of(sample, 60.0)
+    }
+
+    /// The recording between its frames.
+    pub fn at(&self, at: f64) -> (f32, f32) {
+        let (i, t) = (at.max(0.0) as usize, at.max(0.0).fract() as f32);
+        let (p0, p1, p2, p3) = (self.frame(i.saturating_sub(1)), self.frame(i), self.frame(i + 1), self.frame(i + 2));
+        (curve(t, p0.0, p1.0, p2.0, p3.0), curve(t, p0.1, p1.1, p2.1, p3.1))
+    }
+
     fn frame(&self, i: usize) -> (f32, f32) {
         if i >= self.end {
             return (0.0, 0.0);
@@ -121,6 +133,11 @@ impl Zone {
     fn loops(&self) -> bool {
         self.repeat.1 > self.repeat.0 + 1 && self.repeat.1 <= self.end
     }
+}
+
+/// The curve between two samples `b` and `c`, with one more on each side.
+fn curve(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
+    b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
 }
 
 /// A sampled instrument.
@@ -582,9 +599,8 @@ impl Play {
                 z.frame(z.start + j.max(0) as usize)
             };
             let (p0, p1, p2, p3) = (frame(-1), frame(0), frame(1), frame(2));
-            let curve = |a: f32, b: f32, c: f32, d: f32| b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
-            *x += curve(p0.0, p1.0, p2.0, p3.0) * gl;
-            *y += curve(p0.1, p1.1, p2.1, p3.1) * gr;
+            *x += curve(t, p0.0, p1.0, p2.0, p3.0) * gl;
+            *y += curve(t, p0.1, p1.1, p2.1, p3.1) * gr;
             if self.back {
                 self.at -= step;
                 if self.at <= a {

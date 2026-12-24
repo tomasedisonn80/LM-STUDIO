@@ -384,9 +384,9 @@ impl Sound for Synth {
         }
     }
 
-    /// The samples of the sound whose number the text is.
+    /// The samples of the sound whose number is on the first line.
     fn load(text: &str) -> Option<Arc<Bank>> {
-        Bank::starter(PRESETS.get(text.parse().unwrap_or(0))?.sampled?)
+        Bank::starter(PRESETS.get(text.lines().next().unwrap_or("").parse().unwrap_or(0))?.sampled?)
     }
 
     fn take(&mut self, bank: Option<Arc<Arc<Bank>>>) -> Option<Arc<Arc<Bank>>> {

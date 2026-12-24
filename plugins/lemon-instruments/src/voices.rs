@@ -163,6 +163,10 @@ pub trait Sound: Send + 'static {
     fn load(_text: &str) -> Option<Self::Bank> {
         None
     }
+    /// As [`Self::load`], with the bytes the project file holds for the plugin ([`Instrument::READS_FILE`]).
+    fn load_from(text: &str, _file: &[u8]) -> Option<Self::Bank> {
+        Self::load(text)
+    }
     /// Plays `bank` from now on; gives the one before back, to be dropped elsewhere.
     fn take(&mut self, _bank: Option<Arc<Self::Bank>>) -> Option<Arc<Self::Bank>> {
         None

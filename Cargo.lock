@@ -2674,9 +2674,11 @@ dependencies = [
 name = "lemon-instruments"
 version = "0.0.1"
 dependencies = [
+ "lemon-slicer",
  "lemon-small-fx",
  "lemon-soundfont",
  "nih_plug",
+ "os-dsp",
  "os-engine",
  "os-library",
  "os-plugkit",

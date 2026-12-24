@@ -72,7 +72,9 @@ fn holds<I: Instrument>() {
     let v = starts::<I>();
     // A drum synth's pads are 16 keys, 44 settings each.
     let drums = I::NAME == deep::drumhead::Drumhead::NAME;
-    for key in if drums { [36, 38, 50] } else { [36, 60, 84] } {
+    // A loop's slices start at key 60.
+    let slices = I::NAME == chop::Chop::NAME;
+    for key in if drums { [36, 38, 50] } else if slices { [60, 64, 70] } else { [36, 60, 84] } {
         let (l, r, ended) = play::<I>(&v, key, 0.5, 12.0);
         let p = peak(&l).max(peak(&r));
         println!("{} key {key}: peak {p:.3}", I::NAME);
@@ -143,6 +145,7 @@ every! {
     drums_holds: drums::Drums,
     zones_holds: zones::Zones,
     flow_holds: flow::Flow,
+    chop_holds: chop::Chop,
     prism_holds: deep::prism::Prism,
     strings_holds: deep::strings::Strings,
     saw_holds: deep::saw::Saw,
@@ -235,7 +238,12 @@ fn words_are_found_one_and_two_bytes_wide() {
     b.extend([0, 0]);
     b.extend("Strings".encode_utf16().flat_map(u16::to_le_bytes));
     b.push(9);
+    // A path after its length, 36, which reads as `$`.
+    b.extend([0, 36]);
+    b.extend(br"C:\Sounds\Orchestra\Slow Strings.wav");
+    b.push(0);
     let w = state::words(&b);
+    assert!(w.contains(&r"C:\Sounds\Orchestra\Slow Strings.wav".into()), "{w:?}");
     assert!(w.contains(&"Grand".into()) && w.contains(&"Strings".into()), "{w:?}");
 }
 

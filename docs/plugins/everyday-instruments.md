@@ -15,6 +15,7 @@ added from the channel rack's plugin picker.
 | Lemon Drum Synth | DrumSynth Live | Not read: plays its own kit of sixteen drums, repeated along the keyboard |
 | Lemon Zones | DirectWave, DirectWave Player | Not read, but the recordings the channel names are played where they are on this computer |
 | Lemon Flow | FLEX | Not read: picks one of its own forty sounds by the names in the channel's data |
+| Lemon Chop | Slicex | The loop and its slice markers are read; the other settings are not |
 
 ## What to expect
 
@@ -55,6 +56,22 @@ space and air), and an edit page with FLEX's panels: pitch, filter, envelopes, m
 FLEX's packs are Image-Line's and can't be read, so a FLEX channel does not sound as it did. If its data names a preset
 such as "Deep Reese", a sound of that kind plays; otherwise the piano does. The macros
 are not the ones the FLEX preset had. There is no pack store, no search and no arpeggiator.
+
+## Lemon Chop and Slicex
+
+Lemon Chop cuts a loop into slices, one to a key from C5 up, and moves their level, filter, speed, pan and start with an
+envelope, an LFO, velocity, chance and two modulation knobs. Slices come from the file's own markers, from the beats
+found in it, or from equal parts.
+
+- **A Slicex channel** plays the loop Slicex keeps in the project, or the file it names where that is on this computer.
+  The file's markers are its slices; without markers Lemon Chop finds the beats. This follows the public description of
+  the start of Slicex's data and has not been tried on a project saved by FL Studio.
+- **When the loop is nowhere to be found**, the channel stays silent and is listed as missing. **Recover Slicex...** in
+  that message still copies its notes to Lemon Slicer with a loop you choose.
+- **Not read:** Slicex's master knobs (their place is known, their scale is not), its articulators and curves, and the
+  keys given to slices.
+- **Not here yet:** the second deck and its layers and crossfades, settings for each slice, drawn envelopes, time
+  stretching, and sending the slices to the piano roll (Lemon Slicer does that).
 
 ## Where this comes from
 

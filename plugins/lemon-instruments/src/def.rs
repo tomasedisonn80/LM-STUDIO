@@ -290,7 +290,7 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         let mut taken = vec![false; cols * s.rows];
         // The tall ones first: they need a whole column.
         for high in [true, false] {
-            for (cell, spot) in cells.iter().zip(&mut spots).filter(|(cell, _)| tall(cell) == high) {
+            for (_, spot) in cells.iter().zip(&mut spots).filter(|(cell, _)| tall(cell) == high) {
                 let at = taken.iter().position(|t| !t).expect("a place for every setting");
                 *spot = (at % cols, at / cols);
                 for row in if high { 0..s.rows } else { spot.1..spot.1 + 1 } {

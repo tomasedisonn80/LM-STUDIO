@@ -1083,6 +1083,11 @@ pub fn load(path: &Path) -> Result<Sample, SampleError> {
     load_inner(path, DecodeLimit::Unbounded)
 }
 
+/// Decodes a file already read, such as one kept inside a project; `ext` is its kind.
+pub fn from_bytes(bytes: Vec<u8>, ext: Option<&str>) -> Result<Sample, String> {
+    decode(bytes, ext, DecodeLimit::Unbounded)
+}
+
 /// Decode a file in full, rejecting it before PCM buffers grow beyond `max_frames`.
 pub fn load_bounded(path: &Path, max_frames: usize) -> Result<Sample, SampleError> {
     load_inner(path, DecodeLimit::Frames(max_frames))

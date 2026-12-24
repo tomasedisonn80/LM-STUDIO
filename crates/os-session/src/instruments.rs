@@ -46,7 +46,7 @@ pub fn plays_channel(proj: &Project, key: usize, d: &Descriptor) -> bool {
 
 /// The plugin state an instrument starts from for a file's plugin `name` with state `raw`.
 pub fn imported(name: &str, raw: &[u8]) -> Option<(&'static str, Vec<u8>)> {
-    for_file(name).map(|e| (e.name, (e.plugin_state_from_fl)(raw)))
+    for_file(name).filter(|e| (e.plays)(raw)).map(|e| (e.name, (e.plugin_state_from_fl)(raw)))
 }
 
 impl Plugins {
@@ -82,6 +82,8 @@ pub fn sync_instruments(s: &mut crate::session::Session) {
     let rows: Vec<(usize, &'static Entry)> = (0..s.project.channels.len())
         .filter_map(|r| Some((r, of_channel(&s.project.channels[r])?)))
         .filter(|&(r, _)| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+        // One whose file lacks what it plays stays a missing plugin (Slicex without its loop).
+        .filter(|&(r, e)| (e.plays)(s.project.channels[r].plugin_state.as_deref().unwrap_or_default()))
         .collect();
     if rows.is_empty() {
         return;
@@ -154,6 +156,12 @@ mod tests {
             for file in entry.file_names {
                 let state = if entry.layout_known {
                     (entry.fl_from_plugin_state)(&(entry.plugin_state_from_fl)(&[])).unwrap()
+                } else if !(entry.plays)(&[]) {
+                    // A loop slicer plays the loop its state names.
+                    let wave = dir.path().join("Loop.wav");
+                    let tone: Vec<f32> = (0..96000).map(|i| (i as f32 * 0.02).sin() * 0.5).collect();
+                    os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wave).unwrap(), 48000, &tone).unwrap();
+                    [b"\x02\0\0\0", wave.to_str().unwrap().as_bytes(), b"\0\x07"].concat()
                 } else {
                     b"\x02\0\0\0some state\0\x07".to_vec()
                 };

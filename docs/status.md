@@ -626,6 +626,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   analyze a single-cycle audio file and export the operator waveform as WAV.
 - [Everyday instruments](plugins/everyday-instruments.md): Lemon Kick, Lemon Bass, Lemon Keys and Lemon Analog play the
   FL channels of Fruit Kick, BooBass, FL Keys and SimSynth, with their settings read and written back.
+  Lemon Mini, Groove, Harmonics, Drum Synth, Zones, Flow and Chop play those of MiniSynth, GMS, Harmless, DrumSynth Live,
+  DirectWave, FLEX and Slicex: DirectWave's and Slicex's recordings are played where they are found, the others play
+  sounds of their own.
 - [Synthesizers that play FL Studio's](plugins/deep-synths.md): Lemon Prism, String, Saw, Matrix, Morph, Duo, Drumhead,
   Acid and Six play the FL channels of Harmor, Sakura, Sawer, Toxic Biohazard, Morphine, PoiZone, Drumaxx, Transistor
   Bass and Kepler. Only Kepler's settings are read; the others keep the file's settings but play sounds of their own.
@@ -639,7 +642,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   end), and dumps the slices to the piano roll as notes. A project's Fruity Slicer channels play and open in it and
   are saved back byte for byte; a loop newly loaded and sliced in it opens in the original too. The editor supports
   loop stretch, alternate dump sequences and Auto dump on timing edits. [Two source decks](plugins/lemon-slicer-sources.md)
-  provide independent audio and slice markers with separate note ranges. For a missing Slicex channel, **Recover Slicex…**
+  provide independent audio and slice markers with separate note ranges. For a Slicex channel whose loop is missing, **Recover Slicex…**
   copies playable notes and mixer routing into Lemon Slicer from a WAV with matching cue markers. The original Slicex
   state stays in its own muted channel. One Undo reverses the recovery.
 - Lemon Limiter (Fruity Limiter: limiter, compressor and noise gate), Lemon Reverb (Fruity Reeverb 2) and Lemon

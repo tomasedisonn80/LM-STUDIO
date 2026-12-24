@@ -44,6 +44,12 @@ pub fn text(b: &[u8], n: usize) -> &str {
     b.get(4 * n + 4..).and_then(|r| r.get(..len)).and_then(|t| std::str::from_utf8(t).ok()).unwrap_or("")
 }
 
+/// The file's own bytes in a block of `n` settings, without copying them.
+pub fn original(b: &[u8], n: usize) -> &[u8] {
+    let len = int(b, 4 * n).unwrap_or(0).max(0) as usize;
+    b.get((4 * n + 4).saturating_add(len)..).unwrap_or_default()
+}
+
 /// The block with another text.
 pub fn with_text(b: &[u8], n: usize, text: &str) -> Vec<u8> {
     match Block::read(b, n) {
@@ -114,6 +120,13 @@ fn split(b: &[u8]) -> (&[u8], Option<(Vec<i32>, String)>) {
 pub fn words(b: &[u8]) -> Vec<String> {
     let mut out = Vec::new();
     let printable = |c: u8| (0x20..0x7f).contains(&c);
+    // A length before the text can look like its first letter.
+    let mut add = |run: &str| {
+        let run = if run.bytes().next().is_some_and(|c| usize::from(c) == run.len() - 1) { &run[1..] } else { run };
+        if run.trim().len() >= 4 {
+            out.push(run.trim().to_string());
+        }
+    };
     for step in [1usize, 2] {
         for shift in 0..step {
             let mut run = String::new();
@@ -121,15 +134,11 @@ pub fn words(b: &[u8]) -> Vec<String> {
                 if printable(b[at]) && (step == 1 || b.get(at + 1) == Some(&0)) {
                     run.push(b[at] as char);
                 } else {
-                    if run.trim().len() >= 4 {
-                        out.push(run.trim().to_string());
-                    }
+                    add(&run);
                     run.clear();
                 }
             }
-            if run.trim().len() >= 4 {
-                out.push(run.trim().to_string());
-            }
+            add(&run);
         }
     }
     out

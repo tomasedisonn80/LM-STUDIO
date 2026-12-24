@@ -14,6 +14,7 @@
 pub mod analog;
 pub mod bank;
 pub mod bass;
+pub mod chop;
 pub mod deep;
 pub mod def;
 pub mod drums;
@@ -56,6 +57,12 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     const FILE_NAMES: &'static [&'static str];
     /// Whether the layout of the file's state is public: then [`Self::read`] and [`Self::write`] convert it.
     const LAYOUT_KNOWN: bool = false;
+    /// Whether samples are loaded out of the file's state ([`Sound::load_from`]).
+    const READS_FILE: bool = false;
+    /// Whether a channel with this block can be played; one that can't stays listed as missing.
+    fn plays(_raw: &[u8]) -> bool {
+        true
+    }
 
     fn defs() -> &'static [Def];
     fn spec() -> &'static Spec;
@@ -71,7 +78,7 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     /// Settings, and the text, that suit the words found in a state with no public layout.
     fn guess(_words: &[String], _v: &mut [i32], _text: &mut String) {}
     /// What the settings say about the samples to load, beside the text: another value loads again, and
-    /// [`Sound::load`] gets it as its text when it is not 0.
+    /// [`Sound::load`] gets it on a line before the text when it is not 0.
     fn choice(_v: &[i32]) -> i32 {
         0
     }
@@ -102,6 +109,14 @@ pub struct Player<I: Instrument> {
 
 /// Loads the bank a text names, off the audio thread.
 pub struct Load(String);
+
+/// The samples `text` names; `raw` is the saved state.
+fn load<I: Instrument>(text: &str, raw: &[u8]) -> Option<<I::Sound as Sound>::Bank> {
+    if I::READS_FILE {
+        return I::Sound::load_from(text, state::original(raw, I::defs().len()));
+    }
+    I::Sound::load(text)
+}
 
 impl<I: Instrument> Default for Player<I> {
     fn default() -> Self {
@@ -135,7 +150,7 @@ impl<I: Instrument> Player<I> {
 
     /// The name of the samples to load.
     fn wanted(&self) -> String {
-        if self.choice == 0 { self.text.clone() } else { self.choice.to_string() }
+        if self.choice == 0 { self.text.clone() } else { format!("{}\n{}", self.choice, self.text) }
     }
 
     fn take_bank(&mut self) {
@@ -176,8 +191,9 @@ impl<I: Instrument> Plugin for Player<I> {
 
     fn task_executor(&mut self) -> TaskExecutor<Self> {
         let shared = self.shared.clone();
+        let params = self.params.clone();
         Box::new(move |Load(text)| {
-            let bank = I::Sound::load(&text).map(Arc::new);
+            let bank = load::<I>(&text, &params.raw_copy()).map(Arc::new);
             if let Ok(mut b) = shared.bank.lock() {
                 *b = bank;
                 shared.fresh.store(true, Ordering::Release);
@@ -198,7 +214,7 @@ impl<I: Instrument> Plugin for Player<I> {
         self.text = state::text(&self.raw, I::defs().len()).to_string();
         // A restored state's samples are loaded here, where waiting is allowed.
         self.choice = I::choice(&self.params.settings(&self.raw)[..I::defs().len()]);
-        voices.sound.take(I::Sound::load(&self.wanted()).map(Arc::new));
+        voices.sound.take(load::<I>(&self.wanted(), &self.raw).map(Arc::new));
         self.voices = Some(voices);
         true
     }
@@ -333,6 +349,8 @@ pub struct Entry {
     /// could be given).
     pub plugin_state_from_fl: fn(&[u8]) -> Vec<u8>,
     pub fl_from_plugin_state: fn(&[u8]) -> Option<Vec<u8>>,
+    /// Whether a file's state holds what the instrument needs to play the channel ([`Instrument::plays`]).
+    pub plays: fn(&[u8]) -> bool,
     pub spec: fn() -> &'static Spec,
 }
 
@@ -344,12 +362,13 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
         linked,
         plugin_state_from_fl: |fl| params::plugin_state_from_fl(I::spec(), &state::from_fl::<I>(fl)),
         fl_from_plugin_state: |blob| state::to_fl::<I>(&params::fl_from_plugin_state(I::spec(), blob)?),
+        plays: |fl| I::plays(&state::from_fl::<I>(fl)),
         spec: I::spec,
     }
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 19] = [
+pub static ALL: [Entry; 20] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
@@ -360,6 +379,7 @@ pub static ALL: [Entry; 19] = [
     entry::<drums::Drums>(&drums::LINKED_PLUGIN),
     entry::<zones::Zones>(&zones::LINKED_PLUGIN),
     entry::<flow::Flow>(&flow::LINKED_PLUGIN),
+    entry::<chop::Chop>(&chop::LINKED_PLUGIN),
     entry::<deep::prism::Prism>(&deep::prism::LINKED_PLUGIN),
     entry::<deep::strings::Strings>(&deep::strings::LINKED_PLUGIN),
     entry::<deep::saw::Saw>(&deep::saw::LINKED_PLUGIN),

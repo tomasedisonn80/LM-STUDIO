@@ -5,7 +5,6 @@ instrument.kepler-exo # no counterpart
 instrument.fruity-dx10 # no counterpart
 instrument.autogun # no counterpart
 instrument.wave-traveller # no counterpart
-instrument.slicex # no counterpart
 instrument.fruity-slicer-2 # no counterpart
 instrument.fruity-granulizer # no counterpart
 instrument.beepmap # no counterpart
@@ -24,10 +23,7 @@ effect.pitchhiker # no counterpart
 effect.pitch-shifter # no counterpart
 effect.fruity-scratcher # no counterpart
 effect.fruity-convolver # no counterpart
-effect.fruity-delay-bank # no counterpart
 effect.multiband-delay # no counterpart
-effect.vintage-phaser # no counterpart
-effect.fruity-flangus # no counterpart
 effect.fruity-spreader # no counterpart
 effect.equo # no counterpart
 effect.frequency-splitter # no counterpart
