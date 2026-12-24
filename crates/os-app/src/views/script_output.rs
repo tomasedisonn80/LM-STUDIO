@@ -42,7 +42,8 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let enabled = !s.script_output.is_empty();
         let hovered = enabled && ui.hit(button, action, label);
         ui.c.fill_rrect(button, 4.0, if hovered { t.button_hi } else { t.button });
-        ui.c.text_center(Font::new(13), button, if enabled { t.text } else { t.text_dim }, label);
+        let (f, label) = super::fit_label(ui, Font::new(13), label, button.w - 6.0);
+        ui.c.text_center(f, button, if enabled { t.text } else { t.text_dim }, label);
     }
     let frame = Rect::new(win.x + 8.0, win.y + TITLE + 2.0, win.w - 16.0, win.h - TITLE - 10.0);
     ui.hit(frame, Action::ScriptOutputText, "Scroll through script output");

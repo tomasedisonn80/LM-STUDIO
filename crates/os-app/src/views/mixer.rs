@@ -1013,7 +1013,7 @@ fn strip_effects(ui: &mut Ui, s: &State, track: u16, area: Rect, clip: Rect) {
             (name, if enabled { ui.t.tx(0xd5dce0) } else { ui.t.s(0x9ca4a8) })
         } else {
             ui.c.fill_rrect(row, 3.0, if hover { ui.t.s(0x394249) } else { ui.t.s(0x24282a) });
-            (if hover || first_free == Some(slot) { "Add effect" } else { "" }, ui.t.text_dim)
+            (if hover || first_free == Some(slot) { os_lang::t("Add effect") } else { "" }, ui.t.text_dim)
         };
         let label = Rect::new(row.x + 10.0, row.y, row.w - 12.0, row.h);
         ui.c.text_clip(font, label.x, label.y + (label.h - px as f32) * 0.5, label.w, color, caption);
@@ -1107,7 +1107,7 @@ const PANEL_W: f32 = 221.0;
 
 /// The right end of the window's title bar: the selected track and the window buttons.
 fn panel_title(ui: &mut Ui, s: &State, r: Rect) {
-    let title = format!("Mixer - {}", mx::name(&s.session, s.selected_mixer));
+    let title = os_lang::tr!("Mixer - {}", mx::shown_name(&s.session, s.selected_mixer));
     let bar = Rect::new(r.x, r.y, r.w, 23.0);
     ui.c.fill_rect(bar, ui.t.window_title);
     if mx::view_opts::inspector() && !mx::view_opts::inspector_left() {
@@ -1164,7 +1164,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         }
         let clock = Rect::new(r.x + 192.0, r.y + 29.0, 21.0, 21.0);
         let lat = mx::track(&s.session, n).map_or(0.0, |m| m.latency_in);
-        let hov = ui.hit(clock, Action::Mix(MHit::InLatency), format!("Input latency  {}", mx::latency_text(lat)));
+        let hov = ui.hit(clock, Action::Mix(MHit::InLatency), os_lang::tr!("Input latency  {}", mx::latency_text(lat)));
         let mut g = Glyph::new();
         g.ring(r.x + 202.0, r.y + 39.5, 8.5, 1.8).rect(r.x + 201.2, r.y + 34.0, 1.6, 6.5).rect(r.x + 201.2, r.y + 38.9, 5.0, 1.6);
         let ink = ui.hover_ink(hov, clock, if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xd4dade) }, ui.t.tx(0xffffff));
@@ -1186,7 +1186,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             let f = Font::new((18.0 * kp.max(0.62)).round() as u16);
             let ink = ui.hover_ink(hov, row, ui.t.s(0x5a6266), ui.t.tx(0xffffff));
             let ty = (row.cy() + 0.36 * f32::from(f.size) - ui.c.ascent(f)).round();
-            ui.c.text(f, row.x + 19.0, ty, ink, "+ Add slot");
+            ui.c.text(f, row.x + 19.0, ty, ink, os_lang::t("+ Add slot"));
             continue;
         }
         let plugin = mx::slot_name(&s.session, n, k);
@@ -1330,7 +1330,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.fill_rect(Rect::new(r.x, b - 66.0, r.w, 1.0), ui.t.s(0x1f2224));
     ui.c.fill_rect(Rect::new(r.x, b - 33.0, r.w, 1.0), ui.t.s(0x1f2224));
     if current {
-        ui.c.text_clip(Font::new(15), r.x + 9.0, b - 26.0, r.w - 18.0, ui.t.text_dim, "Returns to selected track");
+        ui.c.text_clip(Font::new(15), r.x + 9.0, b - 26.0, r.w - 18.0, ui.t.text_dim, os_lang::t("Returns to selected track"));
         return;
     }
     let lat = mx::track(&s.session, n).map_or(0.0, |m| m.latency_out);

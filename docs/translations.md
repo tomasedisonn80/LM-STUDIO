@@ -5,9 +5,10 @@ Language**. The choice applies at once, with no restart, and is kept as the lang
 folder's `settings.txt`. Each language names the people who translated it: Settings credits them under the Language
 combo, and About lists every language with its translators.
 
-Languages today: English (US) and Español, translated by
+Languages today, the ones FL Studio offers: English (US), Deutsch, Español, Français and 简体中文. Most of the Spanish is by
 [alexisanchez0123456789abcdef-ux](https://github.com/alexisanchez0123456789abcdef-ux)
-([#420](https://github.com/ItsAlphaNeon/Lemon-Studio/issues/420)).
+([#420](https://github.com/ItsAlphaNeon/Lemon-Studio/issues/420)). The rest of it, and the other three languages, are
+machine translations that no native speaker has read yet, and say so where they are credited: corrections are welcome.
 
 ## For translators
 
@@ -103,6 +104,11 @@ self.state.message = Some(os_lang::tr!("Languages: {} found in {}", count, dir.d
 
 Pieces translated one by one (`format!("{} {}", t("Opened"), path)`) cannot be reordered; use `tr!`. A value that needs a
 format of its own is formatted first: `tr!("Tempo {} BPM", format!("{bpm:.3}"))`.
+
+Text that reaches the view already filled in (a hint or status line made with `format!`) goes through `os_lang::made`: it
+finds the entry whose `{}` template the text was made from. `template_made` is the same for text that may be somebody's own
+name (a clip, a channel): only templates translate it, never a plain label. An English plural made by adding an "s" has
+two entries, `{} track` and `{} tracks`.
 
 Where the program already translates for you:
 

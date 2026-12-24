@@ -83,7 +83,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &SaveForm) {
     let files = Rect::new(lx, g.y + 166.0, 136.0, 22.0);
     combo(ui, f, files, 0, sf::FILES_HINT, &mut boxes);
     let fx = files.right() + 8.0;
-    ui.c.text_clip(font, fx, (files.cy() - lh / 2.0).round(), g.right() - 8.0 - fx, t.text, sf::FILES_TEXT);
+    ui.c.text_clip(font, fx, (files.cy() - lh / 2.0).round(), g.right() - 8.0 - fx, t.text, os_lang::t(sf::FILES_TEXT));
     // Time settings (New project).
     if f.new {
         let g = Rect::new(r.x + 8.0, r.y + TOP + PLACE_H + GAP, r.w - 16.0, TIME_H);
@@ -114,7 +114,7 @@ fn info(ui: &mut Ui, r: Rect, f: &SaveForm) {
     let hov = hit(ui, head, DHit::Form(FHit::Fold), hint);
     let dir = if f.info_open { kit::Dir::Down } else { kit::Dir::Right };
     kit::triangle(ui.c, g.x + 16.0, head.cy(), 4.0, dir, if hov { t.glyph } else { t.text_dim });
-    ui.c.text(font.bold(), g.x + 28.0, (head.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text }, sf::INFO);
+    ui.c.text(font.bold(), g.x + 28.0, (head.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text }, os_lang::t(sf::INFO));
     if !f.info_open {
         return;
     }
@@ -153,7 +153,7 @@ fn bottom(ui: &mut Ui, r: Rect, f: &SaveForm) {
 fn combo(ui: &mut Ui, f: &SaveForm, b: Rect, k: u8, hint: &'static str, boxes: &mut Vec<(u8, Rect)>) {
     let t = ui.t;
     let hov = hit(ui, b, DHit::Form(FHit::Combo(k)), hint);
-    kit::combo(ui.c, t, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    kit::combo(ui.c, t, b, os_lang::t(&f.combo_text(k)), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
     boxes.push((k, b));
 }
 
@@ -203,6 +203,6 @@ fn list(ui: &mut Ui, s: &State, f: &SaveForm, k: u8, b: Rect) {
             }
         }
         let col = if i == now { if lemon { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
-        ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text);
+        ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, os_lang::t(text));
     }
 }

@@ -433,7 +433,7 @@ fn switch(ui: &mut Ui, target: Target, cx: f32, on: bool, caption: &str, disable
     st.on = on;
     st.disabled = disabled;
     let ink = lemon::plug_button(ui.c, r, 6.0, st);
-    ui.c.text_center(PILL, r, ink, if on { "ON" } else { "OFF" });
+    ui.c.text_center(PILL, r, ink, os_ui::lang::t(if on { "ON" } else { "OFF" }));
     inst::caption(ui.c, ui.t, cx, CAPTION_Y, caption, disabled);
     ui.hit(hr, target);
 }

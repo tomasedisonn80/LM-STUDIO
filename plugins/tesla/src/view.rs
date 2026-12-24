@@ -1230,7 +1230,7 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
             }
             AmpCtl::Filling => {
                 let col = ui.button(r, t, false, ds.tails);
-                ui.c.text_center(CAPTION, r, col, &format!("FILL: {}", ds.fill.name().to_uppercase()));
+                ui.c.text_center(CAPTION, r, col, &os_ui::lang::tr!("FILL: {}", os_ui::lang::t(ds.fill.name()).to_uppercase()));
             }
             _ => {
                 let (v, cap, val) = if ctl == AmpCtl::Time {
@@ -1349,7 +1349,7 @@ fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         if ctl == AmpCtl::Source {
             // The button pushes its own hit.
             let col = ui.button(r, t, false, true);
-            ui.c.text_center(CAPTION, r, col, &format!("SOURCE: {}", dv.source().to_uppercase()));
+            ui.c.text_center(CAPTION, r, col, &os_ui::lang::tr!("SOURCE: {}", os_ui::lang::t(dv.source()).to_uppercase()));
             continue;
         }
         ui.hit(r, t);
@@ -1514,7 +1514,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             AmpCtl::Mode => {
                 let cl = a.clean.unwrap_or_default();
                 let col = ui.button(r, t, false, cl.declip);
-                ui.c.text_center(CAPTION, r, col, &format!("MODE: {}", cl.mode.name().to_uppercase()));
+                ui.c.text_center(CAPTION, r, col, &os_ui::lang::tr!("MODE: {}", os_ui::lang::t(cl.mode.name()).to_uppercase()));
             }
             _ => {
                 ui.hit(r, t);
@@ -1549,7 +1549,7 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
     let frames = (end - start) as f64;
     let per_px = frames / source.w as f64;
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
-    ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, "Warp markers");
+    ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, os_ui::lang::t("Warp markers"));
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 38.0, source.w, plug::DIM,
         "Click the source to add a marker. Drag its destination or right-click it to remove.");
     for (lane, title, warped) in [(source, "Source", false), (dest, "Destination", true)] {
@@ -1659,7 +1659,7 @@ pub(crate) fn tune_param(lay: &Layout, draft: &crate::tune::Draft, i: usize) -> 
 fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
     let (p, grid, low, step) = tune_parts(lay, draft);
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
-    ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, "Tune notes");
+    ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, os_ui::lang::t("Tune notes"));
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 38.0, p.w - 40.0, plug::DIM,
         "Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset.");
     ui.c.fill_rect(grid, Color::rgb(0x23292f));
@@ -1721,7 +1721,7 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         }
     }
     if draft.regions.is_empty() {
-        ui.c.text_center(LABEL, grid, plug::DIM, "No held notes detected in this range");
+        ui.c.text_center(LABEL, grid, plug::DIM, os_ui::lang::t("No held notes detected in this range"));
     }
     if draft.previewing && l.pos >= draft.start as f64 && l.pos < draft.end as f64 {
         let x = x(l.pos as usize);
@@ -1772,7 +1772,7 @@ fn separation_panel(ui: &mut Ui, lay: &Layout, state: &SeparationUi, hosted: boo
     let (w, h) = ((lay.w - 32.0).min(492.0), 248.0);
     let p = Rect::new((lay.w - w) / 2.0, (lay.h - h) / 2.0, w, h);
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
-    ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, "Separate sources");
+    ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, os_ui::lang::t("Separate sources"));
     let state_text = state.error.as_deref().unwrap_or(if state.ready {
         "Audition and keep one layer, or export all four aligned WAVs."
     } else {

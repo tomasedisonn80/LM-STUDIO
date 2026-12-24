@@ -76,6 +76,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     } else {
         d.tool.title_on(s.piano.lane)
     };
+    // A script names itself; the tools are named in the interface's language.
+    let name = if d.script.is_some() { name } else { os_lang::t(name) };
     let title = ui.c.fit_font(Font::new(17), name, w - 31.0);
     label(ui, title, x0 + 7.0, y0 + 15.0, -1, t.text, name);
     let close = at(w - 20.0, 10.0, 10.0, 10.0);
@@ -130,6 +132,7 @@ fn script(ui: &mut Ui, s: &State, win: Rect) {
         let hover = enabled && ui.hit(r, action, hint.to_owned());
         super::button_face(ui, r, if hover { Look::Hover } else { Look::Off });
         ui.c.push_clip(r.inset(3.0));
+        let (f, text) = super::fit_label(ui, f, text, r.w - 8.0);
         label(ui, f, r.cx(), r.cy(), 0, if enabled { t.text } else { t.text_dim }, text);
         ui.c.pop_clip();
     };
@@ -151,7 +154,7 @@ fn script(ui: &mut Ui, s: &State, win: Rect) {
             Parameter::Check { value } => {
                 let hover = enabled && ui.hit(value_rect, step(true), field.name.clone());
                 led(ui, value_rect.x + 12.0, value_rect.cy(), value, hover, !enabled);
-                label(ui, f, value_rect.x + 26.0, value_rect.cy(), -1, t.text, if value { "On" } else { "Off" });
+                label(ui, f, value_rect.x + 26.0, value_rect.cy(), -1, t.text, os_lang::t(if value { "On" } else { "Off" }));
             }
             Parameter::Scalar { .. } | Parameter::Choice { .. } => {
                 let center = if matches!(field.control, Parameter::Scalar { .. }) {
@@ -169,7 +172,7 @@ fn script(ui: &mut Ui, s: &State, win: Rect) {
     let status = form.status.lines().next().unwrap_or_default();
     let y = win.bottom() - 56.0;
     ui.c.push_clip(Rect::new(win.x + 16.0, y - 5.0, win.w - 32.0, 23.0));
-    label(ui, f, win.x + 16.0, y + 6.0, -1, t.text_dim, status);
+    label(ui, f, win.x + 16.0, y + 6.0, -1, t.text_dim, &os_lang::made(status));
     ui.c.pop_clip();
     let y = win.bottom() - 36.0;
     button(ui, Rect::new(win.x + 8.0, y, 76.0, 27.0), Action::CloseWin(Win::PianoDlg), "Cancel", "Restore original notes", true);
@@ -181,7 +184,7 @@ fn articulate(ui: &mut Ui, s: &State, x: f32, y: f32) {
     let f = Font::new(15);
     let t = ui.t;
     let set = s.piano_dlg.articulation;
-    label(ui, f, x + 18.0, y + 48.0, -1, t.text, "Gate length");
+    tlabel(ui, f, x + 18.0, y + 48.0, -1, t.text, "Gate length", 98.0);
     phrase_menu(ui, Rect::new(x + 120.0, y + 37.0, 110.0, 22.0), Act::GateMenu, &format!("{}%", set.gate), "Set the note length as a percentage");
     switch(ui, s, x, y, 20.0, 73.0, Act::GateToOnset, "Fit to next onset", "Use the time to the next note as the length before gating", f, false);
     if dlg::gate_selection_available(s) {
@@ -193,7 +196,8 @@ fn phrase_menu(ui: &mut Ui, r: Rect, act: Act, name: &str, hint: &'static str) {
     let t = ui.t;
     let hover = ui.hit(r, Action::PianoDlg(act), hint);
     super::button_face(ui, r, if hover { Look::Hover } else { Look::Off });
-    label(ui, Font::new(14), r.x + 8.0, r.cy(), -1, t.text, name);
+    let (f, name) = super::fit_label(ui, Font::new(14), name, r.w - 26.0);
+    label(ui, f, r.x + 8.0, r.cy(), -1, t.text, name);
     kit::triangle(ui.c, r.right() - 9.0, r.cy(), 4.0, Dir::Down, t.glyph);
 }
 
@@ -216,11 +220,11 @@ fn riff(ui: &mut Ui, s: &State, x: f32, y: f32) {
     ];
     for (i, (title, value, action, hint)) in fields.into_iter().enumerate() {
         let row = y + 35.0 + i as f32 * 24.0;
-        label(ui, f, x + 16.0, row + 10.0, -1, t.text, title);
+        tlabel(ui, f, x + 16.0, row + 10.0, -1, t.text, title, 74.0);
         phrase_menu(ui, Rect::new(x + 94.0, row, 177.0, 20.0), action, value, hint);
     }
     let cy = y + 238.0;
-    label(ui, f, x + 16.0, cy, -1, t.text, "Variation");
+    tlabel(ui, f, x + 16.0, cy, -1, t.text, "Variation", 74.0);
     label(ui, f, x + 180.0, cy, 0, t.text, &set.seed.to_string());
     for (up, bx, sign) in [(false, x + 94.0, "‹"), (true, x + 251.0, "›")] {
         let r = Rect::new(bx, cy - 10.0, 20.0, 20.0);
@@ -233,7 +237,7 @@ fn riff(ui: &mut Ui, s: &State, x: f32, y: f32) {
     } else {
         "Adds notes at the cursor or selection start"
     };
-    label(ui, Font::new(13), x + 16.0, y + 260.0, -1, t.text_dim, placement);
+    label(ui, Font::new(13), x + 16.0, y + 260.0, -1, t.text_dim, os_lang::t(placement));
 }
 
 fn chords(ui: &mut Ui, s: &State, x: f32, y: f32) {
@@ -270,17 +274,20 @@ fn chords(ui: &mut Ui, s: &State, x: f32, y: f32) {
     ].into_iter().enumerate() {
         let left = x + 14.0 + i as f32 * 104.0;
         button(ui, Rect::new(left, row, 18.0, 20.0), down, "‹", hint);
-        label(ui, small, left + 49.0, row + 10.0, 0, t.text, name);
+        tlabel(ui, small, left + 49.0, row + 10.0, 0, t.text, name, 58.0);
         button(ui, Rect::new(left + 80.0, row, 18.0, 20.0), up, "›", hint);
     }
     button(ui, Rect::new(x + 326.0, row, 66.0, 20.0), Do::Passing, "Passing", "Add a short chord that leads into the next one");
     button(ui, Rect::new(x + 396.0, row, 62.0, 20.0), Do::Remove, "Remove", "Take this chord out");
     for (i, field) in Field::ALL.into_iter().enumerate() {
         let (left, top) = (x + 14.0 + (i % 2) as f32 * 224.0, y + 144.0 + (i / 2) as f32 * 25.0);
-        label(ui, small, left, top + 10.0, -1, t.text, field.name());
+        tlabel(ui, small, left, top + 10.0, -1, t.text, field.name(), 76.0);
         let r = Rect::new(left + 80.0, top, 138.0, 20.0);
         button(ui, Rect::new(r.x, top, 18.0, 20.0), Do::Step(field, false), "‹", field.hint());
-        label(ui, small, r.cx(), top + 10.0, 0, t.text, &set.text(field));
+        let value = set.text(field);
+        let value = os_lang::made(&value);
+        let vf = ui.c.fit_font(small, &value, r.w - 42.0);
+        label(ui, vf, r.cx(), top + 10.0, 0, t.text, &value);
         button(ui, Rect::new(r.right() - 18.0, top, 18.0, 20.0), Do::Step(field, true), "›", field.hint());
     }
     for (i, (a, name, hint)) in [
@@ -301,18 +308,18 @@ fn properties(ui: &mut Ui, s: &State, x: f32, y: f32) {
     let t = ui.t;
     let f = Font::new(14);
     if draft.count() > 1 {
-        label(ui, f, x + 16.0, y + 45.0, -1, t.text, &format!("{} selected notes", draft.count()));
+        label(ui, f, x + 16.0, y + 45.0, -1, t.text, &os_lang::tr!("{} selected notes", draft.count()));
     }
     for (i, field) in Field::ALL.into_iter().enumerate() {
         if !draft.allows(field) { continue; }
         let x = x + 16.0 + (i / 6) as f32 * 180.0;
         let y = y + 35.0 + (i % 6) as f32 * 25.0;
-        label(ui, f, x, y + 10.0, -1, t.text, field.name());
+        tlabel(ui, f, x, y + 10.0, -1, t.text, field.name(), 84.0);
         let r = Rect::new(x + 88.0, y, 75.0, 20.0);
         let hover = ui.hit(r, Action::PianoDlg(Act::PropertyField(field)), field.name());
         super::button_face(ui, r, if hover { Look::Hover } else { Look::Off });
         let value = if draft.mixed(field) {
-            "Mixed".into()
+            os_lang::owned("Mixed")
         } else if field == Field::Key {
             format!("{} ({})", field.value(note), key_name(i32::from(note.key)))
         } else {
@@ -328,7 +335,7 @@ fn properties(ui: &mut Ui, s: &State, x: f32, y: f32) {
         let hint = if mixed { format!("{} differs across the selected notes", flag.name()) } else { flag.name().into() };
         let hover = ui.hit(r, Action::PianoDlg(Act::PropertyFlag(flag)), hint);
         led(ui, cx, cy, !mixed && flag.is_on(note), hover, false);
-        label(ui, f, cx + 11.0, cy, -1, t.text, flag.name());
+        tlabel(ui, f, cx + 11.0, cy, -1, t.text, flag.name(), 92.0);
     }
 }
 

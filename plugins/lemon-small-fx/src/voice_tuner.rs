@@ -52,6 +52,6 @@ fn keys(c: &mut Canvas, r: Rect, v: &[i32], live: &Live) {
         let text = format!("{}{}   {cents:+.0} cents   {voices:.0} voice{}", NOTES[k], (note.round() as i32).div_euclid(12), if voices == 1.0 { "" } else { "s" });
         c.text(f, r.x + 9.0, r.bottom() - 18.0, brand::TEXT, &text);
     } else {
-        c.text(f, r.x + 9.0, r.bottom() - 18.0, plug::DIM, "No pitch");
+        c.text(f, r.x + 9.0, r.bottom() - 18.0, plug::DIM, os_ui::lang::t("No pitch"));
     }
 }

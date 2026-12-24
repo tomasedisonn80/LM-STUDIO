@@ -80,7 +80,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     ui.hit(Rect::new(x0 + 1.0, y0 + 1.0, title_end - x0 - 3.0, TITLE_H - 4.0), Action::WinDrag(Win::Container), "");
     let title_font = Font::new(17);
     let title_y = (y0 + TITLE_H / 2.0 - ui.c.line_height(title_font) / 2.0).round();
-    ui.c.text_clip(title_font, x0 + 9.0, title_y, title_end - x0 - 14.0, t.text, &title);
+    ui.c.text_clip(title_font, x0 + 9.0, title_y, title_end - x0 - 14.0, t.text, &os_lang::made(&title));
     if s.container.panel == Panel::Members {
         routing_button(ui, macro_button, CAct::Panel(Panel::Macros), "Macros", true);
     }
@@ -171,7 +171,8 @@ fn routing_button(ui: &mut Ui, rect: Rect, action: CAct, label: &str, enabled: b
     let hovered = enabled && ui.hit(rect, Action::Container(action), label.to_owned());
     super::button_face(ui, rect, if hovered { Look::Hover } else { Look::Off });
     let ink = if enabled { ui.t.text } else { ui.t.text_faint };
-    ui.c.text_center(Font::new(14), rect, ink, label);
+    let (f, label) = super::fit_label(ui, Font::new(14), label, rect.w - 8.0);
+    ui.c.text_center(f, rect, ink, label);
 }
 
 fn macros(ui: &mut Ui, s: &State, win: Rect) {
@@ -179,7 +180,7 @@ fn macros(ui: &mut Ui, s: &State, win: Rect) {
     let controls = crate::container::macros(&s.session, t, k);
     let w = (win.w - 28.0) / 2.0;
     if controls.is_empty() {
-        ui.c.text_clip(Font::new(15), win.x + 12.0, win.y + TOP, win.w - 24.0, ui.t.text_dim, "Add a macro to control member parameters together.");
+        ui.c.text_clip(Font::new(15), win.x + 12.0, win.y + TOP, win.w - 24.0, ui.t.text_dim, os_lang::t("Add a macro to control member parameters together."));
     }
     for (i, m) in controls.iter().enumerate() {
         let x = win.x + 10.0 + (i % 2) as f32 * (w + 8.0);
@@ -214,9 +215,9 @@ fn routing(ui: &mut Ui, s: &State, win: Rect, list: &[Member]) {
 
     let (t, k) = s.container.at;
     let routes = crate::container_ui::shown_audio_routes(s, t, k, list);
-    let nodes: Vec<_> = [(Input, "Input")].into_iter()
+    let nodes: Vec<_> = [(Input, os_lang::t("Input"))].into_iter()
         .chain(list.iter().map(|member| (Port(member.id), member.shown())))
-        .chain([(Output, "Output")])
+        .chain([(Output, os_lang::t("Output"))])
         .enumerate()
         .map(|(i, (endpoint, name))| {
             (endpoint, name, Rect::new(win.x + 132.0, win.y + TOP + i as f32 * NODE_H, win.w - 264.0, NODE_H - 6.0))
@@ -224,7 +225,7 @@ fn routing(ui: &mut Ui, s: &State, win: Rect, list: &[Member]) {
         .collect();
 
     let note = "Connect an output to an input. Right-click an input to edit cables.";
-    ui.c.text_clip(Font::new(13), win.x + 9.0, win.y + TITLE_H, win.w - 18.0, ui.t.text_dim, note);
+    ui.c.text_clip(Font::new(13), win.x + 9.0, win.y + TITLE_H, win.w - 18.0, ui.t.text_dim, os_lang::t(note));
     let point = |endpoint: AudioEndpoint, output: bool| {
         let row = match endpoint {
             InputAux(_) => Input,
@@ -259,13 +260,13 @@ fn routing(ui: &mut Ui, s: &State, win: Rect, list: &[Member]) {
         if endpoint != Input {
             let (x, y) = (rect.x - 10.0, rect.cy());
             let area = Rect::new(x - 8.0, y - 8.0, 16.0, 16.0);
-            let hovered = ui.hit(area, Action::Container(CAct::AudioDestination(endpoint)), format!("Audio input: {name}"));
+            let hovered = ui.hit(area, Action::Container(CAct::AudioDestination(endpoint)), os_lang::tr!("Audio input: {}", name));
             ui.c.fill_circle(x, y, 4.0, if hovered { ui.t.text } else { ui.t.text_dim });
         }
         if endpoint != Output {
             let (x, y) = (rect.right() + 10.0, rect.cy());
             let area = Rect::new(x - 8.0, y - 8.0, 16.0, 16.0);
-            let hovered = ui.hit(area, Action::Container(CAct::AudioSource(endpoint)), format!("Audio output: {name}"));
+            let hovered = ui.hit(area, Action::Container(CAct::AudioSource(endpoint)), os_lang::tr!("Audio output: {}", name));
             let selected = s.container.route_from == Some(endpoint);
             ui.c.fill_circle(x, y, 4.0, if hovered || selected { ui.t.accent } else { ui.t.text_dim });
         }
@@ -304,7 +305,7 @@ fn note_inputs(ui: &mut Ui, s: &State, win: Rect, list: &[Member]) {
     let routes = crate::container::note_routes(&s.session, track);
     let source = Rect::new(win.x + 14.0, win.y + TOP, 128.0, 24.0);
     ui.c.fill_rrect(source, 4.0, ui.t.button_hi);
-    ui.c.text_center(Font::new(15), source, ui.t.text, "Channel input");
+    ui.c.text_center(Font::new(15), source, ui.t.text, os_lang::t("Channel input"));
     let line = (source.right() + 15.0, source.cy());
     for (row, member) in list.iter().filter(|m| m.instrument).enumerate() {
         let cable_count = routes.iter().filter(|route| route.from == member.id).count();
@@ -314,7 +315,7 @@ fn note_inputs(ui: &mut Ui, s: &State, win: Rect, list: &[Member]) {
         let r = Rect::new(win.x + 190.0, y, w, source.h);
         let connected = selected.as_ref().is_none_or(|ids| ids.contains(&member.id));
         let hint = if connected { "Disconnect channel input from" } else { "Connect channel input to" };
-        let hover = ui.hit(r, Action::Container(CAct::ToggleNoteInput(member.id)), format!("{hint} {}", member.shown()));
+        let hover = ui.hit(r, Action::Container(CAct::ToggleNoteInput(member.id)), os_lang::tr!("{} {}", os_lang::t(hint), member.shown()));
         let ink = if connected { ui.t.accent } else { ui.t.text_faint };
         if connected {
             ui.c.polyline(&[(source.right(), source.cy()), line, (line.0, r.cy()), (r.x, r.cy())], 1.5, ink);

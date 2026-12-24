@@ -913,7 +913,7 @@ fn curve_view(ui: &mut Ui, c: &Curve, id: CurveId) {
         }
     }
     if many {
-        ui.c.text_right(SMALL, r.right() - 8.0, r.y + 4.0, DIM, &format!("{n} points"));
+        ui.c.text_right(SMALL, r.right() - 8.0, r.y + 4.0, DIM, &os_ui::lang::tr!("{} points", n));
         return;
     }
     // Freeze editing / hide points.

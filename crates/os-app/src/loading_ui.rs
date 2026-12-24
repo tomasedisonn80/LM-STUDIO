@@ -42,8 +42,8 @@ pub fn panel(c: &mut Canvas, t: &os_theme::Palette, title: &str, status: &str, p
     }
     kit::popup(c, t, r);
     let x = r.x + 16.0;
-    c.text(Font::new(17), x, r.y + 10.0, t.text, title);
-    c.text_clip(Font::new(14), x, r.y + 35.0, r.w - 32.0, t.text_dim, status);
+    c.text(Font::new(17), x, r.y + 10.0, t.text, os_lang::t(title));
+    c.text_clip(Font::new(14), x, r.y + 35.0, r.w - 32.0, t.text_dim, &os_lang::made(status));
     let track = Rect::new(x, r.y + 64.0, r.w - 32.0, 12.0);
     kit::sunken(c, t, track, t.sunken_dark);
     let w = ((track.w - 4.0) * progress.clamp(0.0, 1.0)).round();

@@ -50,7 +50,7 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         _ if all => "Link all parameters",
         _ => "Remote control settings",
     };
-    ui.c.text(f.bold(), r.x + 10.0, r.y + 7.0, t.text, title);
+    ui.c.text(f.bold(), r.x + 10.0, r.y + 7.0, t.text, os_lang::t(title));
     let x = Rect::new(r.right() - 24.0, r.y + 4.0, 20.0, 20.0);
     let hov = super::close_button(ui, x, x, Action::Remote(RAct::Close), "Close (Esc)");
     ui.c.icon(&os_ui::tabler::X, x.inset(3.0), if hov { t.tx(0xffffff) } else { t.text });
@@ -85,7 +85,8 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     .enumerate()
     {
         let bx = Rect::new(r.x + 20.0 + 62.0 * i as f32, gy + 38.0, 50.0, 21.0);
-        ui.c.text(Font::new(12), bx.x, gy + 22.0, dim, label);
+        let (lf, label) = super::fit_label(ui, Font::new(12), label, 58.0);
+        ui.c.text(lf, bx.x, gy + 22.0, dim, label);
         if a != RAct::Ctrl || b.input != InputKind::Bend {
             hit(ui, bx, a, hint);
         }
@@ -123,7 +124,7 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let fr = Rect::new(r.x + 90.0, gy + 24.0, 150.0, 21.0);
     let hov = hit(ui, fr, RAct::Formula, "Mapping formula (click for the next)");
     combo(ui, fr, b.formula.name(), hov);
-    ui.c.text(Font::new(12), fr.x, gy + 50.0, dim, b.formula.note());
+    ui.c.text(Font::new(12), fr.x, gy + 50.0, dim, os_lang::t(b.formula.note()));
 
     // Smoothing.
     let gy = r.y + 266.0;
@@ -164,6 +165,7 @@ fn group(ui: &mut Ui, r: Rect, y: f32, h: f32, title: &str) {
     let t = ui.t;
     let g = Rect::new(r.x + 8.0, y, r.w - 16.0, h);
     ui.c.stroke_rrect(g, 3.0, 1.0, t.s(0x3a3d40));
+    let title = os_lang::t(title);
     let w = ui.c.text_width(Font::new(12), title);
     ui.c.fill_rect(Rect::new(g.x + 8.0, y - 7.0, w + 8.0, 14.0), t.s(0x2b2d30));
     ui.c.text(Font::new(12), g.x + 12.0, y - 8.0, t.text_dim, title);
@@ -172,6 +174,7 @@ fn group(ui: &mut Ui, r: Rect, y: f32, h: f32, title: &str) {
 fn check(ui: &mut Ui, x: f32, cy: f32, on: bool, a: RAct, label: &'static str, hint: &'static str) {
     let t = ui.t;
     let f = Font::new(13);
+    let label = os_lang::t(label);
     let w = ui.c.text_width(f, label);
     let hov = hit(ui, Rect::new(x - 8.0, cy - 9.0, w + 26.0, 18.0), a, hint);
     led(ui, x, cy, on, hov);
@@ -180,5 +183,5 @@ fn check(ui: &mut Ui, x: f32, cy: f32, on: bool, a: RAct, label: &'static str, h
 }
 
 fn combo(ui: &mut Ui, r: Rect, v: &str, hov: bool) {
-    kit::combo(ui.c, ui.t, r, v, Font::new(13), kit::State::hover(hov));
+    kit::combo(ui.c, ui.t, r, os_lang::t(v), Font::new(13), kit::State::hover(hov));
 }

@@ -298,6 +298,7 @@ pub fn paint_links(ui: &mut Ui, s: &State, ch: u16, r: Rect) {
         ("Delete", THit::Delete, "Remove the selected target", false),
         ("+", THit::Add, "Add: move controls to make them targets, click again to stop", adding),
     ] {
+        let label = os_lang::t(label);
         let w = ui.c.text_width(Font::new(13), label) + 14.0;
         bx -= w;
         let b = Rect::new(bx, r.y + 6.0, w, 20.0);
@@ -335,7 +336,7 @@ pub fn paint_links(ui: &mut Ui, s: &State, ch: u16, r: Rect) {
         if i == sel {
             ui.c.fill_rect(row, t.s(0x3d4f5c));
         }
-        ui.c.text_clip(Font::new(13), row.x + 6.0, row.y + 1.0, row.w - 12.0, t.text, &crate::init_ui::name(s, tgt));
+        ui.c.text_clip(Font::new(13), row.x + 6.0, row.y + 1.0, row.w - 12.0, t.text, &os_lang::made(&crate::init_ui::name(s, tgt)));
     }
 }
 

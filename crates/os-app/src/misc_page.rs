@@ -602,7 +602,7 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
     for (i, &(x0, x1)) in TRACK_TABS.iter().enumerate() {
         let on = ui.track_key == (i == 1);
         let st = state_of(ui, v, Hit::TrackTab(i == 1));
-        let s = if i == 0 { "Vol" } else { "Key" };
+        let s = os_lang::t(if i == 0 { "Vol" } else { "Key" });
         let w = c.text_width(inst::LABEL, s);
         let x = ((x0 + x1) / 2.0 + dx() - w / 2.0).round();
         if lemon {

@@ -435,7 +435,7 @@ fn curve_view(ui: &mut Ui) {
     let (x0, y0) = (place_to_x(0.5).round(), level_to_y(0.5).round());
     ui.c.fill_rect(Rect::new(x0, r.y + 1.0, 1.0, r.h - 2.0), plug::TICK);
     ui.c.fill_rect(Rect::new(r.x + 1.0, y0, r.w - 2.0, 1.0), plug::TICK);
-    ui.c.text(SMALL, r.x + 7.0, r.y + 5.0, FAINT, "OUT");
+    ui.c.text(SMALL, r.x + 7.0, r.y + 5.0, FAINT, os_ui::lang::t("OUT"));
     ui.c.text_right(SMALL, r.right() - 7.0, r.bottom() - 16.0, FAINT, "IN");
     let b = ui.shown();
     let m = ui.m.st.map(b).clone();

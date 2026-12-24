@@ -193,7 +193,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Some(rows) => format!("The {} selected channels are about to be deleted.", rows.len()),
             None => format!("{} is about to be deleted.", pt::name_of(&s.session, s.pattern().max(1))),
         };
-        ui.c.text_clip(font, r.x + 12.0, r.y + 40.0, r.w - 24.0, t.glyph, &msg);
+        ui.c.text_clip(font, r.x + 12.0, r.y + 40.0, r.w - 24.0, t.glyph, &os_lang::made(&msg));
         // spec: ui/settings-choices.md "Hints and warnings: Manage messages and Project data size warning (2026-10-16)"
         super::remember_check(ui, r.x + 12.0, r.bottom() - 22.0, s.pat_ui.remember, Action::Pat(Hit::ConfirmRemember));
         for (i, (label, hit)) in [("Ok", Hit::ConfirmOk), ("Cancel", Hit::ConfirmCancel)].into_iter().enumerate() {

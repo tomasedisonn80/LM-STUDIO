@@ -200,13 +200,13 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                 })
                 .collect();
             ui.c.polyline(&pts, 1.3, col);
-            ui.c.text(f, cb.right() + 8.0, ty, if hov { t.glyph } else { t.text }, c.label);
+            ui.c.text(f, cb.right() + 8.0, ty, if hov { t.glyph } else { t.text }, os_lang::t(c.label));
         }
         MRow::ExtSync => {
             let b = Rect::new(x0, y + 3.0, 168.0, 21.0);
             let hov = ui.hit(b, act(MAct::ExtSync(b.x, b.bottom())), "Device whose MIDI clock drives playback");
             let v = cfg::ext_sync(&s.session.settings).unwrap_or_else(|| "Off".into());
-            kit::combo(ui.c, t, b, &v, f, kit::State::hover(hov));
+            kit::combo(ui.c, t, b, os_lang::t(&v), f, kit::State::hover(hov));
             ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, os_lang::t("External clock sync"));
         }
         MRow::Script => {
@@ -214,19 +214,20 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
             let b = Rect::new(x0, y + 3.0, 230.0, 21.0);
             let name = input.map_or_else(|| crate::midi_script::GENERIC.into(), |n| crate::midi_script::type_name(&s.session.settings, n));
             let hov = input.is_some() && ui.hit(b, act(MAct::Script(b.x, b.bottom())), "The controller script of the selected input device");
-            kit::combo(ui.c, t, b, &name, f, kit::State::hover(hov));
+            kit::combo(ui.c, t, b, os_lang::t(&name), f, kit::State::hover(hov));
             if input.is_none() {
                 grey(ui, b);
             }
-            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, "Controller type");
+            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, os_lang::t("Controller type"));
             let fb = Rect::new(g.right() - 134.0, y + 3.0, 124.0, 21.0);
             let hov = ui.hit(fb, act(MAct::ScriptFolder), "Open the folder that your controller scripts go in");
             button_face(ui, fb, hov);
-            ui.c.text_center(f, fb, if hov { t.glyph } else { t.text }, "Scripts folder");
+            let (ff, label) = super::fit_label(ui, f, "Scripts folder", fb.w - 8.0);
+            ui.c.text_center(ff, fb, if hov { t.glyph } else { t.text }, label);
         }
         MRow::Status => {
             let text = if p.status.is_empty() { "Status: off" } else { &p.status };
-            ui.c.text(f, x0, ty, t.text_dim, text);
+            ui.c.text(f, x0, ty, t.text_dim, &os_lang::made(text));
         }
     }
 }
@@ -244,10 +245,10 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
         ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
     }
     let f = Font::new(13);
-    ui.c.text(f, b.x + 6.0, b.y + 2.0, t.text_dim, title);
+    ui.c.text(f, b.x + 6.0, b.y + 2.0, t.text_dim, os_lang::t(title));
     let top = b.y + 2.0 + LIST_HEAD;
     if rows.is_empty() {
-        ui.c.text(f, b.x + 8.0, top + 1.0, t.text_dim, "(no devices)");
+        ui.c.text(f, b.x + 8.0, top + 1.0, t.text_dim, os_lang::t("(no devices)"));
     }
     for (i, (name, info, on)) in rows.iter().take(n).enumerate() {
         let rr = Rect::new(b.x + 2.0, top + i as f32 * ROW_H, b.w - 4.0, ROW_H);
@@ -279,6 +280,7 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
 fn check(ui: &mut Ui, x: f32, cy: f32, on: bool, a: MAct, label: &'static str, hint: &'static str, enabled: bool) {
     let t = ui.t;
     let f = Font::new(13);
+    let label = os_lang::t(label);
     let tw = ui.c.text_width(f, label);
     let hr = Rect::new(x - 8.0, cy - 9.0, tw + 26.0, 18.0);
     let hov = if enabled {

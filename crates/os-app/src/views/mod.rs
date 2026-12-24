@@ -873,7 +873,7 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
         }
         // The title stops short of the window buttons (a narrow window cuts it).
         if !title.is_empty() {
-            ui.c.text_clip(os_ui::Font::new(17), r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), t.text, os_lang::t(title));
+            ui.c.text_clip(os_ui::Font::new(17), r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), t.text, &os_lang::made(title));
         }
     }
     ui.hit(bar, Action::WinDrag(win), "Drag to move");

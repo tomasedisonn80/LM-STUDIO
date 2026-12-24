@@ -793,11 +793,13 @@ impl PItem {
     }
     /// Its text as the popup draws it: a label written in the code (`&'static str`) in the interface's language
     /// (`os_lang`); text made at run time (a name, a device, or text already translated with `os_lang::tr!`) as it is.
-    pub fn text(&self) -> &str {
+    pub fn text(&self) -> Cow<'_, str> {
         match &self.label {
             Cow::Borrowed(l) => os_lang::t(l),
-            Cow::Owned(l) => l,
+            // Its values stay; the words it was made with (`format!`) are translated.
+            Cow::Owned(l) => return os_lang::template_made(l),
         }
+        .into()
     }
     pub fn mark(mut self, m: Mark) -> Self {
         self.mark = m;

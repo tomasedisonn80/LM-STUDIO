@@ -122,7 +122,8 @@ pub fn paint_hint_bar(ui: &mut Ui, s: &State, f: &FrameInfo) {
     ui.c.fill_rect_gradient(Rect::new(r.x, r.y, r.w, half), edge, mid, 0.0);
     ui.c.fill_rect_gradient(Rect::new(r.x, r.y + half, r.w, r.h - half), mid, edge, 0.0);
     // In the interface's language: a hint or message with values in it was made in it (`os_lang::tr!`).
-    let hint: &str = os_lang::t(if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") });
+    let hint = os_lang::made(if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") });
+    let hint: &str = &hint;
     let font = Font::new(14);
     let chord = chord_shown(s);
     let cw = chord.map_or(0.0, |c| ui.c.text_width(font, c) + 12.0);
@@ -352,7 +353,8 @@ fn hint_panel(ui: &mut Ui, c: &Ctx) {
     ui.hit(hp, Action::DragWindow, "Status bar");
     ui.c.text_clip(Font::new(13), a.x(76.0), a.y(6.0), 280.0, t.text_dim.shade(-0.05), &f.title);
     // In the interface's language: a hint or message with values in it was made in it (`os_lang::tr!`).
-    let hint: &str = os_lang::t(if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") });
+    let hint = os_lang::made(if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") });
+    let hint: &str = &hint;
     // The detected chord at the panel's right, the hint giving way to it.
     let chord = chord_shown(s);
     let cw = chord.map_or(0.0, |c| ui.c.text_width(Font::new(14), c) + 8.0);
@@ -1301,7 +1303,7 @@ fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout,
     let r = Rect::new(mx - d.grab.0, my - d.grab.1, w, h);
     ui.c.fill_rrect(r, 4.0, t.pill.with_alpha(50));
     ui.c.stroke_rrect(r, 4.0, 1.5, t.pill);
-    ui.c.text_center(Font::new(13), r, t.text, name);
+    ui.c.text_center(Font::new(13), r, t.text, os_lang::t(name));
     let to = crate::toolbar::drop_at(&s.bar, width, d, (mx, my), (p.rect.y, p.rect.bottom()));
     let Target::Insert { row, idx } = to else { return };
     if matches!(d.moving, Moving::Row(_) | Moving::Logo | Moving::Tile(Tile::Logo)) {

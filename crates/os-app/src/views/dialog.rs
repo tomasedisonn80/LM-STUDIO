@@ -114,7 +114,7 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     let lemon = lemon(ui);
     let font = Font::new(14);
     // In the interface's language: the plain runs are the box's words, the highlighted ones names, drawn as they are.
-    let text: Vec<(String, bool)> = msg.text.iter().map(|(run, hi)| (if *hi { run.clone() } else { os_lang::owned(run) }, *hi)).collect();
+    let text: Vec<(String, bool)> = msg.text.iter().map(|(run, hi)| (if *hi { run.clone() } else { os_lang::made(run).into_owned() }, *hi)).collect();
     let lines = wrap(ui, font, &text, MAX_W - TEXT_X - TEXT_R);
     let text_w = lines.iter().map(|l| line_width(ui, font, l)).fold(0.0, f32::max);
     let bf = Font::new(13);
@@ -407,7 +407,7 @@ fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
     if let Some(c) = l.combo {
         let hov = hit(ui, c, DHit::Filter, "The type of file listed");
         let label = f.chosen().map(fd::Filter::label).unwrap_or_default();
-        kit::combo(ui.c, t, c, &label, font, kit::State::new(hov, f.filter_open, false));
+        kit::combo(ui.c, t, c, &os_lang::made(&label), font, kit::State::new(hov, f.filter_open, false));
     }
     // The band: the status, then the main button and Cancel.
     let main = match f.mode {
@@ -420,7 +420,7 @@ fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
     let cancel = Rect::new(r.right() - 12.0 - cw, r.bottom() - 37.0, cw, 30.0);
     let ok = Rect::new(cancel.x - 6.0 - mw, cancel.y, mw, 30.0);
     let col = if f.status.is_some() { t.h(0xff9e00) } else { t.text_dim };
-    ui.c.text_clip(font, r.x + 14.0, (cancel.cy() - lh / 2.0).round(), ok.x - r.x - 26.0, col, &f.status_text());
+    ui.c.text_clip(font, r.x + 14.0, (cancel.cy() - lh / 2.0).round(), ok.x - r.x - 26.0, col, &os_lang::made(&f.status_text()));
     for (b, label, h, is_main) in [(ok, main, DHit::Accept, true), (cancel, "Cancel", DHit::Cancel, false)] {
         let act = Action::Dlg(h);
         let down = ui.down(b, &act);
@@ -465,7 +465,7 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
             let b = Rect::new(p.x + 10.0, p.y + 30.0 + k as f32 * SC_ROW, SC_BOX.0, SC_BOX.1);
             let open = f.open == Some(row);
             let hov = hit(ui, b, DHit::Shortcut(row), ROWS[row].label);
-            kit::combo(ui.c, t, b, f.text(row), font, kit::State::new(hov, open, false));
+            kit::combo(ui.c, t, b, os_lang::t(f.text(row)), font, kit::State::new(hov, open, false));
             ui.c.text(font, b.right() + 10.0, (b.cy() - lh / 2.0).round(), t.text, os_lang::t(ROWS[row].label));
             if open {
                 open_box = Some((row, b));
@@ -521,7 +521,7 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
             }
         }
         let col = if i == f.vals[row] { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
-        ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, ch);
+        ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, os_lang::t(ch));
     }
 }
 
@@ -713,6 +713,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         let hr = Rect::span(x0, x1, head.y, head.bottom() - 1.0);
         let hov = hit(ui, hr, DHit::Header(by), "Sort by this column (again: the other way round)");
         let col = if hov { t.glyph } else { t.text_dim };
+        let label = os_lang::t(label);
         let tw = ui.c.text_width(font, label);
         let tx = if right { hr.right() - 8.0 - tw } else { hr.x + if by == SortBy::Name { 30.0 } else { 6.0 } };
         let ty = (hr.cy() - lh / 2.0).round();
@@ -755,7 +756,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
             None if f.mode == Mode::Folder => "No folders here".to_string(),
             None => "Nothing to list here".to_string(),
         };
-        ui.c.text_clip(font, body.x + 12.0, body.y + 10.0, body.w - 24.0, if f.error.is_some() { t.h(0xff9e00) } else { t.text_dim }, &note);
+        ui.c.text_clip(font, body.x + 12.0, body.y + 10.0, body.w - 24.0, if f.error.is_some() { t.h(0xff9e00) } else { t.text_dim }, &os_lang::made(&note));
     }
     ui.c.pop_clip();
     if bar {
@@ -793,6 +794,6 @@ fn filter_list(ui: &mut Ui, f: &FileDlg, c: Rect, dlg: Rect) {
             }
         }
         let col = if i == f.filter { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
-        ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, &flt.label());
+        ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, &os_lang::made(&flt.label()));
     }
 }

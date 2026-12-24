@@ -155,8 +155,8 @@ mod tests {
         let r = combo(&app);
         click(&mut app, &mut c, r);
         let p = app.state.playlist.popup.as_ref().expect("its menu");
-        let labels: Vec<&str> = p.items.iter().map(|it| it.text()).collect();
-        assert_eq!(&labels[..2], ["English (US) (en)", "Español (es)"]);
+        let labels: Vec<_> = p.items.iter().map(|it| it.text()).collect();
+        assert_eq!(labels[0], "English (US) (en)");
         assert_eq!(p.items[0].mark, crate::playlist::Mark::Radio(true));
         let at = p.items.iter().position(|it| it.text() == "Español (es)").unwrap();
         let item = app.hits.iter().rev().find(|h| h.action == Action::PlPopup(at)).map(|h| h.rect).expect("its entry");

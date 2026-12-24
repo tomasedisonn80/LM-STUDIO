@@ -1199,7 +1199,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
     ui.c.fill_rrect(panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
     ui.c.fill_rrect(panel, rad, t.s(0x1c1e21));
     ui.c.fill_rrect(panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
-    ui.c.text_clip(Font::new(13).bold(), panel.x + 10.0, panel.y + 9.0, panel.w - 20.0, t.text, &e.target.title(s));
+    ui.c.text_clip(Font::new(13).bold(), panel.x + 10.0, panel.y + 9.0, panel.w - 20.0, t.text, &os_lang::made(&e.target.title(s)));
     if e.target.typed() {
         kit::sunken(ui.c, t, field, t.s(0x141516));
         let f = LABEL;
@@ -1270,8 +1270,8 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     ui.c.fill_rrect(rr.panel, rad, t.s(0x1c1e21));
     ui.c.fill_rrect(rr.panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
     let title = match parts.get(p.part) {
-        Some(part) if parts.len() > 1 => format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase()),
-        _ => format!("{} colour", SWATCHES[p.swatch]),
+        Some(part) if parts.len() > 1 => os_lang::tr!("{} colour {}", os_lang::t(SWATCHES[p.swatch]), os_lang::t(&part.label).to_lowercase()),
+        _ => os_lang::tr!("{} colour", os_lang::t(SWATCHES[p.swatch])),
     };
     ui.c.text(Font::new(13).bold(), rr.panel.x + 10.0, rr.panel.y + 9.0, t.text, &title);
     let hov = super::close_button(ui, rr.close, rr.close, Action::Settings(SAct::PickClose), "Close (Esc)");
@@ -2043,7 +2043,7 @@ fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
     list_frame(ui, b);
     let f = Font::new(13);
     for (c, cx) in [("Folder", SF_FOLDER_X), ("Browser name", SF_NAME_X)] {
-        ui.c.text(f, b.x + 6.0 + cx, b.y + 2.0, t.text_dim, c);
+        ui.c.text(f, b.x + 6.0 + cx, b.y + 2.0, t.text_dim, os_lang::t(c));
     }
     let filled = rows(s);
     let edit = s.settings.folder_edit.as_ref();
@@ -2179,7 +2179,7 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     for (col, &(cx, cw)) in Col::ALL.iter().zip(&COLS) {
         let hr = Rect::new(x0 + cx, hy, cw, 18.0);
         let hov = ui.hit(hr, Action::Settings(SAct::Plug(Plug::Sort(*col))), "Sort by this column");
-        let tw = ui.c.text(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text_dim }, col.title());
+        let tw = ui.c.text(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text_dim }, os_lang::t(col.title()));
         if d.sort.0 == *col {
             kit::chevron(ui.c, hr.x + 4.0 + tw + 6.0, hr.cy(), 3.0, if d.sort.1 { Dir::Up } else { Dir::Down }, t.text_dim);
         }
@@ -2192,7 +2192,7 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     let rw = b.w - 4.0 - if scroll { 10.0 } else { 0.0 };
     if n == 0 {
         let msg = if d.find.is_empty() { "(no plugins)" } else { "(no plugin matches)" };
-        ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, msg);
+        ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, os_lang::t(msg));
     }
     for (vi, row) in d.rows.iter().enumerate().skip(d.top).take(TABLE_ROWS) {
         let rr = Rect::new(x0, ry0 + (vi - d.top) as f32 * TABLE_ROW_H, rw, TABLE_ROW_H);
@@ -2226,9 +2226,9 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
         let cells: [(&str, Color); 6] = [
             (&row.name, col),
             (row.format, col),
-            (row.kind, col),
+            (os_lang::t(row.kind), col),
             (&row.vendor, col),
-            (&row.status, if failed { t.h(0xe8502a) } else { col }),
+            (os_lang::t(&row.status), if failed { t.h(0xe8502a) } else { col }),
             (&row.file, col),
         ];
         for (k, (text, c)) in cells.iter().enumerate() {
@@ -2245,7 +2245,7 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     let fy = b.bottom() + 6.0;
     let all = d.all_rows.len();
     let count = if n == all { format!("{n} plugins") } else { format!("{n} of {all} plugins") };
-    ui.c.text(f, b.x + 4.0, (fy + 11.0 - lh / 2.0).round(), t.text_dim, &count);
+    ui.c.text(f, b.x + 4.0, (fy + 11.0 - lh / 2.0).round(), t.text_dim, &os_lang::made(&count));
     let fr = Rect::new(b.right() - 220.0, fy, 220.0, 22.0);
     let hov = ui.hit(fr, Action::Settings(SAct::Plug(Plug::Find)), "Find: type to keep the plugins whose name, vendor or file contain the text (Esc clears)");
     let well = if d.finding { t.s(0x141516) } else if hov { t.s(0x1d1f21) } else { t.s(0x191b1c) };

@@ -208,7 +208,7 @@ fn paint_midi_out(ui: &mut Ui, s: &State, body: Rect) {
     let reset = Rect::new(body.right() - 118.0, ly + 20.0, 106.0, 24.0);
     let look = if reset.contains(ui.mouse.0, ui.mouse.1) { super::Look::Hover } else { super::Look::Off };
     super::button_face(ui, reset, look);
-    ui.c.text_center(f, reset, t.text, "On reset");
+    ui.c.text_center(f, reset, t.text, os_lang::t("On reset"));
     ui.hit(reset, Action::MidiOutResetMenu(row), "Choose what MIDI Out sends on transport reset");
     midi_button(ui, Rect::new(reset.x, reset.y - 32.0, reset.w, reset.h), "Controllers", Action::MidiControllers(row),
         "Open the MIDI Out controller pages");
@@ -220,7 +220,8 @@ fn midi_button(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str) {
     let look = if r.contains(ui.mouse.0, ui.mouse.1) { super::Look::Hover } else { super::Look::Off };
     super::button_face(ui, r, look);
     ui.c.push_clip(r.inset(4.0));
-    ui.c.text_center(Font::new(13), r, ui.t.text, label);
+    let (f, label) = super::fit_label(ui, Font::new(13), label, r.w - 10.0);
+    ui.c.text_center(f, r, ui.t.text, label);
     ui.c.pop_clip();
     ui.hit(r, action, hint.to_owned());
 }
@@ -275,7 +276,7 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
     let button = Rect::new(body.x + 11.0, body.y + 71.0, 110.0, 20.0);
     let look = if button.contains(ui.mouse.0, ui.mouse.1) { super::Look::Hover } else { super::Look::Off };
     super::button_face(ui, button, look);
-    ui.c.text_center(f, button, t.text, &format!("Targets ({targets})"));
+    ui.c.text_center(f, button, t.text, &os_lang::tr!("Targets ({})", targets));
     ui.hit(button, Action::AutomationTargets(ch.index), "Manage automation targets");
 
     let options = Rect::new(button.right() + 8.0, button.y, 88.0, button.h);

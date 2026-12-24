@@ -46,5 +46,5 @@ pub fn paint_row(ui: &mut Ui, g: Rect, x0: f32, y: f32, h: f32) {
     super::data_folder::button_face(ui, fb, lit);
     let icon = Rect::new(fb.cx() - 6.5, fb.cy() - 6.5, 13.0, 13.0);
     crate::icons::draw(ui.c, crate::icons::Icon::Folder, icon, if lit { t.glyph } else { t.text });
-    ui.c.text_clip(f, pr.x, ty, pr.w, if lit { t.glyph } else { t.text }, &path);
+    ui.c.text_clip(f, pr.x, ty, pr.w, if lit { t.glyph } else { t.text }, os_lang::t(&path));
 }

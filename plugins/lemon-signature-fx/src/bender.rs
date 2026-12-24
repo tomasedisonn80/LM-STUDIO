@@ -10,7 +10,7 @@ use lemon_small_fx::{view, Card, Control, Mark, Setting, Sound, Spec, Stroke};
 use os_dsp::resample::{read_by, Quality};
 use os_theme::design::lemon as brand;
 use os_ui::kit::lemon::plug;
-use os_ui::{Canvas, Color, Font, Rect};
+use os_ui::{lang, Canvas, Color, Font, Rect};
 
 use crate::bender_slots::{self as slots, point, Slot, Walk, BEATS, DEEP, SLOTS, SYNC, TIMES};
 use crate::kit::{cubic, Block, Clock, Glide};
@@ -364,21 +364,22 @@ const HOLD_NAMES: [&str; 3] = ["Off", "Last", "Next"];
 
 fn draw_options(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], mouse: Option<(f32, f32)>, volume: bool) {
     let Some(s) = chosen_slot(raw, v, volume) else { return };
-    let on = |b: bool| if b { "On" } else { "Off" };
+    let on = |b: bool| lang::t(if b { "On" } else { "Off" });
     let texts = [
-        format!("Start {}", SYNC_NAMES[usize::from(s.trigger)]),
-        format!("From {}", SYNC_NAMES[usize::from(s.position)]),
-        format!("Hold {}", HOLD_NAMES[usize::from(s.hold)]),
-        format!("Link {}", on(s.link)),
-        format!("Key held {}", on(s.key_held)),
-        format!("Once {}", on(s.once)),
+        lang::tr!("Start {}", lang::t(SYNC_NAMES[usize::from(s.trigger)])),
+        lang::tr!("From {}", lang::t(SYNC_NAMES[usize::from(s.position)])),
+        lang::tr!("Hold {}", lang::t(HOLD_NAMES[usize::from(s.hold)])),
+        lang::tr!("Link {}", on(s.link)),
+        lang::tr!("Key held {}", on(s.key_held)),
+        lang::tr!("Once {}", on(s.once)),
     ];
     let lh = c.line_height(LABEL);
     let w = (r.w - 2.0 * view::GRAPH_MARGIN) / 6.0;
     for (i, t) in texts.iter().enumerate() {
         let cell = Rect::new(r.x + view::GRAPH_MARGIN + i as f32 * w, r.y, w, r.h);
         let col = if mouse.is_some_and(|m| (m.0 * 6.0) as usize == i) { brand::MAIN } else { plug::DIM };
-        c.text_center(LABEL, Rect::new(cell.x, (cell.cy() - lh / 2.0).round(), w, lh), col, t);
+        let f = os_ui::kit::fit_translated(c, LABEL, t, w - 2.0);
+        c.text_center(f, Rect::new(cell.x, (cell.cy() - lh / 2.0).round(), w, lh), col, t);
     }
 }
 fn draw_time_options(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], mouse: Option<(f32, f32)>) {

@@ -23,6 +23,7 @@
 mod catalog;
 pub mod pseudo;
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt::{Display, Write as _};
@@ -34,7 +35,12 @@ use std::sync::RwLock;
 pub use catalog::{Catalog, ParseError};
 
 /// The catalogs built in: one per file in `languages/`.
-const BUILT_IN: &[(&str, &str)] = &[("es.po", include_str!("../languages/es.po"))];
+const BUILT_IN: &[(&str, &str)] = &[
+    ("de.po", include_str!("../languages/de.po")),
+    ("es.po", include_str!("../languages/es.po")),
+    ("fr.po", include_str!("../languages/fr.po")),
+    ("zh-CN.po", include_str!("../languages/zh-CN.po")),
+];
 
 /// The folder of the user folder that holds the user's own catalogs (`load_folder`).
 pub const USER_FOLDER: &str = "Languages";
@@ -275,6 +281,29 @@ pub fn owned(text: &str) -> String {
     t(text).to_string()
 }
 
+/// `text` in the interface's language when it was put together in English before it got here (a status line, a hint, a
+/// menu entry made with `format!`): its own translation, or that of the template it was made from (`"Opened {}"`),
+/// found by its fixed words. The values stay as they are. Use `tr!` where the text is made whenever that is possible.
+pub fn made(text: &str) -> Cow<'_, str> {
+    let Some(c) = current().0 else { return Cow::Borrowed(text) };
+    match c.get(text) {
+        Some(found) => Cow::Borrowed(found),
+        None => template_made(text),
+    }
+}
+
+/// `made` for text that may be a name on its own (a menu entry): only a template translates it, never a plain label.
+pub fn template_made(text: &str) -> Cow<'_, str> {
+    let Some(c) = current().0 else { return Cow::Borrowed(text) };
+    match c.match_template(text) {
+        Some((template, values)) => {
+            let args: Vec<&dyn Display> = values.iter().map(|v| v as &dyn Display).collect();
+            Cow::Owned(fill(template, &args))
+        }
+        None => Cow::Borrowed(text),
+    }
+}
+
 /// Template `template` translated (`t`), then filled in: each `{}` takes the next of `args`, `{0}`, `{1}` the one at
 /// that place, and `{{` / `}}` are braces. What `tr!` expands to.
 pub fn format(template: &str, args: &[&dyn Display]) -> String {
@@ -436,6 +465,18 @@ mod tests {
         assert_eq!(placeholders("{name}"), Vec::<usize>::new());
     }
 
+    /// Text the program already filled in is translated through the entry it was made from; a name alone is not.
+    #[test]
+    fn made_text_finds_its_template() {
+        set_for_this_thread(Some(spanish()));
+        assert_eq!(made("Language"), "Idioma");
+        assert_eq!(made("Selected 12 notes"), "12 notas seleccionadas");
+        assert_eq!(template_made("Language"), "Language", "a clip may be called that");
+        assert_eq!(made("My own lead"), "My own lead");
+        set_for_this_thread(None);
+        assert_eq!(made("Selected 12 notes"), "Selected 12 notes");
+    }
+
     fn po(tag: &str, name: &str, word: &str) -> String {
         format!(
             "msgid \"\"\nmsgstr \"Language: {tag}\\nX-Language-Name: {name}\\nX-Translators: Tester\\n\"\n\nmsgid \"Language\"\nmsgstr \"{word}\"\n"
@@ -455,7 +496,7 @@ mod tests {
     #[test]
     fn user_catalogs_add_a_language_or_stand_in_for_one() {
         let dir = temp_dir("folder");
-        std::fs::write(dir.join("fr.po"), po("fr", "Français", "Langue")).unwrap();
+        std::fs::write(dir.join("xx.po"), po("xx", "Exemple", "Langue")).unwrap();
         std::fs::write(dir.join("es.po"), po("es", "Español", "Lengua")).unwrap();
         std::fs::write(dir.join("broken.po"), "msgid \"a\"").unwrap();
         std::fs::write(dir.join("notes.txt"), "not a catalog").unwrap();
@@ -464,14 +505,16 @@ mod tests {
         assert_eq!(unread.len(), 1);
         assert!(unread[0].path.ends_with("broken.po"));
         let r = Registry { built_in: registry(|r| r.built_in.clone()), user, pseudo: None };
-        let tags: Vec<&str> = r.languages().iter().map(|l| l.tag()).collect();
-        assert_eq!(tags, ["en", "es", "fr"]);
         let langs = r.languages();
-        assert_eq!(langs[1].catalog().and_then(|c| c.get("Language")), Some("Lengua"), "the user's Spanish stands in");
-        assert_eq!((langs[2].name(), langs[2].translators()), ("Français", &["Tester".to_string()][..]));
+        let count = |tag: &str| langs.iter().filter(|l| l.tag() == tag).count();
+        assert_eq!((langs.len(), count("es"), count("xx")), (r.built_in.len() + 2, 1, 1), "English and the new one");
+        let by_tag = |tag: &str| *langs.iter().find(|l| l.tag() == tag).unwrap();
+        let (spanish, added) = (by_tag("es"), by_tag("xx"));
+        assert_eq!(spanish.catalog().and_then(|c| c.get("Language")), Some("Lengua"), "the user's Spanish stands in");
+        assert_eq!((added.name(), added.translators()), ("Exemple", &["Tester".to_string()][..]));
         // Read again unchanged: the same catalogs, not copies.
         let (again, _) = read_folder(&dir);
-        assert!(again.iter().any(|c| std::ptr::eq(*c, langs[2].catalog().unwrap())));
+        assert!(again.iter().any(|c| std::ptr::eq(*c, added.catalog().unwrap())));
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(read_folder(&dir).0.is_empty(), "no folder: no catalogs");
     }

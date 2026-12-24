@@ -35,7 +35,8 @@ fn button(ui: &mut Ui, r: Rect, label: &str, action: Act, enabled: bool) {
     let t = ui.t;
     let hovered = enabled && ui.hit(r, Action::Suno(action), label.to_owned());
     ui.c.fill_rrect(r, 4.0, if hovered { t.button_hi } else { t.button });
-    ui.c.text_center(Font::new(13), r, if enabled { t.text } else { t.text_dim }, label);
+    let (f, label) = super::fit_label(ui, Font::new(13), label, r.w - 8.0);
+    ui.c.text_center(f, r, if enabled { t.text } else { t.text_dim }, label);
 }
 
 fn text(ui: &mut Ui, x: f32, y: f32, width: f32, value: &str, dim: bool) {
@@ -67,7 +68,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let r = field_rect(s, field);
         let hovered = enabled && ui.hit(r, Action::Suno(Act::Edit(field)), label);
         ui.c.fill_rrect(r, 3.0, if hovered { t.button_hi } else { t.s(0x1b2022) });
-        text(ui, left, r.y + 3.0, 89.0, label, !enabled);
+        text(ui, left, r.y + 3.0, 89.0, os_lang::t(label), !enabled);
         let placeholder = match field {
             Field::Url => "https://…/mcp",
             Field::Prompt => "Enter a generation prompt",
@@ -78,7 +79,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             r.x + 5.0,
             r.y + 3.0,
             r.w - 10.0,
-            if value.is_empty() { placeholder } else { &value },
+            if value.is_empty() { os_lang::t(placeholder) } else { &value },
             !enabled || value.is_empty(),
         );
     }
@@ -92,10 +93,10 @@ pub fn paint(ui: &mut Ui, s: &State) {
     } else {
         button(ui, Rect::new(left, win.y + 98.0, 93.0, 23.0), "Connect", Act::Connect, !p.url().is_empty());
     }
-    text(ui, left + 104.0, win.y + 101.0, usable - 108.0, &p.status, false);
+    text(ui, left + 104.0, win.y + 101.0, usable - 108.0, &os_lang::made(&p.status), false);
     let tools = Rect::new(left, win.y + 130.0, usable, 136.0);
     ui.c.fill_rrect(tools, 4.0, t.s(0x1b2022));
-    text(ui, left + 8.0, tools.y + 5.0, usable - 100.0, "Tools", false);
+    text(ui, left + 8.0, tools.y + 5.0, usable - 100.0, os_lang::t("Tools"), false);
     button(ui, Rect::new(right - 54.0, tools.y + 3.0, 22.0, 18.0), "‹", Act::ToolsPage(-1), active && p.page > 0);
     button(
         ui,

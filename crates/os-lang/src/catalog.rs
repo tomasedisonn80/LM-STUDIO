@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::OnceLock;
 
 /// A catalog that could not be read: where and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +55,46 @@ pub struct Catalog {
     contexts: HashMap<Box<str>, HashMap<Box<str>, Box<str>>>,
     /// The pseudo-language: every label is spelled out of its English (`crate::pseudo`), with no table.
     pub(crate) pseudo: bool,
+    /// The entries with values in them (`"Opened {}"`), for `match_template`: made the first time it is asked.
+    templates: OnceLock<Vec<Template>>,
+}
+
+/// An entry with values in it, taken apart to recognise text already made from its English.
+#[derive(Debug)]
+struct Template {
+    /// The fixed text before, between and after the values.
+    fixed: Vec<Box<str>>,
+    english: Box<str>,
+}
+
+impl Template {
+    /// `english` taken apart, when it has values in order (`{}`) and enough fixed words to be told by.
+    fn new(english: &str) -> Option<Template> {
+        let fixed: Vec<Box<str>> = english.split("{}").map(Into::into).collect();
+        let letters = fixed.iter().flat_map(|f| f.chars()).filter(|c| c.is_alphabetic()).count();
+        let plain = !fixed.iter().any(|f| f.contains(['{', '}']));
+        // Two values with nothing between them cannot be told apart.
+        let apart = fixed.len() > 1 && fixed[1..fixed.len() - 1].iter().all(|f| !f.is_empty());
+        (apart && plain && letters >= 3).then(|| Template { fixed, english: english.into() })
+    }
+
+    fn weight(&self) -> usize {
+        self.fixed.iter().map(|f| f.len()).sum()
+    }
+
+    /// The values `text` was made with, when it was made from this template.
+    fn values<'a>(&self, text: &'a str) -> Option<Vec<&'a str>> {
+        let (first, last) = (self.fixed.first()?, self.fixed.last()?);
+        let mut rest = text.strip_prefix(&**first)?.strip_suffix(&**last)?;
+        let mut values = Vec::with_capacity(self.fixed.len() - 1);
+        for between in &self.fixed[1..self.fixed.len() - 1] {
+            let (value, after) = rest.split_once(&**between)?;
+            values.push(value);
+            rest = after;
+        }
+        values.push(rest);
+        values.iter().all(|v| !v.is_empty()).then_some(values)
+    }
 }
 
 impl Catalog {
@@ -100,6 +141,20 @@ impl Catalog {
             return (!crate::pseudo::is_spelled(text)).then(|| crate::pseudo::spell(text));
         }
         self.contexts.get(context).and_then(|c| c.get(text)).map(|s| &**s).or_else(|| self.get(text))
+    }
+
+    /// The translated template `text` (English, its values already in it) was made from, and those values. Of several,
+    /// the one with the most fixed text.
+    pub(crate) fn match_template<'a>(&self, text: &'a str) -> Option<(&str, Vec<&'a str>)> {
+        if self.pseudo {
+            return None;
+        }
+        let templates = self.templates.get_or_init(|| {
+            let mut all: Vec<Template> = self.entries.keys().filter_map(|k| Template::new(k)).collect();
+            all.sort_by(|a, b| b.weight().cmp(&a.weight()).then_with(|| a.english.cmp(&b.english)));
+            all
+        });
+        templates.iter().find_map(|t| Some((self.entries.get(&t.english).map(|s| &**s)?, t.values(text)?)))
     }
 
     /// Every entry: its context, its English and its translation (the tests check them).

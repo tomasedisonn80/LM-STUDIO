@@ -224,7 +224,8 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 let state = State { on: on(&st.raw), ..ui.state(rect, &target) };
                 let ink = lemon::plug_button(ui.c, rect, 5.0, state);
                 let lh = ui.c.line_height(LABEL);
-                ui.c.text_center(LABEL, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
+                let (f, caption) = translated(ui.c, caption, rect.w - 6.0);
+                ui.c.text_center(f, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
                 ui.hit(rect, target);
             }
             Control::TextLines { id, rect, show, .. } => {
@@ -260,12 +261,12 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             }
             lemon::plug_well(ui.c, well, 6.0);
             if !hint.is_empty() {
-                let hint = fitted(ui.c, HINT, hint, well.w - 16.0);
+                let hint = fitted(ui.c, HINT, &os_ui::lang::made(hint), well.w - 16.0);
                 ui.c.text_clip(HINT, well.x + 8.0, (well.cy() - lh / 2.0).round(), well.w - 16.0, brand::TEXT, &hint);
             }
         }
         (None, Some(d)) if !hint.is_empty() => {
-            let hint = fitted(ui.c, HINT, hint, d.r.w - 20.0);
+            let hint = fitted(ui.c, HINT, &os_ui::lang::made(hint), d.r.w - 20.0);
             let w = ui.c.text_width(HINT, &hint) + 12.0;
             let r = Rect::new(d.r.x + 4.0, d.r.y + 4.0, w, lh + 6.0);
             ui.c.fill_rrect(r, 4.0, plug::WELL.with_alpha(220));
@@ -347,6 +348,13 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: boo
     ui.hit(hr, target);
 }
 
+/// `label` in the interface's language and the font it fits `room` in (the list's own in English).
+fn translated<'a>(c: &mut Canvas, label: &'a str, room: f32) -> (Font, &'a str) {
+    let label = os_ui::lang::t(label);
+    let font = os_ui::kit::fit_translated(c, LABEL, label, room);
+    (font, label)
+}
+
 /// A radio list (as the original's): one row per position from `top` (the first is the range's minimum), a toggle
 /// lit lemon on the chosen one and the name beside it, in lemon when chosen.
 fn choices(ui: &mut Ui, id: &str, x: f32, top: f32, min: i32, names: &[&str]) {
@@ -355,6 +363,7 @@ fn choices(ui: &mut Ui, id: &str, x: f32, top: f32, min: i32, names: &[&str]) {
     for (i, name) in names.iter().enumerate() {
         let v = min + i as i32;
         let target = Target::Choice(id.into(), v);
+        let name = os_ui::lang::t(name);
         let y = top + 16.0 * i as f32;
         let w = ui.c.text_width(LABEL, name);
         let r = Rect::span(x - 2.0, (x + 20.0 + w).ceil(), y, y + 15.0);
@@ -376,7 +385,8 @@ fn tabs(ui: &mut Ui, rect: Rect, names: &[&str]) {
         let st = ui.state(r, &target);
         lemon::plug_button(ui.c, r, 5.0, st);
         let ink = if ui.st.tab == i { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
-        ui.c.text_center(LABEL, Rect::new(r.x, (r.cy() - lh / 2.0).round(), r.w, lh), ink, name);
+        let (f, name) = translated(ui.c, name, r.w - 6.0);
+        ui.c.text_center(f, Rect::new(r.x, (r.cy() - lh / 2.0).round(), r.w, lh), ink, name);
         ui.hit(r, target);
     }
 }
@@ -398,7 +408,8 @@ fn name_list(ui: &mut Ui, id: &str, rect: Rect, cols: usize, min: i32, names: &[
             ui.c.fill_rrect(r, 3.0, plug::TRACK);
         }
         let ink = if chosen == v { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
-        ui.c.text_clip(LABEL, r.x + 6.0, (r.cy() - lh / 2.0).round(), r.w - 8.0, ink, name);
+        let (f, name) = translated(ui.c, name, r.w - 8.0);
+        ui.c.text_clip(f, r.x + 6.0, (r.cy() - lh / 2.0).round(), r.w - 8.0, ink, name);
         ui.hit(r, target);
     }
 }
@@ -447,7 +458,7 @@ fn list(ui: &mut Ui, id: &str, r: Rect, min: i32, names: &[&str]) {
     lemon::field(ui.c, r, st);
     let chosen = names.get((ui.m.plain(id).round() as i32 - min).max(0) as usize).copied().unwrap_or("");
     let lh = ui.c.line_height(LABEL);
-    let s = fitted(ui.c, LABEL, chosen, r.w - 22.0);
+    let s = fitted(ui.c, LABEL, os_ui::lang::t(chosen), r.w - 22.0);
     ui.c.text(LABEL, r.x + 6.0, (r.cy() - lh / 2.0).round(), brand::TEXT, &s);
     let (x, y) = (r.right() - 9.0, r.cy());
     ui.c.polyline(&[(x - 3.0, y - 1.5), (x, y + 1.5), (x + 3.0, y - 1.5)], 1.3, if st.hover { brand::MAIN } else { plug::DIM });
@@ -456,6 +467,7 @@ fn list(ui: &mut Ui, id: &str, r: Rect, min: i32, names: &[&str]) {
 
 /// A toggle and its name.
 fn switch(ui: &mut Ui, id: &str, x: f32, y: f32, name: &str) {
+    let name = os_ui::lang::t(name);
     let on = ui.m.plain(id) >= 0.5;
     let target = Target::Choice(id.into(), i32::from(!on));
     let w = ui.c.text_width(LABEL, name);
@@ -543,6 +555,7 @@ fn tile(ui: &mut Ui, id: &str, r: Rect, caption: &str) {
     let band = Rect::span(x, r.right() - 7.0, r.y + 6.0, r.y + 21.0);
     lemon::field(ui.c, band, State::NORMAL);
     let lh = ui.c.line_height(LABEL);
+    let caption = os_ui::lang::t(caption);
     let w = lemon::spaced_width(ui.c, LABEL, caption, 1.0);
     lemon::spaced(ui.c, LABEL, (band.cx() - w / 2.0).round(), (band.cy() - lh / 2.0).round(), plug::DIM, caption, 1.0);
     let text = ui.m.text(id);
@@ -558,7 +571,7 @@ fn text_field(ui: &mut Ui, target: Target, r: Rect, text: &str, status: &str) {
     lemon::field(ui.c, r, st);
     let vh = ui.c.line_height(VALUE);
     ui.c.text_clip(VALUE, r.x + 8.0, (r.cy() - vh / 2.0).round(), r.w - 16.0, brand::TEXT, text);
-    let status = fitted(ui.c, LABEL, status, r.w - 4.0);
+    let status = fitted(ui.c, LABEL, &os_ui::lang::made(status), r.w - 4.0);
     ui.c.text_clip(LABEL, r.x + 2.0, r.bottom() + 7.0, r.w - 4.0, plug::DIM, &status);
     ui.hit(r, target);
 }
@@ -592,7 +605,7 @@ fn text_lines(ui: &mut Ui, id: &str, rect: Rect, text: &str) {
         }
         let (line, ink) = match lines.get(index) {
             Some(line) => (fitted(ui.c, HINT, line, width - 12.0), brand::TEXT),
-            None => ("Add line".into(), if st.hover { brand::MAIN } else { plug::DIM }),
+            None => (os_ui::lang::owned("Add line"), if st.hover { brand::MAIN } else { plug::DIM }),
         };
         ui.c.text_clip(HINT, r.x + 6.0, (r.cy() - lh / 2.0).round(), width - 12.0, ink, &line);
         ui.hit(r, target);
@@ -743,7 +756,7 @@ pub fn meters(c: &mut Canvas, r: Rect, rows: &[(&str, f32, String)]) {
     let lh = c.line_height(LABEL);
     for (i, (name, full, text)) in rows.iter().enumerate() {
         let y = r.y + 6.0 + 15.0 * i as f32;
-        c.text(LABEL, r.x + 8.0, (y + 5.0 - lh / 2.0).round(), plug::DIM, name);
+        c.text(LABEL, r.x + 8.0, (y + 5.0 - lh / 2.0).round(), plug::DIM, os_ui::lang::t(name));
         let bar = Rect::span(r.x + 56.0, r.right() - 48.0, y + 1.0, y + 9.0);
         c.fill_rrect(bar, 3.0, plug::TRACK);
         let w = bar.w * full.clamp(0.0, 1.0);

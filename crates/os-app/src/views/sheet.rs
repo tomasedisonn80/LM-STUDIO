@@ -57,7 +57,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Sheet) {
         let t = ui.t;
         let at = y + top;
         let cy = at + 13.0;
-        ui.c.text_clip(font, r.x + 14.0, (cy - lh / 2.0).round(), LABEL_W - 8.0, t.text, row.label);
+        ui.c.text_clip(font, r.x + 14.0, (cy - lh / 2.0).round(), LABEL_W - 8.0, t.text, os_lang::t(row.label));
         let b = Rect::new(r.x + 14.0 + LABEL_W, at + 3.0, r.w - 28.0 - LABEL_W, 21.0);
         let h = DHit::Sheet(SHit::Row(i));
         match &row.kind {

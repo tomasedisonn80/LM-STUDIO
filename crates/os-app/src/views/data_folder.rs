@@ -39,15 +39,15 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
         Row::Combo(_, w, label) if *label == COMBO => {
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(COMBO, b.x, b.bottom())), COMBO_HINT);
-            kit::combo(ui.c, t, b, df::choice_text(&s.session.project), f, kit::State::hover(hov));
+            kit::combo(ui.c, t, b, &os_lang::made(df::choice_text(&s.session.project)), f, kit::State::hover(hov));
         }
         // Ask for data folder: the program setting's choice, its label on the right.
         Row::Combo(_, w, label) => {
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), ASK_HINT);
             let v = crate::prefs::find_combo(label).map_or("", crate::prefs::choice);
-            kit::combo(ui.c, t, b, v, f, kit::State::hover(hov));
-            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
+            kit::combo(ui.c, t, b, os_lang::t(v), f, kit::State::hover(hov));
+            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, os_lang::t(label));
         }
         Row::DataFolder => {
             // Rename requires a saved native project with a data folder.

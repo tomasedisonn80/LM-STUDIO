@@ -822,7 +822,7 @@ fn sample_page(ui: &mut Ui) {
     let (name, col) = if s.path.is_empty() { ("Load a sample...", plug::DIM) } else { (file_name(&s.path), brand::TEXT) };
     ui.c.text_clip(LABEL, 46.0, (fy - lh / 2.0).round(), 380.0, col, name);
     if let Some(w) = &s.wave {
-        ui.c.text_right(LABEL, 549.0, (fy - lh / 2.0).round(), plug::DIM, &format!("{} points", w.points().len()));
+        ui.c.text_right(LABEL, 549.0, (fy - lh / 2.0).round(), plug::DIM, &os_ui::lang::tr!("{} points", w.points().len()));
     }
     ui.hit(card, Target::LoadSample);
 }

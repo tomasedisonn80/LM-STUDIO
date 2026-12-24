@@ -426,7 +426,7 @@ fn layer_card(ui: &mut Ui, pad: Option<&Pad>, layer: usize, loaded: bool) {
     if pad.is_some() {
         let kst = ui.state(LAYER_ACTIONS, &Target::LayerActions);
         let ink = lemon::plug_button(ui.c, LAYER_ACTIONS, 6.0, kst);
-        ui.c.text_center(PILL, LAYER_ACTIONS, ink, "LAYERS");
+        ui.c.text_center(PILL, LAYER_ACTIONS, ink, os_ui::lang::t("LAYERS"));
         ui.hit(LAYER_ACTIONS, Target::LayerActions);
     }
     knob(ui, KNOB_X[0], LAYER_KNOB_Y, Field::LayerVolume, v(Field::LayerVolume), "VOLUME");

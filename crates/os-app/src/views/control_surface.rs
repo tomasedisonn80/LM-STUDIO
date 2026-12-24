@@ -193,7 +193,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     kit::button(ui.c, t, add, state);
     let ink = if enabled { t.text } else { t.text_faint };
     let y = y_of(add, ui.c.line_height(label));
-    ui.c.text(label, add.x + 10.0, y, ink, "Add control");
+    ui.c.text(label, add.x + 10.0, y, ink, os_lang::t("Add control"));
 
     let xy = Rect::new(add.right() + 8.0, add.y, 110.0, add.h);
     let action = Action::ControlSurface(Act::AddXy(owner));
@@ -201,7 +201,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let hover = enabled && ui.hit(xy, action.clone(), "Insert a two-axis pad with separate X and Y outputs");
     let down = enabled && ui.down(xy, &action);
     kit::button(ui.c, t, xy, kit::State::new(hover, down, false));
-    ui.c.text(label, xy.x + 10.0, y, if enabled { t.text } else { t.text_faint }, "Add X/Y pad");
+    ui.c.text(label, xy.x + 10.0, y, if enabled { t.text } else { t.text_faint }, os_lang::t("Add X/Y pad"));
 
     let presets = Rect::new(xy.right() + 8.0, add.y, 88.0, add.h);
     let action = Action::ControlSurface(Act::Presets(owner));

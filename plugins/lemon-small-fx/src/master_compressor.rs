@@ -59,5 +59,10 @@ fn response(c: &mut Canvas, r: Rect, _: &[i32], live: &Live) {
         ("GR", gr / 30.0, format!("{gr:.1}"))];
     view::meters(c, r, &rows);
     let f = Font::new(11);
-    c.text(f, r.x + 8.0, r.bottom() - 15.0, plug::DIM, &format!("Threshold {threshold:.1} dB    Gain {gain:.1} dB    Crest factor change {crest:.1} dB"));
+    c.text(f, r.x + 8.0, r.bottom() - 15.0, plug::DIM, &os_ui::lang::tr!(
+        "Threshold {} dB    Gain {} dB    Crest factor change {} dB",
+        format!("{threshold:.1}"),
+        format!("{gain:.1}"),
+        format!("{crest:.1}")
+    ));
 }
