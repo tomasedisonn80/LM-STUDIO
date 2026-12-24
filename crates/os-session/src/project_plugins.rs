@@ -874,6 +874,15 @@ mod tests {
             true, // Lemon Squeeze
             true, // Lemon Convolver
             true, // Lemon Morph EQ
+            true, // Lemon Time Bender
+            true, // Lemon Vocal Tuner
+            true, // Lemon Vintage Chorus
+            true, // Lemon Super Chorus
+            true, // Lemon Distortion Rack
+            true, // Lemon Performance FX
+            true, // Lemon Relooper
+            true, // Lemon Grand Reverb
+            true, // Lemon Guitar Rack
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

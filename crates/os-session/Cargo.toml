@@ -98,6 +98,7 @@ lemon-transient-processor = { path = "../../plugins/lemon-transient-processor", 
 lemon-chorus = { path = "../../plugins/lemon-chorus", optional = true, default-features = false, features = ["linked"] }
 lemon-step-gate = { path = "../../plugins/lemon-step-gate", optional = true, default-features = false, features = ["linked"] }
 lemon-small-fx = { path = "../../plugins/lemon-small-fx", default-features = false }
+lemon-signature-fx = { path = "../../plugins/lemon-signature-fx" }
 lemon-stereo-shaper = { path = "../../plugins/lemon-stereo-shaper", optional = true, default-features = false, features = ["linked"] }
 lemon-filter = { path = "../../plugins/lemon-filter", optional = true, default-features = false, features = ["linked"] }
 tesla = { path = "../../plugins/tesla", default-features = false, features = ["linked"] }

@@ -4241,6 +4241,7 @@ dependencies = [
  "lemon-phaser",
  "lemon-reverb",
  "lemon-sampler",
+ "lemon-signature-fx",
  "lemon-slicer",
  "lemon-small-fx",
  "lemon-soft-clipper",

@@ -36,12 +36,12 @@ pub fn slot_input_ports(project: &Project, track: usize, slot: usize) -> (usize,
         let (main, key) = vocoder_ports(&s.state);
         return (main, key, Vec::new());
     }
-    if s.name.eq_ignore_ascii_case(LIMITER_FILE_NAME) {
+    if let Some(input) = sidechain_reader(&s.name) {
         // Native slots fall back to the last available cable when a numbered input disappeared.
         let inputs = project.mixer.iter().filter(|m| {
             m.index != 0 && usize::from(m.index) != track && m.routes.iter().any(|&dest| usize::from(dest) == track)
         }).count();
-        return (0, Limiter::sidechain_input(&s.state).min(inputs), Vec::new());
+        return (0, input(&s.state).min(inputs), Vec::new());
     }
     if s.name == crate::container::CONTAINER
         && crate::container::version(&s.state).is_some_and(|version| version >= crate::container::AUX_INPUTS)
@@ -72,6 +72,17 @@ pub fn slot_input_ports(project: &Project, track: usize, slot: usize) -> (usize,
     }
     let mut ports = wrapper::input_ports(&s.state).into_iter().map(|port| port.max(0) as usize);
     (ports.next().unwrap_or(0), ports.next().unwrap_or(0), ports.take(os_engine::MAX_HOSTED_AUX_INPUTS - 1).collect())
+}
+
+/// How the number of the track's input an effect listens to is read from its slot, for the FL effects that keep one in
+/// their settings.
+fn sidechain_reader(file: &str) -> Option<fn(&[u8]) -> usize> {
+    let readers: [(&str, fn(&[u8]) -> usize); 3] = [
+        (LIMITER_FILE_NAME, Limiter::sidechain_input),
+        ("Transporter", lemon_signature_fx::relooper::sidechain_input),
+        ("LuxeVerb", lemon_signature_fx::reverb::sidechain_input),
+    ];
+    readers.into_iter().find(|(name, _)| name.eq_ignore_ascii_case(file)).map(|(_, read)| read)
 }
 
 fn vocoder_ports(raw: &[u8]) -> (usize, usize) {
@@ -149,10 +160,10 @@ fn soundfont_sends(raw: &[u8]) -> [Option<usize>; 2] {
 pub(crate) fn refresh_port_state(ses: &mut crate::session::Session, key: usize) {
     let changed = if let Some((track, slot)) = crate::plugins::fx_of(key) {
         let Some(current) = ses.project.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[usize::from(slot)].as_ref()) else { return };
-        let limiter = current.name.eq_ignore_ascii_case(LIMITER_FILE_NAME);
+        let sidechain = sidechain_reader(&current.name);
         let send = current.name.eq_ignore_ascii_case(SEND_FILE_NAME);
-        let expected = if limiter {
-            LEMON_LIMITER
+        let expected = if sidechain.is_some() {
+            crate::plugins::recreation_of(&current.name).unwrap_or(LEMON_LIMITER)
         } else if send {
             lemon_small_fx::send::NAME
         } else if current.name.eq_ignore_ascii_case(VOCODEX_FILE_NAME) {
@@ -166,8 +177,8 @@ pub(crate) fn refresh_port_state(ses: &mut crate::session::Session, key: usize) 
         }
         let Some(blob) = ses.plugins.state(key) else { return };
         let Some(now) = crate::plugins::fl_from_recreation_state(expected, &blob) else { return };
-        let same = if limiter {
-            Limiter::sidechain_input(&current.state) == Limiter::sidechain_input(&now)
+        let same = if let Some(input) = sidechain {
+            input(&current.state) == input(&now)
         } else if send {
             send_target(&current.state) == send_target(&now)
         } else {
