@@ -5,7 +5,7 @@
 //! A real plugin file hosted by a session, moved into a process of its own and back, as "Make bridged" does.
 //! `OS_PLUGIN_BRIDGE=<a built lemonstudio> OS_BRIDGE_PLUGIN=<a CLAP effect for this machine>`; without them it does
 //! nothing.
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -13,10 +13,14 @@ use std::time::{Duration, Instant};
 use os_session::plugin_db::{Cache, FileScan, Prefs, Record, Status};
 use os_session::plugins::{fx_key, load_file, sweep_retired, Plugins};
 
-/// The processes this one started that still run, whichever of its threads did.
+/// The processes this one started that still run.
+fn started() -> Vec<String> {
+    let out = std::process::Command::new("pgrep").arg("-P").arg(std::process::id().to_string()).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).split_whitespace().map(String::from).collect()
+}
+
 fn children() -> usize {
-    let tasks = std::fs::read_dir("/proc/self/task").unwrap();
-    tasks.flatten().map(|t| std::fs::read_to_string(t.path().join("children")).unwrap_or_default().split_whitespace().count()).sum()
+    started().len()
 }
 
 #[test]
@@ -55,7 +59,7 @@ fn an_effect_moves_out_and_back_with_its_settings() {
         assert_eq!(children(), processes);
     }
     // Its process is ended from outside: the instance says so, and made again it has the setting still.
-    let mine: Vec<String> = std::fs::read_dir("/proc/self/task").unwrap().flatten().flat_map(|t| std::fs::read_to_string(t.path().join("children")).unwrap_or_default().split_whitespace().map(String::from).collect::<Vec<_>>()).collect();
+    let mine = started();
     assert!(std::process::Command::new("kill").arg("-9").args(&mine).status().unwrap().success());
     let end = Instant::now() + Duration::from_secs(5);
     while p.hosted[&key].plugin.lock().unwrap().stopped().is_none() && Instant::now() < end {

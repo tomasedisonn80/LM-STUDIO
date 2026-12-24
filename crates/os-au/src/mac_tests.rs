@@ -30,12 +30,12 @@ fn the_systems_low_pass_filters() {
     let mut p = p.lock().unwrap();
     assert!(p.activate(48000));
     let cutoff = (0..p.param_count()).filter_map(|i| p.param_info(i)).find(|i| i.unit == "Hz").expect("a cutoff");
-    // The highest pitch there is, at the lowest cutoff and at the highest.
+    // 6 kHz, at the lowest cutoff and at the highest. (Not half the sample rate, which such a filter never lets through.)
     let mut level = |v: f64| {
         assert!(p.set_param(cutoff.id, v));
         let mut out = 0.0;
         for _ in 0..20 {
-            let mut l: Vec<f32> = (0..512).map(|i| if i % 2 == 0 { 0.5 } else { -0.5 }).collect();
+            let mut l: Vec<f32> = (0..512).map(|i| 0.5 * (i as f32 * std::f32::consts::FRAC_PI_4).sin()).collect();
             let mut r = l.clone();
             p.process_fx(48000, &mut l, &mut r);
             out = peak(&l).max(peak(&r));

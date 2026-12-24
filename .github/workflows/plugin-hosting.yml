@@ -11,6 +11,8 @@ on:
       - crates/os-bridge/**
       - crates/os-host/**
       - crates/lemonstudio-bridge/**
+      - crates/os-session/src/plugin_bridge.rs
+      - crates/os-session/tests/plugin_bridge.rs
       - .github/workflows/plugin-hosting.yml
   workflow_dispatch:
 
@@ -57,3 +59,14 @@ jobs:
         env:
           OS_BRIDGE_PROGRAM: ${{ github.workspace }}\target\i686-pc-windows-msvc\debug\lemonstudio-bridge.exe
           OS_BRIDGE_PLUGIN: ${{ github.workspace }}\target\i686-pc-windows-msvc\debug\lemon_soft_clipper.dll
+
+      # The app itself, moving a plugin into a process of its own and back ("Make bridged"). The plugin is built by
+      # itself: built along with the app, it leaves its entry point out.
+      - name: Test "Make bridged" with the app
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked -p lemon-soft-clipper --lib
+          cp target/debug/liblemon_soft_clipper.dylib "$RUNNER_TEMP/clipper.clap"
+          cargo build --locked -p lemonstudio
+          cp target/debug/lemonstudio "$RUNNER_TEMP/lemonstudio"
+          OS_PLUGIN_BRIDGE="$RUNNER_TEMP/lemonstudio" OS_BRIDGE_PLUGIN="$RUNNER_TEMP/clipper.clap" cargo test --locked -p os-session --test plugin_bridge -- --nocapture
