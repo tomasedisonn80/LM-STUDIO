@@ -19,6 +19,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use os_dsp::articulator::{Record, Shared, Timing, Voice as Articulators};
+use os_dsp::level::{PanLaw, pan_split_law};
 use os_dsp::resample::{self, Quality};
 use os_dsp::stretch::Stream;
 use os_engine::instrument::VOICE_GAIN_FRAMES;
@@ -264,6 +265,14 @@ fn split(pan: f32, level: f32) -> [f32; 2] {
     let lv = f64::from(level);
     let a = (f64::from(pan.clamp(-1.0, 1.0)) + 1.0) * (PI / 4.0);
     [(lv * a.cos()) as f32, (lv * a.sin()) as f32]
+}
+
+/// [`split`] under the project's panning law.
+fn split_law(pan: f32, level: f32, law: PanLaw) -> [f32; 2] {
+    match law {
+        PanLaw::Circular => split(pan, level),
+        PanLaw::Triangular => pan_split_law(level, pan, law).into(),
+    }
 }
 
 /// The step that moves `gain` towards `target` over a tick of nominal length `n` (spec: audio/sampler.md "Gains"):
@@ -627,6 +636,8 @@ pub struct Engine {
     call: u32,
     /// The channel's volume (with its multiplier) and pan (with its offset), as the host hands them (`set_levels`).
     levels: (f32, f32),
+    /// The project's panning law.
+    law: PanLaw,
     /// Stretchers of the realtime stretch voices (made when first needed, then reused).
     streams: Vec<Rt>,
     /// Host voices that ended since the last `take_ended`: (key, host note id).
@@ -665,6 +676,7 @@ impl Engine {
             counted: 0,
             call: 0,
             levels: (std::f32::consts::SQRT_2, 0.0),
+            law: PanLaw::Circular,
             streams: Vec::new(),
             ended: Vec::new(),
         }
@@ -687,6 +699,11 @@ impl Engine {
     /// then at its note's volume on both sides, and the host's split makes it the split of the sum of the pans.
     pub fn set_levels(&mut self, volume: f32, pan: f32) {
         self.levels = (volume, pan);
+    }
+
+    /// The project's panning law for the voices' final split: Triangular, or Circular (the default).
+    pub fn set_triangular(&mut self, on: bool) {
+        self.law = if on { PanLaw::Triangular } else { PanLaw::Circular };
     }
 
     /// Drops every voice. Not reported: a host resetting the instrument forgets its voices itself.
@@ -1129,6 +1146,7 @@ impl Engine {
                     quality: self.quality,
                     wait: self.wait,
                     levels: self.levels,
+                    law: self.law,
                 };
                 let single_voice = self.voices.len() == 1;
                 let mut i = self.voices.len();
@@ -1230,6 +1248,8 @@ struct Cx {
     wait: bool,
     /// The channel's volume and pan.
     levels: (f32, f32),
+    /// The project's panning law.
+    law: PanLaw,
 }
 
 impl TickState {
@@ -1296,7 +1316,7 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     // `note pan + channel pan`. The first tick starts at the plain gain, or at 0 when the volume envelope starts in
     // its delay or attack.
     let (volume, pan) = cx.levels;
-    let plain = split((v.note_pan as f32 + pan) + parts.pan, (v.vel * volume) * parts.volume);
+    let plain = split_law((v.note_pan as f32 + pan) + parts.pan, (v.vel * volume) * parts.volume, cx.law);
     if v.ticks == 0 {
         v.gain = if v.ramp_in { [0.0; 2] } else { plain };
     }

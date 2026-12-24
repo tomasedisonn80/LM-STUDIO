@@ -1389,7 +1389,7 @@ mod tests {
         assert_eq!(l, r);
         assert!(inst.active());
         assert!(!inst.takes_tuning(), "the second does not take a tuning");
-        assert!(!inst.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, mod_x: 0.25, mod_y: 0.0 }), "the engine applies the volume");
+        assert!(!inst.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, mod_x: 0.25, ..Default::default() }), "the engine applies the volume");
         assert_eq!(a.lock().unwrap().got, vec!["levels 1.4142135 0 0.25".to_string()]);
         let k = |id: u32, item: u16| u32::from(member_item(id, item).unwrap());
         inst.param(7, k(3, 12), 0.5);

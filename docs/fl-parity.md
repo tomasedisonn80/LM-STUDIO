@@ -38,9 +38,6 @@ not change the behaviour on the manual's word alone:
 - `sampler.declick-generic-in` and `sampler.declick-smooth-in`: the manual describes a fade in. Lemon Sampler applies
   one only to a voice that ends while the fade would still be running.
 
-`levels.pan-triangular` looks like a plain bug: the mixer and engine follow the project's panning law, and nothing in
-Lemon Sampler reads it.
-
 ## Adding a check
 
 Checks are in `tools/parity/src/checks`. Each needs the page of the manual that says what FL Studio does. Behaviour

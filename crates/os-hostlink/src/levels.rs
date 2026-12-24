@@ -8,7 +8,7 @@
 //!
 //! Transport: one MIDI SysEx message on the plugin's note port, at the start of the tick the levels apply from, sent
 //! when they change (and again after the plugin is activated). The two levels travel as the bits of their singles, so
-//! they arrive exactly. 0x7D is MIDI's manufacturer id for non-commercial use: a plugin that does not know the message
+//! they arrive exactly. The bits left over in the pan's last byte hold the project's panning law. 0x7D is MIDI's manufacturer id for non-commercial use: a plugin that does not know the message
 //! ignores it.
 //!
 //! Spec: `plugins/host-link.md` "Channel levels". This is a Lemon Studio design, not FL's protocol.
@@ -28,6 +28,24 @@ pub fn encode(volume: f32, pan: f32) -> [u8; LEN] {
     put(&mut m[9..14], pan.to_bits());
     m[14] = 0xF7;
     m
+}
+
+/// The bit of the pan's last data byte that says the project's panning law is Triangular. A single fills only the low
+/// four bits of that byte, so the levels read the same with or without it.
+const TRIANGULAR: u8 = 0x10;
+
+/// [`encode`] under the project's panning law: Triangular, or Circular.
+pub fn encode_law(volume: f32, pan: f32, triangular: bool) -> [u8; LEN] {
+    let mut m = encode(volume, pan);
+    if triangular {
+        m[13] |= TRIANGULAR;
+    }
+    m
+}
+
+/// True when a channel-levels message asks for the Triangular panning law.
+pub fn triangular(m: &[u8]) -> bool {
+    decode(m).is_some() && m[13] & TRIANGULAR != 0
 }
 
 /// The volume and pan of a channel-levels message; None for any other message.
@@ -60,6 +78,9 @@ mod tests {
             assert!(m[1..14].iter().all(|&b| b <= 0x7F), "data bytes");
             let (a, b) = decode(&m).unwrap();
             assert_eq!((a.to_bits(), b.to_bits()), (v.to_bits(), p.to_bits()));
+            let t = encode_law(v, p, true);
+            assert!(t[13] <= 0x7F && triangular(&t) && !triangular(&m));
+            assert_eq!(decode(&t).map(|(a, b)| (a.to_bits(), b.to_bits())), Some((v.to_bits(), p.to_bits())));
         }
         let mut other = encode(1.0, 0.0);
         other[3] = 2;

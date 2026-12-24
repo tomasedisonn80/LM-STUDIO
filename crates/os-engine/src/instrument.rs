@@ -333,11 +333,13 @@ pub struct ChannelLevels {
     /// resonance knob from its stored position.
     pub mod_x: f32,
     pub mod_y: f32,
+    /// The project's panning law, for an instrument that splits its voices itself.
+    pub law: os_dsp::level::PanLaw,
 }
 
 impl Default for ChannelLevels {
     fn default() -> Self {
-        ChannelLevels { volume: 1.0, pan: 0.0, mod_x: 0.0, mod_y: 0.0 }
+        ChannelLevels { volume: 1.0, pan: 0.0, mod_x: 0.0, mod_y: 0.0, law: Default::default() }
     }
 }
 

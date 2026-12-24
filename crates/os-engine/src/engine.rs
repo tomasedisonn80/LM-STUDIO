@@ -642,7 +642,7 @@ impl ChannelState {
     fn levels(&self) -> crate::instrument::ChannelLevels {
         let (mod_x, mod_y) = self.adjust.mods();
         let (v, p) = self.level_targets();
-        crate::instrument::ChannelLevels { volume: self.vol_gain(v) as f32, pan: self.pan_of(p) as f32, mod_x, mod_y }
+        crate::instrument::ChannelLevels { volume: self.vol_gain(v) as f32, pan: self.pan_of(p) as f32, mod_x, mod_y, law: self.pan_law }
     }
 
     fn level_targets(&self) -> (f64, f64) {
@@ -8362,7 +8362,7 @@ mod tests {
         assert!((mult - 2.155).abs() < 0.01, "{mult}");
         assert_eq!(ch.volume, laws::channel_gain(0.78125) * f64::from(mult));
         assert_eq!(ch.pan_of(ch.pan), 0.5);
-        assert_eq!(ch.levels(), crate::instrument::ChannelLevels { volume: ch.volume as f32, pan: 0.5, mod_x: 0.25, mod_y: -0.5 });
+        assert_eq!(ch.levels(), crate::instrument::ChannelLevels { volume: ch.volume as f32, pan: 0.5, mod_x: 0.25, mod_y: -0.5, ..Default::default() });
         // The pan and its offset are added as stored integers, then scaled once.
         assert_eq!(ch.pan_of(-0.25), f64::from(1600.0f32 * os_dsp::level::R6400));
         // A hosted instrument's output gets the channel's volume with the multiplier, panned with the offset.
@@ -8407,7 +8407,7 @@ mod tests {
         let last = *levels.last().unwrap();
         let mult = os_dsp::level::curve(os_dsp::level::knob(19200, os_dsp::level::R12800));
         let g = laws::channel_gain(0.78125) * f64::from(mult);
-        assert_eq!(last, crate::instrument::ChannelLevels { volume: g as f32, pan: -0.5, mod_x: (64.0 + 128.0 - 200.0) / 256.0, mod_y: 1.0 });
+        assert_eq!(last, crate::instrument::ChannelLevels { volume: g as f32, pan: -0.5, mod_x: (64.0 + 128.0 - 200.0) / 256.0, mod_y: 1.0, ..Default::default() });
         assert_eq!(levels[0].pan, 0.5, "before the clips: as stored");
         let f = 2 * laws::tick_to_frame(600.0, 96, 130.0, 48000) as usize;
         let (pl, pr) = laws::channel_pan(-0.5);

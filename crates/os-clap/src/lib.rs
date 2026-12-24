@@ -807,7 +807,7 @@ pub struct Plugin {
     /// The channel's volume and pan go to the plugin (`use_channel_levels`): the levels it was last sent, and the
     /// message for the next block when they changed, with the event that carries it.
     channel_levels: bool,
-    levels_sent: Option<(f32, f32)>,
+    levels_sent: Option<(f32, f32, bool)>,
     levels_due: Option<[u8; os_hostlink::levels::LEN]>,
     levels_msg: [u8; os_hostlink::levels::LEN],
     levels_ev: Option<clap_event_midi_sysex>,
@@ -2733,10 +2733,10 @@ impl os_engine::Instrument for Plugin {
     /// are sent their new amounts (spec: audio/voice-levels.md "Changes while a note sounds").
     fn channel_levels(&mut self, levels: os_engine::ChannelLevels) -> bool {
         if self.channel_levels {
-            let now = (levels.volume, levels.pan);
+            let now = (levels.volume, levels.pan, levels.law == os_engine::laws::PanLaw::Triangular);
             if self.levels_sent != Some(now) {
                 self.levels_sent = Some(now);
-                self.levels_due = Some(os_hostlink::levels::encode(now.0, now.1));
+                self.levels_due = Some(os_hostlink::levels::encode_law(now.0, now.1, now.2));
             }
         }
         let own = self.channel_levels;

@@ -11,6 +11,7 @@
 use std::f64::consts::PI;
 use std::sync::Arc;
 
+use os_dsp::level::{PanLaw, pan_split_law};
 use os_engine::{envelope, laws};
 
 /// Key 60 sounds C6 (spec §2.1).
@@ -542,6 +543,17 @@ fn split(pan: f32, level: f32) -> [f64; 2] {
     [f64::from((lv * a.cos()) as f32), f64::from((lv * a.sin()) as f32)]
 }
 
+/// [`split`] under the project's panning law.
+fn split_law(pan: f32, level: f32, law: PanLaw) -> [f64; 2] {
+    match law {
+        PanLaw::Circular => split(pan, level),
+        PanLaw::Triangular => {
+            let (l, r) = pan_split_law(level, pan, law);
+            [f64::from(l), f64::from(r)]
+        }
+    }
+}
+
 /// The closing fade's factor on its sample `j` (from 0): `(cos(single(j + 1) * single(pi / 442)) + 1) * 0.5`.
 fn fade(j: u64) -> f64 {
     if j >= FADE_SAMPLES {
@@ -561,6 +573,8 @@ pub struct Engine {
     pub custom: Option<Arc<Wave>>,
     /// The channel's volume and pan ([`Engine::set_levels`]).
     levels: (f32, f32),
+    /// The project's panning law ([`Engine::set_triangular`]).
+    law: PanLaw,
 }
 
 impl Engine {
@@ -572,6 +586,7 @@ impl Engine {
             ended: Vec::new(),
             custom: None,
             levels: (std::f32::consts::SQRT_2, 0.0),
+            law: PanLaw::Circular,
         }
     }
 
@@ -580,6 +595,11 @@ impl Engine {
     /// centre, so that in another host, whose own levels act on the output, the voices keep their level.
     pub fn set_levels(&mut self, volume: f32, pan: f32) {
         self.levels = (volume, pan);
+    }
+
+    /// The project's panning law for the voices' final split: Triangular, or Circular (the default).
+    pub fn set_triangular(&mut self, on: bool) {
+        self.law = if on { PanLaw::Triangular } else { PanLaw::Circular };
     }
 
     pub fn set_rate(&mut self, rate: f32) {
@@ -799,6 +819,7 @@ impl Engine {
         let filter_off = b.filter_off();
         let custom = self.custom.take();
         let (volume, lpan) = self.levels;
+        let law = self.law;
         let mut voices = std::mem::take(&mut self.voices);
         let mut osc_buf = [[[0.0f64; CTL]; 2]; 3];
         for v in voices.iter_mut().filter(|v| !v.done) {
@@ -828,8 +849,8 @@ impl Engine {
             let dg = (g1 - g0) / len as f64;
             // Apply the voice's LFO before the same constant-power split as the note and channel pan.
             let pan_at = |time| v.pan + lpan + (b.targets[T_PAN].lfo.value(time) / 128.0) as f32;
-            let to = split(pan_at((v.n + len as u64) as f64 / sr), volume);
-            let from = v.sides.replace(to).unwrap_or_else(|| split(pan_at(t0), volume));
+            let to = split_law(pan_at((v.n + len as u64) as f64 / sr), volume, law);
+            let from = v.sides.replace(to).unwrap_or_else(|| split_law(pan_at(t0), volume, law));
             let ds = [(to[0] - from[0]) / len as f64, (to[1] - from[1]) / len as f64];
 
             // Fill non-noise oscillators per-oscillator in tight specialized loops.

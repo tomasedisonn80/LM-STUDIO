@@ -283,7 +283,10 @@ impl Plugin for LemonTrio {
                 // A note's own pan, and the channel's volume and pan from Lemon Studio: the voices' final levels (spec:
                 // plugins/lemon-3x-osc.md §6.1).
                 NoteEvent::PolyPan { note, voice_id, pan, .. } => self.engine.pan(note, voice_id, pan),
-                NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+                NoteEvent::MidiSysEx { message: Levels(volume, pan, triangular), .. } => {
+                    self.engine.set_levels(volume, pan);
+                    self.engine.set_triangular(triangular);
+                }
                 // A note's mod X / Y: the host's per-note modulation of the filter knobs, in mod units.
                 NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } => match poly_modulation_id {
                     params::MOD_X_POLY => self.engine.modulate(voice_id, 0, normalized_offset),

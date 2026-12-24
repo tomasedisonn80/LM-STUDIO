@@ -882,7 +882,10 @@ impl LemonSampler {
                 *blk = block(&self.params, tempo, self.bend);
             }
             NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),
-            NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+            NoteEvent::MidiSysEx { message: Levels(volume, pan, triangular), .. } => {
+                self.engine.set_levels(volume, pan);
+                self.engine.set_triangular(triangular);
+            }
             _ => {}
         }
     }
@@ -1194,7 +1197,7 @@ mod tests {
     fn the_host_link_message_sets_the_channel_levels() {
         let bytes = os_hostlink::levels::encode(0.5, -1.0);
         let ev = NoteEvent::<Levels>::from_midi(0, &bytes).expect("a SysEx message");
-        assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: Levels(0.5, -1.0) });
+        assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: Levels(0.5, -1.0, false) });
         assert!(NoteEvent::<Levels>::from_midi(0, &[0xF0, 0x7D, 0x01, 0xF7]).is_err());
         let play = |levels: Option<NoteEvent<Levels>>| {
             let mut p = plugin(1000.0);
@@ -1213,6 +1216,10 @@ mod tests {
         let (l, r) = play(Some(ev));
         assert!(r0 > 0.3 && r == 0.0, "panned hard left: {r}");
         assert!((l - l0 * 0.5).abs() < 1e-4 * l0, "{l} {l0}");
+        // Under the triangular law the side panned to stays at its centre level.
+        let bytes = os_hostlink::levels::encode_law(0.5, -1.0, true);
+        let (l, r) = play(Some(NoteEvent::from_midi(0, &bytes).expect("a SysEx message")));
+        assert!(r == 0.0 && (l - l0 * 0.5 * std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-4 * l0, "{l} {r} {l0}");
     }
 
     /// A WAV file: `channels`, 16-bit, `frames` of silence, then an `smpl` chunk with one loop when given.

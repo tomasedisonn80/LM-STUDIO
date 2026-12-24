@@ -8,18 +8,18 @@
 
 use nih_plug::prelude::SysExMessage;
 
-/// The channel's volume and pan (`os_hostlink::levels`).
+/// The channel's volume and pan, and whether the project's panning law is Triangular (`os_hostlink::levels`).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Levels(pub f32, pub f32);
+pub struct Levels(pub f32, pub f32, pub bool);
 
 impl SysExMessage for Levels {
     type Buffer = [u8; os_hostlink::levels::LEN];
 
     fn from_buffer(buffer: &[u8]) -> Option<Self> {
-        os_hostlink::levels::decode(buffer).map(|(volume, pan)| Levels(volume, pan))
+        os_hostlink::levels::decode(buffer).map(|(volume, pan)| Levels(volume, pan, os_hostlink::levels::triangular(buffer)))
     }
 
     fn to_buffer(self) -> (Self::Buffer, usize) {
-        (os_hostlink::levels::encode(self.0, self.1), os_hostlink::levels::LEN)
+        (os_hostlink::levels::encode_law(self.0, self.1, self.2), os_hostlink::levels::LEN)
     }
 }
