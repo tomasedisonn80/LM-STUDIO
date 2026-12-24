@@ -1736,7 +1736,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             }
         }
         Row::Text(v, dim) => {
-            ui.c.text(if *dim { Font::new(13) } else { f }, x0, ty, if *dim { t.text_dim } else { t.text }, os_lang::t(v));
+            ui.c.text(if *dim { Font::new(13) } else { f }, x0, ty, if *dim { t.text_dim } else { t.text }, &os_lang::made(v));
         }
         Row::Big(v) => {
             let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, 24.0);
@@ -2106,7 +2106,7 @@ fn folders(ui: &mut Ui, list: &[(String, &'static str, bool, bool)], b: Rect) {
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
     if list.is_empty() {
-        ui.c.text(f, b.x + 8.0, (b.y + 2.0 + 10.5 - lh / 2.0).round(), t.text_dim, "(no folders)");
+        ui.c.text(f, b.x + 8.0, (b.y + 2.0 + 10.5 - lh / 2.0).round(), t.text_dim, os_lang::t("(no folders)"));
     }
     for (i, (path, tag, on, added)) in list.iter().enumerate() {
         let rr = Rect::new(b.x + 2.0, b.y + 2.0 + i as f32 * 21.0, b.w - 4.0, 21.0);

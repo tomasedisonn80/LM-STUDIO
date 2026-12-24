@@ -554,7 +554,11 @@ pub fn works(menu: usize, item: &Item) -> bool {
 /// What the entry does is read from the entry, never from this text.
 pub fn label_of(menu: usize, item: &Item) -> std::borrow::Cow<'static, str> {
     match (menu, item.label) {
-        (0, "New") => os_lang::tr!("New ({})", crate::templates::name()).into(),
+        (0, "New") => {
+            let name = crate::templates::name();
+            // The empty project's own name is a label; a template's is the user's.
+            os_lang::tr!("New ({})", if name == "Empty" { os_lang::t("Empty").to_string() } else { name }).into()
+        }
         (_, l) => os_lang::t(l).into(),
     }
 }

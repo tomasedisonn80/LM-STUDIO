@@ -330,7 +330,7 @@ fn note_inputs(ui: &mut Ui, s: &State, win: Rect, list: &[Member]) {
         }
     }
     if !list.iter().any(|m| m.instrument) {
-        ui.c.text(Font::new(14), win.x + 190.0, source.y + 3.0, ui.t.text_dim, "Add an instrument to send it events.");
+        ui.c.text(Font::new(14), win.x + 190.0, source.y + 3.0, ui.t.text_dim, os_lang::t("Add an instrument to send it events."));
     }
     let y = win.bottom() - 30.0;
     routing_button(ui, Rect::new(win.x + 10.0, y, 90.0, 24.0), CAct::Panel(Panel::Members), "Members", true);

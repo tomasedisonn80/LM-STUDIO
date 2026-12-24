@@ -13141,3 +13141,762 @@ msgstr "Convertir en partitura: {} nota en el piano roll del canal seleccionado"
 
 msgid "Convert to score: {} notes in the selected channel's piano roll"
 msgstr "Convertir en partitura: {} notas en el piano roll del canal seleccionado"
+
+msgid "Save and back up"
+msgstr "Guardar y hacer copia de seguridad"
+
+msgid "Folder for zipped backups"
+msgstr "Carpeta para copias de seguridad comprimidas"
+
+msgid "Every save also puts a zipped copy in {}"
+msgstr "Cada guardado pone también una copia comprimida en {}"
+
+msgid "Save the project first, then back it up"
+msgstr "Guarda primero el proyecto y luego haz la copia de seguridad"
+
+msgid "Saved, but not backed up: the folder for zipped backups is not there"
+msgstr "Guardado, pero sin copia de seguridad: la carpeta para copias comprimidas no existe"
+
+msgid "Saved, but not backed up: another zip is being written"
+msgstr "Guardado, pero sin copia de seguridad: se está escribiendo otro zip"
+
+msgid "Save a zipped copy to another folder on every save"
+msgstr "Guardar una copia comprimida en otra carpeta en cada guardado"
+
+msgid "Export project bones..."
+msgstr "Exportar estructura del proyecto..."
+
+msgid "Export project data files..."
+msgstr "Exportar archivos de datos del proyecto..."
+
+msgid "Export project data files to"
+msgstr "Exportar archivos de datos del proyecto a"
+
+msgid "Export project bones to"
+msgstr "Exportar estructura del proyecto a"
+
+msgid "Exported {} presets and {} scores to {}"
+msgstr "{} presets y {} partituras exportados a {}"
+
+msgid "Export project bones failed: {}"
+msgstr "Error al exportar la estructura del proyecto: {}"
+
+msgid "Export project data files failed: {}"
+msgstr "Error al exportar los archivos de datos del proyecto: {}"
+
+msgid "Exported {} samples to {}"
+msgstr "{} muestras exportadas a {}"
+
+msgid "Samples not copied"
+msgstr "Muestras no copiadas"
+
+msgid "Copying project data files"
+msgstr "Copiando archivos de datos del proyecto"
+
+msgid "Could not read project sample {}"
+msgstr "No se pudo leer la muestra del proyecto {}"
+
+msgid "M4A: AAC lossy compressed audio"
+msgstr "M4A: audio AAC comprimido con pérdida"
+
+msgid "M4A bitrate"
+msgstr "Tasa de bits M4A"
+
+msgid "Export video..."
+msgstr "Exportar vídeo..."
+
+msgid "Export video"
+msgstr "Exportar vídeo"
+
+msgid "Exporting video (Esc to cancel)"
+msgstr "Exportando vídeo (Esc para cancelar)"
+
+msgid "Export video failed: {}"
+msgstr "Error al exportar el vídeo: {}"
+
+msgid "Nothing to export: the arranger is empty."
+msgstr "Nada que exportar: el organizador está vacío."
+
+msgid "Scope"
+msgstr "Osciloscopio"
+
+msgid "Ocean"
+msgstr "Océano"
+
+msgid "Paper"
+msgstr "Papel"
+
+msgid "Artist"
+msgstr "Artista"
+
+msgid "The large text"
+msgstr "El texto grande"
+
+msgid "The small text"
+msgstr "El texto pequeño"
+
+msgid "Visuals"
+msgstr "Visuales"
+
+msgid "What moves with the sound"
+msgstr "Lo que se mueve con el sonido"
+
+msgid "Colors"
+msgstr "Colores"
+
+msgid "The background and the visuals"
+msgstr "El fondo y los visuales"
+
+msgid "The picture's size in pixels"
+msgstr "El tamaño de la imagen en píxeles"
+
+msgid "Frame rate"
+msgstr "Fotogramas por segundo"
+
+msgid "Pictures a second (60: smoother, and twice the time to write)"
+msgstr "Imágenes por segundo (60: más fluido y el doble de tiempo de escritura)"
+
+msgid "Progress line"
+msgstr "Línea de progreso"
+
+msgid "A line along the bottom for how far the song is"
+msgstr "Una línea inferior que muestra el avance de la canción"
+
+msgid "Export..."
+msgstr "Exportar..."
+
+msgid "MP4 video"
+msgstr "Vídeo MP4"
+
+msgid "New (Empty)"
+msgstr "Nuevo (vacío)"
+
+msgid "Starter library"
+msgstr "Biblioteca inicial"
+
+msgid "0 cents"
+msgstr "0 cents"
+
+msgid "0% keeps the edit · 100% restores the earlier audio"
+msgstr "0% conserva la edición · 100% restaura el audio anterior"
+
+msgid "1 octave"
+msgstr "1 octava"
+
+msgid "2 octaves"
+msgstr "2 octavas"
+
+msgid "3 octaves"
+msgstr "3 octavas"
+
+msgid "1 time"
+msgstr "1 vez"
+
+msgid "2 times"
+msgstr "2 veces"
+
+msgid "4 times"
+msgstr "4 veces"
+
+msgid "8 times"
+msgstr "8 veces"
+
+msgid "4 lines"
+msgstr "4 líneas"
+
+msgid "8 lines"
+msgstr "8 líneas"
+
+msgid "A folder, SoundFont, SFZ or audio file. Until one is chosen a built-in sound plays"
+msgstr "Una carpeta, SoundFont, SFZ o archivo de audio. Hasta elegir uno suena un sonido integrado"
+
+msgid "Adaptive"
+msgstr "Adaptativo"
+
+msgid "After"
+msgstr "Después"
+
+msgid "Amp: pan, volume and stereo separation of the selection"
+msgstr "Amp: panorama, volumen y separación estéreo de la selección"
+
+msgid "Applied note tuning"
+msgstr "Afinación de notas aplicada"
+
+msgid "Applied warp markers"
+msgstr "Marcadores de warp aplicados"
+
+msgid "As it is"
+msgstr "Tal cual"
+
+msgid "As the file"
+msgstr "Como el archivo"
+
+msgid "Attack compensation"
+msgstr "Compensación de ataque"
+
+msgid "Audition and keep one layer, or export all four aligned WAVs."
+msgstr "Escucha y conserva una capa, o exporta los cuatro WAV alineados."
+
+msgid "Backward"
+msgstr "Hacia atrás"
+
+msgid "Forward"
+msgstr "Hacia delante"
+
+msgid "Band, gentle"
+msgstr "Banda, suave"
+
+msgid "Band, sheer"
+msgstr "Banda, muy abrupta"
+
+msgid "Band, steep"
+msgstr "Banda, abrupta"
+
+msgid "High, gentle"
+msgstr "Agudos, suave"
+
+msgid "High, sheer"
+msgstr "Agudos, muy abrupta"
+
+msgid "Low, gentle"
+msgstr "Graves, suave"
+
+msgid "Low, sheer"
+msgstr "Graves, muy abrupta"
+
+msgid "Low, steep"
+msgstr "Graves, abrupta"
+
+msgid "Stop, gentle"
+msgstr "Rechazo, suave"
+
+msgid "Stop, sheer"
+msgstr "Rechazo, muy abrupta"
+
+msgid "Stop, steep"
+msgstr "Rechazo, abrupta"
+
+msgid "Bend"
+msgstr "Inflexión"
+
+msgid "Blur"
+msgstr "Difuminar"
+
+msgid "Blur the selection: each frequency smeared over time by the impulse"
+msgstr "Difuminar la selección: el impulso extiende cada frecuencia en el tiempo"
+
+msgid "Bounce"
+msgstr "Rebote"
+
+msgid "Bouncing"
+msgstr "Rebotando"
+
+msgid "Box"
+msgstr "Caja"
+
+msgid "Cabinet"
+msgstr "Pantalla"
+
+msgid "Centred"
+msgstr "Centrado"
+
+msgid "Chromatic"
+msgstr "Cromático"
+
+msgid "Clean up (denoise)"
+msgstr "Limpiar (reducir ruido)"
+
+msgid "Clean up: select noise only and acquire a noise profile first (Alt+U)"
+msgstr "Limpiar: selecciona solo ruido y captura primero un perfil de ruido (Alt+U)"
+
+msgid "Clear at stop"
+msgstr "Borrar al detener"
+
+msgid "Click reduction"
+msgstr "Reducción de clics"
+
+msgid "Click the source to add a marker. Drag its destination or right-click it to remove."
+msgstr "Haz clic en el origen para añadir un marcador. Arrastra su destino o haz clic derecho para quitarlo."
+
+msgid "Click to edit a comment line"
+msgstr "Clic para editar una línea de comentario"
+
+msgid "Click to open an audio file, or drop one here"
+msgstr "Haz clic para abrir un archivo de audio o suelta uno aquí"
+
+msgid "Compiled ok"
+msgstr "Compilado correctamente"
+
+msgid "Compressor"
+msgstr "Compresor"
+
+msgid "Convolution reverb of the selection"
+msgstr "Reverberación por convolución de la selección"
+
+msgid "Copy groove"
+msgstr "Copiar groove"
+
+msgid "Deep"
+msgstr "Profundo"
+
+msgid "Deeper"
+msgstr "Más profundo"
+
+msgid "Destination"
+msgstr "Destino"
+
+msgid "Deterministic"
+msgstr "Determinista"
+
+msgid "Deverb"
+msgstr "Quitar reverberación"
+
+msgid "Distort"
+msgstr "Distorsionar"
+
+msgid "Double"
+msgstr "Doble"
+
+msgid "Down"
+msgstr "Abajo"
+
+msgid "Up & down"
+msgstr "Arriba y abajo"
+
+msgid "Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset."
+msgstr "Arrastra una nota para cambiar su tono y posición, o sus extremos para cambiar su duración. Alt: sin ajuste. Mayús+clic: cortar. Clic derecho: restablecer."
+
+msgid "Draw how much earlier audio to restore at each frequency"
+msgstr "Dibuja cuánto audio anterior restaurar en cada frecuencia"
+
+msgid "Drum(loop) stretch of the selection: its slices keep their sound and move apart or together"
+msgstr "Estirar (bucle de) batería de la selección: los cortes conservan su sonido y se separan o acercan"
+
+msgid "Edge fade"
+msgstr "Fundido de bordes"
+
+msgid "Equal"
+msgstr "Igual"
+
+msgid "Equalize"
+msgstr "Ecualizar"
+
+msgid "Equalize the selection: draw the curve over its spectrum"
+msgstr "Ecualizar la selección: dibuja la curva sobre su espectro"
+
+msgid "Exponential"
+msgstr "Exponencial"
+
+msgid "Export all"
+msgstr "Exportar todo"
+
+msgid "Extended"
+msgstr "Extendido"
+
+msgid "Fade stereo"
+msgstr "Fundir estéreo"
+
+msgid "Filter 1 freq"
+msgstr "Frec. filtro 1"
+
+msgid "Filter env"
+msgstr "Env. filtro"
+
+msgid "Filter freq"
+msgstr "Frec. filtro"
+
+msgid "Filter frequency"
+msgstr "Frecuencia del filtro"
+
+msgid "Filter unit"
+msgstr "Unidad de filtro"
+
+msgid "Flat"
+msgstr "Plano"
+
+msgid "Flat filter response"
+msgstr "Respuesta plana del filtro"
+
+msgid "Free"
+msgstr "Libre"
+
+msgid "Frequency"
+msgstr "Frecuencia"
+
+msgid "Glide in"
+msgstr "Entrada de deslizamiento"
+
+msgid "Glide out"
+msgstr "Salida de deslizamiento"
+
+msgid "Grain"
+msgstr "Grano"
+
+msgid "Half"
+msgstr "Mitad"
+
+msgid "Harmonics"
+msgstr "Armónicos"
+
+msgid "Harmonize"
+msgstr "Armonizar"
+
+msgid "High"
+msgstr "Alto"
+
+msgid "Low"
+msgstr "Bajo"
+
+msgid "Highs"
+msgstr "Agudos"
+
+msgid "High quality"
+msgstr "Alta calidad"
+
+msgid "High shelf"
+msgstr "Shelving de agudos"
+
+msgid "Low shelf"
+msgstr "Shelving de graves"
+
+msgid "Invert wet"
+msgstr "Invertir efecto"
+
+msgid "Inverted"
+msgstr "Invertido"
+
+msgid "Join next"
+msgstr "Unir con la siguiente"
+
+msgid "Keep formants"
+msgstr "Conservar formantes"
+
+msgid "Keep on disk"
+msgstr "Mantener en disco"
+
+msgid "Key and scale"
+msgstr "Tonalidad y escala"
+
+msgid "Keyboard mapping"
+msgstr "Asignación del teclado"
+
+msgid "LFO 1 depth"
+msgstr "Profundidad LFO 1"
+
+msgid "Last"
+msgstr "Último"
+
+msgid "Left + right"
+msgstr "Izquierda + derecha"
+
+msgid "Limit"
+msgstr "Límite"
+
+msgid "Limiter"
+msgstr "Limitador"
+
+msgid "Linear phase"
+msgstr "Fase lineal"
+
+msgid "Load a sample..."
+msgstr "Cargar una muestra..."
+
+msgid "Load regions"
+msgstr "Cargar regiones"
+
+msgid "Load slice markers"
+msgstr "Cargar marcadores de corte"
+
+msgid "Low pass 12"
+msgstr "Paso bajo 12"
+
+msgid "MIDI keys 0–59"
+msgstr "Teclas MIDI 0–59"
+
+msgid "MIDI keys 60–127"
+msgstr "Teclas MIDI 60–127"
+
+msgid "Mapping"
+msgstr "Asignación"
+
+msgid "Mark beats"
+msgstr "Marcar tiempos"
+
+msgid "Mark hits"
+msgstr "Marcar golpes"
+
+msgid "Mix input"
+msgstr "Mezclar entrada"
+
+msgid "Mod wheel"
+msgstr "Rueda de modulación"
+
+msgid "Modulator"
+msgstr "Modulador"
+
+msgid "Mono input"
+msgstr "Entrada mono"
+
+msgid "Multiplier"
+msgstr "Multiplicador"
+
+msgid "Narrow"
+msgstr "Estrecho"
+
+msgid "Negative"
+msgstr "Negativo"
+
+msgid "Positive"
+msgstr "Positivo"
+
+msgid "Neutral"
+msgstr "Neutro"
+
+msgid "No SoundFont: click to open one"
+msgstr "Sin SoundFont: haz clic para abrir una"
+
+msgid "No limiter"
+msgstr "Sin limitador"
+
+msgid "No loop: LOAD opens one"
+msgstr "Sin bucle: LOAD abre uno"
+
+msgid "No sample"
+msgstr "Sin muestra"
+
+msgid "No sample: LOAD opens one"
+msgstr "Sin muestra: LOAD abre una"
+
+msgid "No sample: click to load one"
+msgstr "Sin muestra: haz clic para cargar una"
+
+msgid "Noise"
+msgstr "Ruido"
+
+msgid "Noise gate"
+msgstr "Puerta de ruido"
+
+msgid "Normalize"
+msgstr "Normalizar"
+
+msgid "Octaves"
+msgstr "Octavas"
+
+msgid "Once"
+msgstr "Una vez"
+
+msgid "Twice"
+msgstr "Dos veces"
+
+msgid "One shot"
+msgstr "Disparo único"
+
+msgid "Oscillator"
+msgstr "Oscilador"
+
+msgid "Overdrive"
+msgstr "Saturación"
+
+msgid "Own signal"
+msgstr "Señal propia"
+
+msgid "Partials"
+msgstr "Parciales"
+
+msgid "Ping pong loop"
+msgstr "Bucle de ida y vuelta"
+
+msgid "Pitch on"
+msgstr "Tono activado"
+
+msgid "Playback"
+msgstr "Reproducción"
+
+msgid "Pre-filter"
+msgstr "Antes del filtro"
+
+msgid "Remove DC offset"
+msgstr "Quitar desplazamiento de CC"
+
+msgid "Reverb on"
+msgstr "Reverberación activada"
+
+msgid "Round"
+msgstr "Redondo"
+
+msgid "Saw"
+msgstr "Sierra"
+
+msgid "Saw down"
+msgstr "Sierra descendente"
+
+msgid "Saw up"
+msgstr "Sierra ascendente"
+
+msgid "Saw + Saw"
+msgstr "Sierra + sierra"
+
+msgid "Square + Saw"
+msgstr "Cuadrada + sierra"
+
+msgid "Square + Square"
+msgstr "Cuadrada + cuadrada"
+
+msgid "Send"
+msgstr "Envío"
+
+msgid "Send only"
+msgstr "Solo envío"
+
+msgid "Show / hide testing keyboard"
+msgstr "Mostrar / ocultar teclado de prueba"
+
+msgid "Side chain"
+msgstr "Cadena lateral"
+
+msgid "Sidechain"
+msgstr "Cadena lateral"
+
+msgid "Slots from notes"
+msgstr "Ranuras desde notas"
+
+msgid "Snap all"
+msgstr "Ajustar todo"
+
+msgid "Soft"
+msgstr "Suave"
+
+msgid "Soft clip"
+msgstr "Recorte suave"
+
+msgid "Soft clip output"
+msgstr "Recorte suave de la salida"
+
+msgid "Source"
+msgstr "Origen"
+
+msgid "Source A"
+msgstr "Origen A"
+
+msgid "Source B"
+msgstr "Origen B"
+
+msgid "Step rate"
+msgstr "Velocidad de pasos"
+
+msgid "Step {}"
+msgstr "Paso {}"
+
+msgid "Stereo to stereo"
+msgstr "Estéreo a estéreo"
+
+msgid "Straight"
+msgstr "Recto"
+
+msgid "Sub phase"
+msgstr "Fase sub"
+
+msgid "Sustained"
+msgstr "Sostenido"
+
+msgid "Swap stereo"
+msgstr "Intercambiar estéreo"
+
+msgid "Switch frequency / ring modulation levels"
+msgstr "Cambiar niveles de modulación de frecuencia / en anillo"
+
+msgid "Sync freq"
+msgstr "Frec. sincr."
+
+msgid "The path of an audio file: a generator set to File plays its partials"
+msgstr "La ruta de un archivo de audio: un generador en File reproduce sus parciales"
+
+msgid "The path of an audio file: a part with FILE on plays its partials"
+msgstr "La ruta de un archivo de audio: una parte con FILE activado reproduce sus parciales"
+
+msgid "The voice estimate favors the centered, pitched lead."
+msgstr "La estimación de voz favorece la voz principal centrada y con tono."
+
+msgid "Time stretch / pitch shift of the selection"
+msgstr "Estirar tiempo / cambiar tono de la selección"
+
+msgid "Time stretching"
+msgstr "Estiramiento de tiempo"
+
+msgid "To Playlist"
+msgstr "Al organizador"
+
+msgid "Undo mix (spectral)"
+msgstr "Mezcla de deshacer (espectral)"
+
+msgid "Uniform"
+msgstr "Uniforme"
+
+msgid "Unipolar"
+msgstr "Unipolar"
+
+msgid "Unison phase"
+msgstr "Fase del unísono"
+
+msgid "Unison pitch"
+msgstr "Tono del unísono"
+
+msgid "Use loop points"
+msgstr "Usar puntos de bucle"
+
+msgid "Use selected"
+msgstr "Usar selección"
+
+msgid "Vib. end"
+msgstr "Fin vib."
+
+msgid "Vib. speed"
+msgstr "Vel. vib."
+
+msgid "Vib. start"
+msgstr "Inicio vib."
+
+msgid "Vocal denoise / isolator"
+msgstr "Reducción de ruido / aislador de voz"
+
+msgid "Vocal denoise / isolator: MIX -100% noise, 0 original, +100% voice"
+msgstr "Reducción de ruido / aislador de voz: MIX -100% ruido, 0 original, +100% voz"
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Voice estimate"
+msgstr "Estimación de voz"
+
+msgid "Vowel"
+msgstr "Vocal"
+
+msgid "Vowel A"
+msgstr "Vocal A"
+
+msgid "Vowel O"
+msgstr "Vocal O"
+
+msgid "Wave folder"
+msgstr "Plegador de onda"
+
+msgid "Zero-cross check: every region already starts and ends at a zero crossing"
+msgstr "Comprobación de cruces por cero: todas las regiones ya empiezan y acaban en un cruce por cero"
+
+msgid "empty"
+msgstr "vacío"
+
+msgid "missing"
+msgstr "falta"
+
+msgid "sine"
+msgstr "seno"
+
+msgid "smooth"
+msgstr "suave"
+
+msgid "with pitch"
+msgstr "con tono"
+
+msgid "{} points"
+msgstr "{} puntos"

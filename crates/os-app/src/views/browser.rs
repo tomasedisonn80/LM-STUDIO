@@ -1096,7 +1096,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         }
         // Level with the arrows before it (their middle is y 94).
         if title_vis {
-            ui.c.text_mid(os_ui::Font::new(14), 52.0, 94.0 + dy, t.text_dim, "Browser");
+            ui.c.text_mid(os_ui::Font::new(14), 52.0, 94.0 + dy, t.text_dim, os_lang::t("Browser"));
         }
     }
     // Tabs (spec ui/browser.md §1): FL's five without Online content, sharing the strip.

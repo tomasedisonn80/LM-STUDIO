@@ -677,7 +677,7 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     ui.hit(wr, Target::When);
     lemon::field(ui.c, wr, st);
     let when = state::WHEN_NAMES[l.rec.when.min(3) as usize].to_uppercase();
-    ui.c.text_clip(LABEL, wr.x + 6.0, wr.y + 4.0, wr.w - 16.0, brand::TEXT, &when);
+    ui.c.text_clip(LABEL, wr.x + 6.0, wr.y + 4.0, wr.w - 16.0, brand::TEXT, &os_ui::lang::made(&when));
     caret(ui.c, wr, plug::DIM);
     ui.c.text(CAPTION, 257.0, 16.0, plug::DIM, os_ui::lang::t("FOR"));
     let mr = MAX_SEL;
@@ -770,7 +770,7 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let (cap_y, val_y) = (r.y + 4.0, r.y + 14.0);
     let field = |ui: &mut Ui, x: f32, cap: &str, val: &str, col: Color| {
         ui.c.text(CAPTION, x, cap_y, plug::FAINT, os_ui::lang::t(cap));
-        ui.c.text(VALUE, x, val_y, col, val);
+        ui.c.text(VALUE, x, val_y, col, &os_ui::lang::made(val));
     };
     // Edison's columns, with its separators.
     for x in [66.0, 114.0, 193.0] {
@@ -803,7 +803,7 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let fmt = l.doc.view.time;
     let unit = time_unit(fmt);
     let lw = right - 5.0;
-    ui.c.text_right(CAPTION, lw, cap_y, plug::FAINT, unit);
+    ui.c.text_right(CAPTION, lw, cap_y, plug::FAINT, &os_ui::lang::made(unit));
     let unit_w = ui.c.text_width(CAPTION, unit);
     let len_x = lw - unit_w - 10.0 - ui.c.text_width(CAPTION, os_ui::lang::t("LENGTH"));
     ui.c.text(CAPTION, len_x, cap_y, plug::FAINT, os_ui::lang::t("LENGTH"));
@@ -820,7 +820,7 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
         let hr = Rect::new(title_end + 6.0, r.y + 5.0, len_x - title_end - 18.0, r.h - 10.0);
         if hr.w > 40.0 {
             lemon::plug_well(ui.c, hr, 5.0);
-            ui.c.text_clip(HINT, hr.x + 7.0, hr.y + 3.0, hr.w - 14.0, plug::DIM, l.hint);
+            ui.c.text_clip(HINT, hr.x + 7.0, hr.y + 3.0, hr.w - 14.0, plug::DIM, &os_ui::lang::made(l.hint));
         }
     }
 }
@@ -1188,7 +1188,7 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
         };
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
         ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
+        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &os_ui::lang::made(&val));
     }
     panel_buttons(ui, a, p);
 }
@@ -1241,7 +1241,7 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
                 };
                 lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
                 ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
+                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &os_ui::lang::made(&val));
             }
         }
     }
@@ -1262,7 +1262,7 @@ fn env_panel(ui: &mut Ui, a: &AmpUi, e: &EnvDlg, lay: &Layout) {
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, e.tool.name());
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, &os_ui::lang::made(e.tool.name()));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     let (ca, cb) = e.tool.captions();
     let (ta, tb) = e.texts();
@@ -1274,7 +1274,7 @@ fn env_panel(ui: &mut Ui, a: &AmpUi, e: &EnvDlg, lay: &Layout) {
         let centred = e.tool == crate::env::EnvTool::Scale;
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
         ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, val);
+        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &os_ui::lang::made(val));
     }
     panel_buttons(ui, a, p);
 }
@@ -1317,7 +1317,7 @@ fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
         };
         lemon::dial(ui.c, rr.cx(), rr.cy(), rr.w / 2.0, 4.0, (v + 1.0) / 2.0, false, brand::MAIN, s);
         ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.y - 15.0, rr.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
-        ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.bottom() + 4.0, rr.w + 40.0, 12.0), brand::TEXT, &val);
+        ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.bottom() + 4.0, rr.w + 40.0, 12.0), brand::TEXT, &os_ui::lang::made(&val));
     }
     panel_buttons(ui, a, p);
 }
@@ -1368,7 +1368,7 @@ fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         };
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
         ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t("MIX"));
-        ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), brand::TEXT, &val);
+        ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), brand::TEXT, &os_ui::lang::made(&val));
     }
     panel_buttons(ui, a, p);
 }
@@ -1522,13 +1522,13 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                 let (v, centred, cap, val) = spectral_knob(a, ctl);
                 lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, v, centred, brand::MAIN, s);
                 ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
+                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &os_ui::lang::made(&val));
             }
         }
     }
     if a.spectral_undo.is_some() {
         ui.c.text_center(LABEL, Rect::new(p.x + 18.0, bx.bottom() + 25.0, p.w - 36.0, 20.0), plug::DIM,
-            "0% keeps the edit · 100% restores the earlier audio");
+            os_ui::lang::t("0% keeps the edit · 100% restores the earlier audio"));
     }
     panel_buttons(ui, a, p);
 }
@@ -1551,9 +1551,9 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
     ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, os_ui::lang::t("Warp markers"));
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 38.0, source.w, plug::DIM,
-        "Click the source to add a marker. Drag its destination or right-click it to remove.");
+        os_ui::lang::t("Click the source to add a marker. Drag its destination or right-click it to remove."));
     for (lane, title, warped) in [(source, "Source", false), (dest, "Destination", true)] {
-        ui.c.text(LABEL, lane.x, lane.y - 17.0, brand::TEXT, title);
+        ui.c.text(LABEL, lane.x, lane.y - 17.0, brand::TEXT, &os_ui::lang::made(title));
         ui.c.fill_rect(lane, Color::rgb(0x23292f));
         ui.c.push_clip(lane);
         let cl = if warped { Color::rgb(0x8dc8ca) } else { LEFT_WAVE };
@@ -1600,7 +1600,7 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
             value_bar(ui, r, Target::Warp(ctl), l.st.quantize, 0.0, &format!("Quantize {:.0}%", l.st.quantize * 100.0));
         } else {
             let col = ui.button(r, Target::Warp(ctl), false, on);
-            ui.c.text_center(LABEL, r, col, label);
+            ui.c.text_center(LABEL, r, col, &os_ui::lang::made(label));
         }
     }
     if warp.previewing && l.pos >= start as f64 && l.pos < end as f64 {
@@ -1615,7 +1615,7 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
         let r = Rect::new(p.right() - 252.0 + 78.0 * i as f32, p.bottom() - 40.0, 72.0, 27.0);
         let col = ui.button(r, Target::Warp(ctl), ctl == WarpCtl::Preview && warp.previewing,
             ctl == WarpCtl::Cancel || warp.changed());
-        ui.c.text_center(LABEL, r, col, label);
+        ui.c.text_center(LABEL, r, col, &os_ui::lang::made(label));
     }
 }
 
@@ -1632,7 +1632,7 @@ fn value_bar(ui: &mut Ui, r: Rect, t: Target, at: f32, zero: f32, text: &str) {
     ui.c.fill_rrect(r, 4.0, Color::rgb(0x23292f));
     let (a, b) = (at.min(zero), at.max(zero));
     ui.c.fill_rect(Rect::new(r.x + r.w * a, r.y, (r.w * (b - a)).max(2.0), r.h), Color::rgb(if hover { 0x4f8486 } else { 0x3c6466 }));
-    ui.c.text_center(SMALL, r, brand::TEXT, text);
+    ui.c.text_center(SMALL, r, brand::TEXT, &os_ui::lang::made(text));
     ui.hit(r, t);
 }
 
@@ -1661,7 +1661,7 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
     ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, os_ui::lang::t("Tune notes"));
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 38.0, p.w - 40.0, plug::DIM,
-        "Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset.");
+        os_ui::lang::t("Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset."));
     ui.c.fill_rect(grid, Color::rgb(0x23292f));
     let x = |frame: usize| grid.x + grid.w * (frame - draft.start) as f32 / (draft.end - draft.start) as f32;
     let y = |note: f32| grid.bottom() - (note - low) * step;
@@ -1753,7 +1753,7 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         let r = Rect::new(left, p.bottom() - 40.0, w, 27.0);
         left += w + 4.0;
         let col = ui.button(r, Target::Tune(ctl), false, on);
-        ui.c.text_center(SMALL, r, col, label);
+        ui.c.text_center(SMALL, r, col, &os_ui::lang::made(label));
     }
     for (i, (ctl, label)) in [
         (TuneCtl::Cancel, "Cancel"),
@@ -1763,7 +1763,7 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         let r = Rect::new(p.right() - 252.0 + 78.0 * i as f32, p.bottom() - 40.0, 72.0, 27.0);
         let col = ui.button(r, Target::Tune(ctl), ctl == TuneCtl::Preview && draft.previewing,
             ctl == TuneCtl::Cancel || draft.changed());
-        ui.c.text_center(LABEL, r, col, label);
+        ui.c.text_center(LABEL, r, col, &os_ui::lang::made(label));
     }
 }
 
@@ -1784,10 +1784,10 @@ fn separation_panel(ui: &mut Ui, lay: &Layout, state: &SeparationUi, hosted: boo
         let r = Rect::new(p.x + 20.0 + (width + 8.0) * (i % 2) as f32,
             p.y + 74.0 + 39.0 * (i / 2) as f32, width, 31.0);
         let col = ui.button(r, Target::Stems(StemCtl::Select(stem)), stem == state.stem, state.ready);
-        ui.c.text_center(LABEL, r, col, stem.name());
+        ui.c.text_center(LABEL, r, col, &os_ui::lang::made(stem.name()));
     }
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 163.0, p.w - 40.0, plug::DIM,
-        "The voice estimate favors the centered, pitched lead.");
+        os_ui::lang::t("The voice estimate favors the centered, pitched lead."));
     for (i, (ctl, label, width)) in [
         (StemCtl::Cancel, "Close", 64.0),
         (StemCtl::Preview, if state.previewing { "Stop" } else { "Preview" }, 72.0),
@@ -1801,7 +1801,7 @@ fn separation_panel(ui: &mut Ui, lay: &Layout, state: &SeparationUi, hosted: boo
         let x = [20.0, 92.0, 172.0, 280.0, 360.0][i];
         let r = Rect::new(p.x + x, p.bottom() - 43.0, width, 28.0);
         let col = ui.button(r, Target::Stems(ctl), ctl == StemCtl::Preview && state.previewing, state.ready || ctl == StemCtl::Cancel);
-        ui.c.text_center(LABEL, r, col, label);
+        ui.c.text_center(LABEL, r, col, &os_ui::lang::made(label));
     }
 }
 

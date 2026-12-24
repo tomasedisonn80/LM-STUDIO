@@ -30,7 +30,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     ui.c.stroke_rrect(win, 5.0, 1.0, t.s(0x151719));
     let title = Rect::new(win.x + 6.0, win.y + 2.0, win.w - 232.0, TITLE - 4.0);
     ui.hit(title, Action::WinDrag(Win::ScriptOutput), "Drag to move");
-    ui.c.text_clip(Font::new(17), title.x + 4.0, title.y + 3.0, title.w - 8.0, t.text, "Script output");
+    ui.c.text_clip(Font::new(17), title.x + 4.0, title.y + 3.0, title.w - 8.0, t.text, os_lang::t("Script output"));
     let close = Rect::new(win.right() - 27.0, win.y + 6.0, 18.0, 18.0);
     super::close_button(ui, close.outset(2.0), close, Action::CloseWin(Win::ScriptOutput), "Close");
     for (offset, label, action) in [
@@ -50,7 +50,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     ui.c.fill_rrect(frame, 4.0, t.s(0x1b2022));
     ui.c.push_clip(frame);
     if s.script_output.is_empty() {
-        ui.c.text_clip(Font::new(13), frame.x + 8.0, frame.y + 7.0, frame.w - 16.0, t.text_dim, "No script output");
+        ui.c.text_clip(Font::new(13), frame.x + 8.0, frame.y + 7.0, frame.w - 16.0, t.text_dim, os_lang::t("No script output"));
     }
     let visible = rows(s);
     let scrollbar = s.script_output.line_count() > visible;

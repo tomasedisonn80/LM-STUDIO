@@ -232,6 +232,8 @@ mod tests {
                 continue;
             }
             choose(language);
+            // The canvas's helper thread too: it draws part of the frame.
+            os_lang::set(language);
             for (name, on_piano, setup) in &shots {
                 if !wanted(name) {
                     continue;
@@ -257,6 +259,7 @@ mod tests {
             }
         }
         choose(Language::ENGLISH);
+        os_lang::set(Language::ENGLISH);
     }
 
     /// The part of `after` that differs from `before`, 12 px around, when it is a window's worth (less than half the

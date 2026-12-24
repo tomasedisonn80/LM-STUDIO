@@ -295,11 +295,12 @@ fn sources(ui: &mut Ui, has_second: bool) {
         Source::B => "MIDI keys 0–59",
         Source::A => "",
     };
-    ui.c.text_center(SMALL, edges(220.0, 383.0, 42.0, 62.0), plug::DIM, text);
+    ui.c.text_center(SMALL, edges(220.0, 383.0, 42.0, 62.0), plug::DIM, os_ui::lang::t(text));
 }
 
 /// A value box with its caption to its left.
 fn value_box(ui: &mut Ui, r: Rect, t: Target, caption: &str, text: &str, enabled: bool) {
+    let caption = os_ui::lang::t(caption);
     let caption = os_ui::lang::t(caption);
     let w = ui.c.text_width(SMALL.bold(), caption);
     let lh = ui.c.line_height(SMALL.bold());
@@ -334,7 +335,7 @@ fn well(ui: &mut Ui, look: &Look, hint: &str) {
     let st = look.state;
     if look.frames == 0 || look.peaks.is_empty() {
         let msg = if st.path.is_empty() { "No loop: LOAD opens one".to_string() } else { unread(ui.c, &st.path()) };
-        ui.c.text_center(LABEL, WAVE, plug::FAINT, &msg);
+        ui.c.text_center(LABEL, WAVE, plug::FAINT, &os_ui::lang::made(&msg));
     } else {
         let n = st.slices.len();
         let chosen = ui.st.chosen.min(n.saturating_sub(1));

@@ -117,7 +117,7 @@ fn paint_layer(ui: &mut Ui, s: &State, body: Rect, ch: &os_model::Channel) {
     let t = ui.t;
     let font = Font::new(14);
     let count = ch.layer_children.len();
-    ui.c.text(font, body.x + 12.0, body.y + 12.0, t.text, &format!("{count} child channels"));
+    ui.c.text(font, body.x + 12.0, body.y + 12.0, t.text, &os_lang::tr!("{} child channels", count));
     let mut button = |r: Rect, label: &str, hint, hit, on| {
         let hover = ui.hit(r, Action::Layer(row, hit), hint);
         kit::button(ui.c, t, r, kit::State::hover(hover).with_on(on));
@@ -282,7 +282,7 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
     let options = Rect::new(button.right() + 8.0, button.y, 88.0, button.h);
     let look = if options.contains(ui.mouse.0, ui.mouse.1) { super::Look::Hover } else { super::Look::Off };
     super::button_face(ui, options, look);
-    ui.c.text_center(f, options, t.text, "Options");
+    ui.c.text_center(f, options, t.text, os_lang::t("Options"));
     ui.hit(options, Action::AutomationClipOptions(ch.index), "Copy or paste the automation curve and LFO");
 
     // The LFO's row.

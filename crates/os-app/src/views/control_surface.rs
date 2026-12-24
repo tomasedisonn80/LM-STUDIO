@@ -93,7 +93,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     let owner = s.control_surface.owner;
     let Some(surface) = control_surface_ui::read(s, owner) else {
-        ui.c.text(Font::new(14), win.x + 11.0, win.y + 46.0, t.text_dim, "Control Surface is no longer in this slot");
+        ui.c.text(Font::new(14), win.x + 11.0, win.y + 46.0, t.text_dim, os_lang::t("Control Surface is no longer in this slot"));
         return;
     };
     let label = Font::new(14);
@@ -101,7 +101,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let focus = control_surface_ui::focused_row(s, &surface);
     let heard = control_surface_ui::heard(s);
     if surface.controls().is_empty() {
-        ui.c.text(label, win.x + 15.0, win.y + 45.0, t.text_dim, "No controls");
+        ui.c.text(label, win.x + 15.0, win.y + 45.0, t.text_dim, os_lang::t("No controls"));
     }
     let content = content_height(surface.controls());
     let (view, max) = viewport(win, content);
@@ -208,5 +208,5 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let hover = ui.hit(presets, action.clone(), "Open or save a Control Surface preset");
     let down = ui.down(presets, &action);
     kit::button(ui.c, t, presets, kit::State::new(hover, down, false));
-    ui.c.text(label, presets.x + 10.0, y, t.text, "Presets");
+    ui.c.text(label, presets.x + 10.0, y, t.text, os_lang::t("Presets"));
 }
