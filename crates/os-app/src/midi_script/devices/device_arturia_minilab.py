@@ -1,8 +1,9 @@
-# name=Arturia MiniLab
-# supportedDevices=MiniLab
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Arturia MiniLab
+# supportedDevices=MiniLab
 
 """Arturia MiniLab 3 and MiniLab mkII with their factory settings: knobs are the mixer's volumes, pads play channels."""
 

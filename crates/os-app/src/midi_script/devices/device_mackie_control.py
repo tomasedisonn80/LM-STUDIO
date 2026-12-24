@@ -1,8 +1,9 @@
-# name=Mackie Control
-# supportedDevices=Mackie,X-Touch,FaderPort,MCU
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Mackie Control
+# supportedDevices=Mackie,X-Touch,FaderPort,MCU
 
 """Surfaces that speak the Mackie Control protocol: eight strips with motor faders, a master, lights and a display."""
 

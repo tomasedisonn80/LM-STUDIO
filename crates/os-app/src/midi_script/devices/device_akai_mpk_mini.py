@@ -1,8 +1,9 @@
-# name=Akai MPK mini
-# supportedDevices=MPK mini
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Akai MPK mini
+# supportedDevices=MPK mini
 
 """Akai MPK mini with its factory program: knobs are the mixer's volumes, pads play the rack's channels, the keys play."""
 

@@ -1,8 +1,9 @@
-# name=Akai APC mini
-# supportedDevices=APC MINI
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Akai APC mini
+# supportedDevices=APC MINI
 
 """Akai APC mini: pads are the rack's steps, faders the mixer, the lower buttons move the grid and run the transport.
 

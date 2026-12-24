@@ -1,8 +1,9 @@
-# name=Akai APC Key 25
-# supportedDevices=APC Key 25
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Akai APC Key 25
+# supportedDevices=APC Key 25
 
 """Akai APC Key 25: pads are the rack's steps, knobs the mixer's volumes (pans with Shift), the keys play."""
 

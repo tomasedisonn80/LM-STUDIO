@@ -1,8 +1,9 @@
-# name=Novation Launchpad Mini / X
-# supportedDevices=Launchpad Mini MK3,LPMiniMK3,Launchpad X,LPX
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Novation Launchpad Mini / X
+# supportedDevices=Launchpad Mini MK3,LPMiniMK3,Launchpad X,LPX
 
 """Novation Launchpad Mini [MK3] and Launchpad X in programmer mode: pads are the rack's steps.
 

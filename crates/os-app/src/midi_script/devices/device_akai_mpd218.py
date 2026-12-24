@@ -1,8 +1,9 @@
-# name=Akai MPD218
-# supportedDevices=MPD218
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Akai MPD218
+# supportedDevices=MPD218
 
 """Akai MPD218 with its factory program: pads play the rack's channels, knobs are the mixer's volumes."""
 

@@ -1,8 +1,9 @@
-# name=Novation Launchkey Mini
-# supportedDevices=Launchkey Mini MK3
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Novation Launchkey Mini
+# supportedDevices=Launchkey Mini MK3
 
 """Novation Launchkey Mini [MK3], its DAW port: pads are 16 steps of the selected channel, knobs the mixer's volumes.
 

@@ -1,7 +1,8 @@
-# name=Any keyboard with transport buttons
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Any keyboard with transport buttons
 
 """For keyboards and controllers without a script of their own: MIDI Machine Control and the common mixer controllers.
 

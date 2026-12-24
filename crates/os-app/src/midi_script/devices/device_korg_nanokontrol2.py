@@ -1,8 +1,9 @@
-# name=Korg nanoKONTROL2
-# supportedDevices=nanoKONTROL2
 # Copyright (C) 2026 tomasedisonn80
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+# name=Korg nanoKONTROL2
+# supportedDevices=nanoKONTROL2
 
 """Korg nanoKONTROL2 with its factory settings (CC mode): eight mixer strips and the transport.
 
