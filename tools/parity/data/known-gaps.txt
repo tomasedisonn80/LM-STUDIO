@@ -3,7 +3,6 @@
 # Never add a line to get a regression through: say in the commit why the gap is accepted.
 instrument.flex # no counterpart
 instrument.harmor # no counterpart
-instrument.harmless # no counterpart
 instrument.sakura # no counterpart
 instrument.sawer # no counterpart
 instrument.toxic-biohazard # no counterpart
@@ -24,7 +23,6 @@ instrument.beepmap # no counterpart
 instrument.speech-synthesizer # no counterpart
 instrument.drumaxx # no counterpart
 instrument.drumpad # no counterpart
-instrument.drumsynth-live # no counterpart
 instrument.bassdrum # no counterpart
 instrument.plucked # no counterpart
 effect.fruity-stereo-shaper # no counterpart

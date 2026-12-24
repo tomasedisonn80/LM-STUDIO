@@ -14,7 +14,9 @@
 pub mod analog;
 pub mod bass;
 pub mod def;
+pub mod drums;
 pub mod groove;
+pub mod harmonics;
 pub mod keys;
 pub mod kick;
 pub mod mini;
@@ -323,13 +325,15 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 6] = [
+pub static ALL: [Entry; 8] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
     entry::<analog::Analog>(&analog::LINKED_PLUGIN),
     entry::<mini::Mini>(&mini::LINKED_PLUGIN),
     entry::<groove::Groove>(&groove::LINKED_PLUGIN),
+    entry::<harmonics::Harmonics>(&harmonics::LINKED_PLUGIN),
+    entry::<drums::Drums>(&drums::LINKED_PLUGIN),
 ];
 
 /// The instrument that plays the channels of a project file's plugin `name`.

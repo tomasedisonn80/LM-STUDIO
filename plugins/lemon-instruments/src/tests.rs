@@ -132,6 +132,8 @@ every! {
     analog_holds: analog::Analog,
     mini_holds: mini::Mini,
     groove_holds: groove::Groove,
+    harmonics_holds: harmonics::Harmonics,
+    drums_holds: drums::Drums,
 }
 
 /// PyFLP's sample kick reads as PyFLP says.
@@ -180,7 +182,8 @@ fn pitched_instruments_play_in_tune() {
     let keys = play::<keys::Keys>(&starts::<keys::Keys>(), 69, 0.5, 0.0).0;
     let analog = play::<analog::Analog>(&starts::<analog::Analog>(), 69, 0.5, 0.0).0;
     let bass = play::<bass::Bass>(&starts::<bass::Bass>(), 69, 0.5, 0.0).0;
-    for (name, l) in [("keys", keys), ("analog", analog), ("bass", bass)] {
+    let harmonics = play::<harmonics::Harmonics>(&starts::<harmonics::Harmonics>(), 69, 0.5, 0.0).0;
+    for (name, l) in [("keys", keys), ("analog", analog), ("bass", bass), ("harmonics", harmonics)] {
         let (on, off) = a4(&l);
         assert!(on > 0.01 && on > 5.0 * off, "{name}: {on} {off}");
     }
@@ -246,5 +249,17 @@ fn editors_paint() {
                 picture.save_png(format!("{dir}/{} {page}.png", spec.name)).unwrap();
             }
         }
+    }
+}
+
+/// Every drum of the kit is heard, at a like level.
+#[test]
+fn every_drum_sounds() {
+    let v = starts::<drums::Drums>();
+    for key in 36..52 {
+        let (l, r, ended) = play::<drums::Drums>(&v, key, 0.2, 12.0);
+        let p = peak(&l).max(peak(&r));
+        println!("drum {key}: {p:.3}");
+        assert!((0.12..1.3).contains(&p) && ended, "{key}: {p}");
     }
 }

@@ -68,7 +68,7 @@ use os_ui::{Canvas, Color, Rect};
 use params::FxParams;
 
 /// The most settings an effect here, or an instrument described the same way (`lemon-instruments`), has.
-pub const MAX: usize = 256;
+pub const MAX: usize = 768;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).

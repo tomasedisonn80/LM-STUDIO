@@ -132,10 +132,14 @@ mod tests {
         let mut p = s.plugins.hosted[&row].plugin.lock().unwrap();
         let (mut l, mut r) = (vec![0.0f32; 4800], vec![0.0f32; 4800]);
         p.note_on(0, 60, 0.78);
-        p.process(48000, &mut l, &mut r);
-        p.process(48000, &mut l, &mut r);
+        // A drum may be over in the first block, and a sound with samples start in the second.
+        let mut peak = 0.0f32;
+        for _ in 0..2 {
+            p.process(48000, &mut l, &mut r);
+            peak = l.iter().fold(peak, |m, v| m.max(v.abs()));
+        }
         p.note_off(0, 60);
-        l.iter().fold(0.0, |m, v| m.max(v.abs()))
+        peak
     }
 
     /// Every file plugin with an instrument opens, sounds, and is written back as it was: in a project file of either

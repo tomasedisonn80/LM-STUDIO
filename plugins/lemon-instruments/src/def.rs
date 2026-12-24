@@ -90,7 +90,11 @@ pub fn made(s: String) -> &'static str {
 pub fn text(d: &Def, v: i32) -> String {
     let x = f64::from(v);
     match d.unit {
-        Unit::Percent(full) | Unit::Signed(full) => format!("{:.1}%", x / f64::from(full) * 100.0),
+        Unit::Percent(full) | Unit::Signed(full) => {
+            // Rounded first: no minus before a zero.
+            let tenths = (x / f64::from(full) * 1000.0).round() + 0.0;
+            format!("{:.1}%", tenths / 10.0)
+        }
         Unit::Named(n) | Unit::Listed(n) => n[((v - d.range.0).max(0) as usize).min(n.len() - 1)].into(),
         Unit::Switch => if v != 0 { "On" } else { "Off" }.into(),
         Unit::Count => v.to_string(),
@@ -136,18 +140,27 @@ pub struct Sec {
     pub line: bool,
     /// Starts a new page of this name; the cards up to the next one are on it.
     pub tab: Option<&'static str>,
+    /// The first of the card's settings when they do not follow the card before.
+    pub at: Option<usize>,
+}
+
+impl Sec {
+    pub const fn at(mut self, setting: usize) -> Sec {
+        self.at = Some(setting);
+        self
+    }
 }
 
 pub const fn sec(heading: &'static str, rows: usize, count: usize) -> Sec {
-    Sec { heading, rows, count, line: false, tab: None }
+    Sec { heading, rows, count, line: false, tab: None, at: None }
 }
 
 pub const fn line(heading: &'static str, rows: usize, count: usize) -> Sec {
-    Sec { heading, rows, count, line: true, tab: None }
+    Sec { heading, rows, count, line: true, tab: None, at: None }
 }
 
 pub const fn tab(name: &'static str, heading: &'static str, rows: usize, count: usize) -> Sec {
-    Sec { heading, rows, count, line: true, tab: Some(name) }
+    Sec { heading, rows, count, line: true, tab: Some(name), at: None }
 }
 
 /// The parts of a description the table does not hold.
@@ -263,6 +276,7 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
             }
             starts.push(if n > 0 { (cards.len(), controls.len()) } else { (0, 0) });
         }
+        from = s.at.unwrap_or(from);
         let cells = cells(defs, from, s.count);
         from += s.count;
         // A list taller than a row has its column to itself.
@@ -311,7 +325,7 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         line_height = line_height.max(h);
         low = low.max(y + line_height);
     }
-    assert_eq!(from, defs.len(), "{}: every setting in a card", page.name);
+    assert_eq!(page.secs.iter().map(|s| s.count).sum::<usize>(), defs.len(), "{}: every setting in a card", page.name);
     ends.push(cards.len() - 1);
     // The widest line, and room for the hint beside the wordmark.
     let wide = wide.max(200.0 + page.word.len() as f32 * 17.0 + 200.0).ceil();

@@ -11,6 +11,8 @@ added from the channel rack's plugin picker.
 | Lemon Analog | SimSynth | Read and written back, but for ring modulation, whose place in the file isn't known |
 | Lemon Mini | MiniSynth | Not read: plays its own starting sound |
 | Lemon Groove | GMS | Not read: plays its own starting sound |
+| Lemon Harmonics | Harmless | Not read: plays its own starting sound. The first hundred settings have the numbers of Harmless' automatable controls |
+| Lemon Drum Synth | DrumSynth Live | Not read: plays its own kit of sixteen drums, repeated along the keyboard |
 
 ## What to expect
 
@@ -22,6 +24,9 @@ added from the channel rack's plugin picker.
   instrument's own starting sound, and the bytes from the file are kept: saved without a change to its settings, the
   channel goes back to FL Studio as it came. Changed settings are added after those bytes, where only Lemon Studio reads
   them; whether FL Studio passes over them is not tested.
+
+- **Not here yet:** Harmless' custom timbres and the effect of a note's release velocity; DrumSynth Live's samples, its
+  morphing between drums and its sends.
 
 ## Where this comes from
 
