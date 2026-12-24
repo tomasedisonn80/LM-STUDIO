@@ -291,6 +291,8 @@ pub enum Action {
     BrowserSearch,
     /// The cross right of the search field while it has text: clears it (§5).
     BrowserClear,
+    /// The TAGS button: the tags to filter by.
+    BrowserTags,
     /// The splitter right of the browser: drag to resize it, double-click for the default width (§9).
     BrowserSplitter,
     /// The selected sample's waveform panel: plays the sample again from its start (spec: ui/browser.md §7b).
@@ -1358,6 +1360,8 @@ pub struct State {
     pub browser_facts: std::sync::Mutex<Option<(String, std::sync::Arc<crate::wav_facts::WavFacts>)>>,
     /// Favorite files (spec: ui/browser.md §10) and the index of the browser's disk folders (§11).
     pub browser_favs: Vec<crate::browser::Fav>,
+    /// The files' tags, and the ones the list is filtered by.
+    pub browser_tags: crate::browser_tags::Tags,
     pub browser_index: crate::browser_index::Index,
     /// "Copy value": a normalized value for "Paste value", one for every control and automation point, as in FL
     /// (spec: ui/playlist.md §8 "Point menu").
@@ -1913,6 +1917,7 @@ impl App {
                 browser_wave_rect: Default::default(),
                 browser_facts: Default::default(),
                 browser_favs: crate::browser::load_favs(),
+                browser_tags: crate::browser_tags::Tags::load(),
                 browser_index: Default::default(),
                 tempo_digits: std::cell::Cell::new([f32::INFINITY; 3]),
                 message: None,
@@ -11254,7 +11259,7 @@ impl App {
                 self.invalidate();
             }
             Action::CloseWin(w) => s.hide(w),
-            Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserCollapse | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserSplitter | Action::BrowserWave | Action::BrowserWavePlay => {}
+            Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserCollapse | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserTags | Action::BrowserSplitter | Action::BrowserWave | Action::BrowserWavePlay => {}
             Action::TypeIn(t) => crate::typein_ui::click(s, t),
             Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}
             Action::PlTool(_)

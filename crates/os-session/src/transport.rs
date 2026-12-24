@@ -1260,6 +1260,15 @@ impl Transport {
         let _ = self.tx.send(Cmd::PreviewSample(Box::new(project), Arc::new(sample)));
     }
 
+    /// Play `sample` through `project` (a preview project, routed as its preview should sound).
+    pub fn preview_rendered(&self, mut project: Project, sample: os_engine::sample::Sample) {
+        self.ensure_started();
+        if let Some(c) = project.channels.first_mut() {
+            c.sample_path = Some(MEMORY_PREVIEW.to_string());
+        }
+        let _ = self.tx.send(Cmd::PreviewSample(Box::new(project), Arc::new(sample)));
+    }
+
     /// End the preview sounding on the preview stream, if any (spec: ui/browser.md §7b, the stop button).
     pub fn stop_preview(&self) {
         if self.started.load(Ordering::Acquire) {

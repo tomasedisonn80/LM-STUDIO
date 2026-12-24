@@ -78,6 +78,14 @@ impl App {
                 let open = s.playlist.popup.as_ref().is_some_and(|p| p.x == x && p.y == y);
                 s.playlist.popup = if open { None } else { Some(Popup { x, y, items: options_menu(s), sub: None, scroll: [0; 2] }) };
             }
+            Action::BrowserTags => {
+                let (x, y) = self.mouse;
+                let at = self.hits.iter().rev().find(|h| h.action == Action::BrowserTags).map_or((x, y), |h| (h.rect.x, h.rect.y));
+                let s = &mut self.state;
+                s.playlist.popup = Some(Popup { x: at.0, y: at.1, items: crate::browser_tags::menu(s), sub: None, scroll: [0; 2] });
+                self.invalidate();
+                return true;
+            }
             Action::BrowserSearch => s.browser_search_focus = true,
             // The cross that stands in for the magnifier while there is text (spec §5).
             Action::BrowserClear => {
@@ -117,7 +125,7 @@ impl App {
                     Item::History(e) => s.message = crate::history_ui::go_to(s, e),
                     _ => {}
                 }
-                if let Item::Sample(path) = &row.item {
+                if let Some(path) = previewed(&row.item) {
                     self.preview_sample(path);
                 }
                 let s = &mut self.state;
@@ -134,6 +142,9 @@ impl App {
 
     /// Clicking a sample plays it once (spec §7): cut off after `PREVIEW_LIMIT` unless "Full sample preview" is ticked.
     pub(crate) fn preview_sample(&mut self, path: &str) {
+        if crate::midi_preview::is_midi(path) {
+            return self.preview_midi(path);
+        }
         let mut p = crate::projects::preview_project(&self.state.session.settings, path);
         p.tempo = Some(self.state.tempo());
         crate::preview_track::route(&mut p, &self.state.session.project, crate::prefs::number(&crate::prefs::BROWSER_PREVIEW_TRACK));
@@ -144,6 +155,21 @@ impl App {
         let file_secs = os_engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
         let secs = limit.map_or(file_secs, |l| file_secs.min(l.as_secs_f32()));
         self.state.browser_play = (secs > 0.0).then(|| Play { path: path.to_string(), since: crate::anim::now(), secs, file_secs });
+        self.invalidate();
+    }
+
+    /// A MIDI file's notes on the browser's own sound (`crate::midi_preview`), into the browser's preview track.
+    fn preview_midi(&mut self, path: &str) {
+        self.state.browser_play = None;
+        let limit = (!view::opt(&self.state, view::OPT_PREVIEW)).then_some(PREVIEW_LIMIT.as_secs_f64());
+        match crate::midi_preview::sample(std::path::Path::new(path), limit) {
+            Ok(sample) => {
+                let mut p = crate::projects::preview_project(&self.state.session.settings, path);
+                crate::preview_track::route(&mut p, &self.state.session.project, crate::prefs::number(&crate::prefs::BROWSER_PREVIEW_TRACK));
+                self.state.session.transport.preview_rendered(p, sample);
+            }
+            Err(e) => self.state.message = Some(format!("Can't play this MIDI file: {e}")),
+        }
         self.invalidate();
     }
 
@@ -219,6 +245,15 @@ impl App {
             BCmd::Jump(j) => self.browser_jump(j),
             // File ▸ Browser extra search folders (spec §4).
             BCmd::Configure => self.open_settings(crate::views::settings::FILE),
+            BCmd::Tag(i) => crate::browser_tags::toggle_filter(s, i),
+            BCmd::TagsAll(all) => {
+                s.browser_tags.all = all;
+                s.browser_scroll = 0.0;
+            }
+            BCmd::TagsClear => {
+                s.browser_tags.on.clear();
+                s.browser_scroll = 0.0;
+            }
             BCmd::Star(key) => {
                 let Some(d) = self.state.session.plugins.descriptor(key) else { return Some("No plugin here".into()) };
                 return Some(self.star_plugin(&d.uid(), &d.name));
@@ -498,8 +533,8 @@ impl App {
                         }
                         Some(_) => Some(i + 1).filter(|&j| rows.get(j).is_some_and(|r| r.depth > row.depth)),
                         None => {
-                            if let Item::Sample(path) = &row.item {
-                                play = Some(path.clone());
+                            if let Some(path) = previewed(&row.item) {
+                                play = Some(path.to_string());
                             }
                             None
                         }
@@ -517,8 +552,8 @@ impl App {
         };
         if let Some(j) = to {
             select(s, &rows[j].key);
-            if let Item::Sample(path) = &rows[j].item {
-                play = Some(path.clone());
+            if let Some(path) = previewed(&rows[j].item) {
+                play = Some(path.to_string());
             }
         }
         reveal(s);
@@ -926,7 +961,10 @@ impl App {
                 }
             }
             RowCmd::LoadSound(new_channel) => return crate::presets_ui::load_sound(self, view::sound_at(&row)?, new_channel),
-            RowCmd::Preview => self.preview_sample(&sample?),
+            RowCmd::Preview => self.preview_sample(previewed(&row.item)?),
+            RowCmd::Tag(i) => return crate::browser_tags::toggle_row(s, &row, i),
+            RowCmd::AddTag => crate::browser_tags::open(self, &row, false),
+            RowCmd::EditTags => crate::browser_tags::open(self, &row, true),
             RowCmd::OpenExternalEditor => return Some(crate::external_editor::open(&s.session.settings, std::path::Path::new(&sample?))),
             RowCmd::Send => return send_sample(s, &sample?, &row.label),
             RowCmd::NewChannel => self.sample_to_channel(sample?, None),
@@ -1170,6 +1208,10 @@ pub enum BCmd {
     Configure,
     /// "Add to plugin database (flag as favorite)" of the plugin at this hosted key: its star toggled (spec §10).
     Star(usize),
+    /// The TAGS list: tag `.0` of it on or off as a filter; all or any of them; none.
+    Tag(u16),
+    TagsAll(bool),
+    TagsClear,
     /// Sort files by ▸ Name (0), Type (1), Date (2); 3 turns Group over (`crate::browser_pick`, spec §12).
     Sort(u8),
     /// Show icons and text on tabs ▸ Auto (0), Icons (1), Text (2) (spec §4).
@@ -1202,6 +1244,10 @@ pub enum RowCmd {
     Remove,
     /// The row's Favorite check: a plugin's star, a file in or out of the favorites (spec §10).
     Favorite,
+    /// Tags ▸: tag `.0` of the list given to the file or taken away; Add a tag..., Edit tags....
+    Tag(u16),
+    AddTag,
+    EditTags,
     /// A project or MIDI file opened, as a double click or Enter opens it (spec §12).
     OpenFile,
 }
@@ -1289,7 +1335,12 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
                 items.push(if s.session.hosted_rows.contains(&key) { it } else { it.off() });
             }
         }
-        Item::File(_) if crate::browser_pick::openable(row).is_some() => items.push(r("Open", RowCmd::OpenFile)),
+        Item::File(_) if crate::browser_pick::openable(row).is_some() => {
+            if previewed(&row.item).is_some() {
+                items.push(r("Preview", RowCmd::Preview));
+            }
+            items.push(r("Open", RowCmd::OpenFile));
+        }
         Item::None | Item::File(_) | Item::Param(..) | Item::Container => {}
     }
     if let Some(path) = &row.path {
@@ -1303,6 +1354,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     if matches!(row.item, Item::Sample(_) | Item::Preset(_) | Item::Sound(_) | Item::File(_) | Item::Generator(_) | Item::Effect(_)) {
         sep(&mut items);
         items.push(r("Favorite", RowCmd::Favorite).mark(Mark::Check(view::is_favorite(s, row))));
+        items.extend(crate::browser_tags::row_items(s, row));
     }
     sep(&mut items);
     items.extend([
@@ -1310,6 +1362,15 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         PItem::new("Reread structure", Cmd::Browser(BCmd::Reread)).key("Ctrl+R"),
     ]);
     items
+}
+
+/// The file a click on `item` plays: a sample or a MIDI file.
+fn previewed(item: &Item) -> Option<&str> {
+    match item {
+        Item::Sample(p) => Some(p),
+        Item::File(p) if crate::midi_preview::is_midi(p) => Some(p),
+        _ => None,
+    }
 }
 
 /// How far right of the browser the mouse goes before Auto-hide puts it away.
@@ -1352,7 +1413,7 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         t("Search for folders", view::OPT_FOLDERS),
         t("Search box on top", view::OPT_TOP),
         t("Type to filter", view::OPT_TYPE),
-        dead("Load plugin tags", view::OPT_TAGS),
+        t("Load plugin tags", view::OPT_TAGS),
         t("Enable indexing", view::OPT_INDEX),
         t("Re-index changed folders on startup", view::OPT_REINDEX),
         PItem::head("Navigation history"),
@@ -1827,11 +1888,11 @@ mod tests {
         app.palette_act(crate::plugin_palette::PalAct::Library);
         let fx = format!("{root}/Effects");
         assert!(app.state.browser_tab == view::PLUGIN_TAB && app.state.browser_open.contains(&fx) && app.state.browser_sel.as_ref() == Some(&fx));
-        // The options menu: Expand folders and the indexing options work; tags stay greyed out.
+        // The options menu: Expand folders and the indexing options and the plugin tags work.
         let opts = options_menu(&app.state);
         let on = |l: &str| opts.iter().find(|i| i.label == l).unwrap().enabled;
         assert!(on("Expand folders") && on("Enable indexing") && on("Re-index changed folders on startup") && on("Configure extra folders"));
-        assert!(!on("Load plugin tags"));
+        assert!(on("Load plugin tags"));
         app.browser_cmd(BCmd::Configure);
         assert!(app.state.settings.open);
     }

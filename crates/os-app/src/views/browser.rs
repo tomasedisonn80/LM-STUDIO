@@ -212,6 +212,9 @@ fn is_open(s: &State, key: &str) -> bool {
 
 /// The visible rows of the active tab, top to bottom (filtered while searching, spec §5).
 pub fn rows(s: &State) -> Vec<Row> {
+    if let Some(v) = crate::browser_tags::rows(s) {
+        return v;
+    }
     let all = tree(s);
     if s.browser_search.is_empty() {
         return all;
@@ -760,24 +763,34 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
 /// group alphabetical.
 fn fav_rows(s: &State, out: &mut Vec<Row>) {
     let root = format!("{FAV_TAB}:");
-    for (list, icon, effect) in [(&s.plugdb.lists.gens, Icon::Plug, false), (&s.plugdb.lists.fx, Icon::Speaker, true)] {
+    for (list, effect) in [(&s.plugdb.lists.gens, false), (&s.plugdb.lists.fx, true)] {
         for e in list.iter().filter(|e| e.favorite) {
-            let item = if effect { Item::Effect(e.index) } else { Item::Generator(e.index) };
-            out.push(Row { key: format!("{root}plugin:{}", e.uid), depth: 0, label: e.label.clone(), icon, cat: 1, open: None, bright: false, item, path: None });
+            out.push(plugin_row(&root, e, effect));
         }
     }
     let mut files: Vec<&crate::browser::Fav> = s.browser_favs.iter().collect();
     files.sort_by_cached_key(|f| f.label.to_lowercase());
     for f in files {
-        let p = PathBuf::from(&f.path);
-        let name = p.file_name().map_or(f.path.clone(), |n| n.to_string_lossy().into_owned());
-        let factory = crate::presets::is_factory(&p);
-        let icon = if factory { Icon::FilePreset } else { file_icon(&name) };
-        let item = file_item(&name, &f.path);
-        // A factory preset has no file; a file that is gone is still listed, without its info.
-        let disk = (!factory && p.exists()).then_some(p);
-        out.push(Row { key: format!("{root}{}", f.path), depth: 0, label: f.label.clone(), icon, cat: FILE, open: None, bright: false, item, path: disk });
+        out.push(file_row(&root, &f.path, Some(&f.label)));
     }
+}
+
+/// A plugin in a flat list (Favorites, a tag filter) whose rows' keys start with `root`.
+pub fn plugin_row(root: &str, e: &crate::plugin_db::Entry, effect: bool) -> Row {
+    let (icon, item) = if effect { (Icon::Speaker, Item::Effect(e.index)) } else { (Icon::Plug, Item::Generator(e.index)) };
+    Row { key: format!("{root}plugin:{}", e.uid), depth: 0, label: e.label.clone(), icon, cat: 1, open: None, bright: false, item, path: None }
+}
+
+/// A file (or factory preset) in such a list, under `label`, else its name as a folder shows it.
+pub fn file_row(root: &str, path: &str, label: Option<&str>) -> Row {
+    let p = PathBuf::from(path);
+    let name = p.file_name().map_or(path.to_string(), |n| n.to_string_lossy().into_owned());
+    let factory = crate::presets::is_factory(&p);
+    let icon = if factory { Icon::FilePreset } else { file_icon(&name) };
+    let label = label.map_or_else(|| crate::browser_index::disk_label(&name, &p, false), str::to_string);
+    // A factory preset has no file; a file that is gone is still listed, without its info.
+    let disk = (!factory && p.exists()).then_some(p);
+    Row { key: format!("{root}{path}"), depth: 0, label, icon, cat: FILE, open: None, bright: false, item: file_item(&name, path), path: disk }
 }
 
 /// Whether `row` is a favorite (spec §10): a plugin the plugin manager stars, or a file in the favorites.
@@ -1235,14 +1248,16 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         *s.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()) = marquee;
     }
     let indexing = opt(s, OPT_INDEX) && s.browser_index.building();
-    let empty: &[&str] = if s.browser_search.is_empty() {
+    let empty: &[&str] = if !s.browser_tags.on.is_empty() {
+        &["Nothing has these tags"]
+    } else if s.browser_search.is_empty() {
         &["No favorites yet: right-click a", "file or a plugin, tick Favorite"]
     } else if indexing {
         &["No matches yet (indexing folders)"]
     } else {
         &["No matches"]
     };
-    if rows.is_empty() && (s.browser_tab == FAV_TAB || !s.browser_search.is_empty()) {
+    if rows.is_empty() && (s.browser_tab == FAV_TAB || !s.browser_search.is_empty() || !s.browser_tags.on.is_empty()) {
         for (k, line) in empty.iter().enumerate() {
             ui.c.text(os_ui::Font::new(14).italic(), 22.0, top + 6.0 + 18.0 * k as f32, t.text_faint, line);
         }
@@ -1266,13 +1281,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if footer_vis {
             ui.c.fill_rect(footer_r, t.browser_footer);
         }
-        // Tags: not available yet, greyed out.
         let tags = Rect::new(13.0, fy + 4.0, 41.0, 20.0);
-        ui.off(tags, "Tags");
+        // Lit while the list is filtered by tags.
+        let on = &s.browser_tags.on;
+        let hint = if on.is_empty() { "Tags: show only what has the tags chosen".to_string() } else { format!("Tags: {}", on.join(", ")) };
+        let hov = ui.hit(tags, Action::BrowserTags, hint);
         if footer_vis {
             ui.c.fill_rrect(tags, 3.0, t.sunken);
-            ui.c.text_center(os_ui::Font::condensed(11, 6).bold(), tags, ui.t.tx(0xc0c8cc), "TAGS");
-            ui.veil(tags, t.browser_footer);
+            let ink = if !on.is_empty() { t.browser_search } else if hov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc0c8cc) };
+            ui.c.text_center(os_ui::Font::condensed(11, 6).bold(), tags, ink, "TAGS");
         }
         let field = Rect::new(57.0, fy + 4.0, bw - 82.0, 20.0);
         if !search_on_top {

@@ -167,6 +167,8 @@ pub enum Purpose {
     Automation(crate::auto_tools::Work),
     /// The piano roll's note colours (`crate::note_palette`).
     NotePalette,
+    /// The browser's Add a tag and Edit tags (`crate::browser_tags`).
+    Tags(crate::browser_tags::Work),
     /// The Riff machine (`crate::riff_machine`).
     Riff(Box<crate::riff_machine::Place>),
 }
@@ -357,7 +359,7 @@ impl App {
             SHit::Random => s.randomize(),
             SHit::Extra(i) => match s.purpose {
                 Purpose::Riff(_) => crate::riff_machine::extra(s, i),
-                Purpose::Automation(_) | Purpose::NotePalette => {}
+                Purpose::Automation(_) | Purpose::NotePalette | Purpose::Tags(_) => {}
             },
             SHit::Item(i) => {
                 let page = s.page;
@@ -472,7 +474,7 @@ impl App {
         let Some(s) = self.sheet() else { return };
         match s.purpose {
             Purpose::Automation(_) => s.preview = crate::auto_tools::preview(s),
-            Purpose::NotePalette => {}
+            Purpose::NotePalette | Purpose::Tags(_) => {}
             Purpose::Riff(_) => {
                 let f = s.clone();
                 if let Purpose::Riff(place) = &f.purpose {
@@ -486,6 +488,11 @@ impl App {
     pub fn sheet_closed(&mut self, s: Sheet, accept: bool) {
         match &s.purpose {
             Purpose::Riff(place) => crate::riff_machine::close(&mut self.state, &s, place, accept),
+            Purpose::Tags(w) => {
+                if accept {
+                    crate::browser_tags::accept(self, &s, w);
+                }
+            }
             Purpose::NotePalette => {
                 if accept {
                     crate::note_palette::accept(self, &s);
