@@ -27,7 +27,6 @@ effect.multiband-delay # no counterpart
 effect.fruity-spreader # no counterpart
 effect.equo # no counterpart
 effect.frequency-splitter # no counterpart
-effect.fruity-vocoder # no counterpart
 effect.fruity-x-y-controller # no counterpart
 effect.fruity-x-y-z-controller # no counterpart
 effect.vfx-color-mapper # no counterpart
