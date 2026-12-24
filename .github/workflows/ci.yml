@@ -87,7 +87,7 @@ jobs:
         run: cargo fetch --locked
 
       - name: Test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       # Real plugins for another processor through the bridge: a 32-bit one on Windows, an Intel one on Apple silicon.
       - name: Test the bridge with a 32-bit plugin

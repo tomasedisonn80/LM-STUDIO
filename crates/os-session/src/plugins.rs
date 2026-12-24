@@ -75,7 +75,7 @@ impl Look {
 }
 
 /// An instance whose count did not move is still looked at this often (anything a plugin did not report).
-const LOOK_EVERY: Duration = Duration::from_millis(2000);
+pub const LOOK_EVERY: Duration = Duration::from_millis(2000);
 
 
 /// How long a whole-state read waits for its moment (`lock_between_blocks`): two blocks of 256 frames and more.

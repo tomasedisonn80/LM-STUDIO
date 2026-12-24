@@ -2083,5 +2083,5 @@ fn json_text(s: &str) -> String {
     serde_json::to_string(s).unwrap()
 }
 
-/// How long an instance without news is left alone (`os_session::plugins`, private there).
-const PLUGIN_LOOK_EVERY: Duration = Duration::from_millis(2000);
+/// How long an instance without news is left alone.
+const PLUGIN_LOOK_EVERY: Duration = os_session::plugins::LOOK_EVERY;
