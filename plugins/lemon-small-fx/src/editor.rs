@@ -291,7 +291,7 @@ impl Logic {
         let raw = self.params.raw_copy();
         let values = self.params.settings(&raw);
         if let Some(edited) = edit.and_then(|(f, _)| f(&raw, &values[..self.spec.settings.len()], &mut stroke)) {
-            self.raw().set_raw(edited);
+            self.settle(&raw, edited);
         }
         if stroke.first && stroke.play.is_some() {
             self.play(stroke.play);
@@ -409,14 +409,19 @@ impl Logic {
         let raw = self.params.fl_state();
         let values = self.params.settings(&raw);
         if let Some(edited) = act.and_then(|f| f(&raw, &values[..self.spec.settings.len()])) {
-            for (k, s) in self.spec.settings.iter().enumerate() {
-                let new = params::setting(self.spec, &edited, k);
-                if new != params::setting(self.spec, &raw, k) {
-                    self.vals.edit_plain(s.id, new as f32);
-                }
-            }
-            self.raw().set_raw(edited);
+            self.settle(&raw, edited);
         }
+    }
+
+    /// Takes an edited state, and the settings that moved in it.
+    fn settle(&mut self, was: &[u8], edited: Vec<u8>) {
+        for (k, s) in self.spec.settings.iter().enumerate() {
+            let new = params::setting(self.spec, &edited, k);
+            if new != params::setting(self.spec, was, k) {
+                self.vals.edit_plain(s.id, new as f32);
+            }
+        }
+        self.raw().set_raw(edited);
     }
 
     /// A file dropped on the editor goes to its file field; whether it has one.

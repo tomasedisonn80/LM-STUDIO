@@ -17,6 +17,7 @@ pub mod fm;
 pub mod grains;
 pub mod image;
 mod phonemes;
+mod path;
 pub mod pluck;
 pub mod roulette;
 pub mod speech;

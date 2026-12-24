@@ -81,7 +81,7 @@ pub const fn file_line<const SIZE: usize>() -> Line {
 }
 
 pub fn shown<const SIZE: usize>(b: &[u8]) -> (String, String) {
-    let text = state::text(b, SIZE).lines().next().unwrap_or_default().trim();
+    let text = state::first_line(b, SIZE);
     let status = if text.is_empty() {
         "Its own sound plays. Click to choose a file, or drop one here"
     } else if Path::new(text).is_file() {

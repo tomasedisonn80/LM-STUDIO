@@ -7,11 +7,18 @@
 //!
 //! It plays the channels of FL's BeepMap, whose manual page its controls follow. The project file holds the picture
 //! itself in a layout that is not public: a file's bytes are kept, and the picture has to be chosen again. PNG, JPEG
-//! and BMP files open.
+//! and BMP files open, and pictures go to and come from the clipboard. As in BeepMap the picture is kept in the project:
+//! the state's text is [`KEPT`] and a PNG in base64, or the path of a file that would make it too large.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use crate::def::{def, line, names, sec, switch, Def, Line, Page, Unit, FILE};
+use base64::prelude::{Engine, BASE64_STANDARD};
+use lemon_small_fx::live::Live;
+use lemon_small_fx::{Card, Control};
+use os_theme::design::lemon as brand;
+use os_ui::{Canvas, Rect};
+
+use crate::def::{def, line, names, sec, switch, Area, Def, Line, Page, Unit, FILE};
 use crate::instrument;
 use crate::parts::{semitones, sine, Noise};
 use crate::state;
@@ -57,13 +64,70 @@ const PAGE: Page = Page {
     name: "Lemon Image Synth",
     word: "IMAGE",
     about: "Lemon Studio's synthesizer that plays a picture",
-    secs: &[line("PICTURE", 1, 6), sec("OUT", 1, 3)],
+    secs: &[line("SOUND", 1, 6), sec("OUT", 1, 3)],
     picture: None,
-    text: Some(Line { id: FILE, heading: "PICTURE FILE", show, edit: |b, t| state::with_text(b, SIZE, t) }),
+    text: Some(Line { id: FILE, heading: "PICTURE FILE", show, edit: chosen }),
 };
+
+const AREA: Area = Area {
+    size: (520.0, 198.0),
+    cards: &[Card { x0: 8.0, x1: 512.0, y0: 0.0, y1: 198.0, heading: "PICTURE" }],
+    controls: &[
+        Control::Live { id: "picture", rect: Rect::new(16.0, 8.0, 488.0, 152.0), draw },
+        button(16.0, "copy", "COPY", "Copy the picture, to change it in another program", |b, _| {
+            put(&picture(state::text(b, SIZE)));
+            None
+        }),
+        button(100.0, "paste", "PASTE", "Take the picture on the clipboard", |b, _| Some(state::with_text(b, SIZE, &kept(&got()?)?))),
+        button(184.0, "own", "FIRST", "Back to the picture a new instrument has", |b, _| Some(state::with_text(b, SIZE, ""))),
+    ],
+};
+
+type Act = fn(&[u8], &[i32]) -> Option<Vec<u8>>;
+
+const fn button(x: f32, id: &'static str, caption: &'static str, help: &'static str, act: Act) -> Control {
+    Control::Button { id, rect: Rect::new(x, 168.0, 76.0, 22.0), caption, help, on: |_| false, act }
+}
+
+/// Before a picture kept in the state's text.
+const KEPT: &str = "png:";
+/// The longest text a picture is kept in; a larger one stays a file.
+const LONGEST: usize = 6_000_000;
+
+/// The text that keeps a picture: no more rows of it than can sound.
+fn kept(image: &Image) -> Option<String> {
+    let h = image.h.min(MOST);
+    let mut rgb = Vec::with_capacity(image.w * h * 3);
+    for y in 0..h {
+        // The rows that would be played (`Image::row`).
+        let y = image.row(h - 1 - y, h);
+        rgb.extend(image.px[y * image.w..][..image.w].iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]));
+    }
+    let mut out = Vec::new();
+    let mut png = png::Encoder::new(&mut out, image.w as u32, h as u32);
+    png.set_color(png::ColorType::Rgb);
+    png.write_header().and_then(|mut w| w.write_image_data(&rgb)).ok()?;
+    let text = format!("{KEPT}{}", BASE64_STANDARD.encode(out));
+    (text.len() <= LONGEST).then_some(text)
+}
+
+/// The state with the picture of a file in it, or with the path of one that can't be read or is too large.
+fn chosen(b: &[u8], path: &str) -> Vec<u8> {
+    let path = path.trim().trim_matches('"');
+    if path == show(b).0 {
+        // The field's own words, typed back.
+        return b.to_vec();
+    }
+    let text = Image::read(path).and_then(|i| kept(&i));
+    state::with_text(b, SIZE, text.as_deref().unwrap_or(path))
+}
 
 fn show(b: &[u8]) -> (String, String) {
     let text = state::text(b, SIZE).trim();
+    if text.starts_with(KEPT) {
+        let p = picture(text);
+        return (format!("{} x {} pixels", p.w, p.h), "The project keeps the picture. Click to choose another, or drop one here".into());
+    }
     let status = if text.is_empty() {
         "Its own picture plays. Click to choose a PNG, JPEG or BMP file, or drop one here"
     } else if std::path::Path::new(text).is_file() {
@@ -72,6 +136,69 @@ fn show(b: &[u8]) -> (String, String) {
         "This file is not there"
     };
     (text.into(), status.into())
+}
+
+/// The picture a text names, or the first one: the last few asked for are remembered, as an editor asks at every painting.
+fn picture(text: &str) -> Arc<Image> {
+    static SEEN: Mutex<Vec<(String, Arc<Image>)>> = Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, image)) = seen.iter().find(|(t, _)| t == text) {
+        return image.clone();
+    }
+    let image = Arc::new(Image::read(text).unwrap_or_else(Image::own));
+    seen.truncate(3);
+    seen.insert(0, (text.into(), image.clone()));
+    image
+}
+
+/// The picture over the whole well, the rows that sound, and the line that runs over it.
+fn draw(c: &mut Canvas, r: Rect, v: &[i32], live: &Live) {
+    let image = picture(state::text(&live.raw, SIZE));
+    let r = r.inset(4.0);
+    // As many pixels as the well has, each the loudest of those it stands for, so thin lines stay.
+    let (w, h) = (image.w.min(r.w as usize), image.h.min(v[HEIGHT] as usize).min(r.h as usize));
+    let rows = image.h.min(v[HEIGHT] as usize);
+    let mut px = vec![0u32; w * h];
+    for (y, line) in px.chunks_exact_mut(w).enumerate() {
+        for row in y * rows / h..((y + 1) * rows / h).max(y * rows / h + 1) {
+            let from = &image.px[image.row(rows - 1 - row, rows) * image.w..][..image.w];
+            for (x, p) in line.iter_mut().enumerate() {
+                for q in &from[x * image.w / w..((x + 1) * image.w / w).max(x * image.w / w + 1)] {
+                    let most = |mask: u32| (*p & mask).max(q & mask);
+                    *p = most(0xff0000) | most(0xff00) | most(0xff);
+                }
+            }
+        }
+    }
+    c.image(r, w, h, &px);
+    let at = live.values[crate::PLACE];
+    if at > 0.0 {
+        let x = r.x + (at - 1.0).clamp(0.0, 1.0) * r.w;
+        c.fill_rect(Rect::new(x, r.y, 1.5, r.h), brand::MAIN);
+    }
+}
+
+/// The clipboard, open while the program runs: where the copier serves what it copied, it must still be there.
+fn board<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Option<T>) -> Option<T> {
+    static BOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+    let mut board = BOARD.lock().unwrap_or_else(|e| e.into_inner());
+    if board.is_none() {
+        *board = arboard::Clipboard::new().ok();
+    }
+    f(board.as_mut()?)
+}
+
+fn put(image: &Image) {
+    let bytes: Vec<u8> = image.px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect();
+    board(|b| b.set_image(arboard::ImageData { width: image.w, height: image.h, bytes: bytes.into() }).ok());
+}
+
+fn got() -> Option<Image> {
+    let i = board(|b| b.get_image().ok())?;
+    // What is see-through is dark.
+    let part = |p: &[u8], k: usize| u32::from(p[k]) * u32::from(p[3]) / 255;
+    let px: Vec<u32> = i.bytes.chunks_exact(4).map(|p| part(p, 0) << 16 | part(p, 1) << 8 | part(p, 2)).collect();
+    (i.width > 0 && i.height > 0 && i.width <= WIDEST && px.len() == i.width * i.height).then_some(Image { w: i.width, h: i.height, px })
 }
 
 /// Rows at most, and columns.
@@ -86,8 +213,12 @@ pub struct Image {
 }
 
 impl Image {
-    fn read(path: &str) -> Option<Image> {
-        let bytes = std::fs::read(path.trim()).ok()?;
+    /// The picture a state's text keeps or names.
+    fn read(text: &str) -> Option<Image> {
+        let bytes = match text.trim().strip_prefix(KEPT) {
+            Some(kept) => BASE64_STANDARD.decode(kept).ok()?,
+            None => std::fs::read(text.trim()).ok()?,
+        };
         let (w, h, px) = match &bytes[..] {
             [0x89, b'P', b'N', b'G', ..] => os_ui::Canvas::decode_png(&bytes)?,
             [0xff, 0xd8, ..] => jpeg(&bytes)?,
@@ -95,6 +226,11 @@ impl Image {
             _ => return None,
         };
         (w > 0 && h > 0 && w <= WIDEST).then_some(Image { w, h, px })
+    }
+
+    /// The line of the picture that is row `k` of `rows`, counted from the bottom.
+    fn row(&self, k: usize, rows: usize) -> usize {
+        self.h - 1 - k * self.h / rows
     }
 
     /// The picture a new instance has: arcs that cross, some of them drifting over to the other side.
@@ -173,6 +309,8 @@ pub struct Player {
     image: Option<Arc<Image>>,
     own: Arc<Image>,
     noise: Noise,
+    /// How far the newest note is.
+    place: f32,
 }
 
 pub struct Voice {
@@ -190,13 +328,16 @@ impl Sound for Player {
     type Bank = Image;
 
     fn new(_rate: f32) -> Player {
-        Player { image: None, own: Arc::new(Image::own()), noise: Noise::new(31) }
+        Player { image: None, own: Arc::new(Image::own()), noise: Noise::new(31), place: 0.0 }
     }
     fn load(text: &str) -> Option<Image> {
         Image::read(text)
     }
     fn take(&mut self, bank: Option<Arc<Image>>) -> Option<Arc<Image>> {
         std::mem::replace(&mut self.image, bank)
+    }
+    fn place(&self) -> f32 {
+        self.place
     }
     fn mode(&self, _c: &Ctx) -> Mode {
         Mode::Poly(12)
@@ -222,6 +363,7 @@ impl Sound for Player {
         }
         let silent = v.at >= image.w as f64;
         let x = (v.at as usize).min(image.w - 1);
+        self.place = (v.at / image.w as f64) as f32;
         let bend = semitones(n.pitch - 60.0);
         let top = highest(c.v[FREQ]) as f32;
         let octaves = (top / LOWEST).log2();
@@ -236,7 +378,7 @@ impl Sound for Player {
         let every = len as f32 / (pixel as f32).max(0.008 * c.rate);
         let (mut a, mut b) = ([0.0f32; crate::voices::STEP], [0.0f32; crate::voices::STEP]);
         for k in 0..rows {
-            let y = image.h - 1 - k * image.h / rows;
+            let y = image.row(k, rows);
             let p = image.px[y * image.w + x];
             let part = |shift: u32| (p >> shift & 255) as f32 / 255.0;
             let mut t = k as f32 * apart;
@@ -290,7 +432,9 @@ impl Sound for Player {
     }
 }
 
-instrument!(ImageSynth, Player, PAGE, self::DEFS, "lemon-image-synth", b"LemonStudioImage", [Synthesizer], &["BeepMap"]);
+instrument!(ImageSynth, Player, PAGE, self::DEFS, "lemon-image-synth", b"LemonStudioImage", [Synthesizer], &["BeepMap"],
+    const AREA: Option<&'static Area> = Some(&AREA);
+);
 
 #[cfg(test)]
 mod tests {
@@ -314,6 +458,27 @@ mod tests {
             b.extend(x.iter().chain(&y).chain(&[0, 0]));
         }
         b
+    }
+
+    #[test]
+    fn the_state_keeps_the_picture_itself() {
+        let path = std::env::temp_dir().join(format!("lemon-image-kept-{}.bmp", std::process::id()));
+        std::fs::write(&path, small()).unwrap();
+        let b = chosen(&state::blank::<ImageSynth>(), path.to_str().unwrap());
+        std::fs::remove_file(&path).unwrap();
+        let text = state::text(&b, SIZE);
+        let (i, was) = (Image::read(text).unwrap(), bmp(&small()).unwrap());
+        assert_eq!((i.w, i.h, i.px), was);
+        // The field says its size, and that said back changes nothing.
+        assert_eq!(show(&b).0, "2 x 4 pixels");
+        assert_eq!(chosen(&b, "2 x 4 pixels"), b);
+        assert_eq!(state::text(&chosen(&b, "/no/such.png"), SIZE), "/no/such.png");
+        assert!(Image::read("png:rubbish").is_none());
+        // A tall one keeps the rows that can sound.
+        let tall = Image { w: 1, h: 1000, px: (0..1000).collect() };
+        let kept = Image::read(&kept(&tall).unwrap()).unwrap();
+        assert_eq!(kept.h, MOST);
+        assert!((0..MOST).all(|k| kept.px[kept.row(k, MOST)] == tall.px[tall.row(k, MOST)]));
     }
 
     #[test]

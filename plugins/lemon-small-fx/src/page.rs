@@ -251,7 +251,7 @@ const fn shifted(r: Rect, dx: f32, dy: f32) -> Rect {
 }
 
 /// A control elsewhere.
-const fn moved(control: Control, dx: f32, dy: f32) -> Control {
+pub const fn moved(control: Control, dx: f32, dy: f32) -> Control {
     match control {
         Control::Knob { id, cx, cy, r, caption, bipolar } => Control::Knob { id, cx: cx + dx, cy: cy + dy, r, caption, bipolar },
         Control::Choice { id, x, top, names } => Control::Choice { id, x: x + dx, top: top + dy, names },

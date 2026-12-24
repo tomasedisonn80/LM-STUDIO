@@ -28,6 +28,9 @@ os-ui = { path = "../../crates/os-ui" }
 smith = { path = "../smith", default-features = false, features = ["linked"] }
 citrus = { path = "../citrus", default-features = false, features = ["linked"] }
 jpeg-decoder = { version = "0.3", default-features = false }
+png = "0.17"
+base64 = "0.23"
+arboard = { version = "3", default-features = false, features = ["image-data"] }
 os-theme = { path = "../../crates/os-theme" }
 
 [dev-dependencies]

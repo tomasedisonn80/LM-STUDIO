@@ -46,7 +46,7 @@ pub mod loudness;
 pub mod midi_synth;
 pub mod multiband_delay;
 pub mod notebook;
-mod page;
+pub mod page;
 pub mod morph_eq;
 pub mod notes;
 pub mod multiband;

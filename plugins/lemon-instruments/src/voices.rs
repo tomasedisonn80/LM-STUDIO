@@ -171,6 +171,10 @@ pub trait Sound: Send + 'static {
     fn take(&mut self, _bank: Option<Arc<Self::Bank>>) -> Option<Arc<Self::Bank>> {
         None
     }
+    /// How far (0..1) the newest sound is through what the editor pictures.
+    fn place(&self) -> f32 {
+        0.0
+    }
     fn mode(&self, _c: &Ctx) -> Mode {
         Mode::Poly(32)
     }

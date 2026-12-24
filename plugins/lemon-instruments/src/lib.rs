@@ -77,8 +77,12 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     }
     /// Writes setting `k` into the file's state.
     fn write(_own: &mut Vec<u8>, _k: usize, _v: i32) {}
-    /// The text the instrument keeps is the path of the sample a project file has for the channel.
+    /// The first line of the text the instrument keeps is the path of the sample a project file has for the channel.
     const FILE_SAMPLE: bool = false;
+    /// Whether the lines after it stay when the sample changes: they are not about it.
+    const KEEPS_LINES: bool = false;
+    /// What the editor has above the settings' cards.
+    const AREA: Option<&'static def::Area> = None;
 
     /// A picture of the sound to edit on every page.
     const WAVE: Option<def::Wave> = None;
@@ -94,6 +98,9 @@ pub trait Instrument: 'static + Send + Sync + Sized {
 
 /// The voice id of the keys the editor plays: the host knows nothing of them.
 const PREVIEW: i32 = i32::MIN;
+
+/// The live number that is 1 + [`Sound::place`] while something plays, else 0.
+pub(crate) const PLACE: usize = 0;
 
 /// What the audio thread, the loader and the editor share.
 struct Shared<I: Instrument> {
@@ -293,6 +300,9 @@ impl<I: Instrument> Plugin for Player<I> {
         if at < len {
             voices.render(&mut left[0][at..len], &mut right[0][at..len], v);
         }
+        if self.editor.editor_open.load(Ordering::Relaxed) && let Ok(mut live) = self.editor.live.try_lock() {
+            live.values[PLACE] = if voices.has_voices() { 1.0 + voices.sound.place() } else { 0.0 };
+        }
         let last = (len as u32).saturating_sub(1);
         for (note, voice_id) in voices.take_ended().filter(|e| e.1 != Some(PREVIEW)) {
             ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
@@ -341,6 +351,7 @@ macro_rules! instrument {
                 static SPEC_OF: std::sync::LazyLock<lemon_small_fx::Spec> = std::sync::LazyLock::new(|| {
                     crate::def::spec(
                         &$page,
+                        <$kind as crate::Instrument>::AREA,
                         <$kind as crate::Instrument>::defs(),
                         |k, v| crate::def::text(&<$kind as crate::Instrument>::defs()[k], v),
                         |k, s| crate::def::parse(&<$kind as crate::Instrument>::defs()[k], s),
@@ -373,7 +384,7 @@ pub struct Entry {
     /// Whether a file's state holds what the instrument needs to play the channel ([`Instrument::plays`]).
     pub plays: fn(&[u8]) -> bool,
     pub spec: fn() -> &'static Spec,
-    /// The instrument's text is the sample a project file keeps for the channel ([`Instrument::FILE_SAMPLE`]): these
+    /// The first line of the instrument's text is the sample a project file keeps for the channel ([`Instrument::FILE_SAMPLE`]): these
     /// read it from the plugin's saved state and put another there.
     pub file_sample: bool,
     pub sample: fn(&[u8]) -> String,
@@ -381,12 +392,15 @@ pub struct Entry {
 }
 
 fn sample<I: Instrument>(blob: &[u8]) -> String {
-    params::fl_from_plugin_state(I::spec(), blob).map(|b| state::text(&b, I::defs().len()).lines().next().unwrap_or_default().to_string()).unwrap_or_default()
+    params::fl_from_plugin_state(I::spec(), blob).map(|b| state::first_line(&b, I::defs().len()).to_string()).unwrap_or_default()
 }
 
 fn with_sample<I: Instrument>(blob: &[u8], path: &str) -> Vec<u8> {
     match params::fl_from_plugin_state(I::spec(), blob) {
-        Some(b) => params::plugin_state_from_fl(I::spec(), &state::with_text(&b, I::defs().len(), path)),
+        Some(b) => {
+            let with = if I::KEEPS_LINES { state::with_first_line } else { state::with_text };
+            params::plugin_state_from_fl(I::spec(), &with(&b, I::defs().len(), path))
+        }
         None => blob.to_vec(),
     }
 }

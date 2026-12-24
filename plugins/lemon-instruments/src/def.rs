@@ -220,6 +220,13 @@ pub struct Line {
     pub edit: fn(&[u8], &str) -> Vec<u8>,
 }
 
+/// Cards and controls an instrument lays out itself, from (0, 0): they stand above its settings' cards.
+pub struct Area {
+    pub size: (f32, f32),
+    pub cards: &'static [Card],
+    pub controls: &'static [Control],
+}
+
 const CELL: (f32, f32) = (54.0, 66.0);
 const SIDE: f32 = 8.0;
 const PICTURE: f32 = 170.0;
@@ -273,7 +280,7 @@ fn cells(defs: &[Def], from: usize, count: usize) -> Vec<Cell> {
 }
 
 /// The whole description. Its tables live as long as the program: an instrument's is made once.
-pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> String, parse: fn(usize, &str) -> Option<i32>, blank: fn() -> Vec<u8>, wave: Option<Wave>) -> Spec {
+pub fn spec(page: &'static Page, area: Option<&'static Area>, defs: &'static [Def], text: fn(usize, i32) -> String, parse: fn(usize, &str) -> Option<i32>, blank: fn() -> Vec<u8>, wave: Option<Wave>) -> Spec {
     let settings: Vec<Setting> = defs
         .iter()
         .map(|d| Setting {
@@ -288,7 +295,13 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     let mut controls = Vec::new();
     let pages: Vec<&'static str> = page.secs.iter().filter_map(|s| s.tab).collect();
     let tabs = lemon_small_fx::view::tab_rows(pages.len()) as f32 * 22.0;
-    let first = if pages.is_empty() { 28.0 } else { 36.0 + tabs };
+    let mut first = if pages.is_empty() { 28.0 } else { 36.0 + tabs };
+    if let Some(area) = area {
+        assert!(pages.is_empty(), "{}: an area has no pages", page.name);
+        cards.extend(area.cards.iter().map(|c| Card { y0: c.y0 + first, y1: c.y1 + first, ..*c }));
+        controls.extend(area.controls.iter().map(|&c| lemon_small_fx::page::moved(c, 0.0, first)));
+        first += area.size.1 + 28.0;
+    }
     // Where each page's cards and controls start.
     let mut starts = Vec::new();
     let (mut x, mut y, mut from, mut wide, mut low) = (SIDE, first, 0, 0.0f32, 0.0f32);
@@ -369,6 +382,7 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     ends.push(cards.len() - 1);
     // The widest line, and room for the hint beside the wordmark.
     let wide = wide.max(200.0 + page.word.len() as f32 * 17.0 + 200.0).ceil();
+    let wide = wide.max(area.map_or(0.0, |a| a.size.0));
     for e in ends {
         cards[e].x1 = wide - SIDE;
     }

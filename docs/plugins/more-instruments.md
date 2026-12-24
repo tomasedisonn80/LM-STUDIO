@@ -47,7 +47,27 @@ Click the line at the bottom of the window to change it, or drop a file on the w
   joins words. Set **Keys** to **A word each** to play the words from C5 (60) up.
 - **Lemon Roulette** takes a number, or press **Prev**, **Next** or **Random**.
 
-A project keeps the path of a file, not the file.
+A project keeps the path of a file, not the file. The exception is **Lemon Image Synth**: the project keeps the picture
+itself, unless it is very large.
+
+## Lemon Traveler's patches
+
+Every key has a patch of its own. Click a key on the small keyboard to hear and edit it; a dot marks the keys you have changed.
+
+- **The curve** is where the hand is in the sample, from the start of the phrase to its end. Click to add a point and drag
+  it. Right-click a point to delete it, or the curve between two points to change its kind: half cosine, line, Bezier,
+  Bezier with locked handles, tension, quarter sine or quarter cosine. Set **Volume** under **Edit** to draw how loud the
+  phrase is instead.
+- **The bar under the curve** mutes parts of the phrase: drag to mute, right-drag to hear them again.
+- **Start** and **End** choose the part of the sample. Right-click a slider to reset it.
+- **Tempo** makes the phrase last a number of steps. Without it the phrase plays at a speed beside the sample's own.
+- **Preset** steps through the twelve patches Lemon Studio comes with. **Copy** and **Paste** move a patch to another key,
+  and **100 %** and **50 %** stretch the curve to its whole height or half of it.
+
+## Lemon Image Synth's picture
+
+The window shows the picture as it plays, with a line where the newest note is. **Copy** puts it on the clipboard so you can
+change it in a paint program, and **Paste** takes it back.
 
 ## Moving slices in Lemon Loop Cutter
 
@@ -71,9 +91,8 @@ A loop you choose in the window is sent by itself once it has loaded. Untick **D
 | Instrument | Missing |
 |---|---|
 | Lemon Loop Cutter | Slices after the 32nd share the last pad's settings |
-| Lemon Traveler | A patch for every key: the twelve keys of an octave have one each, repeated in every octave, with nine points at even distances |
-| Lemon Image Synth | Copying and pasting pictures, and showing the picture |
-| Lemon Speech | Languages other than English, and the commands inside a text |
+| Lemon Traveler | Saving a patch as a file of its own |
+| Lemon Speech | Languages other than English. FL Studio's manual names no others either |
 | Lemon Roulette | Ogun's sounds: what sound a number is isn't public, so a number sounds different here |
 
 ## Where this comes from

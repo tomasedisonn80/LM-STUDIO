@@ -44,6 +44,19 @@ pub fn text(b: &[u8], n: usize) -> &str {
     b.get(4 * n + 4..).and_then(|r| r.get(..len)).and_then(|t| std::str::from_utf8(t).ok()).unwrap_or("")
 }
 
+/// The first line of a block's text: the path, for an instrument that keeps more after it.
+pub fn first_line(b: &[u8], n: usize) -> &str {
+    text(b, n).split('\n').next().unwrap_or("").trim()
+}
+
+/// The block with another first line of text.
+pub fn with_first_line(b: &[u8], n: usize, line: &str) -> Vec<u8> {
+    let Some(mut block) = Block::read(b, n) else { return b.to_vec() };
+    let rest = block.text.find('\n').map_or("", |at| &block.text[at..]);
+    block.text = format!("{}{rest}", line.trim().trim_matches('"'));
+    block.to_bytes()
+}
+
 /// The file's own bytes in a block of `n` settings, without copying them.
 pub fn original(b: &[u8], n: usize) -> &[u8] {
     let len = int(b, 4 * n).unwrap_or(0).max(0) as usize;
