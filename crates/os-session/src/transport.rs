@@ -285,6 +285,22 @@ pub fn run_on_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
     }
 }
 
+/// The Tempo tapper mutes playback now: set by its taps and its "now" button, read by every playback engine
+/// (`Engine::set_tap_mute`). One per test thread under tests.
+pub fn tap_mute_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+    use std::sync::{atomic::AtomicBool, Arc};
+    #[cfg(any(test, feature = "test-util"))]
+    {
+        thread_local!(static TEST: Arc<AtomicBool> = Arc::new(AtomicBool::new(false)));
+        TEST.with(Arc::clone)
+    }
+    #[cfg(not(any(test, feature = "test-util")))]
+    {
+        static FLAG: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
+        FLAG.get_or_init(|| Arc::new(AtomicBool::new(false))).clone()
+    }
+}
+
 /// The nudge being held: -1, 0 or +1 (`ui/tempo-tapper.md` §6). Every playback engine reads it (`Engine::set_nudge`); a press on a
 /// nudge button sets it and any release of the mouse button clears it. One per test thread under tests.
 pub fn nudge_flag() -> std::sync::Arc<std::sync::atomic::AtomicI8> {
@@ -2412,6 +2428,7 @@ impl Audio {
         if song {
             e.set_run_on(run_on_flag());
             e.set_nudge(nudge_flag());
+            e.set_tap_mute(tap_mute_flag());
             e.set_half_speed(half_flag());
             e.set_record_tap(self.shared.track_tap(rate));
             if let Some(gate) = self.shared.gate.lock().ok().and_then(|g| *g) {

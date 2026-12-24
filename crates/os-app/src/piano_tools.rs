@@ -86,6 +86,9 @@ pub enum NCmd {
     Stamp(usize),
     Properties,
     NoteLevelKnobs,
+    /// The time selection moves by its own width, back (-1) or on (1).
+    ShiftSelectedTime(i32),
+    MagicLasso,
     SelectAll,
     ClearSelection,
     SelectGroup,
@@ -107,6 +110,7 @@ pub enum SelectionFilter {
     Muted,
     OffBeat,
     Stacked,
+    Overlapping,
 }
 
 fn item(label: &'static str, c: NCmd) -> PItem {
@@ -221,8 +225,12 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Deselect", ClearSelection).key("Ctrl+D"),
         item("Muted notes", SelectFilter(SelectionFilter::Muted)),
         item("Off-beat notes", SelectFilter(SelectionFilter::OffBeat)).key("Shift+O"),
+        item("Overlapping notes", SelectFilter(SelectionFilter::Overlapping)),
         item("Stacked notes", SelectFilter(SelectionFilter::Stacked)),
         item("Select notes in the selected groups", SelectGroup),
+        range(item("Select previous time", ShiftSelectedTime(-1)).key("Ctrl+Left")),
+        range(item("Select next time", ShiftSelectedTime(1)).key("Ctrl+Right")),
+        item(crate::lasso::PIANO.label, MagicLasso).mark(Mark::Check(s.session.settings.check(&crate::lasso::PIANO))),
         PItem::head("View"),
         item("Ghost channels", Ghosts).key("Alt+V").mark(Mark::Check(s.piano.ghosts)),
         item("Editable ghost notes", EditableGhosts).key("Ctrl+Alt+V").mark(Mark::Check(s.piano.editable_ghosts)),
@@ -802,6 +810,16 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::SelectColour(colour) => return select_filtered(s, SelectionFilter::Color(colour)),
         NCmd::SelectFilter(filter) => return select_filtered(s, filter),
+        NCmd::ShiftSelectedTime(dir) => {
+            let Some(r) = s.piano.range else { return Some("Select a Piano Roll time range first".into()) };
+            let (a, b) = crate::lasso::shift_range(r, dir);
+            piano::select_range(s, a, b);
+            return None;
+        }
+        NCmd::MagicLasso => {
+            let on = s.session.settings.toggle(&crate::lasso::PIANO);
+            return Some(if on { "Magic lasso: with nothing selected, circle notes with the mouse to select them" } else { "Magic lasso off" }.into());
+        }
         NCmd::ScaleRoot(root) => {
             s.piano.scale_root = root % 12;
             return None;
@@ -1017,6 +1035,11 @@ fn select_filtered(s: &mut State, filter: SelectionFilter) -> Option<String> {
                 let (start, _, beat) = regions[r];
                 ((n.position - start) % beat != 0).then_some(i)
             }).collect()
+        }
+        SelectionFilter::Overlapping => {
+            let (index, spans): (Vec<usize>, Vec<_>) =
+                candidates.map(|(i, n)| (i, (u32::from(n.key), n.position, n.position + piano::shown_len(&s.session, n)))).unzip();
+            crate::lasso::overlapping(&spans, false).into_iter().map(|k| index[k]).collect()
         }
         SelectionFilter::Stacked => {
             // Coincident spans keep their lowest note, or the earlier entry when the pitches are equal.

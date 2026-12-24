@@ -79,6 +79,8 @@ pub enum Then {
     /// The Chop dialog's folder button (spec: ui/piano-chop.md §1).
     ChopPattern,
     PluginFolder,
+    /// The sound whose loudness becomes this automation clip channel's curve (`crate::auto_tools`).
+    AnalyzeAudio(u16),
     /// The missing files box: find samples (Yes), recover Slicex (No), or OK.
     MissingFiles,
     /// The folder the missing samples are looked for in.
@@ -295,6 +297,8 @@ pub enum Body {
     Project(crate::project_forms::Form),
     /// Prepare for performance mode's Marker settings (`crate::perform`).
     Markers(crate::perform::MarkerForm),
+    /// A tool's settings (`crate::sheet`).
+    Sheet(Box<crate::sheet::Sheet>),
 }
 
 /// A dialog on the stack (`State::dialogs`, bottom to top; only the top one takes input).
@@ -350,6 +354,8 @@ pub enum DHit {
     MarkerValue(bool),
     /// Rename project, Save as and New project: their parts (`crate::project_forms`).
     Form(crate::project_forms::FHit),
+    /// A tool's settings: their parts (`crate::sheet`).
+    Sheet(crate::sheet::SHit),
 }
 
 /// A one-line text field: the text, the caret (in characters) and whether all of it is selected (typing replaces it).
@@ -583,6 +589,7 @@ impl App {
             }
             Body::Shortcuts(f) => return self.shortcuts_closed(&f, reply == Reply::Button(Answer::Ok)),
             Body::Project(f) => return self.form_closed(f, reply),
+            Body::Sheet(f) => return self.sheet_closed(*f, reply == Reply::Button(Answer::Ok)),
             Body::TimeSig(f) => {
                 // Its value list goes with it.
                 self.state.playlist.popup = None;
@@ -615,14 +622,14 @@ impl App {
             Body::File(_) => Reply::File(None),
             Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) => Reply::Button(Answer::Cancel),
+            Body::Project(_) | Body::Sheet(_) => Reply::Button(Answer::Cancel),
         })
     }
 
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
+            Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) => None,
         }
     }
 
@@ -682,7 +689,7 @@ impl App {
             DHit::Button(i) => {
                 let a = match &m.body {
                     Body::Msg(msg) => msg.buttons.get(i).copied(),
-                    Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
+                    Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -705,7 +712,8 @@ impl App {
             }
             // The time signature dialog (spec: ui/pattern-time-signature.md §1-2).
             DHit::SigValue(den) => self.sig_list(den),
-            DHit::Accept if matches!(m.body, Body::TimeSig(_) | Body::Markers(_)) => {
+            DHit::Sheet(h) => self.sheet_click(h, false),
+            DHit::Accept if matches!(m.body, Body::TimeSig(_) | Body::Markers(_) | Body::Sheet(_)) => {
                 self.answer(Reply::Button(Answer::Ok))
             }
             // Prepare for performance mode's Marker settings (spec: ui/performance-mode.md §1).
@@ -841,6 +849,11 @@ impl App {
                     _ => {}
                 }
             }
+            Body::Sheet(_) => {
+                if let Some(reply) = self.sheet_key(key, ctrl, alt) {
+                    self.answer(reply);
+                }
+            }
             Body::Project(_) => {
                 if let Some(reply) = self.form_key(key, ctrl, alt) {
                     self.answer(reply);
@@ -851,6 +864,9 @@ impl App {
 
     /// The wheel over a dialog: scrolls the file list.
     pub fn dialog_wheel(&mut self, dy: f32) {
+        if self.sheet().is_some() && dy != 0.0 {
+            return self.sheet_wheel(dy);
+        }
         if let Some(f) = self.top_file() {
             f.scroll -= dy * 3.0 * ROW_H;
             f.clamp_scroll();
@@ -895,7 +911,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) => None,
+            Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) => None,
         }
     }
 }

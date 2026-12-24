@@ -130,6 +130,73 @@ impl Tones {
     }
 }
 
+/// Rows of a [`Spectra`] column, spaced evenly in pitch from [`SPECTRA_RANGE`]'s low end to its high end.
+pub const SPECTRA_ROWS: usize = 48;
+/// Hz.
+pub const SPECTRA_RANGE: [f32; 2] = [20.0, 20_000.0];
+/// Frames between the columns of a [`Spectra`]; each looks at twice as many.
+pub const SPECTRA_HOP: usize = 1024;
+/// The level drawn as nothing (dB below a full-scale sine).
+pub const SPECTRA_FLOOR: f32 = 84.0;
+
+/// A whole sound's spectrum over time, for drawing: per hop and row, 0 (at the floor or below) to 255 (full scale).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Spectra {
+    pub columns: Vec<[u8; SPECTRA_ROWS]>,
+}
+
+impl Spectra {
+    /// Analyses a sound of `frames` frames; `fill(start, buf)` writes the mono samples from `start` into `buf`, which
+    /// never reaches past the sound's end.
+    pub fn analyse_with(frames: usize, rate: u32, mut fill: impl FnMut(usize, &mut [f32])) -> Spectra {
+        const N: usize = 2 * SPECTRA_HOP;
+        let fft = Fft::new(N);
+        let window: Vec<f32> = (0..N).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / N as f32).cos()).collect();
+        let hz = rate.max(1) as f32 / N as f32;
+        let edge = |r: usize| SPECTRA_RANGE[0] * (SPECTRA_RANGE[1] / SPECTRA_RANGE[0]).powf(r as f32 / SPECTRA_ROWS as f32);
+        // The bins of each row: at least the one its middle falls in; none above half the sample rate.
+        let bins: Vec<(usize, usize)> = (0..SPECTRA_ROWS)
+            .map(|r| {
+                let (a, b) = (edge(r) / hz, edge(r + 1) / hz);
+                let first = if b - a < 1.0 { ((a + b) / 2.0).round() as usize } else { a.ceil() as usize };
+                (first, (b.ceil() as usize).max(first + 1).min(N / 2))
+            })
+            .collect();
+        let norm = 1.0 / ((N / 4) * (N / 4)) as f32;
+        let (mut re, mut im) = (vec![0f32; N], vec![0f32; N]);
+        let columns = (0..frames)
+            .step_by(SPECTRA_HOP)
+            .map(|start| {
+                let n = (frames - start).min(N);
+                fill(start, &mut re[..n]);
+                re[n..].fill(0.0);
+                im.fill(0.0);
+                re.iter_mut().zip(&window).for_each(|(x, w)| *x *= w);
+                fft.run(&mut re, &mut im);
+                std::array::from_fn(|r| {
+                    let (a, b) = bins[r];
+                    let peak = (a..b).map(|k| re[k] * re[k] + im[k] * im[k]).fold(0.0f32, f32::max) * norm;
+                    let db = 10.0 * peak.max(1e-12).log10();
+                    ((1.0 + db / SPECTRA_FLOOR).clamp(0.0, 1.0) * 255.0) as u8
+                })
+            })
+            .collect();
+        Spectra { columns }
+    }
+
+    /// The loudest of each row over frames `a .. b` (at most 8 columns of them, evenly picked).
+    pub fn span(&self, a: f64, b: f64) -> [u8; SPECTRA_ROWS] {
+        let hop = SPECTRA_HOP as f64;
+        let mut out = [0; SPECTRA_ROWS];
+        let first = (a.max(0.0) / hop) as usize;
+        let last = ((b.max(0.0) / hop).ceil() as usize).max(first + 1).min(self.columns.len());
+        for c in self.columns.get(first..last).unwrap_or_default().iter().step_by(((last.saturating_sub(first)) / 8).max(1)) {
+            out.iter_mut().zip(c).for_each(|(o, &v)| *o = v.max(*o));
+        }
+        out
+    }
+}
+
 /// An in-place radix-2 complex FFT of a fixed power-of-two size, its twiddles computed once.
 struct Fft {
     n: usize,
@@ -194,6 +261,25 @@ mod tests {
         let mag = |k: usize| (re[k] * re[k] + im[k] * im[k]).sqrt();
         assert!((mag(5) - 32.0).abs() < 1e-3 && (mag(59) - 32.0).abs() < 1e-3, "{} {}", mag(5), mag(59));
         assert!((0..n).filter(|&k| k != 5 && k != 59).all(|k| mag(k) < 1e-3));
+    }
+
+    /// A sine lights the row of its frequency, by its level; silence and what lies past the end light nothing.
+    #[test]
+    fn spectra_show_a_sine_in_its_row() {
+        for hz in [60.0f32, 1000.0, 12_000.0] {
+            let x = sine(hz, 44_100, 0.5);
+            let sp = Spectra::analyse_with(x.len(), 44_100, |a, buf| buf.copy_from_slice(&x[a..a + buf.len()]));
+            let col = sp.span(4096.0, 8192.0);
+            let at = (0..SPECTRA_ROWS).max_by_key(|&r| col[r]).unwrap() as f32;
+            let row = (hz / SPECTRA_RANGE[0]).log10() / 3.0 * SPECTRA_ROWS as f32;
+            assert!((at + 0.5 - row).abs() < 2.0, "{hz} Hz: row {at}, not {row}");
+            // Half of full scale is 6 dB down.
+            let top = f32::from(col[at as usize]) / 255.0;
+            assert!((top - (1.0 - 6.0 / SPECTRA_FLOOR)).abs() < 0.03, "{hz} Hz: {top}");
+            assert_eq!(sp.span(1e9, 2e9), [0; SPECTRA_ROWS]);
+        }
+        let quiet = Spectra::analyse_with(5000, 44_100, |_, buf| buf.fill(0.0));
+        assert_eq!(quiet.span(0.0, 5000.0), [0; SPECTRA_ROWS]);
     }
 
     // spec: ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)"

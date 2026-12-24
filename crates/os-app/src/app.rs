@@ -1052,6 +1052,8 @@ pub enum NoteEdge {
 
 #[derive(Debug, Clone)]
 pub enum Drag {
+    /// A tool sheet's slider or bars: the row (`crate::sheet`).
+    Sheet(usize),
     /// Settings > MIDI: a handle of the mapping curve window (0 start, 1 middle, 2 end).
     MidiCurve(u8),
     /// Settings > MIDI: a Port or offset box, a step per 8 px up or down (`steps` taken so far).
@@ -1412,6 +1414,8 @@ pub struct State {
     pub overlay_on: Option<Win>,
     /// The surface a drag between windows is over (`App::cross_drag`): its ghost is drawn there and it drops there.
     pub drag_on: Option<Win>,
+    /// Magic lasso's trail (`crate::lasso`).
+    pub lasso: crate::lasso::Trail,
     /// Where a browser drag would drop now: a window and a part of it (window px), which glows (spec: ui/animations.md
     /// §4.6).
     pub drop_on: Option<(Win, Rect)>,
@@ -1743,7 +1747,7 @@ pub struct App {
     /// Shift+5) go by the key, not by the character the layout gives it with Shift.
     pub code: Option<crate::keys::KeyCode>,
     /// Playlist regions from the last paint (grid, ruler, marker lane).
-    pl_grid: Option<Rect>,
+    pub(crate) pl_grid: Option<Rect>,
     /// Playlist scrolls since the last paint: how far the content moved (logical px, right and down), see
     /// `playlist_scrolled`.
     scrolled: Option<(f64, f64)>,
@@ -1949,6 +1953,7 @@ impl App {
                 surface: None,
                 overlay_on: None,
                 drag_on: None,
+                lasso: Default::default(),
                 drop_on: None,
             },
             piano_script: None,
@@ -2735,6 +2740,11 @@ impl App {
             Then::RackSample(row) => {
                 if let Some(p) = file {
                     crate::rack::sample_chosen(self, row, p);
+                }
+            }
+            Then::AnalyzeAudio(ch) => {
+                if let Some(p) = file {
+                    self.state.message = crate::auto_tools::analyze(self, ch, &p);
                 }
             }
             Then::LoopStarterSample => {
@@ -4491,6 +4501,24 @@ impl App {
                     }
                 }
             }
+            TapAct::Sync => {
+                crate::tapper::toggle_sync();
+            }
+            TapAct::Mute => {
+                if !crate::tapper::toggle_mute() {
+                    self.state.tapper.set_mute(None);
+                }
+            }
+            // A few bars at the tempo playing now; stopped, it does nothing.
+            TapAct::Now => {
+                let t = &self.state.session.transport;
+                let until = (t.playing() && !t.paused() && !crate::tapper::muted()).then(|| {
+                    let p = &self.state.session.project;
+                    let beats = f64::from(crate::tapper::NOW_BARS * p.bar_ticks()) / f64::from(p.ppq.max(1));
+                    self.state.tapper.clock() + beats * 60.0 / self.state.tempo()
+                });
+                self.state.tapper.set_mute(until);
+            }
             // Held while playing (§6): the engine runs 2 % slower / faster until the release; stopped, it does nothing.
             TapAct::Nudge(n) => {
                 if self.state.session.transport.playing() && !self.state.session.transport.paused() {
@@ -4520,6 +4548,21 @@ impl App {
         }
         if let Some(bpm) = bpm.filter(|_| crate::tapper::get().apply) {
             self.tempo_edit(bpm, Some(crate::history::Run::Tap));
+        }
+        let playing = self.state.session.transport.playing() && !self.state.session.transport.paused();
+        // Mute: silent from a count's first tap until the one after `MUTED_TAPS`, or until the count is given up.
+        if crate::tapper::get().mute && playing {
+            let tp = &mut self.state.tapper;
+            let wait = bpm.map_or(crate::tapper::FIRST_GAP, |b| crate::tapper::GAP_FACTOR * 60.0 / b.max(1.0));
+            tp.set_mute((tp.count.taps() <= crate::tapper::MUTED_TAPS).then_some(t + wait));
+        }
+        // Sync: with a tempo known, a tap is on the beat, so the playing position moves onto the nearest one.
+        if crate::tapper::get().sync && playing && bpm.is_some() {
+            let tick = self.state.session.transport.tick();
+            let beat = crate::tapper::nearest_beat(tick, u32::from(self.state.session.project.ppq));
+            if (tick - f64::from(beat)).abs() >= 1.0 {
+                self.set_song_pos(beat, true);
+            }
         }
         self.damage_win(Win::Tapper);
     }
@@ -5115,6 +5158,10 @@ impl App {
         // The tapper's pad fades back after a tap (spec: ui/tempo-tapper.md §4).
         if self.state.tapper.fade(now) && self.state.shown(Win::Tapper) {
             self.damage_rect(views::tapper::pad_rect(&self.state));
+        }
+        let playing = self.state.session.transport.playing() && !self.state.session.transport.paused();
+        if self.state.tapper.end_mute(playing) && self.state.shown(Win::Tapper) {
+            self.damage_win(Win::Tapper);
         }
         // Mixer meters (spec: ui/mixer.md §9): fall back after playback stops.
         let peaks = self.state.session.transport.take_track_peaks();
@@ -6958,6 +7005,9 @@ impl App {
         if self.drag.is_none() && crate::mixer::slot_drag::arm_move(self, self.armed.clone()) {
             self.armed = None;
         }
+        if self.drag.is_none() {
+            self.lasso_move(x, y);
+        }
         if let Some(d) = self.drag.clone() {
             match d {
                 Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
@@ -7271,6 +7321,7 @@ impl App {
                 Drag::RackGraph(_) => self.rack_graph_at((x, y)),
                 Drag::SurfaceLevel(..) | Drag::SurfaceXy(..) | Drag::SurfaceKnob { .. } => self.surface_drag(x, y),
                 Drag::Dialog { dx, dy } => self.dialog_drag(x - dx, y - dy),
+                Drag::Sheet(row) => self.sheet_drag(row, x, y),
                 Drag::Settings { dx, dy } => {
                     self.state.settings.at = Some((x - dx, y - dy));
                     self.invalidate();
@@ -7577,12 +7628,13 @@ impl App {
                     | DHit::ShortcutChoice(_)
                     | DHit::ResetAll
                     | DHit::Apply
+                    | DHit::Sheet(crate::sheet::SHit::Reset | crate::sheet::SHit::Random)
                     | DHit::Form(FHit::Check(_) | FHit::Main | FHit::Skip | FHit::Auto | FHit::Folder | FHit::Item(_) | FHit::Fold)
             ),
             Action::Perf(p) => matches!(p, crate::perf::PerfAct::Sort(_) | crate::perf::PerfAct::ResetOnTransport | crate::perf::PerfAct::Freeze),
             Action::Palette(p) => !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List),
             Action::Suno(a) => !matches!(a, crate::suno_mcp::Act::Edit(_) | crate::suno_mcp::Act::Tool(_)),
-            Action::Tapper(t) => *t == crate::tapper::TapAct::Apply,
+            Action::Tapper(t) => matches!(t, crate::tapper::TapAct::Apply | crate::tapper::TapAct::Sync | crate::tapper::TapAct::Mute),
             Action::Touch(t) => !matches!(t, crate::touch::TouchAct::Note(_)),
             Action::Events(a) => matches!(a, crate::events::EvAct::Tool(_)),
             Action::CableDebug(d) => !matches!(d, crate::cable::DebugAct::Param(_)),
@@ -8062,6 +8114,9 @@ impl App {
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.close_song_info();
+        if let Some(Action::Dlg(crate::dialog::DHit::Sheet(h))) = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.action.clone()) {
+            return self.sheet_click(h, true);
+        }
         if crate::typein_ui::is_open(&self.state) || crate::remote_ui::is_open(&self.state) || self.modal_open() {
             return;
         }
@@ -10127,6 +10182,11 @@ impl App {
                 return;
             }
             (ArrowLeft | ArrowRight, false, false, true) => (if left { -1 } else { 1 }, 0),
+            (ArrowLeft | ArrowRight, true, false, false) if self.state.piano.range.is_some() => {
+                crate::piano_tools::run(self, crate::piano_tools::NCmd::ShiftSelectedTime(if left { -1 } else { 1 }));
+                self.damage_piano();
+                return;
+            }
             (_, _, _, true) | (ArrowUp | ArrowDown, true, true, _) | (ArrowLeft | ArrowRight, true, false, _) => return,
             (ArrowUp, true, false, _) => (0, 12),
             (ArrowDown, true, false, _) => (0, -12),
@@ -16876,6 +16936,7 @@ mod tests {
             crate::dialog::Body::File(f) => f,
             crate::dialog::Body::Msg(m) => panic!("a message box is on top: {}", m.plain()),
             crate::dialog::Body::Shortcuts(_) => panic!("Manage shortcuts is on top"),
+            crate::dialog::Body::Sheet(_) => panic!("a tool sheet is on top"),
             crate::dialog::Body::TimeSig(_) => panic!("the time signature dialog is on top"),
             crate::dialog::Body::Markers(_) => panic!("Marker settings is on top"),
             crate::dialog::Body::Project(_) => panic!("a project form is on top"),
@@ -18065,13 +18126,9 @@ mod tests {
         app.release();
         assert_eq!(crate::tapper::nudging(), 0);
         app.state.session.transport.stop();
-        for name in [
-            "Resynchronize to taps",
-            "Mute all audio during first taps (during playback)",
-            "Mute now, for a few bars (during playback)",
-        ] {
-            assert_eq!(hint(&app, &Action::Placeholder(name)), format!("{name}: not available yet"));
-        }
+        assert_eq!(hint(&app, &Action::Tapper(TapAct::Sync)), "Resynchronize to taps");
+        assert_eq!(hint(&app, &Action::Tapper(TapAct::Mute)), "Mute all audio during first taps (during playback)");
+        assert_eq!(hint(&app, &Action::Tapper(TapAct::Now)), "Mute now, for a few bars (during playback)");
 
         // Apply tempo on (the default): from the second tap, every tempo is the project's.
         let pad = hit_rect(&app, &Action::Tapper(TapAct::Pad));
@@ -18154,6 +18211,46 @@ mod tests {
         assert!(app.state.shown(Win::Tapper) && app.state.in_front(Win::Tapper));
         click(&mut app, &mut c, b);
         assert!(!app.state.shown(Win::Tapper));
+    }
+
+    /// The tapper's Mute silences playback for a count's first four taps, "now" for two bars, and both let it back in
+    /// when playback stops; Sync moves the playing position onto the beat a tap marks.
+    #[test]
+    fn tempo_tapper_mute_now_and_sync() {
+        use crate::tapper::{muted, TapAct};
+        let mut app = App::new(None);
+        app.toggle_tapper();
+        app.state.tapper.test_time = Some(0.0);
+        app.act(Action::Tapper(TapAct::Now));
+        assert!(!muted(), "stopped: nothing");
+        app.state.session.transport.pretend_at(0.0, false);
+        app.act(Action::Tapper(TapAct::Now));
+        assert!(muted());
+        let bars = 2.0 * 4.0 * 60.0 / app.state.tempo();
+        app.state.tapper.test_time = Some(bars - 0.01);
+        assert!(!app.state.tapper.end_mute(true) && muted());
+        app.state.tapper.test_time = Some(bars + 0.01);
+        assert!(app.state.tapper.end_mute(true) && !muted());
+        app.act(Action::Tapper(TapAct::Now));
+        app.act(Action::Tapper(TapAct::Now));
+        assert!(!muted(), "pressed again, it lets the sound back in");
+        app.act(Action::Tapper(TapAct::Mute));
+        for k in 0..5 {
+            app.state.tapper.test_time = Some(20.0 + 0.5 * f64::from(k));
+            app.act(Action::Tapper(TapAct::Pad));
+            assert_eq!(muted(), k < 4, "tap {k}");
+        }
+        app.state.tapper.test_time = Some(40.0);
+        app.act(Action::Tapper(TapAct::Pad));
+        assert!(muted() && app.state.tapper.end_mute(false) && !muted(), "playback stopped");
+        app.act(Action::Tapper(TapAct::Mute));
+        assert!(!crate::tapper::get().mute);
+        assert_eq!(crate::tapper::nearest_beat(430.0, 96), 384);
+        assert_eq!(crate::tapper::nearest_beat(433.0, 96), 480);
+        assert_eq!(crate::tapper::nearest_beat(-5.0, 96), 0);
+        app.state.session.transport.stop();
+        app.act(Action::Tapper(TapAct::Sync));
+        assert!(crate::tapper::get().sync);
     }
 
     /// While the tapper is open, typing-keyboard notes and Touch controller presses tap like MIDI keys, a chord once
@@ -26692,6 +26789,60 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
     }
 
+    /// The Spectrum and Multichannel views of an audio clip: a 100 Hz sine on the left and silence on the right. The
+    /// spectrum is lit in its lower half, the sides are drawn in the upper half, and off, the clip looks as before.
+    /// With Zero-crossing edits, a slice and a trim land where the sine crosses zero.
+    #[test]
+    fn audio_clip_views_and_zero_crossing_edits() {
+        use crate::playlist as pl;
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let (mut app, _, _, _) = ruler_app(&mut c);
+        app.state.playlist_bar_w = 200.0;
+        let wav = std::env::temp_dir().join(format!("os-app-views-{}.wav", std::process::id()));
+        let sound: Vec<f32> = (0..48000).flat_map(|i| [(2.0 * std::f32::consts::PI * 100.0 * i as f32 / 48000.0).sin() * 0.8, 0.0]).collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &sound).unwrap();
+        let i = pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).map(|_| pl::clips(&app.state.session).len() - 1).expect("audio clip added");
+        let clip = pl::clips(&app.state.session)[i];
+        // The rows of the clip's body: how many pixels of each differ from the body's most common one.
+        let (w, h) = (1920, 1080);
+        let shot = |app: &mut App, c: &mut Canvas| -> Vec<usize> {
+            frame(app, c, None);
+            let body = pl::PGeom::new(&app.state, app.pl_grid().unwrap()).body(&clip);
+            let mut px = vec![0u32; w * h];
+            c.copy_to_xrgb(&mut px);
+            let (x0, x1) = (body.x.max(0.0) as usize + 40, (body.right() as usize).min(w) - 10);
+            let (y0, y1) = (body.y as usize + 1, body.bottom() as usize - 1);
+            let light = |p: u32| ((p >> 16) & 0xff) + ((p >> 8) & 0xff) + (p & 0xff);
+            let base = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (y, x))).map(|(y, x)| light(px[y * w + x])).min().unwrap();
+            (y0..y1).map(|y| (x0..x1).filter(|&x| light(px[y * w + x]) > base + 60).count()).collect()
+        };
+        let halves = |rows: &[usize]| (rows[..rows.len() / 2].iter().sum::<usize>(), rows[rows.len() / 2..].iter().sum::<usize>());
+        let off = shot(&mut app, &mut c);
+        pl::run(&mut app, pl::Cmd::AudioView(&pl::SPECTRUM));
+        let (top, bottom) = halves(&shot(&mut app, &mut c));
+        assert!(bottom > 3 * top.max(20), "a low sine: {top} lit above, {bottom} below");
+        pl::run(&mut app, pl::Cmd::AudioView(&pl::MULTICHANNEL));
+        assert!(!app.state.session.settings.check(&pl::SPECTRUM), "one view at a time");
+        let (top, bottom) = halves(&shot(&mut app, &mut c));
+        assert!(top > 2 * bottom, "only the left side sounds: {top} above, {bottom} below");
+        pl::run(&mut app, pl::Cmd::AudioView(&pl::MULTICHANNEL));
+        assert_eq!(shot(&mut app, &mut c), off);
+
+        let s = &mut app.state.session;
+        let level = |ms: f64| (2.0 * std::f64::consts::PI * 0.1 * ms).sin().abs();
+        let tick = clip.length / 3 + 1;
+        assert_eq!(pl::slice_at_zero(s, tick, clip.track, clip.track), 1);
+        let (l, r) = (pl::clips(s)[i], *pl::clips(s).last().unwrap());
+        let (cut, from) = (l.window.unwrap().1, r.window.unwrap().0);
+        assert!(cut == from && level(cut) < 0.01, "{cut} {from}");
+        assert!(l.end() == r.position && l.end().abs_diff(tick) < 12, "{} {} {tick}", l.end(), r.position);
+        pl::resize_right(s, i, &l, l.length - 7);
+        pl::trim_to_zero(s, i, &l, true);
+        let t = pl::clips(s)[i];
+        assert!(level(t.window.unwrap().1) < 0.01 && t.length < l.length, "{t:?} {l:?}");
+        let _ = std::fs::remove_file(&wav);
+    }
+
     /// Audio clips follow their channel (spec: ui/playlist.md §9c): the length is worked out from the trims and the
     /// channel's stretch, pitch and the tempo, each trim point rounded on its own. The numbers are FL 26's for a 6.4 s
     /// sample at 130 BPM, PPQ 96: untrimmed, trimmed to 0..3200 ms and to 1600..4800 ms.
@@ -34101,7 +34252,7 @@ mod tests {
         pl::add_point(&mut app.state.session, auto, 2.0, 0.9);
         let labels = |p: &pl::Popup| p.items.iter().filter(|i| !i.sep).map(|i| i.label.to_string()).collect::<Vec<_>>();
         let menu = pl::pick_menu(&app.state.session, auto, 0.0, 0.0);
-        let want = ["Select in arranger", "Group selected...", "Rename, color and icon...", "Change color...", "Random color", "Change icon...", "Chokes itself", "Clone", "Clone with links", "Delete..."];
+        let want = ["Select in arranger", "Group selected...", "Rename, color and icon...", "Change color...", "Random color", "Change icon...", "Chokes itself", "Clone", "Clone with links", "Curve", "Delete..."];
         assert_eq!(labels(&menu), want);
         app.state.session.project.get_mut().channels[0].kind = ChannelKind::AudioClip;
         let audio = app.state.session.project.channels[0].index;

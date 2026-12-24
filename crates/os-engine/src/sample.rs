@@ -956,6 +956,18 @@ impl Sample {
         tones
     }
 
+    /// The spectrum over time, for drawing (of the mid of a stereo sound).
+    pub fn analyse_spectra(&self) -> os_dsp::tone::Spectra {
+        let spectra = os_dsp::tone::Spectra::analyse_with(self.frames(), self.rate, |start, buf| {
+            for (i, x) in buf.iter_mut().enumerate() {
+                let (l, r) = self.frame(start + i);
+                *x = 0.5 * (l + r);
+            }
+        });
+        self.advise_dontneed();
+        spectra
+    }
+
     /// Releases clean resident OS pages of a memory-mapped sample back to the OS.
     pub fn advise_dontneed(&self) {
         match &self.data {

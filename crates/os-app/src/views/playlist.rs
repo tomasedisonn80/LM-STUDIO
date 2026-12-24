@@ -424,6 +424,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             }
             None => {}
         }
+        crate::lasso::paint(ui, s, crate::app::Win::Playlist);
         // Playhead.
         if f.playing && f.song {
             let x = g.x_of(f.tick as f32);
@@ -1906,7 +1907,7 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
         (a.min(b), a.max(b))
     };
     // Peaks from `da` to `db` px into the body.
-    let range = |da: f64, db: f64| -> Option<(f32, f32)> {
+    let range = |w: &pl::Wave, da: f64, db: f64| -> Option<(f32, f32)> {
         if da / ppt * ms_per_tick >= w1 - w0 { return None; }
         let (a, b) = frame_range(da, db);
         if b <= 0.0 {
@@ -1924,38 +1925,79 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
     };
     let sc = ui.c.scale.max(1.0);
     let n = ((x1 - body.x) / px - j0).ceil().max(0.0) as usize;
-    let mut spans: Vec<(f32, f32)> = Vec::with_capacity(n + 1);
-    let sx0 = ((body.x + j0 * px) * f64::from(sc)).floor() as i32;
-    let mut j = j0;
-    let mut x = body.x + j * px;
-    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, path));
-    let mut col_buf: Vec<Color> = if tones.is_some() { Vec::with_capacity(n + 1) } else { Vec::new() };
-    while x < x1 {
-        let d = j * px;
-        let Some((lo, hi)) = range(d, d + px) else { break };
-        let k = shape(d + px * 0.5) * amp;
-        let (mut yt, mut yb) = (mid - f64::from(hi.clamp(-1.0, 1.0)) * k, mid - f64::from(lo.clamp(-1.0, 1.0)) * k);
-        // Keep a hairline where the column is flat (a DC sample, silence).
-        if yb - yt < 0.7 {
-            let m = (yt + yb) / 2.0;
-            (yt, yb) = (m - 0.35, m + 0.35);
+    if s.session.settings.check(&pl::SPECTRUM) {
+        let Some(spectra) = s.session.samples.spectra(&s.session.settings, path) else { return };
+        let sx0 = ((body.x + j0 * px) * f64::from(sc)).floor() as i32;
+        let columns: Vec<_> = (0..n)
+            .map(|k| (j0 + k as f64) * px)
+            .take_while(|d| d / ppt * ms_per_tick < w1 - w0)
+            .map(|d| {
+                let (a, b) = frame_range(d, d + px);
+                let level = 20.0 * shape(d + px * 0.5).max(1e-6).log10() as f32 / os_dsp::tone::SPECTRA_FLOOR * 255.0;
+                (spectra.span(a, b), level)
+            })
+            .collect();
+        // Rows of at least two pixels: the loudest of the bands each covers.
+        let all = os_dsp::tone::SPECTRA_ROWS;
+        let rows = ((br.h * sc / 2.0) as usize).clamp(4, all);
+        for r in 0..rows {
+            let bands = r * all / rows..(r + 1) * all / rows;
+            let y = |r: usize| (br.bottom() - br.h * r as f32 / rows as f32) * sc;
+            let spans = vec![(y(r + 1), y(r)); columns.len()];
+            let cols: Vec<Color> = columns
+                .iter()
+                .map(|(c, level)| {
+                    let v = c[bands.clone()].iter().copied().max().unwrap_or(0);
+                    col.with_alpha(if v == 0 { 0 } else { (f32::from(v) + level).clamp(0.0, 255.0) as u8 })
+                })
+                .collect();
+            ui.c.fill_vspans_colored(sx0, &spans, &cols);
         }
-        spans.push((yt as f32 * sc, yb as f32 * sc));
-        if let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) {
-            let (a, b) = frame_range(d, d + px);
-            let t = tones.span(a.max(0.0), b.max(0.0));
-            col_buf.push(waves.colour(t.centroid(), t.band_powers()).map_or(col, dim));
-        }
-        j += 1.0;
-        x = body.x + j * px;
-    }
-    if spans.is_empty() {
         return;
     }
-    if !col_buf.is_empty() {
-        ui.c.fill_vspans_colored(sx0, &spans, &col_buf);
-    } else {
-        ui.c.fill_vspans(sx0, &spans, col);
+    // One lane of the whole sound, or its left and right sides.
+    let sides = s.session.settings.check(&pl::MULTICHANNEL).then(|| s.session.samples.sides(&s.session.settings, path)).flatten();
+    let lanes = match sides {
+        Some([l, r]) => {
+            let quarter = f64::from(br.h) / 4.0;
+            vec![(l, mid - quarter, amp / 2.0), (r, mid + quarter, amp / 2.0)]
+        }
+        None => vec![(w.clone(), mid, amp)],
+    };
+    for (w, mid, amp) in lanes {
+        let mut spans: Vec<(f32, f32)> = Vec::with_capacity(n + 1);
+        let sx0 = ((body.x + j0 * px) * f64::from(sc)).floor() as i32;
+        let mut j = j0;
+        let mut x = body.x + j * px;
+        let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.session.samples.tones(&s.session.settings, path));
+        let mut col_buf: Vec<Color> = if tones.is_some() { Vec::with_capacity(n + 1) } else { Vec::new() };
+        while x < x1 {
+            let d = j * px;
+            let Some((lo, hi)) = range(&w, d, d + px) else { break };
+            let k = shape(d + px * 0.5) * amp;
+            let (mut yt, mut yb) = (mid - f64::from(hi.clamp(-1.0, 1.0)) * k, mid - f64::from(lo.clamp(-1.0, 1.0)) * k);
+            // Keep a hairline where the column is flat (a DC sample, silence).
+            if yb - yt < 0.7 {
+                let m = (yt + yb) / 2.0;
+                (yt, yb) = (m - 0.35, m + 0.35);
+            }
+            spans.push((yt as f32 * sc, yb as f32 * sc));
+            if let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) {
+                let (a, b) = frame_range(d, d + px);
+                let t = tones.span(a.max(0.0), b.max(0.0));
+                col_buf.push(waves.colour(t.centroid(), t.band_powers()).map_or(col, dim));
+            }
+            j += 1.0;
+            x = body.x + j * px;
+        }
+        if spans.is_empty() {
+            continue;
+        }
+        if !col_buf.is_empty() {
+            ui.c.fill_vspans_colored(sx0, &spans, &col_buf);
+        } else {
+            ui.c.fill_vspans(sx0, &spans, col);
+        }
     }
 }
 

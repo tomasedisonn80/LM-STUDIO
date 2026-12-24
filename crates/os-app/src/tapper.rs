@@ -53,7 +53,6 @@ impl Tapper {
     }
 
     /// Taps in the current count (0 before the first).
-    #[cfg(test)]
     pub fn taps(&self) -> usize {
         self.taps
     }
@@ -86,13 +85,24 @@ impl Tapper {
     }
 }
 
-/// What the window's working controls do (Sync, Mute and now are not available yet).
+/// Mute silences playback for this many taps of a count; the next one lets it back in.
+pub const MUTED_TAPS: usize = 4;
+/// "now" mutes for this many bars.
+pub const NOW_BARS: u32 = 2;
+
+/// What the window's controls do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TapAct {
     /// The pad: a tap on press.
     Pad,
     /// The Apply tempo switch.
     Apply,
+    /// The Sync switch: taps move the playing position onto the nearest beat.
+    Sync,
+    /// The Mute switch: playback is silent during a count's first taps.
+    Mute,
+    /// The now button: mutes playback for a few bars; pressed again, lets it back in.
+    Now,
     /// − nudge (-1) / nudge + (+1), held: playback runs slower / faster until the button is let go (§6).
     Nudge(i8),
 }
@@ -100,6 +110,17 @@ pub enum TapAct {
 /// The nudge held now (`transport::nudge_flag`).
 pub fn nudging() -> i8 {
     crate::transport::nudge_flag().load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Playback is muted by the tapper now.
+pub fn muted() -> bool {
+    crate::transport::tap_mute_flag().load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The beat (in ticks) nearest to position `tick`, where a synced tap puts the playing position.
+pub fn nearest_beat(tick: f64, ppq: u32) -> u32 {
+    let beat = f64::from(ppq.max(1));
+    ((tick.max(0.0) / beat).round() * beat) as u32
 }
 
 /// The window's state: where it is (centred over the main window the first time, then where it was left, also in later
@@ -112,6 +133,8 @@ pub struct TapperUi {
     /// When the last tap lit the pad, while its flash fades, and how lit it is (1 at the tap, 0 when gone).
     pub flash_at: Option<Instant>,
     pub flash: f32,
+    /// When the mute the tapper holds ends (its clock's seconds).
+    pub mute_until: Option<f64>,
     /// The tapper's clock: taps are seconds since this.
     epoch: Instant,
     /// Tests tap at times of their own.
@@ -130,6 +153,7 @@ impl Default for TapperUi {
             count: Tapper::default(),
             flash_at: None,
             flash: 0.0,
+            mute_until: None,
             epoch: crate::anim::now(),
             #[cfg(test)]
             test_time: None,
@@ -147,6 +171,21 @@ impl TapperUi {
             return t;
         }
         crate::anim::now().saturating_duration_since(self.epoch).as_secs_f64()
+    }
+
+    /// Mutes playback until `until` seconds on the tapper's clock; `None` lets it back in.
+    pub fn set_mute(&mut self, until: Option<f64>) {
+        self.mute_until = until;
+        crate::transport::tap_mute_flag().store(until.is_some(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Ends a mute whose time is up or whose playback stopped. Whether it did.
+    pub fn end_mute(&mut self, playing: bool) -> bool {
+        let over = self.mute_until.is_some_and(|t| !playing || self.clock() >= t);
+        if over {
+            self.set_mute(None);
+        }
+        over
     }
 
     /// Fades the pad's flash (spec §4, §8: over 250 ms). Returns whether it is still fading or just went out (the pad
@@ -170,8 +209,9 @@ impl TapperUi {
 pub struct Settings {
     /// New tempos set the project tempo.
     pub apply: bool,
-    /// Kept for when Sync and Mute work.
+    /// Taps move the playing position onto the nearest beat.
     pub sync: bool,
+    /// Playback is silent during a count's first taps.
     pub mute: bool,
 }
 
@@ -221,6 +261,21 @@ pub fn toggle_apply() -> bool {
     with(|s| {
         s.apply = !s.apply;
         s.apply
+    })
+}
+
+/// Toggles Sync / Mute and keeps it; returns the new state.
+pub fn toggle_sync() -> bool {
+    with(|s| {
+        s.sync = !s.sync;
+        s.sync
+    })
+}
+
+pub fn toggle_mute() -> bool {
+    with(|s| {
+        s.mute = !s.mute;
+        s.mute
     })
 }
 

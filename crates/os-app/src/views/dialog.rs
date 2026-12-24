@@ -55,6 +55,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::TimeSig(f) => sig_box(ui, s, m, f),
             Body::Markers(f) => markers_box(ui, s, m, f),
             Body::Project(f) => super::project_forms::paint(ui, s, m, f),
+            Body::Sheet(f) => super::sheet::paint(ui, s, m, f),
         }
     }
 }

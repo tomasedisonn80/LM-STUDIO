@@ -1193,6 +1193,10 @@ pub struct Samples {
     pub waves: Mutex<HashMap<String, Option<Arc<Wave>>>>,
     /// Tones of the same samples for colourful waveforms, analysed when first needed (`tones`).
     pub tones: Mutex<HashMap<String, Option<Arc<os_dsp::tone::Tones>>>>,
+    /// Spectra of the same samples for the Spectrum view, analysed when first needed (`spectra`).
+    pub spectra: Mutex<HashMap<String, Option<Arc<os_dsp::tone::Spectra>>>>,
+    /// Left and right waveforms of the stereo ones for the Multichannel waveform view (`sides`).
+    pub sides: Mutex<HashMap<String, Option<[Arc<Wave>; 2]>>>,
     /// A project is loading and its files decode off the UI thread: waveforms wait (spec: ui/project-loading.md).
     pub wait: bool,
 }
@@ -1245,6 +1249,153 @@ impl Samples {
         self.tones.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_string(), t.clone());
         t
     }
+}
+
+impl Samples {
+    /// What `make` finds in the sample at `path`, made once and kept in `cache`.
+    fn kept<T: Clone>(
+        &self, st: &crate::settings_file::SettingsStore, path: &str, cache: &Mutex<HashMap<String, Option<T>>>,
+        make: impl FnOnce(&os_engine::sample::Sample) -> Option<T>,
+    ) -> Option<T> {
+        if let Some(t) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(path) {
+            return t.clone();
+        }
+        if self.wait {
+            return None;
+        }
+        let file = crate::plugins::resolve_sample(st, path);
+        let t = os_engine::sample::load_shared(std::path::Path::new(&file)).ok().and_then(|s| {
+            let t = make(&s);
+            s.advise_dontneed();
+            t
+        });
+        cache.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_string(), t.clone());
+        t
+    }
+
+    /// The spectrum over time of a sample path.
+    pub fn spectra(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<Arc<os_dsp::tone::Spectra>> {
+        self.kept(st, path, &self.spectra, |s| Some(Arc::new(s.analyse_spectra())))
+    }
+
+    /// The left and right waveforms of a sample path; `None` for a mono sound.
+    pub fn sides(&self, st: &crate::settings_file::SettingsStore, path: &str) -> Option<[Arc<Wave>; 2]> {
+        self.kept(st, path, &self.sides, |s| {
+            if s.is_mono() {
+                return None;
+            }
+            let per = 64;
+            let mut peaks = [Vec::new(), Vec::new()];
+            for a in (0..s.frames()).step_by(per) {
+                let mut m = [(f32::MAX, f32::MIN); 2];
+                for i in a..(a + per).min(s.frames()) {
+                    let (l, r) = s.frame(i);
+                    for (m, x) in m.iter_mut().zip([l, r]) {
+                        *m = (m.0.min(x), m.1.max(x));
+                    }
+                }
+                peaks.iter_mut().zip(m).for_each(|(p, m)| p.push(m));
+            }
+            Some(peaks.map(|p| Arc::new(Wave::new(s.rate, s.frames(), per, p))))
+        })
+    }
+}
+
+/// How far from a cut its zero crossing may be (ms).
+const ZERO_REACH: f64 = 50.0;
+
+/// Zero-crossing edits: the tick and the place in the source (ms) for a cut or an edge of audio clip `c` near `tick`,
+/// where the sound crosses zero. Clips sit on whole ticks, so of the crossings around it the one wins that is near
+/// both the cut and a tick. `None` leaves the cut as it is (no audio, no crossing in reach).
+pub fn zero_cut(s: &crate::session::Session, c: &Clip, tick: i64) -> Option<(i64, f64)> {
+    let ClipSource::Channel(ch) = c.source else { return None };
+    if source_kind(s, c.source) != PickKind::Audio {
+        return None;
+    }
+    let channel = channel_of(s, ch)?;
+    let file = crate::plugins::resolve_sample(&s.settings, channel.sample_path.as_deref()?);
+    let sample = os_engine::sample::load_shared(std::path::Path::new(&file)).ok()?;
+    let frames = sample.frames();
+    let ((w0, w1), (ms_per_tick, rev)) = (play_window(s, c), clip_rate(s, c));
+    if ms_per_tick <= 0.0 || frames < 2 {
+        return None;
+    }
+    let per_ms = f64::from(sample.rate) / 1000.0;
+    let offset = f64::from(channel.sound.start_offset() as f32).clamp(0.0, 1.0);
+    let start = (offset * frames as f64).floor();
+    let backwards = channel.sound.fx.flags & os_model::SampleFx::REVERSE != 0;
+    let to_frame = |ms: f64| {
+        let f = start + ms * per_ms;
+        if backwards { frames as f64 - f } else { f }
+    };
+    let to_ms = |f: f64| (if backwards { frames as f64 - f } else { f } - start) / per_ms;
+    let along = |tick: f64| if rev { w1 - tick * ms_per_tick } else { w0 + tick * ms_per_tick };
+    let want = along((tick - i64::from(c.position)) as f64);
+    let (mid, reach) = (to_frame(want), ZERO_REACH * per_ms);
+    let (a, b) = ((mid - reach).max(0.0) as usize, ((mid + reach).max(0.0) as usize).min(frames - 1));
+    let at = |i: usize| {
+        let (l, r) = sample.frame(i);
+        l + r
+    };
+    let mut best: Option<(f64, i64, f64)> = None;
+    for i in a..b {
+        let (x, y) = (at(i), at(i + 1));
+        // A silent stretch is all crossing.
+        if x != 0.0 && (y == 0.0 || (x < 0.0) == (y < 0.0)) {
+            continue;
+        }
+        let ms = to_ms(i as f64 + if x == 0.0 { 0.0 } else { f64::from(x / (x - y)) });
+        let t = if rev { w1 - ms } else { ms - w0 } / ms_per_tick;
+        let cost = (ms - want).abs() + 8.0 * (t - t.round()).abs() * ms_per_tick;
+        if best.is_none_or(|(c, ..)| cost < c) {
+            best = Some((cost, i64::from(c.position) + t.round() as i64, ms));
+        }
+    }
+    best.map(|(_, t, ms)| (t, ms))
+}
+
+/// [`slice`] with the cuts through audio clips at zero crossings.
+pub fn slice_at_zero(s: &mut crate::session::Session, tick: u32, t0: u16, t1: u16) -> usize {
+    let hit: Vec<usize> = clips(s).iter().enumerate().filter(|(_, c)| c.track >= t0 && c.track <= t1 && c.position < tick && c.end() > tick).map(|(i, _)| i).collect();
+    let mut n = 0;
+    for i in hit {
+        let c = clips(s)[i];
+        let zero = zero_cut(s, &c, i64::from(tick)).filter(|&(t, _)| t > i64::from(c.position) && t < i64::from(c.end()));
+        let Some(right) = split(s, i, zero.map_or(tick, |z| z.0 as u32)) else { continue };
+        n += 1;
+        if let Some((_, ms)) = zero {
+            set_edge(s, i, true, ms);
+            set_edge(s, right, false, ms);
+        }
+    }
+    n
+}
+
+/// Clip `i`'s right (`end`) or left edge plays from place `ms` of its source, unless its recording has a clock of its own.
+fn set_edge(s: &mut crate::session::Session, i: usize, end: bool, ms: f64) {
+    let Some(c) = arr_mut(s).clips.get_mut(i) else { return };
+    if let Some((a, b)) = c.window.filter(|_| c.timeline_length.is_none()) {
+        c.window = Some(if end != c.reversed() { (a, ms.max(a)) } else { (ms.min(b), b) });
+    }
+}
+
+/// After a trim of clip `i` from `orig` by its right (`end`) or left edge: that edge goes to a zero crossing.
+pub fn trim_to_zero(s: &mut crate::session::Session, i: usize, orig: &Clip, end: bool) {
+    let Some(&c) = clips(s).get(i) else { return };
+    let edge = if end { c.end() } else { c.position };
+    if edge == if end { orig.end() } else { orig.position } {
+        return;
+    }
+    let Some((t, ms)) = zero_cut(s, orig, i64::from(edge)) else { return };
+    let Ok(t) = u32::try_from(t) else { return };
+    if end && t > c.position {
+        resize_right(s, i, orig, t - orig.position);
+    } else if !end && t < c.end() {
+        resize_left(s, i, orig, i64::from(t) - i64::from(orig.position));
+    } else {
+        return;
+    }
+    set_edge(s, i, end, ms);
 }
 
 /// Number of tracks (flp playlist.md).

@@ -19,6 +19,7 @@ pub mod midi_form;
 pub mod midi_page;
 pub mod mondebug;
 pub mod settings;
+pub mod sheet;
 pub mod mixer;
 pub mod piano;
 pub mod patterns;

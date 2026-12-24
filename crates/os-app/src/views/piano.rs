@@ -383,6 +383,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
         None => {}
     }
+    crate::lasso::paint(ui, s, crate::app::Win::PianoRoll);
     // Playhead: the pattern's own in pattern mode; in song mode where the song is in this pattern, while a clip of
     // it plays there.
     let head = if !f.playing { None } else if f.song { piano::pattern_tick_in_song(&s.session, f.tick) } else { Some(f.tick) };

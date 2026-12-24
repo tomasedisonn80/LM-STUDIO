@@ -464,6 +464,13 @@ pub enum Cmd {
     Deselect,
     InvertSelection,
     SelectMuted,
+    /// Every clip but the lowest of those overlapping on a track: any part of them, or (true) the whole clip.
+    SelectOverlapping(bool),
+    /// The time selection moves by its own width, back (-1) or on (1).
+    ShiftSelectedTime(i32),
+    MagicLasso,
+    /// One of [`ZERO_CROSSING`], [`SPECTRUM`] and [`MULTICHANNEL`], switched.
+    AudioView(&'static crate::prefs::Check),
     SelectSource,
     SelectTime,
     ZoomIn,
@@ -554,6 +561,8 @@ pub enum Cmd {
     /// A picker item's menu (§10a) on an audio or automation clip source: the command and the source's channel index.
     Pick(PickCmd, u16),
     PointDelete(u16, usize),
+    /// A curve tool on an automation clip channel (`crate::auto_tools`).
+    AutoTool(crate::auto_tools::Tool, u16),
     /// The point menu's Copy value / Paste value (the clipboard every control shares).
     PointCopy(u16, usize),
     PointPaste(u16, usize),
@@ -2600,9 +2609,15 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Select all", Cmd::SelectAll).key("Ctrl+A"),
                 PItem::new("Select by selected source", Cmd::SelectSource),
                 PItem::new("Select muted", Cmd::SelectMuted),
+                PItem::new("Select overlapping clips", Cmd::SelectOverlapping(false)),
+                PItem::new("Select stacked clips", Cmd::SelectOverlapping(true)),
                 PItem::new("Invert selection", Cmd::InvertSelection).key("Shift+I"),
                 PItem::sep(),
                 PItem::new("Select time around selection", Cmd::SelectTime).key("Ctrl+Enter"),
+                PItem::new("Select previous time", Cmd::ShiftSelectedTime(-1)).key("Ctrl+Left"),
+                PItem::new("Select next time", Cmd::ShiftSelectedTime(1)).key("Ctrl+Right"),
+                PItem::sep(),
+                PItem::new(crate::lasso::PLAYLIST.label, Cmd::MagicLasso).mark(Mark::Check(s.session.settings.check(&crate::lasso::PLAYLIST))),
             ],
         ),
         PItem::sub(
@@ -2618,6 +2633,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Zoom on selection", Cmd::ZoomSelection).key("Shift+5"),
             ],
         ),
+        PItem::sub("Audio clips", audio_items(s)),
         PItem::sub("Time markers", time_marker_items(s)),
         PItem::sub("Quantize song jumps", jump_items(s)),
         PItem::sep(),
@@ -2633,6 +2649,20 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Velocity picks sub-clips", Cmd::PerfVelocitySubclips).mark(Mark::Check(s.playlist.perf_velocity_subclips)),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// Slices and trims of audio clips go to the nearest zero crossing.
+pub static ZERO_CROSSING: crate::prefs::Check = crate::prefs::Check { key: "playlist_zero_crossing", label: "Zero-crossing edits", default: false };
+/// Audio clips show their spectrum over time, or their left and right sides apart; one of them at a time.
+pub static SPECTRUM: crate::prefs::Check = crate::prefs::Check { key: "playlist_spectrum", label: "Spectrum view", default: false };
+pub static MULTICHANNEL: crate::prefs::Check = crate::prefs::Check { key: "playlist_multichannel", label: "Multichannel waveform view", default: false };
+
+/// The audio clip options of the ▸ menu.
+fn audio_items(s: &State) -> Vec<PItem> {
+    [&ZERO_CROSSING, &SPECTRUM, &MULTICHANNEL]
+        .into_iter()
+        .map(|c| PItem::new(c.label, Cmd::AudioView(c)).mark(Mark::Check(s.session.settings.check(c))))
+        .collect()
 }
 
 /// The ▸ menu's Time markers submenu (§7a), in FL's order. FL's Ctrl+T for Add auto is not bound: in Lemon Studio
@@ -3948,6 +3978,15 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
     let s = &mut app.state;
     let g = PGeom::new(s, grid);
     let overlay = s.playlist.overlay.take();
+    // Zero-crossing edits: a trimmed audio clip's edge (a stretched one's stays where it was dropped).
+    if let PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } = &d
+        && s.playlist.stretch_base.is_empty()
+        && s.session.settings.check(&ZERO_CROSSING)
+    {
+        for (i, o) in orig {
+            trim_to_zero(&mut s.session, *i, o, matches!(d, PlDrag::ResizeR { .. }));
+        }
+    }
     // A resized clip, as it is now, is the brush the next clips of its source copy.
     if let PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } = &d
         && let Some(&c) = orig.first().and_then(|&(i, _)| clips(&s.session).get(i))
@@ -3990,7 +4029,8 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
         PlDrag::Slice { .. } => {
             // Nothing sliced: no step.
             if let Some(Overlay::Slice { tick, t0, t1 }) = overlay {
-                if arr_edit(s, ARRANGER_EDIT, |s| slice(&mut s.session, tick, t0, t1)) == 0 {
+                let cut = if s.session.settings.check(&ZERO_CROSSING) { slice_at_zero } else { slice };
+                if arr_edit(s, ARRANGER_EDIT, |s| cut(&mut s.session, tick, t0, t1)) == 0 {
                     crate::history::unrecord(&mut s.session);
                 }
             }
@@ -4522,6 +4562,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let was = app.state.playlist.popup.take();
     // Commands that need the whole app.
     match cmd {
+        Cmd::AutoTool(tool, ch) => {
+            let m = crate::auto_tools::run(app, tool, ch);
+            app.invalidate();
+            return m;
+        }
         Cmd::RecoverSlicex(owner) => {
             crate::missing_ui::pick_slicex_loop(app, owner);
             return None;
@@ -5004,7 +5049,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(format!("Snap: {}", s.playlist.snap.label()))
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             Some(if s.playlist.stretch { "Stretch mode on: resizing an audio clip stretches it".into() } else { "Stretch mode off".into() })
@@ -5026,6 +5071,27 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::SelectMuted => {
             s.playlist.sel = clips(&s.session).iter().enumerate().filter(|(_, c)| c.muted).map(|(i, _)| i).collect();
             None
+        }
+        Cmd::SelectOverlapping(stacked) => {
+            let spans: Vec<_> = clips(&s.session).iter().map(|c| (u32::from(c.track), c.position, c.end())).collect();
+            s.playlist.sel = crate::lasso::overlapping(&spans, stacked);
+            s.playlist.sel.is_empty().then(|| if stacked { "No stacked clips" } else { "No overlapping clips" }.into())
+        }
+        Cmd::ShiftSelectedTime(dir) => {
+            let Some(r) = s.playlist.range else { return Some("Make a time selection in the ruler first".into()) };
+            s.playlist.range = Some(crate::lasso::shift_range(r, dir));
+            None
+        }
+        Cmd::AudioView(c) => {
+            let on = s.session.settings.toggle(c);
+            for other in [&SPECTRUM, &MULTICHANNEL].into_iter().filter(|o| on && c.key != ZERO_CROSSING.key && o.key != c.key) {
+                s.session.settings.set_check(other, false);
+            }
+            None
+        }
+        Cmd::MagicLasso => {
+            let on = s.session.settings.toggle(&crate::lasso::PLAYLIST);
+            Some(if on { "Magic lasso: with nothing selected, circle clips with the mouse to select them" } else { "Magic lasso off" }.into())
         }
         Cmd::SelectSource => {
             let src = source(s);
@@ -6298,6 +6364,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Named(NamedKey::ArrowRight) if shift_only => Cmd::ShiftTime(1),
         Key::Named(NamedKey::ArrowUp) if shift_only => Cmd::ShiftTracks(-1),
         Key::Named(NamedKey::ArrowDown) if shift_only => Cmd::ShiftTracks(1),
+        Key::Named(NamedKey::ArrowLeft) if ctrl_only => Cmd::ShiftSelectedTime(-1),
+        Key::Named(NamedKey::ArrowRight) if ctrl_only => Cmd::ShiftSelectedTime(1),
         Key::Named(NamedKey::ArrowUp) if ctrl_only => {
             let s = &mut app.state;
             s.playlist.track = s.playlist.track.saturating_sub(1);
@@ -6708,7 +6776,12 @@ pub fn clip_menu(state: &State, i: usize, x: f32, y: f32) -> Popup {
             items.extend(crate::clip_chop::menu_items(s, i));
             items.push(crate::auto_targets::automate_item(i));
         }
-        PickKind::Automation => items.push(PItem::new("Make unique", Cmd::ClipUnique(i))),
+        PickKind::Automation => {
+            items.push(PItem::new("Make unique", Cmd::ClipUnique(i)));
+            if let ClipSource::Channel(ch) = c.source {
+                items.push(crate::auto_tools::menu(ch));
+            }
+        }
     }
     items.push(PItem::new("Chop at grid", Cmd::ChopClips(Some(i))));
     items.push(PItem::new("Select all similar clips", Cmd::ClipSelectSimilar(i)));
@@ -6751,6 +6824,7 @@ pub fn pick_menu(s: &crate::session::Session, ch: u16, x: f32, y: f32) -> Popup 
     items.extend([it("Chokes itself", PickCmd::CutItself).mark(Mark::Check(cuts)), PItem::sep(), it("Clone", PickCmd::Clone)]);
     if !audio {
         items.push(it("Clone with links", PickCmd::Clone));
+        items.push(crate::auto_tools::menu(ch));
     }
     items.push(it("Delete...", PickCmd::Delete));
     Popup { x, y, items, sub: None, scroll: [0; 2] }
@@ -9408,6 +9482,26 @@ mod tests {
         app.playlist_render_done(pending, Ok((0.5, vec![PathBuf::from("compiled.wav")])));
         assert!(app.state.message.as_deref().unwrap().starts_with("Project changed"));
         assert!(!clips(&app.state.session)[0].muted);
+    }
+
+    #[test]
+    fn playlist_select_overlaps_and_shifted_time() {
+        use crate::keys::{Key, NamedKey};
+        let mut app = app();
+        arr_mut(&mut app.state.session).clips = vec![
+            Clip::new(0, 96, 0, ClipSource::Pattern(1)),
+            Clip::new(0, 96, 0, ClipSource::Pattern(2)),
+            Clip::new(48, 96, 0, ClipSource::Pattern(1)),
+        ];
+        run(&mut app, Cmd::SelectOverlapping(true));
+        assert_eq!(app.state.playlist.sel, [1]);
+        run(&mut app, Cmd::SelectOverlapping(false));
+        assert_eq!(app.state.playlist.sel, [1, 2]);
+        app.state.playlist.range = Some((20, 120));
+        assert!(key(&mut app, &Key::Named(NamedKey::ArrowRight), true, false));
+        assert_eq!(app.state.playlist.range, Some((120, 220)));
+        assert!(key(&mut app, &Key::Named(NamedKey::ArrowLeft), true, false));
+        assert_eq!(app.state.playlist.range, Some((20, 120)));
     }
 
     #[test]

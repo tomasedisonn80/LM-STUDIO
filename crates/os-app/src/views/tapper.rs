@@ -36,16 +36,11 @@ pub fn pad_rect(s: &State) -> Rect {
     Rect::new(w.x + PAD.x, w.y + PAD.y, PAD.w, PAD.h)
 }
 
-/// A round LED (Classic: dark grey, red-orange when on; Lemon: the rounded-square switch, an outline when greyed out).
-fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool, off: bool) {
+/// A round LED (Classic: dark grey, red-orange when on; Lemon: the rounded-square switch).
+fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool) {
     let t = ui.t;
     if super::lemon(ui) {
-        if off {
-            let h = 7.0;
-            ui.c.stroke_rrect(Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h), 3.0, 1.0, t.s(0x34383a));
-        } else {
-            lk::led(ui.c, t, cx, cy, 7.5, os_ui::kit::State::new(hover, false, on));
-        }
+        lk::led(ui.c, t, cx, cy, 7.5, os_ui::kit::State::new(hover, false, on));
         return;
     }
     ui.c.fill_circle(cx, cy, 7.5, t.s(0x16191a));
@@ -132,7 +127,6 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     }
 
     // − nudge / nudge + (§1, §6): held while playing, playback runs slower / faster; the held one is lit.
-    let dim = if lemon { t.text_faint } else { t.tx(0x9a9fa2) };
     let (left, right) = (at(20.0, 167.0, 57.0, 38.0), at(78.0, 167.0, 58.0, 38.0));
     let held = crate::tapper::nudging();
     let hov_l = ui.hit(left, Action::Tapper(TapAct::Nudge(-1)), "Nudge tempo to align time (Left / pitch bend)");
@@ -154,34 +148,32 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     label(ui, nf, left.cx() + 2.0, left.cy(), true, text(hov_l, held < 0), "- nudge");
     label(ui, nf, right.cx() - 2.0, right.cy(), true, text(hov_r, held > 0), "nudge +");
 
-    // Sync, Mute (switches) and now (a button): not available yet (§6, §8); with Apply tempo off FL greys them too.
+    // Sync, Mute (switches) and now (a button, lit while playback is muted) (§6, §8).
     let lf = Font::new(14);
     let cy = y0 + 231.0;
-    ui.off(at(5.0, 222.0, 43.0, 18.0), "Resynchronize to taps");
-    led(ui, x0 + 14.0, cy, set.sync, false, true);
-    label(ui, lf, x0 + 26.0, cy, false, dim, "Sync");
-    ui.off(at(59.0, 222.0, 48.0, 18.0), "Mute all audio during first taps (during playback)");
-    led(ui, x0 + 68.0, cy, set.mute, false, true);
-    label(ui, lf, x0 + 79.0, cy, false, dim, "Mute");
+    let ink = |hov: bool| if hov { t.tx(0xffffff) } else { t.text };
+    let hov = ui.hit(at(5.0, 222.0, 43.0, 18.0), Action::Tapper(TapAct::Sync), "Resynchronize to taps");
+    led(ui, x0 + 14.0, cy, set.sync, hov);
+    label(ui, lf, x0 + 26.0, cy, false, ink(hov), "Sync");
+    let hov = ui.hit(at(59.0, 222.0, 48.0, 18.0), Action::Tapper(TapAct::Mute), "Mute all audio during first taps (during playback)");
+    led(ui, x0 + 68.0, cy, set.mute, hov);
+    label(ui, lf, x0 + 79.0, cy, false, ink(hov), "Mute");
     let now = at(109.0, 219.0, 42.0, 25.0);
-    ui.off(now, "Mute now, for a few bars (during playback)");
+    let hov = ui.hit(now, Action::Tapper(TapAct::Now), "Mute now, for a few bars (during playback)");
+    let muted = crate::tapper::muted();
     if lemon {
-        ui.c.stroke_rrect(now, lk::r_btn(t), 1.0, t.s(0x34383a));
+        ui.c.fill_rrect(now, lk::r_btn(t), if muted { t.s(0x2c3032) } else { t.s(0x232628) });
+        ui.c.stroke_rrect(now, lk::r_btn(t), 1.0, t.s(0x3c4042));
     } else {
-        ui.c.fill_polygon(&[(now.x, now.y), (now.right(), now.y), (now.right(), now.bottom()), (now.x + 6.0, now.bottom())], t.s(0x1e2122));
+        let face = if muted { t.s(0x2a2e30) } else { t.s(0x1e2122) };
+        ui.c.fill_polygon(&[(now.x, now.y), (now.right(), now.y), (now.right(), now.bottom()), (now.x + 6.0, now.bottom())], face);
     }
-    label(ui, lf, now.cx() + 2.0, now.cy(), true, dim, "now");
-    if !lemon {
-        // Classic greys out by veiling the faces with the background.
-        for r in [Rect::new(left.x, left.y, right.right() - left.x, left.h), at(5.0, 222.0, 102.0, 18.0), now] {
-            ui.veil(r, bg);
-        }
-    }
+    label(ui, lf, now.cx() + 2.0, now.cy(), true, text(hov, muted), "now");
 
     // Apply tempo (§5).
     let ay = y0 + 261.0;
     let hov = ui.hit(at(30.0, 252.0, 88.0, 18.0), Action::Tapper(TapAct::Apply), "Apply tempo: tapped tempos set the project tempo");
-    led(ui, x0 + 40.0, ay, set.apply, hov, false);
+    led(ui, x0 + 40.0, ay, set.apply, hov);
     label(ui, lf, x0 + 50.0, ay, false, if hov { t.tx(0xffffff) } else { t.text }, "Apply tempo");
 
     // The beat bar (§3): the taps of the count, accented on the first of each four.

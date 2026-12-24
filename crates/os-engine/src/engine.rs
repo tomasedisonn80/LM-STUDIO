@@ -1404,6 +1404,9 @@ pub struct Engine {
     run_on: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// The Tempo tapper's nudge (`set_nudge`): -1, 0 or +1, and the one the clock runs at now.
     nudge: Option<std::sync::Arc<std::sync::atomic::AtomicI8>>,
+    /// The Tempo tapper's Mute (`set_tap_mute`), and the gain it has now (0 = muted).
+    tap_mute: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    tap_gain: f32,
     nudged: i8,
     /// The tempo menu's Half speed (`set_half_speed`), and whether the clock runs at half speed now.
     half: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -2042,6 +2045,8 @@ impl Engine {
             count_in: 0,
             count_in_len: 0,
             nudge: None,
+            tap_mute: None,
+            tap_gain: 1.0,
             nudged: 0,
             half: None,
             halved: false,
@@ -2140,6 +2145,40 @@ impl Engine {
     /// (faster) from the next tick on; the tempo itself stays. An export never nudges.
     pub fn set_nudge(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicI8>) {
         self.nudge = Some(flag);
+    }
+
+    /// The Tempo tapper's Mute: while `flag` is set, playback runs on in silence, with only the taps' clicks heard. An
+    /// export is never muted.
+    pub fn set_tap_mute(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.tap_mute = Some(flag);
+    }
+
+    fn tap_muted(&self) -> bool {
+        !self.exporting && self.tap_mute.as_ref().is_some_and(|m| m.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Fades this tick's output, the direct outputs included, to silence or back, over at most 5 ms.
+    fn apply_tap_mute(&mut self, muted: bool) {
+        let to = if muted { 0.0 } else { 1.0 };
+        if self.tap_gain == 1.0 && to == 1.0 {
+            return;
+        }
+        let (from, step) = (self.tap_gain, 200.0 / self.rate as f32);
+        let gain = |i: usize| if muted { (from - step * (i + 1) as f32).max(0.0) } else { (from + step * (i + 1) as f32).min(1.0) };
+        for (i, f) in self.out.chunks_exact_mut(2).enumerate() {
+            let g = gain(i);
+            f[0] *= g;
+            f[1] *= g;
+        }
+        if let Some(io) = self.io.as_mut().filter(|io| io.pairs > 0) {
+            for (i, f) in io.direct.chunks_exact_mut(2 * io.pairs).enumerate() {
+                let g = gain(i);
+                f.iter_mut().for_each(|s| *s *= g);
+            }
+        }
+        if let Some(last) = (self.out.len() / 2).checked_sub(1) {
+            self.tap_gain = gain(last);
+        }
     }
 
     /// The tempo menu's Half speed (spec: ui/tempo-menu.md): while `flag` is set, playback runs at half the tempo from
@@ -4132,7 +4171,9 @@ impl Engine {
             let start = self.looping || tick < self.end_tick;
             m.tick(tick - from, beat, beats, start, ensure_bus(&mut self.bus[click], len * 2));
         }
-        if !self.exporting && self.tap_clicks.sounding() {
+        // Under the tapper's Mute the click is heard past the mute, at the end of the tick.
+        let tap_muted = self.tap_muted();
+        if !tap_muted && !self.exporting && self.tap_clicks.sounding() {
             self.tap_clicks.mix(ensure_bus(&mut self.bus[click], len * 2));
         }
         self.pad_voices(len);
@@ -4221,6 +4262,10 @@ impl Engine {
             if quiet || tick >= self.end_tick + limit {
                 self.tail_done = true;
             }
+        }
+        self.apply_tap_mute(tap_muted);
+        if tap_muted {
+            self.tap_clicks.mix(&mut self.out);
         }
         self.route_out();
         self.hand_out(tick, start, false, was_done, jump.map(|mut jump| { jump.to = tick; jump }));
@@ -13520,6 +13565,34 @@ mod tests {
         assert!((plain - 832.0).abs() < 2.0, "{plain}");
         assert!((slow / plain - 0.98).abs() < 0.003 && (fast / plain - 1.02).abs() < 0.003, "{slow} {plain} {fast}");
         assert!((slow_after - plain).abs() < 2.0 && (fast_after - plain).abs() < 2.0, "{slow_after} {fast_after}");
+    }
+
+    /// The tapper's Mute silences playback, which runs on, but not a tap's click; an export ignores it.
+    #[test]
+    fn tap_mute_silences_playback_but_not_the_clicks() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let peak = |b: &[f32]| b.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        let mut p = project(vec![Note { length: 96, ..Note::step(0, 1904) }], vec![]);
+        p.channels[0].enabled = false;
+        let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+        let flag = std::sync::Arc::new(AtomicBool::new(true));
+        e.set_tap_mute(flag.clone());
+        e.out = vec![1.0; 2 * 480];
+        e.apply_tap_mute(true);
+        assert!(e.out[0] > 0.9 && e.out[2 * 240..].iter().all(|&s| s == 0.0), "a 5 ms fade");
+        e.out = vec![1.0; 2 * 480];
+        e.apply_tap_mute(false);
+        assert!(e.out[0] < 0.1 && e.out[2 * 240..].iter().all(|&s| s == 1.0));
+        let mut out = vec![0.0; 2 * 9600];
+        let from = e.tick_position();
+        e.tap_click(true, 0);
+        e.process(&mut out);
+        assert!(peak(&out) > 0.01, "the click is heard");
+        assert!(e.tick_position() > from, "playback runs on");
+        assert!(e.tap_muted());
+        e.exporting = true;
+        assert!(!e.tap_muted());
+        flag.store(false, Ordering::Relaxed);
     }
 
     // spec: ui/tempo-menu.md "Half speed"
