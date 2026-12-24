@@ -1,0 +1,9 @@
+[package]
+name = "os-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lemon Studio's starter sound library, made by code"
+
+[lib]
+doctest = false
