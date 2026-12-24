@@ -24,8 +24,8 @@ fn settings_have_their_own_ids_and_a_start_in_range() {
 
 #[test]
 fn every_setting_has_a_control_and_every_control_a_setting() {
-    // What the project keeps but nothing uses, and a port that only FL Studio's MIDI Out has.
-    let without = |id: &str| id.starts_with("spare") || id == "port";
+    // What the project keeps but nothing uses.
+    let without = |id: &str| id.starts_with("spare");
     for e in &EFFECTS {
         let shown: HashSet<_> = e.spec.controls.iter().flat_map(|c| match c.inner() {
             Control::Pad { x, y, .. } => vec![*x, *y],

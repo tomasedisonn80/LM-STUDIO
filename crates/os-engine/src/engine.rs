@@ -1121,6 +1121,9 @@ struct FxSlot {
     main_pad: pdc::Pad,
     aux_inputs: Vec<HostedInput>,
     aux_outputs: Vec<HostedOutput>,
+    /// The virtual MIDI port a hosted effect listens to, and what it has yet to hear and still holds.
+    midi_port: Option<u8>,
+    midi: multicore::MidiPortInput,
 }
 
 impl FxSlot {
@@ -1148,6 +1151,8 @@ impl FxSlot {
             main_pad: pdc::Pad::default(),
             aux_inputs: Vec::new(),
             aux_outputs: Vec::new(),
+            midi_port: None,
+            midi: Default::default(),
         }
     }
 
@@ -2272,6 +2277,14 @@ impl Engine {
                 fx.ports = [main, aux];
                 self.pdc.due = true;
             }
+        }
+    }
+
+    /// Lets the hosted effect in a slot hear the notes of the generators that play into virtual MIDI port `port`.
+    pub fn set_effect_midi_port(&mut self, track: usize, slot: usize, port: Option<u8>) {
+        if let Some(fx) = self.tracks.get_mut(track).and_then(|t| t.effects.iter_mut().find(|e| e.slot == slot)) {
+            fx.midi_port = port;
+            self.multicore.effects_listen |= port.is_some();
         }
     }
 
@@ -3430,6 +3443,10 @@ impl Engine {
                             _ => false,
                         };
                         if same_effect {
+                            a.midi = std::mem::take(&mut b.midi);
+                            if a.midi_port != b.midi_port {
+                                a.midi.release();
+                            }
                             a.quiet = b.quiet;
                             a.dry_pad = std::mem::take(&mut b.dry_pad);
                             if a.key_input() == b.key_input() {
@@ -4801,6 +4818,11 @@ impl Engine {
             bus: &mut self.bus,
         };
         self.multicore.generators(&cx, parts);
+        if self.multicore.effects_listen {
+            for track in &mut self.tracks {
+                self.multicore.effects_midi(&mut track.effects);
+            }
+        }
     }
 
     /// The instruments' outputs of the tick join their channels' inserts, in channel order; an instrument that missed
@@ -8042,6 +8064,61 @@ mod tests {
         drop(changed);
         assert_eq!(&busy.lock().unwrap().0[2..], &RELEASE);
         assert!(other.lock().unwrap().0.is_empty());
+    }
+
+    #[test]
+    fn a_mixer_effect_hears_the_notes_of_its_midi_port_and_lets_go_of_them() {
+        const NOTE: [u8; 3] = [0x90, 61, 100];
+
+        #[derive(Default)]
+        struct Listener(Vec<(u32, [u8; 3])>);
+        impl crate::HostedEffect for Listener {
+            fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+            fn port_midi_fx(&mut self, offset: u32, bytes: [u8; 3]) {
+                self.0.push((offset, bytes));
+            }
+        }
+        struct Source(bool);
+        impl crate::Instrument for Source {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn sends_midi_ports(&self) -> bool {
+                true
+            }
+            fn drain_midi_ports(&mut self, out: &mut Vec<crate::MidiPortEvent>) {
+                if !std::mem::replace(&mut self.0, true) {
+                    out.push(crate::MidiPortEvent { port: 7, offset: 37, bytes: NOTE });
+                }
+            }
+            fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                left.fill(0.0);
+                right.fill(0.0);
+            }
+        }
+
+        let mut score = project(vec![], vec![]);
+        score.tempo = Some(120.0);
+        score.channels = vec![Channel { kind: ChannelKind::Plugin, ..channel() }];
+        let instruments: Vec<(usize, SharedInstrument)> = vec![(0, Arc::new(Mutex::new(Source(false))))];
+        let (near, far) = (Arc::new(Mutex::new(Listener::default())), Arc::new(Mutex::new(Listener::default())));
+        let mut library = SampleLibrary::new(None);
+        let mut engine = |port| {
+            let mut e = Engine::with_instruments(&score, &mut library, 48_000, PlayMode::Pattern(1), &instruments);
+            e.set_effect(0, 0, near.clone());
+            e.set_effect(0, 1, far.clone());
+            e.set_effect_midi_port(0, 0, port);
+            e.set_effect_midi_port(0, 1, Some(8));
+            e
+        };
+        let mut playing = engine(Some(7));
+        playing.process(&mut [0.0; 500]);
+        assert_eq!(near.lock().unwrap().0, [(37, NOTE)]);
+        // On another port it lets go of the key.
+        let mut changed = engine(Some(9));
+        changed.continue_from(&mut playing);
+        changed.process(&mut [0.0; 500]);
+        assert_eq!(near.lock().unwrap().0[1..], [(0, [0x80, 61, 64])]);
+        assert!(far.lock().unwrap().0.is_empty());
     }
 
     /// Records the transport it is given before each block (instrument and effect).

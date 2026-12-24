@@ -2889,6 +2889,10 @@ impl os_engine::HostedEffect for Plugin {
         os_engine::Instrument::reset(self);
     }
 
+    fn port_midi_fx(&mut self, offset: u32, bytes: [u8; 3]) {
+        os_engine::Instrument::port_midi(self, offset, bytes);
+    }
+
     fn param_fx(&mut self, offset: u32, index: u32, value: f64) {
         self.automate(offset, index, value);
     }

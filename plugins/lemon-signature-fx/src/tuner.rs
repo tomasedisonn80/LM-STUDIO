@@ -126,6 +126,7 @@ macro_rules! notes {
         switch("harmonize", 428.0, 84.0, "Harmonize"),
         switch("mix", 428.0, 104.0, "Mix input"),
         switch("velocity", 428.0, 124.0, "Velocity"),
+        knob("port", 462.0, 160.0, "PORT"),
         middle("pan1", 40.0, 246.0, "VOICE 1"),
         middle("pan2", 96.0, 246.0, "VOICE 2"),
         middle("pan3", 152.0, 246.0, "VOICE 3"),
@@ -247,6 +248,12 @@ pub const LAYOUT: Layout = Layout {
         b
     },
 };
+
+/// The virtual MIDI port a slot listens to, if it has one and its MIDI switch is on.
+pub fn midi_port(slot: &[u8]) -> Option<u8> {
+    let v = (LAYOUT.read)(slot)?;
+    u8::try_from(v[PORT] - 1).ok().filter(|_| v[MIDI] != 0)
+}
 
 /// The detector works on every fourth frame.
 const EVERY: usize = 4;
@@ -730,6 +737,17 @@ mod tests {
         assert!(cents(pitch(&r[24000..]), hz(52.0)).abs() < 8.0);
         let quiet = run(&set, &[], hz(55.0));
         assert!(quiet[0][24000..].iter().all(|v| v.abs() < 1e-3));
+    }
+
+    #[test]
+    fn the_midi_port_is_the_slots() {
+        let mut b = (LAYOUT.blank)();
+        (LAYOUT.write)(&mut b, PORT, 38);
+        assert_eq!(midi_port(&b), None);
+        (LAYOUT.write)(&mut b, MIDI, 1);
+        assert_eq!(midi_port(&b), Some(37));
+        (LAYOUT.write)(&mut b, PORT, 0);
+        assert_eq!(midi_port(&b), None);
     }
 
     #[test]

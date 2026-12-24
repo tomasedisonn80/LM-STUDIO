@@ -17,6 +17,8 @@ use crate::plugins::SEND_FILE_NAME;
 /// played and edited by Lemon Vocoder (spec: plugins/lemon-vocoder.md §6).
 pub const VOCODEX_FILE_NAME: &str = "Vocodex";
 const LIMITER_FILE_NAME: &str = "Fruity Limiter";
+/// The plugin name a project file stores for Pitcher, which Lemon Vocal Tuner plays.
+const PITCHER_FILE_NAME: &str = "Pitcher";
 const LEMON_LIMITER: &str = "Lemon Limiter";
 
 /// The input ports a mixer slot's wrapped plugin is saved with: its main and first auxiliary input bus, each the number
@@ -83,6 +85,11 @@ fn sidechain_reader(file: &str) -> Option<fn(&[u8]) -> usize> {
         ("LuxeVerb", lemon_signature_fx::reverb::sidechain_input),
     ];
     readers.into_iter().find(|(name, _)| name.eq_ignore_ascii_case(file)).map(|(_, read)| read)
+}
+
+/// The virtual MIDI port the effect of a slot listens to.
+fn midi_port(slot: &os_model::SlotPlugin) -> Option<u8> {
+    slot.name.eq_ignore_ascii_case(PITCHER_FILE_NAME).then(|| lemon_signature_fx::tuner::midi_port(&slot.state)).flatten()
 }
 
 fn vocoder_ports(raw: &[u8]) -> (usize, usize) {
@@ -162,7 +169,10 @@ pub(crate) fn refresh_port_state(ses: &mut crate::session::Session, key: usize) 
         let Some(current) = ses.project.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[usize::from(slot)].as_ref()) else { return };
         let sidechain = sidechain_reader(&current.name);
         let send = current.name.eq_ignore_ascii_case(SEND_FILE_NAME);
-        let expected = if sidechain.is_some() {
+        let tuner = current.name.eq_ignore_ascii_case(PITCHER_FILE_NAME);
+        let expected = if tuner {
+            lemon_signature_fx::tuner::NAME
+        } else if sidechain.is_some() {
             crate::plugins::recreation_of(&current.name).unwrap_or(LEMON_LIMITER)
         } else if send {
             lemon_small_fx::send::NAME
@@ -179,6 +189,8 @@ pub(crate) fn refresh_port_state(ses: &mut crate::session::Session, key: usize) 
         let Some(now) = crate::plugins::fl_from_recreation_state(expected, &blob) else { return };
         let same = if let Some(input) = sidechain {
             input(&current.state) == input(&now)
+        } else if tuner {
+            lemon_signature_fx::tuner::midi_port(&current.state) == lemon_signature_fx::tuner::midi_port(&now)
         } else if send {
             send_target(&current.state) == send_target(&now)
         } else {
@@ -269,6 +281,8 @@ pub fn attach_effects(e: &mut os_engine::Engine, project: &Project, fx: impl Int
         let (main, key, aux) = slot_input_ports(project, t, s);
         e.set_effect_ports(t, s, main, key);
         e.set_effect_aux_inputs(t, s, &aux);
+        let held = project.mixer.iter().find(|m| usize::from(m.index) == t).and_then(|m| m.slots.get(s)?.as_ref());
+        e.set_effect_midi_port(t, s, held.and_then(midi_port));
         for (bus, destination) in slot_output_routes(project, t, s) {
             e.set_effect_output_bus(t, s, bus, Some(destination));
         }
@@ -382,6 +396,33 @@ mod tests {
         assert_eq!(slot_output(&s.project, 2, 0, 0), Some(1));
         assert!(hosted(&s) < 1e-4);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Slots of the signature effects open as the Lemon ones, play, and are saved as they came.
+    #[test]
+    fn signature_effect_slots_are_played_and_kept() {
+        use crate::{project_plugins, session::Session, settings_file::SettingsStore, transport::Transport};
+
+        for effect in &lemon_signature_fx::EFFECTS {
+            let (dir, mut project) = input_wavs(&effect.spec.name.replace(' ', "-"));
+            // Something behind the settings that is not understood.
+            let state = [(effect.layout.blank)(), vec![5, 6, 7]].concat();
+            project.mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: effect.file_name.into(), state: state.clone() });
+            let mut s = Session::new(project, Transport::new(None), SettingsStore::memory());
+            s.plugins = crate::plugins::Plugins::builtins();
+            s.plugins.set_rate(RATE);
+            crate::control::settle_in(&mut s);
+            project_plugins::sync_effects(&mut s);
+            let key = crate::plugins::fx_key(1, 0);
+            assert_eq!(s.plugins.descriptor(key).unwrap().name, effect.spec.name);
+            let blob = s.plugins.state(key).unwrap();
+            assert_eq!(crate::plugins::fl_from_recreation_state(effect.spec.name, &blob).unwrap(), state, "{}", effect.spec.name);
+            let mut e = Engine::new(&s.project, &mut SampleLibrary::new(None), RATE, PlayMode::Pattern(1));
+            attach_effects(&mut e, &s.project, s.plugins.effects());
+            let out = e.render_all(512);
+            assert!(out.iter().all(|v| v.is_finite()) && out.iter().any(|v| v.abs() > 0.01), "{}", effect.spec.name);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]

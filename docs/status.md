@@ -614,6 +614,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   Overdrive, PanOMatic, Multiband Compressor, Parametric EQ and Soundgoodizer.
   Lemon Squeeze, Lemon Convolver and Lemon Morph EQ work like Fruity Squeeze, Fruity Convolver and EQUO, but do not read
   their settings from FL projects.
+  [Nine signature effects](plugins/signature-effects.md) play the FL slots of Gross Beat, Pitcher, Vintage Chorus, Hyper
+  Chorus, Distructor, Effector, Transporter, LuxeVerb and Hardcore with Lemon Studio's own sound.
   [Lemon Vocal Harmony](plugins/lemon-vocal-harmony.md) provides monophonic key and scale correction plus pitched harmony.
 - Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts

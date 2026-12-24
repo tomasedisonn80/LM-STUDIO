@@ -293,6 +293,9 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
     fn param_fx(&mut self, offset: u32, index: u32, value: f64) {
         self.run((), |p| p.param_fx(offset, index, value))
     }
+    fn port_midi_fx(&mut self, offset: u32, bytes: [u8; 3]) {
+        self.run((), |p| p.port_midi_fx(offset, bytes))
+    }
     fn param_range_fx(&self, index: usize) -> Option<(f64, f64)> {
         self.look(None, |p| p.param_range_fx(index))
     }

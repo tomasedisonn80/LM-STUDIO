@@ -209,6 +209,8 @@ pub(super) struct Multicore {
     gen_jobs: Vec<usize>,
     midi_senders: Vec<usize>,
     midi_events: Vec<crate::MidiPortEvent>,
+    /// A mixer effect listens to a virtual MIDI port, too.
+    pub(super) effects_listen: bool,
     voice_buf: Vec<Vec<f32>>,
     keep: Vec<bool>,
     gen_graph: Graph,
@@ -411,6 +413,7 @@ impl Multicore {
             gen_jobs: Vec::new(),
             midi_senders: Vec::new(),
             midi_events: Vec::new(),
+            effects_listen: false,
             voice_buf: Vec::new(),
             keep: Vec::new(),
             gen_graph: Graph::default(),
@@ -496,7 +499,7 @@ impl Multicore {
         }
         self.gen_jobs.clear();
         self.midi_senders.clear();
-        let route_midi = cx.channels.iter().any(|ch| ch.misc.midi_input.is_some() && ch.instrument.0.is_some());
+        let route_midi = self.effects_listen || cx.channels.iter().any(|ch| ch.misc.midi_input.is_some() && ch.instrument.0.is_some());
         for (c, out) in self.inst_out.iter_mut().enumerate() {
             out.ran = false;
             // A poisoned instance (it panicked while held) stays silent.
@@ -582,6 +585,19 @@ impl Multicore {
                 for &event in self.midi_events.iter().filter(|event| event.port == port) {
                     out.port_input.get_or_insert_with(Box::default).messages.push((event.offset, event.bytes));
                 }
+            }
+        }
+    }
+
+    /// Hands this tick's port messages to the mixer effects that listen, before the mixer runs. A busy effect gets them
+    /// with the next tick.
+    pub fn effects_midi(&self, effects: &mut [super::FxSlot]) {
+        for fx in effects {
+            let Some(port) = fx.midi_port else { continue };
+            fx.midi.retime();
+            fx.midi.messages.extend(self.midi_events.iter().filter(|e| e.port == port).map(|e| (e.offset, e.bytes)));
+            if fx.midi.pending() && let super::Fx::Hosted(h) = &fx.fx && let Ok(mut h) = h.try_lock() {
+                fx.midi.deliver(|offset, bytes| h.port_midi_fx(offset, bytes));
             }
         }
     }
@@ -962,8 +978,12 @@ impl MidiPortInput {
     }
 
     pub fn send(&mut self, inst: &mut dyn crate::Instrument) {
+        self.deliver(|offset, bytes| inst.port_midi(offset, bytes));
+    }
+
+    fn deliver(&mut self, mut to: impl FnMut(u32, [u8; 3])) {
         for (offset, bytes) in self.messages.drain(..) {
-            inst.port_midi(offset, bytes);
+            to(offset, bytes);
             let channel = usize::from(bytes[0] & 15);
             let held = &mut self.held[channel];
             let key = 1 << (bytes[1] & 127);
@@ -978,7 +998,7 @@ impl MidiPortInput {
         }
     }
 
-    fn release(&mut self) {
+    pub(super) fn release(&mut self) {
         self.messages.clear();
         for (channel, &held) in self.held.iter().enumerate() {
             let mut keys = held;

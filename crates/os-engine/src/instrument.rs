@@ -602,6 +602,10 @@ pub trait HostedEffect: Send {
     fn param_fx(&mut self, offset: u32, index: u32, value: f64) {
         let _ = (offset, index, value);
     }
+    /// [`Instrument::port_midi`] for effects, `offset` frames into the next `process_fx` call.
+    fn port_midi_fx(&mut self, offset: u32, bytes: [u8; 3]) {
+        let _ = (offset, bytes);
+    }
     /// [`Instrument::tick_params`] for effects.
     fn tick_params_fx(&self) -> bool {
         false
