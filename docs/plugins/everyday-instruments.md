@@ -9,6 +9,8 @@ added from the channel rack's plugin picker.
 | Lemon Bass | BooBass | Read and written back |
 | Lemon Keys | FL Keys | Read and written back, the choice of piano, Rhodes or organ included |
 | Lemon Analog | SimSynth | Read and written back, but for ring modulation, whose place in the file isn't known |
+| Lemon Mini | MiniSynth | Not read: plays its own starting sound |
+| Lemon Groove | GMS | Not read: plays its own starting sound |
 
 ## What to expect
 
@@ -16,6 +18,10 @@ added from the channel rack's plugin picker.
   them has been compared with FL Studio's own sound.
 - **Settings that are read and written back** keep the file's channel under FL Studio's name. Bytes the instrument does
   not know stay as they were.
+- **Settings that are not read** have no public description of how FL Studio saves them. The notes play, with the
+  instrument's own starting sound, and the bytes from the file are kept: saved without a change to its settings, the
+  channel goes back to FL Studio as it came. Changed settings are added after those bytes, where only Lemon Studio reads
+  them; whether FL Studio passes over them is not tested.
 
 ## Where this comes from
 

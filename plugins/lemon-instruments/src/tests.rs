@@ -130,6 +130,8 @@ every! {
     bass_holds: bass::Bass,
     keys_holds: keys::Keys,
     analog_holds: analog::Analog,
+    mini_holds: mini::Mini,
+    groove_holds: groove::Groove,
 }
 
 /// PyFLP's sample kick reads as PyFLP says.

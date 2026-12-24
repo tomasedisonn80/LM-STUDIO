@@ -265,15 +265,26 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         }
         let cells = cells(defs, from, s.count);
         from += s.count;
-        let cols = cells.len().div_ceil(s.rows);
-        let widths: Vec<f32> = (0..cols).map(|c| cells.iter().skip(c).step_by(cols).map(|cell| cell.width(defs)).fold(0.0, f32::max)).collect();
+        // A list taller than a row has its column to itself.
+        let tall = |cell: &Cell| matches!(cell, Cell::List(k) if list(&defs[*k]).len() > 4);
+        let cols = (cells.len() + cells.iter().filter(|c| tall(c)).count() * (s.rows - 1)).div_ceil(s.rows);
+        let mut spots: Vec<(usize, usize)> = Vec::new();
+        let mut taken = vec![false; cols * s.rows];
+        for cell in &cells {
+            let at = taken.iter().position(|t| !t).expect("a place for every setting");
+            let (c, r) = (at % cols, at / cols);
+            for row in if tall(cell) { r..s.rows } else { r..r + 1 } {
+                taken[row * cols + c] = true;
+            }
+            spots.push((c, r));
+        }
+        let widths: Vec<f32> = (0..cols).map(|c| cells.iter().zip(&spots).filter(|(_, s)| s.0 == c).map(|(cell, _)| cell.width(defs)).fold(0.0, f32::max)).collect();
         let inner: f32 = widths.iter().sum();
         // Wide enough for its heading.
         let w = (inner + 12.0).max(s.heading.len() as f32 * 9.0 + 16.0);
         let h = s.rows as f32 * CELL.1 + 12.0;
         let pad = (w - inner) / 2.0;
-        for (i, cell) in cells.iter().enumerate() {
-            let (c, r) = (i % cols, i / cols);
+        for (cell, &(c, r)) in cells.iter().zip(&spots) {
             let left = x + pad + widths[..c].iter().sum::<f32>();
             let top = y + 8.0 + r as f32 * CELL.1;
             match cell {

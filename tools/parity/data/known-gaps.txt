@@ -12,8 +12,6 @@ instrument.poizone # no counterpart
 instrument.transistor-bass # no counterpart
 instrument.kepler # no counterpart
 instrument.kepler-exo # no counterpart
-instrument.gms # no counterpart
-instrument.minisynth # no counterpart
 instrument.fruity-dx10 # no counterpart
 instrument.autogun # no counterpart
 instrument.wave-traveller # no counterpart
