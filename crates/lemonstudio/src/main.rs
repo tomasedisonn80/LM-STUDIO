@@ -1943,7 +1943,7 @@ pub fn run() {
             println!("Usage: lemonstudio [PROJECT]\n       lemonstudio --render PROJECT OUTPUT [OPTIONS]");
             #[cfg(feature = "rpc")]
             println!("       lemonstudio --control ADDRESS [PROJECT]\n       lemonstudio --serve ADDRESS [PROJECT]");
-            println!("       lemonstudio --version\n\nRun lemonstudio --render --help for rendering options.");
+            println!("       lemonstudio --make-library\n       lemonstudio --version\n\nRun lemonstudio --render --help for rendering options.");
             return;
         }
         _ => {}
@@ -1993,6 +1993,17 @@ pub fn run() {
     panic_log::install();
     // The mixing threads every engine renders on, from here on (spec: audio/multicore.md).
     mix_threads::start(&os_app::settings_file::store());
+    os_session::library::use_installed();
+    // The starter library made now, without a window: what the first launch does behind it.
+    if args.first().map(String::as_str) == Some("--make-library") {
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        let made = os_paths::user_dir().ok_or_else(|| "this system has no user folder".to_string()).and_then(|user| os_session::library::install(&user, threads));
+        if let Err(e) = made {
+            eprintln!("Lemon Studio: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // A render without a window (FILE > Export audio from the command line, `render`).
     if args.first().map(String::as_str) == Some("--render") {
         std::process::exit(render::cli(&args[1..]));
@@ -2059,6 +2070,7 @@ pub fn run() {
             app.startup_form();
         }
     }
+    os_app::library_ui::start(&mut app);
     if let Some(at) = &control.control {
         app.state.message = Some(match control::server::start(at, level, wake_ui) {
             Ok(mut server) => {

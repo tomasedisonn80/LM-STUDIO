@@ -1,0 +1,3 @@
+OSPRESET 1
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+Reverse = 1

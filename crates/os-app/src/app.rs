@@ -5050,6 +5050,7 @@ impl App {
         self.motion_tick();
         self.marquee_tick(now);
         self.browser_play_tick(now);
+        crate::library_ui::tick(self);
         self.browser_index_tick();
         self.backup_tick(now);
         self.work_tick(now);
@@ -18416,7 +18417,7 @@ mod tests {
         frame(&mut app, &mut c, None);
         // The all tab lists the closed roots, including the instrument sound catalogue.
         let labels: Vec<String> = rows(&app.state).into_iter().map(|r| r.label).collect();
-        assert_eq!(labels, ["Current project", "Plugin library", "Plugin presets", "Channel presets", "My projects", INSTRUMENT_SOUNDS]);
+        assert_eq!(labels, ["Current project", "Plugin library", "Plugin presets", "Channel presets", "My projects", INSTRUMENT_SOUNDS, crate::views::browser::STARTER_LIBRARY]);
         // Project tab: Current project opened with its patterns (default like the screenshot), History above them.
         let r0 = hit_rect(&app, &Action::BrowserTab(1));
         click(&mut app, &mut c, r0);

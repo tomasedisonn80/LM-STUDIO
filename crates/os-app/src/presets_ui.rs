@@ -14,18 +14,39 @@ use crate::presets::*;
 
 pub(crate) const SOUND_INSTRUMENTS: &[&str] = &["Citrus", "Lemon Trio", "Smith"];
 
-/// Original presets organized by sound, using the same bundled files as each instrument's preset list.
-pub(crate) const SOUNDS: &[(&str, &[(&str, &str)])] = &[
-    ("Bass", &[("Lemon Trio", "Copper Sub")]),
-    ("Bells", &[("Smith", "Lattice Bell")]),
-    ("Keys", &[("Smith", "Felt Keys"), ("Citrus", "Ripple Keys")]),
-    ("Leads", &[("Lemon Trio", "Paper Reed"), ("Citrus", "Phase Ink")]),
-    ("Pads", &[("Smith", "Glass Choir"), ("Citrus", "Drift Glass")]),
-    ("Synths", &[("Lemon Trio", "Tidal Arc")]),
-];
+/// A factory preset in the sound catalogue.
+pub(crate) struct Sound {
+    pub plugin: &'static str,
+    pub title: String,
+    pub path: PathBuf,
+}
 
-pub(crate) fn sound_path(category: &str, plugin: &str, title: &str) -> PathBuf {
-    Path::new(FACTORY_ROOT).join(plugin).join(category).join(format!("{title}.{EXT}"))
+/// The catalogue's category for a factory preset folder: the folders of an instrument that names them otherwise are
+/// shown with the others' of that kind.
+fn sound_category(folder: &'static str) -> &'static str {
+    match folder {
+        "Keys and bells" => "Keys",
+        "Strings and pads" => "Pads",
+        "Short" => "Plucks",
+        other => other,
+    }
+}
+
+/// The instruments' factory presets organized by sound: the same bundled files as each instrument's preset list.
+pub(crate) fn sounds() -> &'static std::collections::BTreeMap<&'static str, Vec<Sound>> {
+    static ALL: std::sync::OnceLock<std::collections::BTreeMap<&'static str, Vec<Sound>>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut all: std::collections::BTreeMap<&str, Vec<Sound>> = Default::default();
+        for &plugin in SOUND_INSTRUMENTS {
+            for (folder, path) in factory_by_category(plugin) {
+                all.entry(sound_category(folder)).or_default().push(Sound { plugin, title: shown_name(&path), path });
+            }
+        }
+        for v in all.values_mut() {
+            v.sort_by_key(|s| s.title.to_lowercase());
+        }
+        all
+    })
 }
 
 pub(crate) fn sound_index(s: &crate::app::State, plugin: &str) -> Option<usize> {
@@ -42,9 +63,7 @@ fn sound_engine(path: &Path) -> Option<&'static str> {
         return None;
     }
     if is_factory(path) {
-        return SOUNDS.iter().find_map(|(category, sounds)| {
-            sounds.iter().find(|(plugin, title)| sound_path(category, plugin, title) == path).map(|(plugin, _)| *plugin)
-        });
+        return sounds().values().flatten().find(|s| s.path == path).map(|s| s.plugin);
     }
     let root = root()?;
     SOUND_INSTRUMENTS.iter().copied().find(|&plugin| {
@@ -516,6 +535,10 @@ mod tests {
     }
 
     #[cfg(all(feature = "stock-smith", feature = "stock-trio"))]
+    fn sound_path(title: &str) -> PathBuf {
+        sounds().values().flatten().find(|s| s.title == title).unwrap().path.clone()
+    }
+
     #[test]
     fn instrument_sound_catalogue_switches_audible_presets_and_reopens() {
         use crate::keys::{Key, NamedKey};
@@ -525,12 +548,9 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         app.state.session.plugins.set_rate(44_100);
-        for &(category, sounds) in SOUNDS {
-            for &(name, sound) in sounds {
-                if let Some(index) = sound_index(&app.state, name) {
-                    let path = sound_path(category, name, sound);
-                    assert_eq!(uid_of(&path).unwrap(), app.state.session.plugins.available[index].desc.uid());
-                }
+        for sound in sounds().values().flatten() {
+            if let Some(index) = sound_index(&app.state, sound.plugin) {
+                assert_eq!(uid_of(&sound.path).unwrap(), app.state.session.plugins.available[index].desc.uid(), "{}", sound.path.display());
             }
         }
         let menu = menus::ADD_MENU;
@@ -657,7 +677,7 @@ mod tests {
         };
         let mut author = setup();
         assert!(!view::rows(&author.state).iter().any(|row| row.label == "Rehearsal Bells"));
-        let bell = sound_path("Bells", "Smith", "Lattice Bell");
+        let bell = sound_path("Lattice Bell");
         assert!(load_sound(&mut author, &bell, false).unwrap().contains("new channel"));
         author.host_commands();
         pending_tick(&mut author);
@@ -710,7 +730,7 @@ mod tests {
         let key = fresh.state.selected_channel;
         let id = fresh.state.session.project.channels[key].id;
         assert_eq!(render(&fresh, key), expected);
-        assert!(load_sound(&mut fresh, &sound_path("Pads", "Smith", "Glass Choir"), false).is_some());
+        assert!(load_sound(&mut fresh, &sound_path("Glass Choir"), false).is_some());
         assert_ne!(render(&fresh, key), expected);
         assert_eq!(fresh.browser_cmd(load).as_deref(), Some("Preset: Rehearsal Bells"));
         assert_eq!(fresh.state.session.project.channels.len(), start + 1);

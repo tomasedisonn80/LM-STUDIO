@@ -50,6 +50,7 @@ pub mod keep_on_disk;
 pub mod knob_id;
 pub mod lemon_midi_out;
 pub mod lemon_state;
+pub mod library;
 pub mod loading;
 pub mod locked;
 pub mod logo;

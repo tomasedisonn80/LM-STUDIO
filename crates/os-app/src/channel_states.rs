@@ -17,7 +17,7 @@ use crate::app::App;
 use os_model::ChannelKind;
 
 /// File extension of a channel state.
-pub const EXT: &str = "oschannel";
+pub const EXT: &str = crate::edit::rack::CHANNEL_STATE_EXT;
 
 /// `Channel presets` in the user folder; in tests, the test thread's own folder when it set one (`tests::ROOT`).
 pub fn root() -> Option<PathBuf> {

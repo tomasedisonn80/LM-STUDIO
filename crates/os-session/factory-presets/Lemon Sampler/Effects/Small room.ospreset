@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+Reverb type = 0
+Reverb amount = 0.25

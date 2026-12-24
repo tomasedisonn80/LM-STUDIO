@@ -223,6 +223,21 @@ pub fn factory(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<Pr
     v
 }
 
+/// The factory presets of `plugin` that lie in a category folder: the category and the path, sorted by both.
+pub fn factory_by_category(plugin: &str) -> Vec<(&'static str, PathBuf)> {
+    let folder = folder_name(plugin);
+    let mut v: Vec<(&str, PathBuf)> = FACTORY_INDEX
+        .iter()
+        .filter_map(|e| {
+            let mut parts = factory_rel(e).split('/');
+            let (owner, category, file) = (parts.next()?, parts.next()?, parts.next()?);
+            (owner == folder).then(|| (category, Path::new(FACTORY_ROOT).join(owner).join(category).join(file)))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
 /// The plugin folders that have factory presets.
 pub fn factory_plugins() -> Vec<&'static str> {
     let mut v: Vec<&str> = FACTORY_INDEX.iter().filter_map(|e| factory_rel(e).split('/').next()).collect();

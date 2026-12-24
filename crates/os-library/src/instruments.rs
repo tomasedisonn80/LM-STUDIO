@@ -371,32 +371,38 @@ fn analog_bass(key: f32, hard: f32, _: &mut Rng) -> Tone {
 }
 
 /// Players that each drift around the pitch, held in a loop.
-fn section(key: f32, players: usize, cents: f32, attack_time: f32, rng: &mut Rng, mut voice: impl FnMut(&mut Osc, f32, usize) -> f32) -> (Audio, [usize; 2]) {
+fn section(key: f32, players: usize, cents: f32, attack_time: f32, rng: &mut Rng, mut voice: impl FnMut(&mut Osc, f32) -> f32) -> (Audio, [usize; 2]) {
     let f = hz(key);
     let (start, end) = (frames(1.5), frames(4.1));
     let mut a = Audio::silent(end + 64);
-    for (side, x) in [&mut a.l, &mut a.r].into_iter().enumerate() {
-        for p in 0..players {
-            let mut o = Osc(rng.unit());
-            let off = cents * (2.0 * p as f32 / (players - 1) as f32 - 1.0) + 2.0 * rng.bi();
-            let (rate, depth, phase) = (rng.range(4.6, 6.0), rng.range(2.0, 6.0), rng.unit());
-            let late = rng.range(0.0, 0.05);
-            let mut ratio = 1.0;
-            for (i, v) in x.iter_mut().enumerate() {
-                let t = i as f32 / SR;
-                if i % 32 == 0 {
-                    ratio = ((off + depth * (TAU * (rate * t + phase)).sin() * (t * 1.2).min(1.0)) / 1200.0).exp2();
-                }
-                let up = ((t - late) / attack_time).clamp(0.0, 1.0);
-                *v += voice(&mut o, f * ratio, side) * up * up * (3.0 - 2.0 * up);
+    // Low players keep closer together, where the same cents beat too slowly to blend.
+    let near = ((key - 24.0) / 36.0).clamp(0.35, 1.0);
+    for p in 0..players {
+        // The players sit from left to right, their tunings mixed among the seats; both sides hear every one of them, so
+        // the section holds together in mono.
+        let seat = 2.0 * p as f32 / (players - 1) as f32 - 1.0;
+        let (sin, cos) = ((0.8 * seat + 1.0) * TAU / 8.0).sin_cos();
+        let off = near * (cents * (2.0 * ((p * 5 + 2) % players) as f32 / (players - 1) as f32 - 1.0) + 2.0 * rng.bi());
+        let mut o = Osc(rng.unit());
+        let (rate, depth, phase) = (rng.range(4.6, 6.0), near * rng.range(2.0, 6.0), rng.unit());
+        let late = rng.range(0.0, 0.05);
+        let mut ratio = 1.0;
+        for (i, (l, r)) in a.l.iter_mut().zip(&mut a.r).enumerate() {
+            let t = i as f32 / SR;
+            if i % 32 == 0 {
+                ratio = ((off + depth * (TAU * (rate * t + phase)).sin() * (t * 1.2).min(1.0)) / 1200.0).exp2();
             }
+            let up = ((t - late) / attack_time).clamp(0.0, 1.0);
+            let y = voice(&mut o, f * ratio) * up * up * (3.0 - 2.0 * up);
+            *l += y * cos;
+            *r += y * sin;
         }
     }
     (a, [start, end])
 }
 
 fn ensemble(key: f32, _: f32, rng: &mut Rng) -> Tone {
-    let (mut a, hold) = section(key, 6, 9.0, 0.16, rng, |o, f, _| o.saw(f));
+    let (mut a, hold) = section(key, 12, 9.0, 0.16, rng, |o, f| o.saw(f));
     let f = hz(key);
     for x in [&mut a.l, &mut a.r] {
         let (mut lp, mut lp2, mut b1, mut b2, mut hp) =
@@ -413,15 +419,16 @@ fn ensemble(key: f32, _: f32, rng: &mut Rng) -> Tone {
 }
 
 fn choir(key: f32, _: f32, rng: &mut Rng) -> Tone {
-    let (mut a, hold) = section(key, 5, 11.0, 0.22, rng, |o, f, _| o.pulse(f, 0.22) + 0.3 * o.0 - 0.15);
+    let (mut a, hold) = section(key, 9, 11.0, 0.22, rng, |o, f| o.pulse(f, 0.22) + 0.3 * o.0 - 0.15);
     // An open "ah", a little higher for the higher voices.
     let up = 1.0 + ((key - 55.0) / 90.0).clamp(-0.1, 0.35);
     let formants = [(690.0, 7.0, 1.0), (1130.0, 9.0, 0.65), (2500.0, 11.0, 0.3), (3300.0, 12.0, 0.2)];
     for x in [&mut a.l, &mut a.r] {
         let mut fs: Vec<(Svf, f32)> = formants.iter().map(|&(f, q, g)| (Svf::new(f * up, q), g)).collect();
-        let (mut low, mut air) = (Svf::new(hz(key) * 1.6, 0.7), Svf::new(3000.0, 0.7));
+        let (mut hp, mut low, mut air) = (Svf::new(hz(key) * 0.6, 0.7), Svf::new(hz(key) * 1.6, 0.7), Svf::new(3000.0, 0.7));
         for v in x.iter_mut() {
-            let y = *v + rng.bi() * 0.12;
+            // The pulse stands off zero, which the low part would keep.
+            let y = hp.high(*v) + rng.bi() * 0.12;
             *v = fs.iter_mut().map(|(b, g)| b.band(y) * *g).sum::<f32>() + 0.35 * low.low(y) + air.band(rng.bi()) * 0.03;
         }
     }

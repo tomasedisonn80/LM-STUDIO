@@ -14,6 +14,9 @@ pub mod instruments;
 pub mod loops;
 
 use dsp::{Audio, RATE};
+pub use drums::{render, shot, Shot, SHOTS};
+pub use instruments::{instrument, Instrument, INSTRUMENTS};
+pub use loops::{Loop, LOOPS};
 
 /// The licence of the sounds, as written into each file.
 pub const LICENCE: &str = "Made by code for Lemon Studio. CC0 1.0 (public domain).";

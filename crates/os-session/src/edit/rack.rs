@@ -508,6 +508,9 @@ pub fn remove_last(s: &mut crate::session::Session) {
 }
 
 /// `push_channel` in the session; the rack's height follows.
+/// File extension of a channel state.
+pub const CHANNEL_STATE_EXT: &str = "oschannel";
+
 /// The channel a channel state file holds.
 pub fn read_channel_state(path: &std::path::Path) -> Result<os_model::Channel, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;

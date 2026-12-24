@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+Volume envelope = 1
+Volume attack = 0.62
+Volume decay = 0.3
+Volume sustain = 1
+Volume release = 0.55

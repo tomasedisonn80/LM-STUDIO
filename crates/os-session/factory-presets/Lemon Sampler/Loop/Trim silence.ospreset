@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+Silence trimming threshold = 0.2
+Remove DC offset = 1

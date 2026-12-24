@@ -1952,6 +1952,32 @@ pub fn search_folders() -> Vec<PathBuf> {
     search().read().map(|s| s.clone()).unwrap_or_default()
 }
 
+/// The starter library's folder name, which a path into any machine's library holds.
+pub const LIBRARY_FOLDER: &str = "Starter library";
+
+static LIBRARY: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// This machine's starter library: a missing file of another machine's is taken from it.
+pub fn set_library(root: Option<PathBuf>) {
+    if let Ok(mut l) = LIBRARY.write() {
+        *l = root;
+    }
+}
+
+/// The file of this machine's starter library that stored path `stored` names in another machine's.
+pub fn library_file(stored: &str) -> Option<PathBuf> {
+    let mut parts = stored.split(['\\', '/']);
+    parts.find(|p| *p == LIBRARY_FOLDER)?;
+    let mut file = LIBRARY.read().ok()?.clone()?;
+    for p in parts {
+        if p.is_empty() || p == "." || p == ".." || p.contains(':') {
+            return None;
+        }
+        file.push(p);
+    }
+    file.is_file().then_some(file)
+}
+
 /// The file of `path`'s name in the first search folder that has one (its name matched without regard to case). A
 /// Windows path's name is found off Windows too, where `\` does not separate folders.
 fn by_name(path: &Path) -> Option<PathBuf> {
@@ -2186,7 +2212,7 @@ impl SampleLibrary {
         } else {
             Self::local_path(&expand_env(project_path))
         };
-        let fallback = || moved_windows_sample(project_path).or_else(|| by_name(&path));
+        let fallback = || library_file(project_path).or_else(|| moved_windows_sample(project_path)).or_else(|| by_name(&path));
         if !reachable(&path) {
             return Some(fallback().unwrap_or(path));
         }

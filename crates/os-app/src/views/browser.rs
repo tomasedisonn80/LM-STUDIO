@@ -43,11 +43,13 @@ const ROOTS: &[(&str, Icon, u8)] = &[
     (CHANNEL_PRESETS, Icon::FilePreset, 1),
     (MY_PROJECTS, Icon::Folder, FOLDER),
     (INSTRUMENT_SOUNDS, Icon::Plug, 1),
+    (STARTER_LIBRARY, Icon::Folder, FOLDER),
 ];
 pub const PLUGIN_PRESETS: &str = "Plugin presets";
 pub const CHANNEL_PRESETS: &str = "Channel presets";
 pub const MY_PROJECTS: &str = "My projects";
 pub const INSTRUMENT_SOUNDS: &str = "Instrument sounds";
+pub const STARTER_LIBRARY: &str = os_session::library::FOLDER;
 pub const MY_SOUNDS: &str = "My sounds";
 
 pub fn sound_root() -> String {
@@ -317,6 +319,11 @@ fn tree(s: &State) -> Vec<Row> {
                 }
             }
             5 => sound_rows(s, &key, cat, &mut out),
+            6 => {
+                if let Some(dir) = crate::library_ui::root() {
+                    disk_rows(s, &dir, &key, 1, &mut out);
+                }
+            }
             _ => {
                 if let Some(dir) = crate::save_form::default_root().filter(|d| d.is_dir()) {
                     disk_rows(s, &dir, &key, 1, &mut out);
@@ -574,18 +581,17 @@ pub fn sound_at(row: &Row) -> Option<&Path> {
 }
 
 fn sound_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
-    for &(category, sounds) in crate::presets_ui::SOUNDS {
-        let mut sounds = sounds.iter().filter(|(plugin, _)| crate::presets_ui::sound_index(s, plugin).is_some()).peekable();
+    for (category, sounds) in crate::presets_ui::sounds() {
+        let mut sounds = sounds.iter().filter(|sound| crate::presets_ui::sound_index(s, sound.plugin).is_some()).peekable();
         if sounds.peek().is_none() || !section(s, root, category, Icon::Folder, cat, out) {
             continue;
         }
         let folder = format!("{root}/{category}");
-        for &(plugin, label) in sounds {
-            let path = crate::presets_ui::sound_path(category, plugin, label);
-            let active = s.session.plugins.presets.get(&s.selected_channel) == Some(&path);
+        for sound in sounds {
+            let active = s.session.plugins.presets.get(&s.selected_channel) == Some(&sound.path);
             out.push(Row {
-                key: format!("{folder}/{label}"), depth: 2, label: label.into(), icon: Icon::FilePreset,
-                cat, open: None, bright: active, item: Item::Sound(path.to_string_lossy().into_owned()), path: None,
+                key: format!("{folder}/{}/{}", sound.plugin, sound.title), depth: 2, label: sound.title.clone(), icon: Icon::FilePreset,
+                cat, open: None, bright: active, item: Item::Sound(sound.path.to_string_lossy().into_owned()), path: None,
             });
         }
     }

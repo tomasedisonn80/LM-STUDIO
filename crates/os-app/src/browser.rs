@@ -345,7 +345,7 @@ impl App {
                 }
                 s.browser_open.insert(key.clone());
                 if j == Jump::Sounds {
-                    for &(category, _) in crate::presets_ui::SOUNDS {
+                    for category in crate::presets_ui::sounds().keys() {
                         s.browser_open.insert(format!("{key}/{category}"));
                     }
                     let user = format!("{key}/{}", view::MY_SOUNDS);
@@ -1077,10 +1077,11 @@ fn save_favs(favs: &[Fav]) {
     let _ = std::fs::write(p, favs_text(favs));
 }
 
-/// The folders the index reads (spec §11): the dropped folders and the project's data folder.
+/// The folders the index reads (spec §11): the dropped folders, the project's data folder and the starter library.
 pub fn index_roots(s: &crate::app::State) -> Vec<std::path::PathBuf> {
     let mut v = s.browser_folders.clone();
     v.extend(crate::data_folder_ui::folder(s));
+    v.extend(crate::library_ui::root());
     v
 }
 

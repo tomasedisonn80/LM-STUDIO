@@ -1,0 +1,205 @@
+# Lemon Studio's own presets for Citrus, Smith and Lemon Sampler, one a line; `factory_presets.rs` tells the notation.
+# Written for Lemon Studio. Licence of the sounds: CC0 1.0.
+
+[Citrus]
+# Bass
+Bass | Rubber Sub | C2 | o1 sine 1 100 a3 d400 s70 r90 ; o2 sine 1 0 a1 d140 s0 r60 ; m12 40
+Bass | Round Fingers | C2 | o1 sine 1 100 a3 d700 s35 r90 ; o2 sine 2 0 a1 d160 s8 r60 ; m12 46 ; o3 saw 1 22 a2 d300 s10 r60 ; lp 700 q10 e18 a1 d200 s0 r80
+Bass | Slap Contact | C2 | o1 tri 1 90 a1 d600 s30 r60 ; o2 sine 3 0 a1 d70 s0 r40 ; m12 62 ; o3 sine 7 0 a1 d30 s0 r20 ; m13 45
+Bass | Acid Drop | C2 | o1 saw 1 90 a2 d900 s60 r40 ; lp 260 q74 e40 a2 d230 s8 r60
+Bass | Acid Square | C2 | o1 square 1 80 a2 d900 s60 r40 ; lp 320 q70 e36 a2 d180 s6 r60 ; send 14 ; del 144 40
+Bass | Wide Saw Floor | C2 | o1 saw 1 60 a4 s100 r90 ; o2 saw 1.004 60 a4 s100 r90 ; o3 sine 0.5 70 a4 s100 r90 ; lp 900 q12 e16 a4 d400 s40 r120 ; uni 3 20
+Bass | Growl Mouth | C2 | o1 saw 1 90 a4 s100 r80 ; o2 sine 1 0 a4 s100 r80 ; m12 40 ; bp 700 q50 ; lfoc 4 30 ; drive 60
+Bass | Hollow Pipe | C2 | o1 square 1 80 a5 s90 r80 ; o2 sine 0.5 60 a5 s90 r80 ; lp 600 q20
+Bass | Metal Pluck Bass | C2 | o1 sine 1 100 a1 d500 s20 r80 ; o2 sine 1.41 0 a1 d220 s0 r80 ; m12 50
+Bass | Warm Organ Bass | C2 | o1 sine 1 100 a4 s100 r60 ; o2 sine 2 40 a4 s80 r60 ; o3 sine 3 20 a1 d120 s0 r40
+Bass | Fuzz Lane | C2 | o1 saw 1 90 a3 s100 r60 ; o2 square 0.5 60 a3 s100 r60 ; lp 1500 q25 e10 a2 d300 s20 r60 ; drive 100
+Bass | Reese Shadow | C2 | o1 saw 1 60 a10 s100 r140 ; o2 saw 1.011 60 a10 s100 r140 ; o3 saw 0.993 60 a10 s100 r140 ; lp 520 q18 ; lfoc 0.2 12
+Bass | Electric Fifth | C2 | o1 sine 1 90 a2 d700 s40 r70 ; o2 sine 1.5 40 a2 d300 s20 r70 ; o3 sine 4 0 a1 d90 s0 r50 ; m13 40
+Bass | Glass Bottom | C2 | o1 sine 1 100 a2 d900 s50 r120 ; o2 sine 5 0 a1 d120 s0 r80 ; m12 35 ; o3 sine 8 10 a1 d160 s0 r80
+Bass | Pump Eighths | C2 | o1 pulse 1 70 a2 d200 s40 r50 ; o2 saw 1 50 a2 d200 s40 r50 ; lp 500 q30 e28 a1 d140 s10 r60
+# Leads
+Leads | Silver Thread | C5 | o1 saw 1 80 a10 s90 r120 ; o2 square 1.003 40 a10 s90 r120 ; lp 4200 q18 ; vib 5.5 10 ; send 22 ; del 144 35 ; rev 18 20
+Leads | Square Dance | C5 | o1 square 1 80 a3 d300 s70 r60 ; vib 6 8 ; send 20 ; del 96 30
+Leads | Whistle Wire | C5 | o1 sine 1 100 a25 s90 r120 ; o2 sine 2 12 a25 s90 r120 ; vib 5 16 ; send 25 ; rev 22 30
+Leads | Bright Stack | C5 | o1 saw 1 50 a4 s95 r120 ; o2 saw 2.004 35 a4 s95 r120 ; o3 saw 0.5 35 a4 s95 r120 ; lp 6500 q8 ; uni 5 34 ; send 24 ; rev 20 28
+Leads | Broken Radio | C5 | o1 square 1 80 a3 s90 r60 ; o2 sine 2.01 0 a3 s90 r60 ; m12 36 ; bp 1800 q30 ; drive 90
+Leads | Sync Teeth | C5 | o1 saw 1 80 a3 s90 r80 ; o2 sine 1 0 a30 d600 s50 r80 ; m12 60 ; lp 7000 q10 ; send 15 ; del 144 30
+Leads | Soft Reed | C5 | o1 pulse 1 60 a35 s85 r90 ; o2 sine 1 50 a35 s85 r90 ; lp 2200 q15 k ; vib 5 9 ; send 15 ; rev 18 24
+Leads | Laser Line | C5 | o1 saw 1 80 a2 d500 s70 r70 ; lp 1800 q55 e30 a2 d350 s25 r90 ; send 18 ; del 96 35
+Leads | Fifth Wheel | C5 | o1 saw 1 60 a4 s90 r90 ; o2 saw 1.5 45 a4 s90 r90 ; lp 5000 q12 ; uni 3 20 ; send 20 ; rev 18 24
+Leads | Bent Copper | C5 | o1 sine 1 90 a5 d500 s75 r90 ; o2 sine 1 0 a5 d300 s55 r90 ; m12 55 ; o3 sine 3 0 a2 d120 s10 r60 ; m13 30 ; vib 5.5 12 ; send 14 ; del 144 32
+Leads | Night Glide | C5 | o1 tri 1 90 a12 s90 r140 ; o2 saw 1.005 25 a12 s90 r140 ; lp 3000 q20 ; vib 5 12 ; send 28 ; del 144 42 ; rev 22 34
+Leads | Paper Kazoo | C5 | o1 pulse 1 80 a8 s90 r60 ; bp 1400 q35 k ; vib 7 14
+Leads | Needle Point | C5 | o1 pulse 1 70 a2 d200 s55 r60 ; o2 sine 4 20 a2 d150 s20 r60 ; lp 8000 q10 ; send 16 ; del 72 36
+# Keys
+Keys | Amber Tines | C4 | o1 sine 1 100 a1 d1800 s0 r220 ; o2 sine 14 0 a1 d90 s0 r80 ; m12 26 ; o3 sine 1 50 a1 d2200 s0 r220 ; o4 sine 1 0 a1 d700 s20 r220 ; m34 34 ; cho 60 ; send 45
+Keys | Ballad Tines | C4 | o1 sine 1 100 a2 d2400 s0 r300 ; o2 sine 1 0 a1 d1000 s15 r300 ; m12 38 ; o3 sine 13.98 0 a1 d120 s0 r100 ; m13 18 ; cho 70 ; send 50 ; rev 16 26
+Keys | Bark Piano | C4 | o1 sine 1 100 a1 d1300 s0 r160 ; o2 sine 1 0 a1 d500 s10 r160 ; m12 58 ; o3 sine 2 0 a1 d140 s0 r100 ; m13 30
+Keys | Toy Piano | C5 | o1 sine 1 100 a1 d700 s0 r200 ; o2 sine 4.07 0 a1 d180 s0 r120 ; m12 40 ; o3 sine 6.3 18 a1 d160 s0 r120
+Keys | Clav Bite | C4 | o1 pulse 1 80 a1 d900 s10 r40 ; bp 1500 q35 k ; lp2 5200 q10 e10 a1 d150 s0 r40
+Keys | Harpsi Wire | C4 | o1 saw 1 60 a1 d1400 s0 r60 ; o2 saw 2 45 a1 d1000 s0 r60 ; o3 pulse 4 20 a1 d500 s0 r60 ; hp 500 q5
+Keys | Felt Hammer | C4 | o1 sine 1 100 a4 d1600 s0 r260 ; o2 sine 2 30 a4 d900 s0 r220 ; o3 sine 3 10 a4 d500 s0 r200 ; o4 sine 1 0 a1 d60 s0 r40 n40 ; m14 20 ; send 25 ; rev 14 22
+Keys | House Keys | C4 | o1 sine 1 90 a1 d700 s25 r90 ; o2 sine 2 0 a1 d260 s18 r90 ; m12 48 ; o3 sine 3 40 a1 d500 s20 r90 ; o4 sine 1 0 a1 d200 s10 r90 ; m34 42
+Keys | Crystal Keys | C5 | o1 sine 1 80 a1 d1500 s0 r400 ; o2 sine 3 0 a1 d600 s0 r300 ; m12 32 ; o3 sine 5 26 a1 d700 s0 r300 ; send 40 ; del 144 34 ; rev 20 32
+Keys | Wurly Smoke | C4 | o1 sine 1 100 a1 d1500 s0 r140 ; o2 sine 2 0 a1 d700 s15 r140 ; m12 40 ; o3 tri 1 30 a1 d900 s0 r140 ; trem 5 40
+Keys | Night Bus Keys | C4 | o1 tri 1 90 a3 d1200 s15 r240 ; o2 sine 1 0 a3 d500 s10 r240 ; m12 30 ; lp 1600 q12 ; cho 70 ; send 50 ; del 144 30
+# Pads
+Pads | Slow Harbour | C4 | o1 saw 1 50 a900 s100 r1400 ; o2 saw 1.005 50 a1100 s100 r1400 ; o3 sine 0.5 40 a900 s100 r1400 ; lp 1100 q10 e10 a1800 d1500 s60 r1400 ; uni 3 26 ; send 40 ; rev 34 45
+Pads | Warm Blanket | C4 | o1 saw 1 60 a500 s90 r900 ; o2 tri 1 60 a500 s90 r900 ; lp 700 q8 ; uni 5 30 ; cho 60 ; send 40
+Pads | Choir of Wires | C4 | o1 saw 1 60 a600 s90 r1000 ; bp 900 q30 ; bp2 2400 q30 ; uni 5 34 ; send 45 ; rev 30 45
+Pads | Frozen Lake | C5 | o1 sine 1 70 a1200 s90 r1800 ; o2 sine 2.003 40 a1500 s90 r1800 ; o3 sine 5.01 14 a2000 s80 r1800 ; o4 sine 3 0 a1500 s60 r1800 ; m14 20 ; send 60 ; del 192 45 ; rev 40 60
+Pads | Sweep Season | C4 | o1 saw 1 55 a400 s95 r1000 ; o2 saw 0.996 55 a400 s95 r1000 ; lp 500 q35 e34 a2500 d2500 s30 r1000 ; uni 3 28 ; send 35 ; rev 28 38
+Pads | Velvet Strings | C4 | o1 saw 1 60 a350 s95 r600 ; o2 saw 2.003 25 a350 s95 r600 ; lp 2600 q6 ; uni 7 32 ; send 35 ; rev 24 36
+Pads | Moving Fog | C4 | o1 square 1 50 a900 s90 r1400 ; o2 saw 1.007 40 a900 s90 r1400 ; lp 800 q28 ; lfoc 0.25 22 ; uni 3 24 ; send 40 ; rev 32 45
+Pads | Halo | C5 | o1 sine 1 70 a700 s90 r1400 ; o2 sine 1.5 30 a900 s90 r1400 ; o3 sine 4 12 a1200 s80 r1400 ; uni 5 30 ; send 55 ; rev 36 55
+Pads | Tape Clouds | C4 | o1 tri 1 80 a500 s90 r1100 ; o2 saw 1.004 25 a500 s90 r1100 ; lp 1300 q10 ; vib 0.8 14 ; cho 70 ; send 50 ; rev 26 34
+Pads | Deep Space Hum | C3 | o1 saw 0.5 60 a1200 s95 r2000 ; o2 sine 1 60 a1200 s95 r2000 ; o3 sine 1.01 0 a2500 s70 r2000 ; m23 30 ; lp 450 q20 ; lfoc 0.12 14 ; send 45 ; rev 40 50
+Pads | Bowed Glass | C5 | o1 sine 1 80 a500 s90 r1200 ; o2 sine 2.76 20 a800 s80 r1200 ; o3 sine 5.4 8 a900 s70 r1200 ; o4 sine 1 0 a500 s80 r900 n60 ; m14 10 ; vib 4.5 6 ; send 50 ; rev 32 48
+Pads | Dawn Chorus | C4 | o1 pulse 1 45 a700 s90 r1200 ; o2 saw 1.004 40 a800 s90 r1200 ; o3 saw 2.01 14 a1200 s80 r1200 ; lp 1900 q12 e10 a2000 d1000 s60 r1200 ; uni 3 30 ; cho 60 ; send 45 ; rev 28 38
+# Plucks
+Plucks | Rain Drop | C5 | o1 sine 1 100 a1 d260 s0 r260 ; o2 sine 3 0 a1 d80 s0 r80 ; m12 34 ; send 45 ; del 144 45 ; rev 20 35
+Plucks | Festival Pluck | C5 | o1 saw 1 55 a1 d280 s0 r220 ; o2 saw 2.003 30 a1 d240 s0 r220 ; lp 900 q15 e44 a1 d180 s0 r200 ; uni 5 26 ; send 30 ; rev 22 34
+Plucks | Muted Wire | C4 | o1 saw 1 90 a1 d180 s0 r90 ; lp 900 q20 e26 a1 d90 s0 r90
+Plucks | Kalimba Thumb | C5 | o1 sine 1 100 a1 d600 s0 r400 ; o2 sine 5.4 0 a1 d60 s0 r60 ; m12 34 ; o3 sine 2 14 a1 d200 s0 r200
+Plucks | Koto Bend | C4 | o1 saw 1 0 a1 d10 s0 r10 ; o2 pluck 1 100 a1 d1800 s0 r300 ; send 20 ; rev 18 25
+Plucks | Nylon Ghost | C4 | o1 pluck 1 100 a1 d2000 s0 r250 ; lp 2400 q5 ; send 20 ; rev 16 22
+Plucks | Steel Dust | C4 | o1 pluck 1 80 a1 d2500 s0 r300 ; o2 pluck 1.004 60 a1 d2500 s0 r300 ; hp 220 q5 ; send 22 ; rev 18 26
+Plucks | Trance Gate Pluck | C5 | o1 saw 1 60 a1 d340 s0 r200 ; o2 square 1.004 40 a1 d300 s0 r200 ; lp 1400 q30 e34 a1 d160 s0 r160 ; uni 3 22 ; send 35 ; del 144 45
+Plucks | Chip Pluck | C5 | o1 square 1 80 a1 d160 s0 r60
+Plucks | Wooden Drop | C4 | o1 sine 1 100 a1 d160 s0 r120 ; o2 sine 2.8 30 a1 d60 s0 r60 ; pit 8 40
+Plucks | Glass Harp Pluck | C5 | o1 sine 1 80 a1 d900 s0 r700 ; o2 sine 2.75 24 a1 d420 s0 r400 ; o3 sine 5.4 10 a1 d200 s0 r200 ; send 50 ; rev 32 45
+Plucks | Dub Echo | C4 | o1 saw 1 70 a1 d150 s0 r90 ; lp 700 q30 e24 a1 d110 s0 r90 ; send 60 ; del 144 70 ; rev 16 20
+# Bells
+Bells | Tower Bell | C4 | o1 sine 1 70 a1 d3500 s0 r2500 ; o2 sine 2.76 0 a1 d2400 s0 r2000 ; m12 42 ; o3 sine 1.2 34 a1 d2800 s0 r2000 ; o4 sine 5.4 0 a1 d800 s0 r700 ; m34 30 ; send 25 ; rev 34 34
+Bells | Ice Bell | C5 | o1 sine 1 90 a1 d1800 s0 r1400 ; o2 sine 3.5 0 a1 d900 s0 r800 ; m12 38 ; send 35 ; rev 30 40
+Bells | Tubular Hall | C4 | o1 sine 1 60 a1 d3000 s0 r2000 ; o2 sine 2 50 a1 d2200 s0 r1800 ; o3 sine 2.99 40 a1 d1800 s0 r1500 ; o4 sine 4.17 20 a1 d1000 s0 r900 ; send 30 ; rev 34 36
+Bells | Tiny Chime | C6 | o1 sine 1 90 a1 d900 s0 r800 ; o2 sine 2.41 0 a1 d300 s0 r300 ; m12 30 ; send 45 ; del 96 40 ; rev 24 36
+Bells | Gong Mist | C3 | o1 sine 1 70 a6 d5000 s0 r4000 ; o2 sine 1.41 0 a60 d4000 s0 r3000 ; m12 62 ; o3 sine 2.09 40 a20 d3500 s0 r3000 ; send 35 ; rev 40 40
+Bells | Digital Bell | C5 | o1 sine 1 90 a1 d1600 s0 r1000 ; o2 sine 7 0 a1 d700 s0 r600 ; m12 40 ; o3 sine 1.004 40 a1 d1600 s0 r1000 ; cho 50 ; send 35
+Bells | Bicycle Bell | C6 | o1 sine 1 70 a1 d700 s0 r600 ; o2 sine 1.503 50 a1 d600 s0 r500 ; o3 sine 3.7 0 a1 d200 s0 r200 ; m13 34 ; trem 14 60
+Bells | Lullaby Box | C5 | o1 sine 1 100 a1 d1100 s0 r900 ; o2 sine 4 16 a1 d400 s0 r400 ; o3 sine 9.2 0 a1 d40 s0 r40 ; m13 20 ; send 30 ; rev 22 30
+# Brass and winds
+Brass and winds | Section Hit | C4 | o1 saw 1 60 a25 d400 s80 r120 ; o2 saw 1.004 60 a30 d400 s80 r120 ; lp 700 q10 e34 a50 d500 s55 r140 ; uni 3 16 ; send 18 ; rev 20 26
+Brass and winds | Soft Horns | C4 | o1 saw 1 80 a80 s90 r200 ; o2 sine 1 40 a80 s90 r200 ; lp 600 q6 e16 a120 d600 s60 r200 ; send 24 ; rev 24 32
+Brass and winds | FM Brass | C4 | o1 sine 1 80 a30 s90 r120 ; o2 sine 1 0 a60 d400 s70 r120 ; m12 66 ; o3 sine 1.004 60 a34 s90 r120 ; o4 sine 1 0 a80 d400 s60 r120 ; m34 60
+Brass and winds | Muted Trumpet | C5 | o1 saw 1 80 a22 s85 r90 ; bp 1500 q40 ; vib 5.2 9 ; send 18 ; rev 18 24
+Brass and winds | Breath Flute | C5 | o1 sine 1 90 a50 s85 r130 ; o2 sine 2 16 a60 s70 r130 ; o3 sine 1 12 a30 d200 s40 r120 n110 ; lp 4500 q5 ; vib 5 10 ; send 26 ; rev 22 30
+Brass and winds | Pan Pipe | C5 | o1 sine 1 90 a30 d300 s70 r120 ; o2 sine 3 10 a30 d300 s60 r120 ; o3 sine 1 24 a4 d120 s18 r100 n120 ; bp 1100 q8 k ; send 26 ; rev 24 32
+Brass and winds | Clay Ocarina | C5 | o1 sine 1 100 a30 s90 r90 ; o2 sine 3 6 a30 s90 r90 ; vib 4.6 12 ; send 20 ; rev 20 28
+Brass and winds | Bamboo Reed | C4 | o1 square 1 60 a30 s85 r90 ; o2 sine 1 0 a30 s60 r90 n70 ; m12 12 ; lp 1800 q14 k ; vib 5 8 ; send 18 ; rev 18 24
+Brass and winds | Stadium Brass | C4 | o1 saw 1 60 a12 d600 s80 r180 ; o2 saw 0.5 45 a12 d600 s80 r180 ; o3 saw 1.5 24 a12 d600 s80 r180 ; lp 1200 q14 e30 a20 d600 s50 r200 ; uni 5 26 ; send 24 ; rev 28 36
+# Strings
+Strings | Chamber Bow | C4 | o1 saw 1 70 a120 s90 r220 ; o2 saw 1.003 50 a140 s90 r220 ; lp 3200 q6 ; vib 5.3 8 ; send 26 ; rev 24 34
+Strings | Solo Cello Line | C3 | o1 saw 1 80 a90 s90 r180 ; lp 1500 q10 ; vib 5 11 ; send 22 ; rev 22 30
+Strings | Tight Staccato | C4 | o1 saw 1 60 a8 d180 s10 r100 ; o2 saw 1.005 60 a10 d180 s10 r100 ; lp 3000 q8 e10 a5 d120 s0 r100 ; uni 3 20 ; send 24 ; rev 20 30
+Strings | Tape Strings | C4 | o1 saw 1 60 a180 s90 r400 ; o2 pulse 1.004 30 a180 s90 r400 ; lp 1700 q8 ; vib 0.9 10 ; uni 3 26 ; cho 60 ; send 50
+Strings | Octave Section | C4 | o1 saw 1 50 a160 s95 r350 ; o2 saw 2.003 28 a180 s95 r350 ; o3 saw 0.5 40 a160 s95 r350 ; lp 2800 q6 ; uni 5 28 ; send 30 ; rev 28 38
+Strings | Shimmer Ensemble | C5 | o1 saw 1 45 a300 s90 r700 ; o2 saw 2.005 30 a500 s90 r700 ; o3 sine 4 8 a900 s80 r700 ; hp 300 q5 ; uni 5 34 ; send 45 ; rev 34 48
+# Organs
+Organs | Sunday Drawbars | C4 | o1 sine 1 80 a4 s100 r40 ; o2 sine 0.5 60 a4 s100 r40 ; o3 sine 1.5 50 a4 s100 r40 ; o4 sine 2 40 a4 s100 r40 ; o5 sine 3 20 a4 s100 r40 ; cho 40 ; send 40
+Organs | Click Organ | C4 | o1 sine 1 80 a2 s100 r30 ; o2 sine 0.5 60 a2 s100 r30 ; o3 sine 3 50 a1 d140 s0 r30 ; o4 sine 2 40 a2 s100 r30 ; vib 6.6 6
+Organs | Chapel Pipes | C4 | o1 sine 1 80 a45 s100 r300 ; o2 sine 2 50 a40 s100 r300 ; o3 sine 4 30 a35 s100 r300 ; o4 sine 0.5 50 a60 s100 r300 ; o5 sine 6 12 a30 s100 r300 ; send 40 ; rev 38 48
+Organs | House Organ | C4 | o1 sine 1 90 a2 d300 s60 r50 ; o2 sine 2 50 a2 d200 s40 r50 ; o3 sine 3 40 a1 d120 s10 r50 ; o4 sine 0.5 50 a2 d300 s60 r50
+Organs | Overdriven Rotor | C4 | o1 sine 1 70 a3 s100 r50 ; o2 sine 0.5 50 a3 s100 r50 ; o3 sine 3 40 a3 s100 r50 ; lp 5000 q5 ; drive 70 ; trem 6.5 24 ; vib 6.5 8
+Organs | Pocket Reed Organ | C4 | o1 pulse 1 60 a30 s95 r80 ; o2 square 2 24 a30 s95 r80 ; lp 2600 q10 ; vib 5.6 5
+# Synths
+Synths | Neon Stab | C4 | o1 saw 1 60 a2 d350 s20 r120 ; o2 saw 1.005 60 a2 d350 s20 r120 ; lp 1100 q26 e34 a1 d260 s10 r140 ; uni 3 24 ; cho 50 ; send 35
+Synths | Hoover Bend | C3 | o1 pulse 1 50 a8 s95 r150 ; o2 saw 0.5 50 a8 s95 r150 ; o3 saw 2.01 30 a8 s95 r150 ; uni 5 50 ; vib 3.2 30 ; send 22 ; rev 20 26
+Synths | Seventies Poly | C4 | o1 saw 1 60 a12 d700 s70 r300 ; o2 pulse 1.004 45 a12 d700 s70 r300 ; lp 1500 q18 e18 a8 d600 s35 r300 ; cho 50 ; send 40
+Synths | Glass Sequence | C5 | o1 sine 1 80 a1 d300 s10 r180 ; o2 sine 2 0 a1 d200 s8 r180 ; m12 46 ; o3 sine 3.01 20 a1 d150 s0 r100 ; send 30 ; del 144 40
+Synths | Super Stack | C4 | o1 saw 1 60 a4 s95 r180 ; o2 saw 2.004 36 a4 s95 r180 ; uni 9 38 ; hp 160 q3 ; send 28 ; rev 24 34
+Synths | Robot Vowel | C3 | o1 pulse 1 70 a10 s95 r100 ; bp 650 q45 ; bp2 1100 q45 ; lfoc 2.5 16 ; drive 40
+Synths | Ring Fence | C4 | o1 sine 1 90 a3 d700 s40 r180 ; o2 sine 1.61 0 a3 d700 s60 r180 ; x12 90 ; send 28 ; rev 22 32
+Synths | Chip Arcade | C5 | o1 square 1 70 a1 s90 r30 ; vib 7 10
+Synths | Data Stream | C4 | o1 square 1 70 a1 d120 s30 r60 ; o2 sine 5.03 0 a1 d90 s20 r60 ; m12 50 ; send 24 ; del 72 50
+Synths | Rubber Chord | C4 | o1 tri 1 80 a4 d400 s40 r140 ; o2 saw 1.006 30 a4 d400 s30 r140 ; lp 1300 q20 e22 a2 d300 s15 r140 ; cho 50 ; send 40
+# Drums
+Drums | Synth Kick Round | C2 | o1 sine 1 100 a1 d380 s0 r120 ; pit 38 60
+Drums | Synth Kick Hard | C2 | o1 tri 1 100 a1 d300 s0 r90 ; pit 48 40 ; drive 60 ; lp 6000 q2
+Drums | Zap Tom | C3 | o1 sine 1 100 a1 d420 s0 r200 ; pit 19 160
+Drums | Noise Snare | C4 | o1 sine 1 70 a1 d110 s0 r80 ; o2 sine 1 80 a1 d180 s0 r120 n128 ; pit 7 40 ; hp 180 q2
+Drums | Metal Hat | C6 | o1 sine 1 0 a1 d60 s0 r40 ; o2 sine 1.41 60 a1 d60 s0 r40 ; o3 sine 3.73 0 a1 d60 s0 r40 ; m23 90 ; o4 sine 1 50 a1 d50 s0 r40 n128 ; hp 6500 q10
+Drums | Wood Tick | C5 | o1 sine 1 100 a1 d45 s0 r40 ; o2 sine 2.3 0 a1 d15 s0 r15 ; m12 50
+# Effects
+Effects | Riser Long | C4 | o1 saw 1 50 a3500 s100 r400 ; o2 sine 1 40 a3500 s100 r400 n120 ; lp 300 q25 e46 a4000 d10 s100 r500 ; uni 5 40 ; send 40 ; rev 34 45
+Effects | Falling Star | C6 | o1 sine 1 80 a2 d2200 s0 r900 ; o2 sine 2.01 0 a2 d1500 s0 r900 ; m12 40 ; pit 48 2400 ; send 50 ; del 96 55 ; rev 30 45
+Effects | Alarm Tower | C5 | o1 square 1 70 a5 s95 r80 ; lp 3500 q10 ; vib 1.4 400
+Effects | Wind Tunnel | C4 | o1 sine 1 100 a900 s90 r1200 n128 ; bp 700 q55 ; lfoc 0.17 24 ; send 30 ; rev 34 40
+Effects | Data Glitch | C4 | o1 square 1 60 a1 d500 s40 r80 ; o2 square 7.13 0 a1 s80 r80 ; m12 80 ; o3 sine 0.13 0 a1 s100 r80 ; m23 90 ; send 20 ; del 48 60
+Effects | Submarine Ping | C5 | o1 sine 1 100 a3 d700 s0 r600 ; send 80 ; del 192 60 ; rev 44 60
+
+[Smith]
+Bells | Frost Bell | C5 | pre 20 ; dec 4600 ; rel 5200 ; full 320 ; morph 500 ; seed 411 2207 ; rich 12 ; tone 4.8 ; dcy 0.7 0.3
+Bells | Bronze Plate | C4 | pre 10 ; dec 5600 ; rel 5600 ; full 420 ; morph 380 ; seed 87 5120 ; rich 11 ; tone 6.5 ; dcy 0.75 0.35
+Bells | Star Dust Bell | C6 | pre 30 ; dec 4200 ; rel 4800 ; full 260 ; morph 700 ; seed 1420 933 ; rich 13 ; uni 3 14 ; tone 4.4 ; dcy 0.65 0.4 ; rev 26 40
+Bells | Temple Bowl | C4 | pre 60 ; dec 7600 ; rel 7000 ; full 560 ; morph 300 ; seed 3301 71 ; rich 9 ; att 30 ; tone 7.7 ; dcy 0.8 0.3
+Bells | Broken Clock | C4 | pre 5 ; dec 3600 ; rel 3800 ; full 500 ; morph 900 ; seed 615 8080 ; rich 12 ; tone 5.9 ; dcy 0.6 0.35
+Bells | Cold Chime | C5 | pre 15 ; dec 5000 ; rel 5400 ; full 640 ; morph 250 ; seed 9001 17 ; rich 11 ; tone 5.3 ; dcy 0.7 0.35 ; del 144 40
+Keys | Dust Piano | C4 | pre 260 ; dec 3000 ; rel 1500 ; full -500 ; morph 120 ; seed 210 640 ; rich 6 ; tone 9.8 ; dcy 0.66 0.18
+Keys | Thin Ice Keys | C5 | pre 120 ; dec 2600 ; rel 1800 ; full -100 ; morph 300 ; seed 55 1701 ; rich 6 ; tone 8.1 ; dcy 0.62 0.25
+Keys | Copper Keys | C4 | pre 180 ; dec 2700 ; rel 1300 ; full 150 ; morph 220 ; seed 730 12 ; rich 6 ; tone 8.7 ; dcy 0.64 0.22
+Keys | Dream Piano | C4 | pre 300 ; dec 3800 ; rel 3200 ; full -400 ; morph 160 ; seed 1234 4321 ; rich 6 ; uni 3 12 ; tone 9.7 ; dcy 0.68 0.2 ; rev 30 40
+Keys | Hollow Rhodium | C4 | pre 90 ; dec 3200 ; rel 1400 ; full 380 ; morph 90 ; seed 62 905 ; rich 6 ; tone 10.5 ; dcy 0.7 0.12
+Keys | Glass Clav | C4 | pre 140 ; dec 1900 ; rel 700 ; full -250 ; morph 350 ; seed 2020 303 ; rich 6 ; tone 7 ; dcy 0.55 0.3
+Plucks | Silk String | C4 | pre 220 ; dec 2300 ; rel 1600 ; full -500 ; morph 140 ; seed 808 119 ; rich 6 ; tone 9 ; dcy 0.65 0.15
+Plucks | Marble Drop | C5 | pre 40 ; dec 1700 ; rel 1500 ; full 450 ; morph 420 ; seed 34 5005 ; rich 6 ; tone 8.4 ; dcy 0.6 0.3
+Plucks | Harp Wire | C4 | pre 160 ; dec 3300 ; rel 2800 ; full -450 ; morph 200 ; seed 777 1212 ; rich 6 ; tone 8.7 ; dcy 0.68 0.2 ; rev 22 30
+Plucks | Rust Pluck | C3 | pre 200 ; dec 1600 ; rel 900 ; full -350 ; morph 500 ; seed 4711 90 ; rich 7 ; tone 8.1 ; dcy 0.6 0.2
+Plucks | Pebble | C5 | pre 10 ; dec 900 ; rel 900 ; full 600 ; morph 330 ; seed 18 2600 ; rich 6 ; tone 9 ; dcy 0.55 0.3
+Plucks | Echo Koto | C4 | pre 190 ; dec 2400 ; rel 1700 ; full -500 ; morph 260 ; seed 3100 415 ; rich 6 ; tone 7.9 ; dcy 0.64 0.18 ; del 144 45
+Plucks | Mandolin Mist | C5 | pre 170 ; dec 1900 ; rel 1500 ; full -480 ; morph 240 ; seed 640 8 ; rich 6 ; uni 2 18 ; tone 7.7 ; dcy 0.6 0.2 ; rev 20 26
+Pads | Silver Choir | C4 | pre 350 ; dec 9000 ; rel 5200 ; full -450 ; morph 420 ; seed 1101 77 ; rich 6 ; uni 5 30 ; att 700 ; tone 9.2 ; dcy 0.6 0.5 ; rev 34 45
+Pads | Northern Air | C5 | pre 260 ; dec 9000 ; rel 5800 ; full 60 ; morph 520 ; seed 2222 3141 ; rich 6 ; uni 5 34 ; att 1100 ; tone 8.1 ; dcy 0.6 0.5 ; rev 40 55
+Pads | Soft Machine Hum | C3 | pre 420 ; dec 9500 ; rel 4800 ; full -500 ; morph 200 ; seed 5 1999 ; rich 6 ; uni 3 24 ; att 600 ; tone 10.1 ; dcy 0.6 0.5
+Pads | Crystal Drift | C5 | pre 60 ; dec 8600 ; rel 6200 ; full 420 ; morph 640 ; seed 7331 246 ; rich 7 ; uni 5 26 ; att 900 ; tone 8.1 ; dcy 0.62 0.45 ; rev 44 60
+Pads | Paper Lantern | C4 | pre 300 ; dec 9000 ; rel 4200 ; full -200 ; morph 340 ; seed 868 5309 ; rich 6 ; uni 4 28 ; att 450 ; tone 9.4 ; dcy 0.6 0.5 ; cut 170 40
+Pads | Underwater Light | C4 | pre 240 ; dec 9200 ; rel 5400 ; full 200 ; morph 720 ; seed 31 4242 ; rich 6 ; uni 5 38 ; att 1300 ; tone 9.3 ; dcy 0.6 0.5 ; cut 140 60 ; rev 36 50
+Strings | Glass Strings | C4 | pre 380 ; dec 9500 ; rel 2600 ; full -500 ; morph 160 ; seed 1500 26 ; rich 6 ; uni 5 26 ; att 260 ; tone 8.2 ; dcy 0.6 0.5 ; rev 24 34
+Strings | Bowed Metal | C4 | pre 200 ; dec 9500 ; rel 2800 ; full 100 ; morph 380 ; seed 404 7007 ; rich 6 ; uni 3 16 ; att 340 ; tone 8.1 ; dcy 0.6 0.5
+Strings | Thin Ensemble | C5 | pre 420 ; dec 9500 ; rel 2400 ; full -500 ; morph 80 ; seed 90 3600 ; rich 6 ; uni 7 34 ; att 200 ; tone 8 ; dcy 0.6 0.5 ; rev 22 32
+Bass | Iron Sub | C2 | pre 260 ; dec 4200 ; rel 900 ; full -500 ; morph 110 ; seed 12 600 ; rich 6 ; tone 10.7 ; dcy 0.66 0.2
+Bass | Gravel Bass | C2 | pre 380 ; dec 5200 ; rel 800 ; full -200 ; morph 480 ; seed 2718 281 ; rich 6 ; tone 9.7 ; dcy 0.62 0.3
+Bass | Hollow Log Bass | C2 | pre 80 ; dec 3000 ; rel 1000 ; full 250 ; morph 180 ; seed 47 11 ; rich 6 ; tone 11 ; dcy 0.68 0.15
+Bass | Steel Rope Bass | C2 | pre 240 ; dec 3600 ; rel 1000 ; full -480 ; morph 240 ; seed 640 1080 ; rich 6 ; tone 8.8 ; dcy 0.66 0.2
+Bass | Piston Bass | C2 | pre 320 ; dec 2400 ; rel 600 ; full -350 ; morph 600 ; seed 911 119 ; rich 6 ; tone 9.4 ; dcy 0.6 0.2 ; cut 150 90
+Leads | Plasma Line | C5 | pre 500 ; dec 9800 ; rel 1100 ; full -500 ; morph 260 ; seed 1984 2 ; rich 6 ; uni 3 20 ; att 8 ; tone 8.1 ; dcy 0.6 0.5 ; del 144 34
+Leads | Wire Voice | C5 | pre 400 ; dec 9800 ; rel 1200 ; full -300 ; morph 420 ; seed 611 1337 ; rich 6 ; uni 2 14 ; att 20 ; tone 8.4 ; dcy 0.6 0.5 ; rev 20 26
+Leads | Burnt Saw | C4 | pre 600 ; dec 9800 ; rel 900 ; full -600 ; morph 150 ; seed 0 73 ; rich 6 ; uni 5 30 ; att 4 ; tone 7.9 ; dcy 0.6 0.5
+Leads | Nasal Prism | C5 | pre 450 ; dec 9800 ; rel 1000 ; full -350 ; morph 800 ; seed 45 5678 ; rich 6 ; att 10 ; tone 8.2 ; dcy 0.6 0.5 ; cut 180 110
+Synths | Lattice Stab | C4 | pre 260 ; dec 1700 ; rel 1200 ; full -420 ; morph 350 ; seed 321 123 ; rich 7 ; uni 4 26 ; tone 7.9 ; dcy 0.6 0.25
+Synths | Vapour Chord | C4 | pre 300 ; dec 5200 ; rel 3600 ; full -300 ; morph 280 ; seed 8800 441 ; rich 7 ; uni 5 30 ; att 60 ; tone 9.2 ; dcy 0.62 0.3 ; rev 28 38
+Synths | Static Bloom | C4 | pre 500 ; dec 7000 ; rel 3800 ; full 0 ; morph 950 ; seed 6174 495 ; rich 9 ; uni 3 22 ; att 220 ; tone 7.8 ; dcy 0.6 0.4
+Synths | Magnet Sequence | C4 | pre 120 ; dec 1400 ; rel 1000 ; full 300 ; morph 500 ; seed 256 512 ; rich 7 ; tone 7.8 ; dcy 0.6 0.25 ; del 144 40
+Effects | Metal Rain | C6 | pre 5 ; dec 5200 ; rel 5200 ; full 750 ; morph 850 ; seed 3999 1 ; rich 14 ; uni 5 60 ; tone 5.3 ; dcy 0.65 0.45 ; rev 40 50 ; del 96 50
+Effects | Engine Room | C2 | pre 500 ; dec 9900 ; rel 3600 ; full 300 ; morph 700 ; seed 66 6006 ; rich 13 ; uni 5 60 ; att 700 ; tone 6.8 ; dcy 0.6 0.5
+Effects | Haunted Rail | C3 | pre 60 ; dec 9000 ; rel 6400 ; full 680 ; morph 560 ; seed 1313 7 ; rich 13 ; uni 5 44 ; att 1500 ; tone 6.5 ; dcy 0.65 0.5 ; rev 48 60
+
+[Lemon Sampler]
+# Keep the loaded sample; `Name = value` as in a parameter list.
+Shape | Soft start | Volume envelope = 1 ; Volume attack = 0.32 ; Volume decay = 0.3 ; Volume sustain = 1 ; Volume release = 0.3
+Shape | Slow swell | Volume envelope = 1 ; Volume attack = 0.62 ; Volume decay = 0.3 ; Volume sustain = 1 ; Volume release = 0.55
+Shape | Plucked short | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hold = 0.0015 ; Volume decay = 0.32 ; Volume sustain = 0 ; Volume release = 0.2
+Shape | Plucked long | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hold = 0.0015 ; Volume decay = 0.52 ; Volume sustain = 0 ; Volume release = 0.35
+Shape | Tight gate | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hold = 0.0015 ; Volume decay = 0.0015 ; Volume sustain = 1 ; Volume release = 0.05
+Shape | Long tail | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hold = 0.0015 ; Volume decay = 0.3 ; Volume sustain = 1 ; Volume release = 0.7
+Shape | Organ hold | Volume envelope = 1 ; Volume attack = 0.05 ; Volume hold = 0.0015 ; Volume decay = 0.0015 ; Volume sustain = 1 ; Volume release = 0.12
+Motion | Tremolo | Volume LFO amount = 0.6 ; Volume LFO speed = 0.55
+Motion | Vibrato | Pitch LFO amount = 0.52 ; Pitch LFO speed = 0.55
+Motion | Auto pan | Panning LFO amount = 0.9 ; Panning LFO speed = 0.45
+Tone | Dark | Filter frequency (modulation X) = 0.35
+Tone | Warm | Filter frequency (modulation X) = 0.55 ; Filter bandwidth (modulation Y) = 0.1
+Tone | Telephone | Filter type = 2 ; Filter frequency (modulation X) = 0.55 ; Filter bandwidth (modulation Y) = 0.3
+Tone | Resonant | Filter frequency (modulation X) = 0.45 ; Filter bandwidth (modulation Y) = 0.65
+Effects | Backwards | Reverse = 1
+Effects | Loud and proud | Normalize = 1 ; Boost = 0.4 ; Clipping = 1
+Effects | Ring metal | Ring modulation mix = 0.6 ; Ring modulation frequency = 0.7
+Effects | Small room | Reverb type = 0 ; Reverb amount = 0.25
+Effects | Large room | Reverb type = 1 ; Reverb amount = 0.6
+Effects | Wide | Stereo delay = 0.62
+Effects | Tape dive | Pogo effect = 0.3
+Effects | Rising start | Pogo effect = 0.7
+Effects | Fade in and out | Quick fade in = 0.3 ; Quick fade out = 0.3
+Loop | Smooth loop | Crossfade loop = 0.5
+Loop | Ping pong | Ping pong loop = 1
+Loop | Trim silence | Silence trimming threshold = 0.2 ; Remove DC offset = 1

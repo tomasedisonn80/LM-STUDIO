@@ -78,6 +78,7 @@ os-bridge.workspace = true
 os-vst3 = { workspace = true, optional = true }
 os-vst2 = { workspace = true, optional = true }
 os-paths.workspace = true
+os-library.workspace = true
 lemon-sampler = { path = "../../plugins/lemon-sampler", default-features = false, features = ["linked"] }
 lemon-parametric-eq-2 = { path = "../../plugins/lemon-parametric-eq-2", optional = true, default-features = false, features = ["linked"] }
 lemon-3x-osc = { path = "../../plugins/lemon-3x-osc", optional = true, default-features = false, features = ["linked"] }

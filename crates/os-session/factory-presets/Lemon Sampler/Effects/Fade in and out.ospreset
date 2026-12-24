@@ -1,0 +1,4 @@
+OSPRESET 1
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+Quick fade in = 0.3
+Quick fade out = 0.3
