@@ -40,7 +40,7 @@ impl<P: Planar> Own<P> {
     }
 }
 
-fn silent(left: &[f32], right: &[f32]) -> bool {
+pub(crate) fn silent(left: &[f32], right: &[f32]) -> bool {
     left.iter().chain(right).all(|v| v.abs() < 1e-6)
 }
 

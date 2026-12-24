@@ -42,6 +42,7 @@ pub mod keyboard_lights;
 pub mod level_meter;
 pub mod live;
 pub mod loudness;
+pub mod midi_synth;
 pub mod multiband_delay;
 pub mod notebook;
 mod page;
@@ -292,6 +293,14 @@ pub trait Sound: Send {
     fn follow_transport(&mut self, _transport: &Transport) {}
     /// A key pressed (its velocity from 0 to 1) or let go (`None`), for a [`Kind::MIDI_INPUT`].
     fn key(&mut self, _note: u8, _velocity: Option<f32>) {}
+    /// Any event of a [`Kind::MIDI_INPUT`].
+    fn event(&mut self, event: &NoteEvent<()>) {
+        match *event {
+            NoteEvent::NoteOn { note, velocity, .. } => self.key(note, Some(velocity)),
+            NoteEvent::NoteOff { note, .. } | NoteEvent::Choke { note, .. } => self.key(note, None),
+            _ => {}
+        }
+    }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
     fn process_aux(&mut self, left: &mut [f32], right: &mut [f32], aux_l: &mut [f32], aux_r: &mut [f32]) {
         self.process(left, right);
@@ -562,13 +571,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
         let mut done = 0;
         while done < frames {
             let event = if K::MIDI_INPUT == MidiConfig::None { None } else { ctx.next_event() };
-            let played = match event {
-                Some(NoteEvent::NoteOn { timing, note, velocity, .. }) => Some((timing, note, Some(velocity))),
-                Some(NoteEvent::NoteOff { timing, note, .. } | NoteEvent::Choke { timing, note, .. }) => Some((timing, note, None)),
-                Some(_) => continue,
-                None => None,
-            };
-            let to = played.map_or(frames, |(at, ..)| (at as usize).clamp(done, frames - 1));
+            let to = event.as_ref().map_or(frames, |e| (e.timing() as usize).clamp(done, frames - 1));
             if to > done {
                 let part = done..to;
                 let (l, r) = (&mut left[part.clone()], &mut right[part.clone()]);
@@ -594,8 +597,8 @@ impl<K: Kind> Plugin for SmallFx<K> {
                 }
                 done = to;
             }
-            if let Some((_, note, velocity)) = played {
-                dsp.key(note, velocity);
+            if let Some(event) = &event {
+                dsp.event(event);
             }
         }
         if let Some(live) = &mut live {
@@ -635,7 +638,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 61] = [
+    pub const SPECS: [&Spec; 62] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -697,6 +700,7 @@ pub(crate) mod tests {
         web_notebook::SPEC,
         visualizer::SPEC,
         keyboard_lights::SPEC,
+        midi_synth::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -781,6 +785,7 @@ pub(crate) mod tests {
             <web_notebook::LemonWebNotebook as ClapPlugin>::CLAP_ID,
             <visualizer::LemonVisualizer as ClapPlugin>::CLAP_ID,
             <keyboard_lights::LemonKeyboardLights as ClapPlugin>::CLAP_ID,
+            <midi_synth::LemonMidiSynth as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -841,6 +846,7 @@ pub(crate) mod tests {
             <web_notebook::LemonWebNotebook as Vst3Plugin>::VST3_CLASS_ID,
             <visualizer::LemonVisualizer as Vst3Plugin>::VST3_CLASS_ID,
             <keyboard_lights::LemonKeyboardLights as Vst3Plugin>::VST3_CLASS_ID,
+            <midi_synth::LemonMidiSynth as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

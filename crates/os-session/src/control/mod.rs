@@ -302,6 +302,7 @@ fn op_name(c: &Command) -> &'static str {
         Command::RemoveSlot { .. } => "remove_slot",
         Command::SetSlot { .. } => "set_slot",
         Command::SetSlotMainInput { .. } => "set_slot_main_input",
+        Command::SetSlotMidiInput { .. } => "set_slot_midi_input",
         Command::SetSlotAuxInput { .. } => "set_slot_aux_input",
         Command::SetSlotOutput { .. } => "set_slot_output",
         Command::AddPattern { .. } => "add_pattern",

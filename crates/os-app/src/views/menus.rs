@@ -564,9 +564,9 @@ pub fn label_of(menu: usize, item: &Item) -> std::borrow::Cow<'static, str> {
 }
 
 /// The key shown beside `item`: the browser's and the pickers' follow General ▸ Input ▸ Manage shortcuts
-/// (`crate::shortcuts::menu_key`).
+/// (`crate::shortcuts::menu_key`), and all of them the shortcut editor (`crate::keymap`).
 pub fn shortcut_now(item: &Item) -> &'static str {
-    crate::shortcuts::menu_key(item.label, item.shortcut)
+    crate::keymap::shown(crate::shortcuts::menu_key(item.label, item.shortcut), &[crate::keymap::Cat::Global])
 }
 
 /// `label_of` for the project as it is now: EDIT's entries name the step they act on, "Undo step seq edit" (spec:

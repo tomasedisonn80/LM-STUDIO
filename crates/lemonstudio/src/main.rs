@@ -1920,6 +1920,16 @@ fn attach_console() {
     }
 }
 
+/// Windows: the installer's shortcuts carry the same identity (docs/installers.md), so that the taskbar takes this
+/// window, the shortcut and a pin for one program.
+#[cfg(windows)]
+fn name_taskbar_button() {
+    let id = if os_session::version::NIGHTLY { "LemonStudio.LemonStudioNightly" } else { "LemonStudio.LemonStudio" };
+    let id: Vec<u16> = id.encode_utf16().chain([0]).collect();
+    // SAFETY: a terminated string, before any window exists.
+    unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+}
+
 /// Linux: the sound server lists Lemon Studio's audio streams by its name and icon, not as an "ALSA plug-in":
 /// PipeWire's ALSA plugin reads `PIPEWIRE_ALSA`, PulseAudio's `PULSE_PROP`. A value the user set is kept.
 #[cfg(target_os = "linux")]
@@ -1967,7 +1977,7 @@ pub fn run() {
             println!("Usage: lemonstudio [PROJECT]\n       lemonstudio --render PROJECT OUTPUT [OPTIONS]");
             #[cfg(feature = "rpc")]
             println!("       lemonstudio --control ADDRESS [PROJECT]\n       lemonstudio --serve ADDRESS [PROJECT]");
-            println!("       lemonstudio --make-library\n       lemonstudio --version\n\nRun lemonstudio --render --help for rendering options.");
+            println!("       lemonstudio --make-library\n       lemonstudio --check-install [--online] [PLUGIN...]\n       lemonstudio --version\n\nRun lemonstudio --render --help for rendering options.");
             return;
         }
         _ => {}
@@ -2032,6 +2042,28 @@ pub fn run() {
     if args.first().map(String::as_str) == Some("--render") {
         std::process::exit(render::cli(&args[1..]));
     }
+    // Whether this copy has all its parts (`install_check`), and what the Windows uninstaller asks for.
+    if args.first().map(String::as_str) == Some("--check-install") {
+        os_clap::set_main_thread();
+        std::process::exit(os_app::install_check::run(&args[1..]));
+    }
+    #[cfg(windows)]
+    if args.first().map(String::as_str) == Some("--forget-files") {
+        os_app::file_assoc::forget();
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(done) = match args.first().map(String::as_str) {
+        Some("--add-to-menu") => Some(os_app::desktop_entry::add_to_menu().map(|p| println!("{}", p.display()))),
+        Some("--remove-from-menu") => Some(os_app::desktop_entry::remove_from_menu()),
+        _ => None,
+    } {
+        if let Err(e) = done {
+            eprintln!("Lemon Studio: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.iter().any(|a| a == "--screenshot") {
         screenshot(&args);
         return;
@@ -2047,6 +2079,8 @@ pub fn run() {
     }
     // Run from source: Lemon Studio's own plugins are rebuilt and installed before the plugin scan looks for them.
     plugin_rebuild::run();
+    #[cfg(windows)]
+    name_taskbar_button();
     let path = args.first().map(std::path::PathBuf::from);
     let mut builder = EventLoop::<()>::with_user_event();
     #[cfg(target_os = "linux")]
@@ -2113,6 +2147,8 @@ pub fn run() {
     layout::restore(&mut app.state);
     // How the last update went, and the check for a newer build (release builds; `update`).
     app.update_startup();
+    #[cfg(target_os = "linux")]
+    app.offer_menu_entry();
     // MIDI devices (spec: ui/midi-settings.md §2): the enabled inputs play the selected channel; master sync goes out.
     splash::step(&splash, splash::MIDI, "Opening MIDI devices");
     app.state.session.midi = midi_in::MidiIn::open(&os_app::settings_file::store(), wake_ui);

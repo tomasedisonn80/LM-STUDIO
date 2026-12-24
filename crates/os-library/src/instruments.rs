@@ -437,6 +437,122 @@ fn choir(key: f32, _: f32, rng: &mut Rng) -> Tone {
     Tone { audio, hold: Some(hold) }
 }
 
+/// Instruments a General MIDI bank needs besides, for Lemon MIDI Synth. They are no files of the starter library.
+pub const MORE: &[Instrument] = &[
+    Instrument { folder: "Winds", name: "Brass", keys: (40, 88, 6), layers: &[0.45, 1.0], release: 0.18, play: brass },
+    Instrument { folder: "Winds", name: "Reed", keys: (40, 94, 6), layers: &[0.8], release: 0.14, play: reed },
+    Instrument { folder: "Winds", name: "Flute", keys: (55, 97, 6), layers: &[0.7], release: 0.16, play: flute },
+    Instrument { folder: "Synths", name: "Square Lead", keys: (36, 96, 6), layers: &[0.8], release: 0.1, play: square },
+    Instrument { folder: "Synths", name: "Saw Lead", keys: (36, 96, 6), layers: &[0.8], release: 0.1, play: sawtooth },
+    Instrument { folder: "Synths", name: "Warm Pad", keys: (36, 96, 6), layers: &[0.7], release: 0.9, play: pad },
+];
+
+/// The instrument that plays a General MIDI program (0 to 127): one of its kind, seldom the very one.
+pub fn for_program(program: u8) -> &'static Instrument {
+    let name = match program {
+        0..=3 => "Studio Piano",
+        4 => "Tine Electric Piano",
+        5 => "Reed Electric Piano",
+        6 | 7 | 15 | 25 | 104..=107 => "Steel Guitar",
+        8..=10 | 14 | 112 => "Music Box",
+        11 | 98 => "Vibraphone",
+        12 | 13 | 45 | 47 | 108 | 113..=118 => "Marimba",
+        16..=20 => "Drawbar Organ",
+        21..=23 | 64..=71 | 109 | 111 => "Reed",
+        24 | 26..=28 | 46 => "Nylon Guitar",
+        29..=31 | 81 | 84 | 86 | 87 => "Saw Lead",
+        32 | 43 => "Upright Bass",
+        33 | 35..=37 => "Finger Bass",
+        34 => "Pick Bass",
+        38 | 39 => "Analog Bass",
+        52..=54 | 85 | 91 => "Choir",
+        55..=63 => "Brass",
+        72..=79 | 82 | 83 | 121..=123 => "Flute",
+        80 => "Square Lead",
+        88..=90 | 92..=97 | 99..=103 | 119.. => "Warm Pad",
+        _ => "String Ensemble",
+    };
+    INSTRUMENTS.iter().chain(MORE).find(|i| i.name == name).expect("a named instrument")
+}
+
+/// A held tone of harmonics, `level` giving each one's (counted from 1), with `shake` cents of vibrato that comes in
+/// late and `air` of breath.
+fn held(key: f32, rise: f32, shake: f32, air: f32, rng: &mut Rng, level: impl Fn(f32, f32) -> f32) -> Tone {
+    let (f, n) = whole_cycles(hz(key), 1.0);
+    let start = frames(0.6);
+    let bars: Vec<(f32, f32)> = (1..=40).map(|h| h as f32).filter(|h| f * h < 13000.0).map(|h| (h, level(h, f))).filter(|b| b.1 > 1e-4).collect();
+    // The loop holds a whole number of turns of the vibrato.
+    let turns = (5.0 * n as f32 / SR).round().max(1.0);
+    let depth = f * (2f32.powf(shake / 1200.0) - 1.0) / (TAU * turns * SR / n as f32);
+    let mut breath = Svf::new((f * 3.0).min(7000.0), 0.8);
+    let x = (0..start + n + 64)
+        .map(|i| {
+            let t = (i as f32 - start as f32) / SR;
+            let bend = depth * (TAU * turns * (i as f32 - start as f32) / n as f32).sin() * attack(i, 0.5);
+            // High harmonics speak a little after the low ones, as in a blown pipe.
+            let y: f32 = bars.iter().map(|&(h, l)| l * attack(i, rise * (0.6 + 0.05 * h)) * (TAU * ((t * f * h).fract() + h * bend)).sin()).sum();
+            y * 0.4 + air * breath.band(rng.bi()) * attack(i, 0.5 * rise)
+        })
+        .collect();
+    let mut audio = Audio::mono(x);
+    audio.cross_loop(start, start + n, frames(0.2));
+    Tone { audio, hold: Some([start, start + n]) }
+}
+
+fn brass(key: f32, hard: f32, rng: &mut Rng) -> Tone {
+    held(key, 0.06, 6.0, 0.01, rng, |h, f| (1.0 / h.powf(0.7)) * (-(f * h) / (900.0 + 2600.0 * hard)).exp())
+}
+
+fn reed(key: f32, _: f32, rng: &mut Rng) -> Tone {
+    held(key, 0.035, 8.0, 0.02, rng, |h, f| (if h as i32 % 2 == 1 { 1.0 } else { 0.45 }) / h * (1.0 + 1.2 * (-((f * h - 1300.0) / 600.0).powi(2)).exp()))
+}
+
+fn flute(key: f32, _: f32, rng: &mut Rng) -> Tone {
+    held(key, 0.06, 10.0, 0.08, rng, |h, _| [1.0, 0.35, 0.12, 0.04, 0.015].get(h as usize - 1).copied().unwrap_or(0.0))
+}
+
+fn square(key: f32, _: f32, rng: &mut Rng) -> Tone {
+    held(key, 0.004, 0.0, 0.0, rng, |h, _| if h as i32 % 2 == 1 { 1.0 / h } else { 0.0 })
+}
+
+fn sawtooth(key: f32, _: f32, rng: &mut Rng) -> Tone {
+    held(key, 0.004, 4.0, 0.0, rng, |h, f| 1.0 / h * (-(f * h) / 9000.0).exp())
+}
+
+fn pad(key: f32, _: f32, rng: &mut Rng) -> Tone {
+    let one = held(key, 0.35, 9.0, 0.0, rng, |h, f| 1.0 / h.powf(1.2) * (-(f * h) / 2500.0).exp());
+    let hold = one.hold;
+    let mut audio = one.audio;
+    // The other side a quarter of a turn behind makes it wide.
+    let late = frames(0.004);
+    audio.r = (0..audio.l.len()).map(|i| if i >= late { audio.l[i - late] } else { 0.0 }).collect();
+    if let Some([a, b]) = hold {
+        audio.cross_loop(a, b, frames(0.2));
+    }
+    Tone { audio, hold }
+}
+
+/// A drum kit as a SoundFont, General MIDI's drums on keys 35 to 81.
+pub fn drum_kit() -> Vec<u8> {
+    const KEYS: [&str; 47] = [
+        "Kick Acoustic", "Kick Studio", "Rim Click", "Snare Studio", "Clap Classic", "Snare Tight", "Tom Floor", "Hat Closed", "Tom Floor", "Hat Pedal", "Tom Low",
+        "Open Hat", "Tom Mid", "Tom Mid", "Crash Bright", "Tom High", "Ride", "China", "Ride Bell", "Tambourine", "Splash", "Cowbell", "Crash Dark", "Shaker Long",
+        "Ride Dark", "Bongo High", "Bongo Low", "Conga Slap", "Conga High", "Conga Low", "Tom Machine High", "Tom Machine Low", "Agogo High", "Agogo Low", "Cabasa", "Maraca",
+        "Blip", "Blip", "Shaker Short", "Shaker", "Clave", "Wood Block High", "Wood Block Low", "Conga Slap", "Conga Low", "Triangle Muted", "Triangle",
+    ];
+    let zones: Vec<Zone> = KEYS
+        .iter()
+        .zip(35u8..)
+        .map(|(name, key)| {
+            let mut audio = crate::drums::render(crate::drums::shot(name).expect("a named drum"));
+            audio.gain(0.6);
+            Zone { keys: [key; 2], velocities: [0, 127], root: key, tone: Tone { audio, hold: None } }
+        })
+        .collect();
+    // A drum rings out whatever the key does.
+    soundfont("Drums", &zones, 4.0)
+}
+
 fn chunk(out: &mut Vec<u8>, id: &[u8; 4], body: &[u8]) {
     out.extend(id);
     out.extend((body.len() as u32).to_le_bytes());
@@ -558,10 +674,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_program_has_an_instrument_and_the_drums_their_keys() {
+        (0..128).for_each(|p| assert!(!for_program(p).name.is_empty()));
+        assert_eq!((for_program(0).name, for_program(48).name, for_program(127).name), ("Studio Piano", "String Ensemble", "Warm Pad"));
+        assert!(drum_kit().len() > 1_000_000);
+    }
+
     /// Every instrument sounds, at its pitch, evenly over its keys, and its loops close.
     #[test]
     fn instruments_are_in_tune_and_even() {
-        for i in INSTRUMENTS {
+        for i in INSTRUMENTS.iter().chain(MORE) {
             for z in i.zones() {
                 let a = &z.tone.audio;
                 assert!(a.l.iter().chain(&a.r).all(|x| x.is_finite() && x.abs() <= 1.0), "{} {}", i.name, z.root);

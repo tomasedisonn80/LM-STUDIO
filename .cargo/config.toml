@@ -2,3 +2,8 @@
 # cpal's name); without this its build downloads the whole SDK from Steinberg.
 [env]
 CPAL_ASIO_DIR = { value = "crates/os-app/asiosdk", relative = true }
+
+# Windows: the C and C++ runtimes go into the program, its bridge and its plugins. A Windows without Microsoft's Visual C++
+# redistributable has no VCRUNTIME140.dll or MSVCP140.dll, and nothing that needs them starts there.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

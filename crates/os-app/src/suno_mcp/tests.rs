@@ -63,6 +63,8 @@ fn receive(listener: &TcpListener) -> (TcpStream, HttpRequest) {
             Err(error) => panic!("test connection: {error}"),
         }
     };
+    // Windows hands on the listener's mode.
+    stream.set_nonblocking(false).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut line = String::new();

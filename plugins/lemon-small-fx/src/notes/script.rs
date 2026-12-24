@@ -8,6 +8,7 @@
 //! The script runs in an interpreter on its own thread. A block's notes and ticks go there together, and the audio
 //! thread waits for the answer a little; one that comes too late plays in a later block.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use os_engine::effects::knob::{knob, Knob, PERCENT};
@@ -23,7 +24,7 @@ const INPUTS: usize = 32;
 /// Ticks of a beat, as the project's clock counts them.
 const PPQ: f64 = 96.0;
 /// The script of a new instance.
-const FIRST: &str = include_str!("bypass.py");
+static FIRST: LazyLock<&str> = LazyLock::new(|| include_str!("bypass.py").split_once("\n\n").map_or("", |(_, script)| script));
 
 const fn slot(id: &'static str, name: &'static str, start: i32) -> Knob {
     knob(id, name, "", (0, 1000), start, PERCENT)
@@ -95,7 +96,7 @@ super::tool!(LemonNoteScript, NoteScriptKind, "lemon-note-script", b"LemonStudio
         Part::Tab, Part::Own("PYTHON", 640.0, 296.0, &[
             Control::TextLines { id: "text", rect: Rect::new(8.0, 8.0, 624.0, 236.0), show: |raw| Kept::of(raw).text, edit: typed },
             Control::Button { id: "compile", rect: Rect::new(8.0, 252.0, 92.0, 22.0), caption: "COMPILE", help: "Run this script", on: |raw| { let k = Kept::of(raw); k.text != k.runs }, act: compile },
-            Control::Button { id: "example", rect: Rect::new(106.0, 252.0, 92.0, 22.0), caption: "EXAMPLE", help: "Start again from the example", on: |_| false, act: |raw, _| Some(typed(raw, FIRST)) },
+            Control::Button { id: "example", rect: Rect::new(106.0, 252.0, 92.0, 22.0), caption: "EXAMPLE", help: "Start again from the example", on: |_| false, act: |raw, _| Some(typed(raw, &FIRST)) },
             Control::File { id: "file", x0: 206.0, y0: 252.0, x1: 632.0, y1: 274.0, show: |_| (String::new(), "Opens a .py file in place of this script".into()), edit: open },
         ]),
         Part::Tab, Part::Own("WHAT THE SCRIPT PRINTED", 640.0, 296.0, &[
@@ -188,7 +189,7 @@ fn blank() -> Vec<u8> {
     let inputs = vec![Input { name: "Transpose".into(), kind: 1, start: 0.0, low: -24.0, high: 24.0, options: Vec::new() }];
     let about = "Passes notes on, some keys higher or lower.".into();
     let settings: Vec<u8> = std::iter::once(1).chain(KNOBS.iter().map(|k| k.start)).flat_map(i32::to_le_bytes).collect();
-    Kept { text: FIRST.into(), runs: FIRST.into(), about, inputs, log: String::new() }.written(&settings)
+    Kept { text: FIRST.to_string(), runs: FIRST.to_string(), about, inputs, log: String::new() }.written(&settings)
 }
 
 fn typed(raw: &[u8], text: &str) -> Vec<u8> {
@@ -664,7 +665,7 @@ mod tests {
 
     #[test]
     fn the_example_is_ready_and_passes_notes() {
-        let (raw, k) = compiled(FIRST);
+        let (raw, k) = compiled(&FIRST);
         assert_eq!(raw, Kept { log: "Compiled".into(), ..Kept::of(&blank()) }.written(&blank()), "{}", k.log);
         let mut t = playing(&raw);
         t.values[0] = 750;
@@ -717,7 +718,7 @@ mod tests {
     fn errors_are_shown_and_the_last_script_plays_on() {
         let (raw, k) = compiled("def onTick(:\n    pass\n");
         assert!(k.log.contains("SyntaxError"), "{}", k.log);
-        assert_eq!(k.runs, FIRST);
+        assert_eq!(k.runs, *FIRST);
         let (_, k) = compiled("def onTriggerVoice(v):\n    v.nothing()\n");
         assert!(k.log.contains("nothing"), "{}", k.log);
         let mut t = playing(&raw);

@@ -2689,7 +2689,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         }
         // (shift / ctrl +) 0..9: mute / solo channels 1..10 when the typing keyboard does not take the digits (§10); it
         // takes the plain ones only, so Ctrl + a digit solos with it on too.
-        Key::Character(c) if !alt && (ctrl || !app.typing_on()) && c.len() == 1 && c.chars().all(|d| d.is_ascii_digit()) => {
+        Key::Character(c) if !alt && (ctrl || app.letters_free()) && c.len() == 1 && c.chars().all(|d| d.is_ascii_digit()) => {
             let d = c.parse::<usize>().unwrap_or(0);
             let r = if d == 0 { 9 } else { d - 1 };
             let s = &mut app.state;

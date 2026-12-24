@@ -10,7 +10,8 @@
   registry value is there, and a newer .msi removes the older one only after installing (MajorUpgrade after
   InstallExecute), so no upgrade deletes a shortcut and with it a pin.
 
-  Defines (build.sh): Channel (stable or nightly), Version (the program's), MsiVersion (Version as an MSI version),
+  Defines (build.sh): Channel (stable, nightly or beta: a beta is Lemon Studio, installed over it and replaced by the
+  next release, but doesn't update itself), Version (the program's), MsiVersion (Version as an MSI version),
   ProgramFile, Plugins (a folder holding VST3 and CLAP), Probe (one of the CLAP plugins' file names), Art
   (art/<channel>), Icon.
 
@@ -39,6 +40,7 @@
     <?define StartGuid = "6A57A2BE-D051-4916-AFB6-DF7DC1B939FA" ?>
     <?define DesktopGuid = "95FB165E-97DE-4C70-92F9-8DFE15DBE1FE" ?>
     <?define PluginsRecordGuid = "AE8980C5-63FD-432B-A8B6-77CB26CAE1DD" ?>
+    <?define FilesGuid = "6EDE8F8C-B10B-4A23-9879-C193714928CC" ?>
   <?endif?>
   <?define RecordKey = "Software\Lemon Studio\Install\$(Record)" ?>
   <!-- Where the plugins are, shared by Lemon Studio and its nightly like the plugins themselves. -->
@@ -49,7 +51,7 @@
            Scope="perUser" Language="1033" Compressed="yes">
     <SummaryInformation Description="$(Name) $(Version)" />
     <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
-                  DowngradeErrorMessage="A newer [ProductName] is installed already. It updates itself: open it, and choose Check for updates in the Help menu." />
+                  DowngradeErrorMessage="A newer [ProductName] is installed already." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="Program.ico" SourceFile="$(Icon)" />
@@ -136,6 +138,8 @@
         <RegistryKey Root="HKCU" Key="$(RecordKey)">
           <RegistryValue Name="Path" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes" />
           <RegistryValue Name="Layout" Value="1" Type="integer" />
+          <!-- Its entry in Add and Remove Programs, which the updater gives the new version (tools/updater/src/registry.rs). -->
+          <RegistryValue Name="Product" Value="[ProductCode]" Type="string" />
         </RegistryKey>
       </Component>
       <Component Id="StartShortcut" Directory="ProgramMenuFolder" Guid="$(StartGuid)" NeverOverwrite="yes">
@@ -144,6 +148,22 @@
         </Shortcut>
         <RegistryValue Root="HKCU" Key="$(RecordKey)" Name="StartShortcut" Value="1" Type="integer" KeyPath="yes" />
       </Component>
+      <?if $(Channel) != "nightly" ?>
+      <!-- Project files, as the program's own setting writes them (crates/os-app/src/file_assoc.rs): .lemon files open
+           with Lemon Studio, and .flp files offer it under Open with. Whatever opens .flp files stays: taking them over
+           is that setting's to do. Lemon Studio only: a nightly leaves the files alone. -->
+      <Component Id="Files" Directory="INSTALLFOLDER" Guid="$(FilesGuid)">
+        <RegistryKey Root="HKCU" Key="Software\Classes\LemonStudio.Project">
+          <RegistryValue Value="Lemon Studio project" Type="string" KeyPath="yes" />
+          <RegistryValue Key="DefaultIcon" Value="&quot;[#Program]&quot;,0" Type="string" />
+          <RegistryValue Key="shell\open" Name="FriendlyAppName" Value="Lemon Studio" Type="string" />
+          <RegistryValue Key="shell\open\command" Value="&quot;[#Program]&quot; &quot;%1&quot;" Type="string" />
+        </RegistryKey>
+        <RegistryValue Root="HKCU" Key="Software\Classes\.lemon" Value="LemonStudio.Project" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.lemon\OpenWithProgids" Name="LemonStudio.Project" Value="" Type="string" />
+        <RegistryValue Root="HKCU" Key="Software\Classes\.flp\OpenWithProgids" Name="LemonStudio.Project" Value="" Type="string" />
+      </Component>
+      <?endif?>
     </Feature>
 
     <Feature Id="Desktop" Title="Desktop shortcut">
@@ -174,6 +194,13 @@
         </RegistryKey>
       </Component>
     </Feature>
+
+    <!-- Uninstalling (not replacing by a newer version): .flp files that open with this program go back to what opened
+         them before, which only the program knows. -->
+    <CustomAction Id="ForgetFiles" FileRef="Program" ExeCommand="--forget-files" Execute="immediate" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ForgetFiles" Before="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
 
     <Property Id="WixShellExecTarget" Value="[#Program]" />
     <CustomAction Id="LaunchApp" DllEntry="WixShellExec" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" Impersonate="yes" Return="ignore" />

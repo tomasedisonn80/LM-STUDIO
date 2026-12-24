@@ -431,6 +431,10 @@ pub const ALIGN_TICK_LENGTHS: Check = Check { key: "align_tick_lengths", label: 
 pub const MIX_IN_SWITCH: Check = Check { key: "mix_in_buffer_switch", label: "Mix at buffer boundaries", default: false };
 pub const TRIPLE_BUFFER: Check = Check { key: "triple_buffer", label: "Triple buffer", default: false };
 
+/// The shortcut editor's Shift key options (`keymap_ui` in the app, not on a settings page).
+pub const DIFFERENTIATE_SHIFT: Check = Check { key: "shortcut_differentiate_shift", label: "Differentiate left and right Shift keys", default: true };
+pub const IGNORE_SHIFT_SIDE: Check = Check { key: "shortcut_ignore_shift_side", label: "Ignore Shift key side in conflict detection", default: true };
+
 /// Audio ▸ Input / output: FL's "Safe overloads". The mixing thread gives up its high priority while it cannot keep up,
 /// so that the windows still answer.
 pub const SAFE_OVERLOADS: Check = Check { key: "safe_overloads", label: "Avoid dropouts under load", default: true };

@@ -219,6 +219,7 @@ pub enum MCmd {
     SlotSidechain(u8, usize),
     /// Main input ▸ for a wrapped effect. Zero keeps the effect track's input.
     SlotMainInput(u8, usize),
+    SlotMidiInput(u8, Option<u8>),
     SlotAuxInput(u8, u8, usize),
     SlotOutput(u8, u8, Option<u16>),
     /// A track's audio input and output as stored (-1: none), its record source and its monitor mode (spec:
@@ -1667,6 +1668,9 @@ pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
         let main = slot_input_items(s, slot, 0, "Own track", |port| MCmd::SlotMainInput(slot, port));
         items.push(PItem::sub("Main input", main));
     }
+    if crate::project_plugins::slot_accepts_midi_port(&s.session.project, &s.session.plugins, s.selected_mixer, slot) {
+        items.push(PItem::sub("MIDI input port", midi_port_items(s, slot)));
+    }
     for (bus, name) in s.session.plugins.extra_input_names(key).into_iter().enumerate().take(os_engine::MAX_HOSTED_AUX_INPUTS).skip(1) {
         if let Some(name) = name {
             let bus = bus + 1;
@@ -1746,6 +1750,18 @@ fn slot_output_items(s: &State, slot: u8, bus: u8) -> Vec<PItem> {
 /// Sidechain input ▸: "None" and the current track's inputs by name, the slot's choice marked.
 fn sidechain_items(s: &State, slot: u8) -> Vec<PItem> {
     slot_input_items(s, slot, 1, "None", |port| MCmd::SlotSidechain(slot, port))
+}
+
+/// MIDI input port ▸: "None" and the project's 256 virtual ports, sixteen to a menu, the slot's one marked.
+fn midi_port_items(s: &State, slot: u8) -> Vec<PItem> {
+    let now = track(&s.session, s.selected_mixer).and_then(|m| m.slots.get(usize::from(slot))?.as_ref()).and_then(crate::effect_ports::midi_port);
+    let item = |port: u8| PItem::new(format!("Port {port}"), Cmd::Mixer(MCmd::SlotMidiInput(slot, Some(port)))).mark(Mark::Radio(now == Some(port)));
+    let mut items = vec![PItem::new("None", Cmd::Mixer(MCmd::SlotMidiInput(slot, None))).mark(Mark::Radio(now.is_none()))];
+    items.extend((0..16u8).map(|k| {
+        let first = 16 * k;
+        PItem::sub(format!("{first} to {}", first + 15), (first..=first + 15).map(item).collect()).mark(Mark::Radio(now.is_some_and(|p| p / 16 == k)))
+    }));
+    items
 }
 
 fn slot_input_items(s: &State, slot: u8, bus: usize, default: &'static str, command: impl Fn(usize) -> MCmd) -> Vec<PItem> {
@@ -2321,6 +2337,11 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             track_ids(s);
             let c = id_of(s, s.selected_mixer).map(|track| Command::SetSlotMainInput { track, slot, port: port as u32 });
             c.and_then(|c| apply(s, "Main input", vec![c]))
+        }
+        MCmd::SlotMidiInput(slot, port) => {
+            track_ids(s);
+            let c = id_of(s, s.selected_mixer).map(|track| Command::SetSlotMidiInput { track, slot, port });
+            c.and_then(|c| apply(s, "MIDI input port", vec![c]))
         }
         MCmd::SlotAuxInput(slot, bus, port) => {
             track_ids(s);
@@ -3596,6 +3617,14 @@ mod tests {
         assert_eq!(wrapper::decode(&state(&a)), Some(plugin));
         assert_eq!(labels(&a)[2].1, true);
         assert_eq!(crate::effect_ports::slot_ports(&a.state.session.project, 1, 0), (0, 2));
+
+        // Its MIDI port is the wrapper's.
+        assert_eq!(run(&mut a, MCmd::SlotMidiInput(0, Some(18))), None);
+        assert_eq!(wrapper::midi_ports(&state(&a)).unwrap().input, Some(18));
+        assert_eq!(wrapper::input_ports(&state(&a)), [0, 2]);
+        let ports = midi_port_items(&a.state, 0);
+        assert!(ports[2].mark == Mark::Radio(true) && ports[2].children[2].mark == Mark::Radio(true) && ports[0].mark == Mark::Radio(false));
+        assert_eq!(run(&mut a, MCmd::SlotMidiInput(0, None)), None);
 
         let main_menu = |a: &App| slot_menu(a, 0, 0.0, 0.0).items.into_iter().find(|item| item.label == "Main input").unwrap().children;
         let choices = main_menu(&a);

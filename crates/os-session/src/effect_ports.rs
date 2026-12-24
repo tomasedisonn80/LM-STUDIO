@@ -87,8 +87,11 @@ fn sidechain_reader(file: &str) -> Option<fn(&[u8]) -> usize> {
     readers.into_iter().find(|(name, _)| name.eq_ignore_ascii_case(file)).map(|(_, read)| read)
 }
 
-/// The virtual MIDI port the effect of a slot listens to.
-fn midi_port(slot: &os_model::SlotPlugin) -> Option<u8> {
+/// The virtual MIDI port the effect of a slot listens to: a wrapped plugin's is its wrapper's MIDI input port.
+pub fn midi_port(slot: &os_model::SlotPlugin) -> Option<u8> {
+    if slot.name == WRAPPER {
+        return wrapper::midi_ports(&slot.state)?.input;
+    }
     slot.name.eq_ignore_ascii_case(PITCHER_FILE_NAME).then(|| lemon_signature_fx::tuner::midi_port(&slot.state)).flatten()
 }
 

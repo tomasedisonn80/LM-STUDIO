@@ -15,7 +15,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-use os_bridge::arch::{self, Cpu};
+use os_bridge::arch;
+pub use os_bridge::arch::Cpu;
 use os_bridge::Program;
 use os_host::{Descriptor, Format};
 

@@ -1,5 +1,7 @@
 # The instruments and effects of FL Studio's All Plugins Edition: kind | name | the names a project file may store.
 # Source: https://www.image-line.com/fl-studio/compare-editions and the plugin pages of the online manual.
+# A fourth part names the Lemon plugin that does the same work where projects' own slots are not opened with it: mostly
+# because no public source says how FL Studio saves that plugin's settings.
 # The stored names are the plugins' own names; ones no real project has confirmed yet may need another spelling here.
 instrument | Channel Sampler | *sampler
 instrument | 3x Osc | 3x Osc
@@ -61,52 +63,52 @@ effect | Fruity Peak Controller | Fruity Peak Controller
 effect | Fruity Formula Controller | Fruity Formula Controller
 effect | Patcher | Patcher
 effect | Control Surface | Control Surface
-effect | Pressure | Pressure
-effect | Emphasis | Emphasis
-effect | Emphasizer | Emphasizer
+effect | Pressure | Pressure | Lemon Master Compressor
+effect | Emphasis | Emphasis | Lemon Loudness
+effect | Emphasizer | Emphasizer | Lemon Quick Loudness
 effect | Fruity Compressor | Fruity Compressor
 effect | Fruity Multiband Compressor | Fruity Multiband Compressor
-effect | Fruity Squeeze | Fruity Squeeze
+effect | Fruity Squeeze | Fruity Squeeze | Lemon Squeeze
 effect | Soundgoodizer | Soundgoodizer
-effect | Low Lifter | Low Lifter
-effect | Transmitter | Transmitter
-effect | PitchHiker | PitchHiker
+effect | Low Lifter | Low Lifter | Lemon Bass Harmonics
+effect | Transmitter | Transmitter | Lemon Transient Splitter
+effect | PitchHiker | PitchHiker | Lemon Voice Tuner
 effect | Pitcher | Pitcher
-effect | Pitch Shifter | Pitch Shifter
+effect | Pitch Shifter | Pitch Shifter | Lemon Pitch Shifter
 effect | Frequency Shifter | Frequency Shifter
 effect | Gross Beat | Gross Beat
 effect | Transporter | Transporter
-effect | Fruity Scratcher | Fruity Scratcher
+effect | Fruity Scratcher | Fruity Scratcher | Lemon Turntable
 effect | LuxeVerb | LuxeVerb
-effect | Fruity Convolver | Fruity Convolver
+effect | Fruity Convolver | Fruity Convolver | Lemon Convolver
 effect | Fruity Delay 2 | Fruity Delay 2
 effect | Fruity Delay Bank | Fruity Delay Bank
-effect | Multiband Delay | Multiband Delay
+effect | Multiband Delay | Multiband Delay | Lemon Multiband Delay
 effect | Vintage Chorus | Vintage Chorus
 effect | Vintage Phaser | Vintage Phaser
 effect | Hyper Chorus | Hyper Chorus
 effect | Fruity Flangus | Fruity Flangus
 effect | Fruity PanOMatic | Fruity PanOMatic
-effect | Fruity Spreader | Fruity Spreader
+effect | Fruity Spreader | Fruity Spreader;Spreader
 effect | Distructor | Distructor
 effect | Hardcore | Hardcore
 effect | Effector | Effector
 effect | Fruity Blood Overdrive | Fruity Blood Overdrive
 effect | Fruity WaveShaper | Fruity WaveShaper
-effect | EQUO | EQUO
+effect | EQUO | EQUO | Lemon Morph EQ
 effect | Fruity Parametric EQ | Fruity Parametric EQ
-effect | Frequency Splitter | Frequency Splitter
+effect | Frequency Splitter | Frequency Splitter | Lemon Band Splitter
 effect | Fruity Send | Fruity Send
 effect | Fruity Vocoder | Fruity Vocoder
-effect | Fruity X-Y Controller | Fruity X-Y Controller
-effect | Fruity X-Y-Z Controller | Fruity X-Y-Z Controller
-effect | VFX Color Mapper | VFX Color Mapper
-effect | VFX Envelope | VFX Envelope
-effect | VFX Level Scaler | VFX Level Scaler
-effect | VFX Keyboard Splitter | VFX Keyboard Splitter
-effect | VFX Key Mapper | VFX Key Mapper
-effect | VFX Sequencer | VFX Sequencer
-effect | VFX Script | VFX Script
+effect | Fruity X-Y Controller | Fruity X-Y Controller | Lemon XY Controller
+effect | Fruity X-Y-Z Controller | Fruity X-Y-Z Controller | Lemon XYZ Controller
+effect | VFX Color Mapper | VFX Color Mapper | Lemon Color Mapper
+effect | VFX Envelope | VFX Envelope | Lemon Note Envelope
+effect | VFX Level Scaler | VFX Level Scaler | Lemon Level Scaler
+effect | VFX Keyboard Splitter | VFX Keyboard Splitter | Lemon Keyboard Splitter
+effect | VFX Key Mapper | VFX Key Mapper | Lemon Key Mapper
+effect | VFX Sequencer | VFX Sequencer | Lemon Note Sequencer
+effect | VFX Script | VFX Script | Lemon Note Script
 effect | Tuner | Tuner
 effect | Fruity LSD | Fruity LSD
 effect | Fruity NoteBook | Fruity NoteBook
@@ -114,11 +116,11 @@ effect | Fruity NoteBook 2 | Fruity NoteBook 2
 effect | Fruity HTML NoteBook | Fruity HTML NoteBook
 effect | Razer Chroma | Razer Chroma
 audio tool | Edison | Edison
-audio tool | Newtone | Newtone
-audio tool | NewTime | NewTime
+audio tool | Newtone | Newtone | Tesla
+audio tool | NewTime | NewTime | Tesla
 visual tool | Wave Candy | Wave Candy
-visual tool | ZGameEditor Visualizer | ZGameEditor Visualizer
+visual tool | ZGameEditor Visualizer | ZGameEditor Visualizer | Lemon Visualizer
 visual tool | Fruity Video Player | Fruity Video Player
 visual tool | Fruity Big Clock | Fruity Big Clock
-visual tool | Fruity dB Meter | Fruity dB Meter
-visual tool | Spectroman | Spectroman
+visual tool | Fruity dB Meter | Fruity dB Meter | Lemon Level Meter
+visual tool | Spectroman | Spectroman;Fruity Spectroman

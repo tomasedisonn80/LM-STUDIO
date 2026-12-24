@@ -2810,10 +2810,12 @@ dependencies = [
 name = "lemon-small-fx"
 version = "0.0.1"
 dependencies = [
+ "lemon-soundfont",
  "nih_plug",
  "os-dsp",
  "os-engine",
  "os-hostlink",
+ "os-library",
  "os-plugkit",
  "os-script",
  "os-theme",
@@ -6838,6 +6840,7 @@ dependencies = [
  "sha2 0.10.9",
  "ureq",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]

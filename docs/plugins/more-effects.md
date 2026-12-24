@@ -32,6 +32,7 @@ sound: the controls and what they do are the manual's, and the curves and times 
 | Lemon Spectrum | Fruity Spectroman | Yes | Reading a frequency under the mouse. |
 | Lemon Visualizer | ZGameEditor Visualizer | No | ZGameEditor's own scenes, layers and add-ons. |
 | Lemon Keyboard Lights | Razer Chroma | Yes | Not tried on a real device. |
+| Lemon MIDI Synth | Fruity LSD | No | DLS banks: it opens SoundFonts (.sf2) instead. |
 | Lemon Turntable | Fruity Scratcher | No | Timecode vinyl and CDs. |
 
 "No" means that no public source gives the layout FL saves the effect in. Such a slot keeps its bytes when a project is
@@ -59,3 +60,7 @@ opened and saved, and passes the sound through.
   *Export video...*.
 - **Lemon Keyboard Lights** talks to Razer Synapse on the same computer, through Razer's public web interface. The keyboard
   gets a light for each key; the other devices get one color each. Without Synapse the editor shows a preview.
+- **Lemon MIDI Synth** plays the notes of a virtual MIDI port. Open the slot's menu, *MIDI input port*, pick the port, and
+  set a Lemon MIDI Out channel to the same one. Any CLAP or VST3 effect in the mixer can listen on a port this way. Without
+  a SoundFont it plays a small set of instruments that Lemon Studio makes itself: each of the 128 programs gets one of its
+  kind, seldom the very one, and all the kits sound the same.

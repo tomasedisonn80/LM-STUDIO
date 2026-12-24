@@ -3821,6 +3821,29 @@ mod tests {
         assert!(extra[128..].iter().all(|&v| v == 0.0));
     }
 
+    /// Lemon MIDI Synth plays the notes of its virtual MIDI port, by channel, and hears program changes.
+    #[test]
+    fn a_midi_synth_in_the_mixer_plays_its_ports_notes() {
+        use os_engine::HostedEffect as _;
+        let lib = unsafe { Library::from_entry(lemon_small_fx::midi_synth::LINKED_PLUGIN.entry, Path::new("Synth.clap")) }.expect("linked synth");
+        let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+        assert!(os_host::Plugin::activate(&mut p, 48000));
+        p.port_midi_fx(0, [0xc3, 73, 0]);
+        p.port_midi_fx(0, [0x93, 60, 100]);
+        let mut peak = 0.0f32;
+        for _ in 0..3000 {
+            let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
+            p.process_fx(48000, &mut l, &mut r);
+            peak = l.iter().fold(peak, |m, x| m.max(x.abs()));
+            if peak > 0.01 {
+                break;
+            }
+            p.idle();
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        assert!(peak > 0.01, "{peak}");
+    }
+
     /// What notes carry goes through two of the note tools: in as the engine gives it, out on the output of its colour
     /// with its pan and mods, and on into the next tool as a chain passes it.
     #[test]

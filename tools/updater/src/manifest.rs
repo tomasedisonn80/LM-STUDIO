@@ -25,8 +25,15 @@ use serde::{Deserialize, Serialize};
 pub const NIGHTLY: &str = "nightly";
 pub const STABLE: &str = "stable";
 
+/// The manifest format this updater reads. A change that would make an older updater do the wrong thing raises it;
+/// that updater then says to download the update by hand.
+pub const FORMAT: u32 = 1;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
+    /// `FORMAT` of the release workflow that wrote it.
+    #[serde(default = "first_format")]
+    pub format: u32,
     pub channel: String,
     pub version: String,
     #[serde(default)]
@@ -41,6 +48,32 @@ pub struct Manifest {
     pub notes: Vec<String>,
     /// By platform (`platform()`).
     pub assets: BTreeMap<String, Asset>,
+    /// The plugins for other DAWs (a zip holding `VST3` and `CLAP` folders), by platform.
+    #[serde(default)]
+    pub plugins: BTreeMap<String, Asset>,
+}
+
+fn first_format() -> u32 {
+    1
+}
+
+/// What every format's manifest has: enough to say where a newer one's update is.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Head {
+    #[serde(default = "first_format")]
+    pub format: u32,
+    pub channel: String,
+    pub version: String,
+    #[serde(default)]
+    pub page: String,
+}
+
+/// A manifest whose signature checked out.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Read {
+    Known(Box<Manifest>),
+    /// Of a format newer than this updater.
+    Newer(Head),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -68,18 +101,30 @@ pub fn url(base: &str, channel: &str) -> Result<String, String> {
     }
 }
 
-/// The manifest in `body`, once its minisign signature `sig` checks out against the public key `key` (base64, the last
-/// line of a `minisign.pub`), and it is for `channel`.
-pub fn verified(body: &[u8], sig: &str, key: &str, channel: &str) -> Result<Manifest, String> {
-    let key = key.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("");
-    let pk = minisign_verify::PublicKey::from_base64(key).map_err(|e| format!("update key: {e}"))?;
+/// The manifest in `body`, once its minisign signature `sig` checks out against one of the public keys in `keys`, and it
+/// is for `channel`. `keys`: base64, a line each, as in `minisign.pub` files (whose comment lines are passed over). The
+/// second is a spare, kept offline: should the first be lost or leaked, releases signed with the spare still reach
+/// every installed copy.
+pub fn verified(body: &[u8], sig: &str, keys: &str, channel: &str) -> Result<Read, String> {
     let sig = minisign_verify::Signature::decode(sig).map_err(|e| format!("manifest signature: {e}"))?;
-    pk.verify(body, &sig, false).map_err(|e| format!("manifest signature does not match: {e}"))?;
-    let m: Manifest = serde_json::from_slice(body).map_err(|e| format!("manifest: {e}"))?;
-    if m.channel != channel {
-        return Err(format!("the manifest is for the {} channel, not {channel}", m.channel));
+    let mut why = "update key: none".to_string();
+    let good = keys.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("untrusted comment")).any(|key| {
+        let checked = minisign_verify::PublicKey::from_base64(key)
+            .map_err(|e| format!("update key: {e}"))
+            .and_then(|pk| pk.verify(body, &sig, false).map_err(|e| format!("manifest signature does not match: {e}")));
+        checked.map_err(|e| why = e).is_ok()
+    });
+    if !good {
+        return Err(why);
     }
-    Ok(m)
+    let head: Head = serde_json::from_slice(body).map_err(|e| format!("manifest: {e}"))?;
+    if head.channel != channel {
+        return Err(format!("the manifest is for the {} channel, not {channel}", head.channel));
+    }
+    if head.format > FORMAT {
+        return Ok(Read::Newer(head));
+    }
+    serde_json::from_slice(body).map(|m| Read::Known(Box::new(m))).map_err(|e| format!("manifest: {e}"))
 }
 
 /// A nightly's dated version, `YEAR.MONTH.DAY.N`.
@@ -162,11 +207,22 @@ yBFH76fWe28O6lf7nNetV+sKQgVqbVa/oFOHYguWLovG9++HyRUbDadW7Gcd7mRSNn2pcHhqfKGOM88m
 
     #[test]
     fn a_signed_manifest_is_read() {
-        let m = verified(BODY, SIG, KEY, NIGHTLY).unwrap();
+        let Read::Known(m) = verified(BODY, SIG, KEY, NIGHTLY).unwrap() else { panic!("a known format") };
+        assert_eq!((m.format, m.plugins.len()), (1, 0), "a manifest from before there were formats");
         assert_eq!(m.version, "2026.11.7.1");
         assert_eq!(m.assets["windows-x86_64"].size, 3);
         // The key alone (the line `MINISIGN_PUBLIC_KEY` holds) works as well as the whole .pub file.
         assert!(verified(BODY, SIG, KEY.lines().nth(1).unwrap(), NIGHTLY).is_ok());
+    }
+
+    /// Either key will do: the spare one signs when the first is gone.
+    #[test]
+    fn a_spare_key_is_trusted() {
+        let other = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+        for keys in [format!("{other}\n{KEY}"), format!("{KEY}{other}\n")] {
+            assert!(verified(BODY, SIG, &keys, NIGHTLY).is_ok(), "{keys}");
+        }
+        assert!(verified(BODY, SIG, "", NIGHTLY).is_err());
     }
 
     #[test]

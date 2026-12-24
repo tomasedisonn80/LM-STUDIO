@@ -406,6 +406,8 @@ fn receive_code(
             }
             Err(_) => return Err("The local sign-in callback stopped accepting connections".into()),
         };
+        // Windows hands on the listener's mode: the browser's request may not have arrived yet.
+        let _ = stream.set_nonblocking(false);
         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
         let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
         let Some(target) = callback_request(&mut stream, port) else {
