@@ -22,7 +22,7 @@ pub(crate) fn own<P: Planar + 'static>(rate: u32, sound: P) -> Box<dyn Sound> {
 }
 
 impl<P: Planar> Own<P> {
-    fn note(&mut self, before: bool, left: &[f32], right: &[f32]) {
+    fn note_silence(&mut self, before: bool, left: &[f32], right: &[f32]) {
         self.silent = if before && silent(left, right) { self.silent + left.len() as u64 } else { 0 };
     }
 }
@@ -56,11 +56,12 @@ impl<P: Planar> Sound for Own<P> {
         if let Some(bpm) = transport.tempo {
             self.sound.set_tempo(bpm);
         }
+        self.sound.set_beats(if transport.playing { transport.pos_beats() } else { None });
     }
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
         let before = silent(left, right);
         self.sound.process(left, right);
-        self.note(before, left, right);
+        self.note_silence(before, left, right);
     }
     fn process_aux(&mut self, left: &mut [f32], right: &mut [f32], aux_l: &mut [f32], aux_r: &mut [f32]) {
         let before = silent(left, right);
@@ -68,12 +69,26 @@ impl<P: Planar> Sound for Own<P> {
         self.sound.process_send(&mut left[..n], &mut right[..n], &mut aux_l[..n], &mut aux_r[..n]);
         aux_l[n..].fill(0.0);
         aux_r[n..].fill(0.0);
-        self.note(before, left, right);
+        self.note_silence(before, left, right);
+    }
+    fn process_ports(&mut self, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32]), sends: &mut [(&mut [f32], &mut [f32])]) {
+        let before = silent(left, right);
+        self.sound.process_ports(left, right, key, sends);
+        self.note_silence(before, left, right);
+    }
+    fn key(&mut self, key: u8, velocity: Option<f32>) {
+        self.sound.note(key, velocity);
+    }
+    fn outputs(&self, out: &mut [f64; crate::OUTPUTS]) -> usize {
+        self.sound.outputs(out)
+    }
+    fn show(&self, values: &mut [f32; crate::live::VALUES]) {
+        self.sound.show(values);
     }
     fn process_key(&mut self, left: &mut [f32], right: &mut [f32], key_l: &[f32], key_r: &[f32]) {
         let before = silent(left, right);
         self.sound.process_key(left, right, key_l, key_r);
-        self.note(before, left, right);
+        self.note_silence(before, left, right);
     }
 }
 

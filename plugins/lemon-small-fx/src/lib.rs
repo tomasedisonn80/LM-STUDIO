@@ -21,6 +21,7 @@
 
 pub mod auto_pan;
 pub mod balance;
+pub mod bass_harmonics;
 pub mod chorus;
 pub mod compressor;
 pub mod convolver;
@@ -30,13 +31,20 @@ pub mod fast_distortion;
 pub mod filter;
 pub mod flanger;
 pub mod formula_controller;
+pub mod freq_shifter;
+pub mod live;
+pub mod loudness;
+mod page;
 pub mod morph_eq;
 pub mod multiband;
 pub mod overdrive;
 pub mod params;
 pub mod peak_controller;
 pub mod phaser;
+pub mod master_compressor;
+pub mod pitch_shifter;
 mod planar;
+pub mod quick_loudness;
 pub mod send;
 pub mod seven_band;
 pub mod soft_clipper;
@@ -51,20 +59,24 @@ pub mod sweetener;
 pub mod tempo_delay;
 pub mod ticks;
 pub mod transient_processor;
+pub mod turntable;
 pub mod view;
+pub mod transient_splitter;
 pub mod vocoder;
 pub mod vocal_harmony;
 mod vocal_harmony_dsp;
+pub mod voice_tuner;
 pub mod wave_shaper;
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
 use os_ui::{Canvas, Color, Rect};
 
+use live::Live;
 use params::FxParams;
 
 /// The most settings an effect here, or an instrument described the same way (`lemon-instruments`), has.
@@ -86,6 +98,7 @@ pub struct Setting {
 }
 
 /// A control of the editor.
+#[derive(Clone, Copy)]
 pub enum Control {
     /// A Pith dial of radius `r` centred at (`cx`, `cy`), its caption under it (the value text, in lemon, when the
     /// caption is empty).
@@ -123,6 +136,9 @@ pub enum Control {
     Graph { id: &'static str, rect: Rect, help: &'static str, draw: GraphDraw, edit: GraphEdit },
     /// A button that changes the saved state: `act` gives the new one, `on` says whether it is lit. `help` is the hint.
     Button { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, on: fn(&[u8]) -> bool, act: fn(&[u8], &[i32]) -> Option<Vec<u8>> },
+    /// A picture of the sound while it plays (a meter, a spectrum, a clock), from what the audio thread leaves in
+    /// [`Live`].
+    Live { id: &'static str, rect: Rect, draw: LiveDraw },
     /// As [`Control::Text`], for the path of an audio file: a click opens the desktop's file dialog, and a file dropped
     /// on the editor goes here.
     File { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, show: fn(&[u8]) -> (String, String), edit: fn(&[u8], &str) -> Vec<u8> },
@@ -138,6 +154,7 @@ pub enum Control {
     When { setting: usize, values: u64, control: &'static Control },
 }
 
+pub type LiveDraw = fn(&mut Canvas, Rect, &[i32], &Live);
 pub type GraphDraw = fn(&mut Canvas, Rect, &[u8], &[i32], Option<(f32, f32)>);
 pub type GraphEdit = fn(&[u8], &[i32], &mut Stroke) -> Option<Vec<u8>>;
 
@@ -166,6 +183,7 @@ impl Control {
             | Control::TextLines { id, .. }
             | Control::Graph { id, .. }
             | Control::Button { id, .. }
+            | Control::Live { id, .. }
             | Control::File { id, .. }
             | Control::List { id, .. }
             | Control::Names { id, .. }
@@ -196,6 +214,7 @@ pub struct Mark {
 }
 
 /// An outlined card under a ruled heading (no heading when it is empty).
+#[derive(Clone, Copy)]
 pub struct Card {
     pub x0: f32,
     pub x1: f32,
@@ -233,6 +252,20 @@ pub trait Sound: Send {
         aux_l.fill(0.0);
         aux_r.fill(0.0);
     }
+    /// Processes with a sidechain (empty without one) and several outputs beside the main one.
+    fn process_ports(&mut self, left: &mut [f32], right: &mut [f32], _key: (&[f32], &[f32]), sends: &mut [(&mut [f32], &mut [f32])]) {
+        self.process(left, right);
+        for (l, r) in sends {
+            l.fill(0.0);
+            r.fill(0.0);
+        }
+    }
+    /// Fills in what a controller puts out for links ([`Kind::MIDI_OUTPUT`]) and returns how many there are.
+    fn outputs(&self, _out: &mut [f64; OUTPUTS]) -> usize {
+        0
+    }
+    /// The numbers the editor's live pictures show.
+    fn show(&self, _values: &mut [f32; live::VALUES]) {}
     /// Processes with the signal of the plugin's sidechain input.
     fn process_key(&mut self, left: &mut [f32], right: &mut [f32], _key_l: &[f32], _key_r: &[f32]) {
         self.process(left, right);
@@ -304,6 +337,11 @@ const STEREO_LAYOUT: AudioIOLayout = AudioIOLayout {
     ..AudioIOLayout::const_default()
 };
 
+/// The most outputs a controller here has.
+pub const OUTPUTS: usize = 4;
+/// The most outputs beside the main one.
+const SENDS: usize = 3;
+
 /// What makes a plugin type of one of the effects: its description, ports and identifiers.
 pub trait Kind: 'static + Send + Sync {
     const SPEC: &'static Spec;
@@ -316,6 +354,7 @@ pub trait Kind: 'static + Send + Sync {
     const USES_TRANSPORT: bool = false;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
     const MIDI_INPUT: MidiConfig = MidiConfig::None;
+    const MIDI_OUTPUT: MidiConfig = MidiConfig::None;
 }
 
 /// What the audio thread and the editor share.
@@ -323,11 +362,13 @@ pub struct Shared {
     pub rate: AtomicU32,
     /// Set while an editor is open.
     pub editor_open: AtomicBool,
+    /// What the open editor pictures of the sound. The audio thread only tries this lock.
+    pub live: Mutex<Live>,
 }
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false) }
+        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false), live: Mutex::default() }
     }
 }
 
@@ -343,6 +384,8 @@ pub struct SmallFx<K: Kind> {
     raw_set: u64,
     /// The latency the host was told.
     latency: u32,
+    /// The controller outputs last sent.
+    sent: [Option<(u16, u8)>; OUTPUTS],
     kind: PhantomData<K>,
 }
 
@@ -356,6 +399,7 @@ impl<K: Kind> Default for SmallFx<K> {
             raw_seen: u64::MAX,
             raw_set: u64::MAX,
             latency: 0,
+            sent: [None; OUTPUTS],
             kind: PhantomData,
         }
     }
@@ -399,6 +443,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = K::AUDIO_IO_LAYOUTS;
     const SAMPLE_ACCURATE_AUTOMATION: bool = K::SAMPLE_ACCURATE_AUTOMATION;
     const MIDI_INPUT: MidiConfig = K::MIDI_INPUT;
+    const MIDI_OUTPUT: MidiConfig = K::MIDI_OUTPUT;
 
     type SysExMessage = ();
     type BackgroundTask = ();
@@ -418,6 +463,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
         self.raw_seen = u64::MAX;
         let s = self.settings();
         let v = &s[..K::SPEC.settings.len()];
+        self.sent = [None; OUTPUTS];
         match &mut self.dsp {
             Some(d) => {
                 d.set_sample_rate(rate);
@@ -438,6 +484,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
         if let Some(d) = &mut self.dsp {
             d.reset();
         }
+        self.sent = [None; OUTPUTS];
     }
 
     fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
@@ -448,45 +495,71 @@ impl<K: Kind> Plugin for SmallFx<K> {
         if K::USES_TRANSPORT {
             dsp.follow_transport(ctx.transport());
         }
+        let frames = buffer.samples();
         let out = buffer.as_slice();
         if out.len() < 2 {
             return ProcessStatus::Normal;
         }
         let (left, right) = out.split_at_mut(1);
-        let (mut left, mut right) = (&mut *left[0], &mut *right[0]);
-        let mut key = aux.inputs.first_mut().map(Buffer::as_slice).and_then(|k| match k {
+        let (left, right) = (&mut *left[0], &mut *right[0]);
+        let mut live = if self.shared.editor_open.load(Ordering::Relaxed) { self.shared.live.try_lock().ok() } else { None };
+        if let Some(live) = &mut live {
+            live.hear(live::BEFORE, left, right);
+        }
+        let key: Option<(&[f32], &[f32])> = aux.inputs.first_mut().map(Buffer::as_slice).and_then(|k| match k {
             [l, r, ..] => Some((&**l, &**r)),
             _ => None,
         });
         // A key acts from its own frame on.
-        if K::MIDI_INPUT != MidiConfig::None {
-            let mut done = 0;
-            while let Some(event) = ctx.next_event() {
-                let (at, note, velocity) = match event {
-                    NoteEvent::NoteOn { timing, note, velocity, .. } => (timing, note, Some(velocity)),
-                    NoteEvent::NoteOff { timing, note, .. } | NoteEvent::Choke { timing, note, .. } => (timing, note, None),
-                    _ => continue,
-                };
-                let n = (at as usize).saturating_sub(done).min(left.len());
-                if n > 0 {
-                    let (l, rest_l) = std::mem::take(&mut left).split_at_mut(n);
-                    let (r, rest_r) = std::mem::take(&mut right).split_at_mut(n);
-                    match &mut key {
-                        Some((kl, kr)) => {
-                            dsp.process_key(l, r, &kl[..n], &kr[..n]);
-                            (*kl, *kr) = (&kl[n..], &kr[n..]);
-                        }
+        let mut done = 0;
+        while done < frames {
+            let event = if K::MIDI_INPUT == MidiConfig::None { None } else { ctx.next_event() };
+            let played = match event {
+                Some(NoteEvent::NoteOn { timing, note, velocity, .. }) => Some((timing, note, Some(velocity))),
+                Some(NoteEvent::NoteOff { timing, note, .. } | NoteEvent::Choke { timing, note, .. }) => Some((timing, note, None)),
+                Some(_) => continue,
+                None => None,
+            };
+            let to = played.map_or(frames, |(at, ..)| (at as usize).clamp(done, frames - 1));
+            if to > done {
+                let part = done..to;
+                let (l, r) = (&mut left[part.clone()], &mut right[part.clone()]);
+                let key = key.map(|(l, r)| (&l[part.clone()], &r[part.clone()]));
+                match aux.outputs.len() {
+                    0 => match key {
+                        Some((kl, kr)) => dsp.process_key(l, r, kl, kr),
                         None => dsp.process(l, r),
+                    },
+                    1 => match aux.outputs[0].as_slice() {
+                        [al, ar, ..] => dsp.process_aux(l, r, &mut al[part.clone()], &mut ar[part]),
+                        _ => dsp.process(l, r),
+                    },
+                    _ => {
+                        let mut ports = aux.outputs.iter_mut();
+                        let mut sends: [(&mut [f32], &mut [f32]); SENDS] =
+                            std::array::from_fn(|_| match ports.next().map(Buffer::as_slice) {
+                                Some([l, r, ..]) => (&mut l[part.clone()], &mut r[part.clone()]),
+                                _ => Default::default(),
+                            });
+                        dsp.process_ports(l, r, key.unwrap_or_default(), &mut sends);
                     }
-                    (left, right, done) = (rest_l, rest_r, done + n);
                 }
+                done = to;
+            }
+            if let Some((_, note, velocity)) = played {
                 dsp.key(note, velocity);
             }
         }
-        match (aux.outputs.first_mut().map(Buffer::as_slice), key) {
-            (Some([aux_l, aux_r, ..]), _) => dsp.process_aux(left, right, aux_l, aux_r),
-            (_, Some((key_l, key_r))) => dsp.process_key(left, right, key_l, key_r),
-            _ => dsp.process(left, right),
+        if let Some(live) = &mut live {
+            live.hear(live::AFTER, left, right);
+            live.follow(ctx.transport());
+            dsp.show(&mut live.values);
+        }
+        drop(live);
+        if K::MIDI_OUTPUT >= MidiConfig::MidiCCs {
+            let mut values = [0.0; OUTPUTS];
+            let n = dsp.outputs(&mut values);
+            ticks::send_outputs(ctx, &mut self.sent[..n], &values[..n], frames.saturating_sub(1) as u32);
         }
         let latency = dsp.latency();
         if latency != self.latency {
@@ -511,10 +584,10 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 27] = [
+    pub const SPECS: [&Spec; 36] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -542,6 +615,15 @@ mod tests {
         squeeze::SPEC,
         convolver::SPEC,
         morph_eq::SPEC,
+        transient_splitter::SPEC,
+        master_compressor::SPEC,
+        voice_tuner::SPEC,
+        loudness::SPEC,
+        quick_loudness::SPEC,
+        bass_harmonics::SPEC,
+        pitch_shifter::SPEC,
+        freq_shifter::SPEC,
+        turntable::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -590,6 +672,15 @@ mod tests {
             <squeeze::LemonSqueeze as ClapPlugin>::CLAP_ID,
             <convolver::LemonConvolver as ClapPlugin>::CLAP_ID,
             <morph_eq::LemonMorphEq as ClapPlugin>::CLAP_ID,
+            <transient_splitter::LemonTransientSplitter as ClapPlugin>::CLAP_ID,
+            <master_compressor::LemonMasterCompressor as ClapPlugin>::CLAP_ID,
+            <voice_tuner::LemonVoiceTuner as ClapPlugin>::CLAP_ID,
+            <loudness::LemonLoudness as ClapPlugin>::CLAP_ID,
+            <quick_loudness::LemonQuickLoudness as ClapPlugin>::CLAP_ID,
+            <bass_harmonics::LemonBassHarmonics as ClapPlugin>::CLAP_ID,
+            <pitch_shifter::LemonPitchShifter as ClapPlugin>::CLAP_ID,
+            <freq_shifter::LemonFrequencyShifter as ClapPlugin>::CLAP_ID,
+            <turntable::LemonTurntable as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -616,6 +707,15 @@ mod tests {
             <squeeze::LemonSqueeze as Vst3Plugin>::VST3_CLASS_ID,
             <convolver::LemonConvolver as Vst3Plugin>::VST3_CLASS_ID,
             <morph_eq::LemonMorphEq as Vst3Plugin>::VST3_CLASS_ID,
+            <transient_splitter::LemonTransientSplitter as Vst3Plugin>::VST3_CLASS_ID,
+            <master_compressor::LemonMasterCompressor as Vst3Plugin>::VST3_CLASS_ID,
+            <voice_tuner::LemonVoiceTuner as Vst3Plugin>::VST3_CLASS_ID,
+            <loudness::LemonLoudness as Vst3Plugin>::VST3_CLASS_ID,
+            <quick_loudness::LemonQuickLoudness as Vst3Plugin>::VST3_CLASS_ID,
+            <bass_harmonics::LemonBassHarmonics as Vst3Plugin>::VST3_CLASS_ID,
+            <pitch_shifter::LemonPitchShifter as Vst3Plugin>::VST3_CLASS_ID,
+            <freq_shifter::LemonFrequencyShifter as Vst3Plugin>::VST3_CLASS_ID,
+            <turntable::LemonTurntable as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

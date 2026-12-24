@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Oversampling for shapers by 2, 4 or 8: half-band filters made of two chains of all-passes, which add a few frames'
+//! Oversampling for shapers by 2, 4, 8 or 16: half-band filters made of two chains of all-passes, which add a few frames'
 //! phase shift and no delay to report.
 
 /// The chains' coefficients: Dave from Muon Software's order 12 steep filter, published at musicdsp.org ("Polyphase
@@ -42,14 +42,14 @@ struct Stage {
 /// One channel.
 #[derive(Clone, Copy, Default)]
 pub struct Oversampler {
-    stages: [Stage; 3],
+    stages: [Stage; 4],
 }
 
 impl Oversampler {
     /// `x` through `f` at `2^doublings` times the rate.
     #[inline]
     pub fn next(&mut self, x: f32, doublings: usize, f: &mut impl FnMut(f32) -> f32) -> f32 {
-        let n = doublings.min(3);
+        let n = doublings.min(4);
         if n == 0 { f(x) } else { Oversampler::stage(&mut self.stages[..n], f64::from(x), f) as f32 }
     }
 

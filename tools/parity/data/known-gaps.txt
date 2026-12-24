@@ -2,6 +2,14 @@
 # A check that fails and is not here fails the build. Rewrite the list with: cargo run -p parity -- --update-gaps
 # Never add a line to get a regression through: say in the commit why the gap is accepted.
 instrument.flex # no counterpart
+instrument.harmor # no counterpart
+instrument.sakura # no counterpart
+instrument.sawer # no counterpart
+instrument.toxic-biohazard # no counterpart
+instrument.morphine # no counterpart
+instrument.poizone # no counterpart
+instrument.transistor-bass # no counterpart
+instrument.kepler # no counterpart
 instrument.kepler-exo # no counterpart
 instrument.fruity-dx10 # no counterpart
 instrument.autogun # no counterpart
@@ -13,6 +21,7 @@ instrument.fruity-slicer-2 # no counterpart
 instrument.fruity-granulizer # no counterpart
 instrument.beepmap # no counterpart
 instrument.speech-synthesizer # no counterpart
+instrument.drumaxx # no counterpart
 instrument.drumpad # no counterpart
 instrument.bassdrum # no counterpart
 instrument.plucked # no counterpart
@@ -25,7 +34,6 @@ effect.low-lifter # no counterpart
 effect.transmitter # no counterpart
 effect.pitchhiker # no counterpart
 effect.pitch-shifter # no counterpart
-effect.frequency-shifter # no counterpart
 effect.fruity-scratcher # no counterpart
 effect.fruity-convolver # no counterpart
 effect.fruity-delay-bank # no counterpart

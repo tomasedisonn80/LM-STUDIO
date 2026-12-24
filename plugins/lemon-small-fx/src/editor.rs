@@ -230,6 +230,11 @@ impl Logic {
     }
 
     pub fn new(spec: &'static Spec, params: Arc<FxParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
+        if spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
+            && let Ok(mut live) = shared.live.lock()
+        {
+            live.open(shared.rate.load(Ordering::Relaxed));
+        }
         let vals = Vals::new(&*params, params.live.clone(), ctx);
         Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
     }
@@ -640,6 +645,11 @@ impl Logic {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
             self.view.raw = self.params.raw_copy();
+        }
+        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
+            && let Ok(live) = self.shared.live.lock()
+        {
+            self.view.live.clone_from(&live);
         }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
         if self.spec.display.is_some() {
@@ -1694,6 +1704,24 @@ mod tests {
                 l.typed("formula", "a+Sin(SongTime*Pi/4)*b*0.5");
             }
             save(&mut l, &format!("{name}_set"), 1.0);
+        }
+        // The pages laid out from their settings, with a sound to picture.
+        for spec in crate::tests::SPECS.iter().skip(settings.len() + 2) {
+            let mut l = logic(spec);
+            {
+                let mut live = l.shared.live.lock().unwrap();
+                live.open(48000);
+                let x: Vec<f32> = (0..crate::live::FRAMES).map(|i| (i as f32 * 0.03).sin() * (-((i % 5000) as f32) / 1200.0).exp()).collect();
+                live.hear(crate::live::BEFORE, &x, &x);
+                live.hear(crate::live::AFTER, &x, &x);
+                (live.playing, live.tempo, live.beats, live.seconds, live.bar) = (true, 130.0, 37.4, 17.26, 4.0);
+                let mut sound = (spec.sound)(48000, &spec.start());
+                let (mut a, mut b) = (x.clone(), x.clone());
+                sound.process(&mut a, &mut b);
+                sound.show(&mut live.values);
+            }
+            l.hint = format!("{}: {}", spec.settings[0].name, l.vals.text(spec.settings[0].id));
+            save(&mut l, &spec.name[6..].to_ascii_lowercase().replace(' ', "_"), 1.0);
         }
     }
 }
