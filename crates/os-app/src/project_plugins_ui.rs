@@ -295,6 +295,11 @@ mod tests {
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
+            // Lemon Send is saved as the FL effect it stands for, whose state holds its target.
+            if *name == lemon_small_fx::send::NAME {
+                assert_eq!(saved.mixer[usize::from(t)].slots[usize::from(slot)].as_ref().unwrap().name, crate::plugins::SEND_FILE_NAME);
+                continue;
+            }
             let r = wrapped_slot(saved.mixer[usize::from(t)].slots[usize::from(slot)].as_ref().unwrap()).unwrap_or_else(|| panic!("{name} wrapped"));
             assert_eq!((Format::parse(&r.format), r.name.as_str()), (Some(Format::Clap), *name));
             assert!(r.path.ends_with(&format!("{name}.clap")), "{}", r.path);
@@ -305,6 +310,7 @@ mod tests {
         b.state.session.plugins.effects = crate::plugins::builtin_effects();
         b.open(path.clone());
         b.sync_wrapped();
+        crate::project_plugins::sync_effects(&mut b.state.session);
         let _ = std::fs::remove_file(&path);
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             assert_eq!(crate::mixer::slot_name(&b.state.session, at(k).0, at(k).1).as_deref(), Some(*name));

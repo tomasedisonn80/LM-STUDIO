@@ -81,13 +81,13 @@ loads your CLAP, VST3 and VST2 plugins.
 
 ### Built-in plugins
 
-Lemon Studio has 34 built-in plugins. Many are also available as free VST3 and CLAP plugins for other DAWs. Use
+Lemon Studio has 43 built-in plugins. Many are also available as free VST3 and CLAP plugins for other DAWs. Use
 **Add > Browse instrument sounds** to find factory and saved presets. [Instrument Sounds guide](docs/plugins/instrument-sounds.md)
 
 | Kind | Plugins |
 |---|---|
 | Instruments | Lemon Sampler, Lemon Trio, Citrus, Smith, Lemon Slicer, Lemon Drum Sampler, Lemon SoundFont Player |
-| Effects | Lemon Parametric EQ, Lemon Limiter, Lemon Reverb, Lemon Delay, Lemon Chorus, Lemon Flanger, Lemon Phaser, Lemon Filter, Lemon Vocoder, Lemon Soft Clipper, Lemon Fast Distortion, Lemon Transient Processor, Lemon Balance, Lemon Stereo Enhancer, Lemon Stereo Shaper, Pulp Filter, Press, Lemon Drop, Lemon Step Gate, Lemon Step Repeat, Lemon Vocal Harmony |
+| Effects | Lemon Parametric EQ, Lemon Limiter, Lemon Reverb, Lemon Delay, Lemon Chorus, Lemon Flanger, Lemon Phaser, Lemon Filter, Lemon Vocoder, Lemon Soft Clipper, Lemon Fast Distortion, Lemon Transient Processor, Lemon Balance, Lemon Stereo Enhancer, Lemon Stereo Shaper, Pulp Filter, Press, Lemon Drop, Lemon Step Gate, Lemon Step Repeat, Lemon Vocal Harmony, Lemon Compressor, Lemon Tempo Delay, Lemon Send, Lemon Wave Shaper, Lemon Overdrive, Lemon Auto Pan, Lemon Multiband Compressor, Lemon Seven-Band EQ, Lemon Sweetener |
 | Controllers | Lemon Peak Controller, Lemon Formula Controller, Lemon Control Surface |
 | Tools | Tesla, Lemon MIDI Out, Lemon Container |
 

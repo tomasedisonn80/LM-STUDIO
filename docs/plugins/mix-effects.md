@@ -1,0 +1,36 @@
+# Mix effects that open FL Studio's
+
+These effects play the slots of an FL Studio project that hold the effect beside them. They load its settings, and a
+project keeps the slot under FL Studio's name with the changes made here.
+
+| Effect | Opens | What to know |
+|---|---|---|
+| Lemon Compressor | Fruity Compressor | Its sidechain switch is not read from FL projects. |
+| Lemon Tempo Delay | Fruity Delay 2 | |
+| Lemon Send | Fruity Send | Sends only to a track that its own track is linked to. |
+| Lemon Wave Shaper | Fruity WaveShaper | Oversampling is not read from or written to FL projects. |
+| Lemon Overdrive | Fruity Blood Overdrive | |
+| Lemon Auto Pan | Fruity PanOMatic | The order of the LFO's targets and its speed scale are inferred. |
+| Lemon Multiband Compressor | Fruity Multiband Compressor | The linear-phase filters add 2047 samples of delay, which the mixer compensates. |
+| Lemon Seven-Band EQ | Fruity Parametric EQ | |
+| Lemon Sweetener | Soundgoodizer | The four settings are Lemon Studio's own and sound different from FL Studio's. |
+
+## Where this comes from
+
+The controls, ranges and signal paths follow Image-Line's public manual. The order of the settings in a project file
+comes from the open-source readers [DawVert](https://github.com/SatyrDiamond/DawVert) and
+[PyFLP](https://github.com/demberto/PyFLP). Where neither gives a number (the curve behind a knob, a filter's scale,
+the shape of the compressor's release), Lemon Studio uses its own, and the source of each effect in
+`crates/os-engine/src/effects` says so. None of them has been compared with FL Studio's own sound.
+
+## Drawing Lemon Wave Shaper's curve
+
+Drag a point to move it, or drag a line between two points to bend it. Right-click an empty place to add a point and a
+point to delete it. In **Unipolar** the graph shapes both halves of the wave alike, from silence at the left to full
+scale at the right. In **Bipolar** silence is in the middle.
+
+## Sending with Lemon Send
+
+1. In the Mixer, link Lemon Send's track to the target track. Turn the link's level down to hear only the send.
+2. Set **Send to** to the target track's number.
+3. Turn up **Dry** to hear the sound on its own track as well.

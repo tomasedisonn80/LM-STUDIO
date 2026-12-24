@@ -65,6 +65,8 @@ pub enum Target {
     /// A line of a multi-line field or its scrollbar.
     TextLine(String, usize),
     TextScroll(String),
+    /// A graph drawn on with the mouse.
+    Graph(String),
     /// The wordmark (the About menu).
     Logo,
 }
@@ -73,7 +75,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) => id,
             Target::Logo => "",
         }
     }
@@ -155,6 +157,15 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 let text = show(&st.raw);
                 text_lines(&mut ui, id, rect, &text);
             }
+            Control::Graph { id, rect, draw, .. } => {
+                lemon::plug_well(ui.c, rect, 6.0);
+                let target = Target::Graph(id.into());
+                let held = st.pressed.as_ref() == Some(&target);
+                let mouse = st.mouse.filter(|&(x, y)| held || (st.pressed.is_none() && rect.contains(x, y)));
+                let n = spec.settings.len();
+                draw(ui.c, rect, &st.raw, &values(spec, m)[..n], mouse.map(|(x, y)| graph_at(rect, x, y)));
+                ui.hit(rect, target);
+            }
         }
     }
     if let Some(d) = &spec.display {
@@ -189,6 +200,43 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
         _ => {}
     }
     ui.hits
+}
+
+/// The margin inside a graph's well.
+pub const GRAPH_MARGIN: f32 = 8.0;
+
+/// A graph's position under the pointer.
+pub fn graph_at(r: Rect, x: f32, y: f32) -> (f32, f32) {
+    let m = GRAPH_MARGIN;
+    (((x - r.x - m) / (r.w - 2.0 * m)).clamp(0.0, 1.0), ((r.bottom() - m - y) / (r.h - 2.0 * m)).clamp(0.0, 1.0))
+}
+
+/// Where a graph's position is in the editor.
+pub fn graph_xy(r: Rect, (x, y): (f32, f32)) -> (f32, f32) {
+    let m = GRAPH_MARGIN;
+    (r.x + m + x * (r.w - 2.0 * m), r.bottom() - m - y * (r.h - 2.0 * m))
+}
+
+/// A line of values over a graph or a display from its left to its right, 0 at the bottom and 1 at the top.
+pub fn graph_line(c: &mut Canvas, r: Rect, col: Color, f: impl Fn(f32) -> f32) {
+    let n = (r.w - 2.0 * GRAPH_MARGIN).max(2.0) as usize;
+    let pts: Vec<(f32, f32)> = (0..=n).map(|i| {
+        let x = i as f32 / n as f32;
+        let y = f(x);
+        graph_xy(r, (x, if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.0 }))
+    }).collect();
+    c.polyline(&pts, 1.5, col);
+}
+
+/// Hairlines across a graph at the positions `xs` and `ys`.
+pub fn graph_grid(c: &mut Canvas, r: Rect, xs: &[f32], ys: &[f32]) {
+    let m = GRAPH_MARGIN;
+    for &x in xs {
+        c.fill_rect(Rect::new(graph_xy(r, (x, 0.0)).0.round(), r.y + m, 1.0, r.h - 2.0 * m), plug::GRID);
+    }
+    for &y in ys {
+        c.fill_rect(Rect::new(r.x + m, graph_xy(r, (0.0, y)).1.round(), r.w - 2.0 * m, 1.0), plug::GRID);
+    }
 }
 
 /// A card's heading (as Lemon Delay's): letter-spaced caps centred on a hairline rule at `y`, the rule stopping 7 px
@@ -491,6 +539,10 @@ pub fn name(spec: &Spec, id: &str) -> String {
 pub fn hint(spec: &Spec, t: &Target, m: &dyn Model) -> String {
     match t {
         Target::Logo => spec.name.into(),
+        Target::Graph(id) => spec.controls.iter().find_map(|c| match c {
+            Control::Graph { id: i, help, .. } if i == id => Some((*help).into()),
+            _ => None,
+        }).unwrap_or_default(),
         t => format!("{}: {}", name(spec, t.id()), m.text(t.id())),
     }
 }

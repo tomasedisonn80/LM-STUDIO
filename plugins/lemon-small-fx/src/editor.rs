@@ -188,6 +188,8 @@ pub struct Logic {
     pub view: ViewState,
     pub hits: Vec<view::Hit>,
     drag: Option<Drag>,
+    /// The stroke on a graph, with the graph's id and place.
+    stroke: Option<(String, os_ui::Rect, crate::Stroke)>,
     /// Hint text.
     pub hint: String,
     copied: Option<f32>,
@@ -207,7 +209,7 @@ impl Logic {
     /// Whether the host is to be told of edits made since the last call (host link `Edited`): once a drag is let go,
     /// so a drag is one edit.
     pub fn take_edit(&mut self) -> bool {
-        if self.made.get() == self.told || self.drag.is_some() {
+        if self.made.get() == self.told || self.dragging() {
             return false;
         }
         self.told = self.made.get();
@@ -216,11 +218,31 @@ impl Logic {
 
     pub fn new(spec: &'static Spec, params: Arc<FxParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
+        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
     }
 
     pub fn dragging(&self) -> bool {
-        self.drag.is_some()
+        self.drag.is_some() || self.stroke.is_some()
+    }
+
+    /// The pointer moves on a graph with a button down (or is just pressed): the graph's description edits the state.
+    fn draw_on(&mut self, x: f32, y: f32) {
+        let Some((id, rect, mut stroke)) = self.stroke.clone() else { return };
+        let edit = self.spec.controls.iter().find_map(|c| match *c {
+            crate::Control::Graph { id: i, edit, .. } if i == id => Some(edit),
+            _ => None,
+        });
+        stroke.to = view::graph_at(rect, x, y);
+        if stroke.first {
+            stroke.from = stroke.to;
+        }
+        let raw = self.params.raw_copy();
+        let values = self.params.settings(&raw);
+        if let Some(edited) = edit.and_then(|f| f(&raw, &values[..self.spec.settings.len()], &mut stroke)) {
+            self.raw().set_raw(edited);
+        }
+        (stroke.first, stroke.from) = (false, stroke.to);
+        self.stroke = Some((id, rect, stroke));
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<(Target, os_ui::Rect)> {
@@ -338,6 +360,13 @@ impl Logic {
                 self.view.text_scroll = (pos * self.last_scroll(&id) as f32).round() as usize;
             }
             (Target::TextLine(..) | Target::TextScroll(_), _) => {}
+            (Target::Graph(_), Btn::Left | Btn::Right) => {
+                let stroke = crate::Stroke { from: (0.0, 0.0), to: (0.0, 0.0), first: true, right: btn == Btn::Right, held: usize::MAX };
+                self.stroke = Some((id, rect, stroke));
+                self.view.pressed = Some(t.clone());
+                self.draw_on(x, y);
+            }
+            (Target::Graph(_), _) => {}
             (_, Btn::Left) if m.alt => self.reset(&id),
             (_, Btn::Middle) => self.reset(&id),
             (_, Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id), x, y)),
@@ -367,6 +396,10 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
+        if self.stroke.take().is_some() {
+            self.view.pressed = None;
+            return vec![Act::Repaint];
+        }
         let Some(d) = self.drag.take() else { return vec![] };
         self.vals.end(&d.id);
         self.view.pressed = None;
@@ -375,7 +408,8 @@ impl Logic {
 
     pub fn moved(&mut self, x: f32, y: f32, _m: Mods) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        if self.drag.is_none() {
+        self.draw_on(x, y);
+        if !self.dragging() {
             let t = self.hit(x, y).map(|h| h.0);
             self.hint = self.hint_for(t.as_ref());
         }
@@ -390,7 +424,7 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_))) else { return vec![] };
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_) | Target::Graph(_))) else { return vec![] };
         if let Target::TextLine(id, _) | Target::TextScroll(id) = &t {
             let end = self.last_scroll(id);
             self.view.text_scroll = self.view.text_scroll.min(end).saturating_add_signed(-notches.signum() as isize).min(end);
@@ -513,7 +547,7 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
-        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::TextLines { .. })) {
+        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. })) {
             self.view.raw = self.params.raw_copy();
         }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
@@ -1458,7 +1492,7 @@ mod tests {
             }
             pm.save_png(std::path::Path::new(&dir).join(format!("{name}.png"))).unwrap();
         };
-        let settings: [(&Spec, &str, &[(&str, i32)]); 13] = [
+        let settings: [(&Spec, &str, &[(&str, i32)]); 22] = [
             (soft_clipper::SPEC, "soft_clipper", &[("threshold", 64), ("post", 150)]),
             (fast_distortion::SPEC, "fast_distortion", &[("pre", 192), ("threshold", 3), ("type", 1), ("mix", 100), ("post", 110)]),
             (balance::SPEC, "balance", &[("balance", -70), ("volume", 220)]),
@@ -1476,6 +1510,15 @@ mod tests {
             (peak_controller::SPEC, "peak_controller", &[("base", 13568), ("amount", -120), ("decay", 30), ("lfo_amount", 200), ("speed", 13000), ("shape", 3), ("ramp", 1)]),
             (formula_controller::SPEC, "formula_controller", &[("a", 46592), ("b", 65536), ("c", 32768)]),
             (crate::vocoder::SPEC, "vocoder", &[("car", 8000), ("noise", 6400), ("mod_input", 1), ("car_input", 0), ("rms", 1), ("order", 4), ("bands", 16), ("lr", 1)]),
+            (crate::compressor::SPEC, "compressor", &[("threshold", -240), ("ratio", 40), ("gain", 60), ("type", 3)]),
+            (crate::tempo_delay::SPEC, "tempo_delay", &[("time", 160), ("offset", -200), ("mode", 2), ("cutoff", 90)]),
+            (crate::send::SPEC, "send", &[("target", 12), ("pan", 40), ("dry", 256)]),
+            (crate::wave_shaper::SPEC, "wave_shaper", &[("pre", 150), ("bipolar", 1), ("oversample", 2)]),
+            (crate::overdrive::SPEC, "overdrive", &[("pre_band", 4000), ("pre_amp", 3000), ("post_gain", 6000)]),
+            (crate::auto_pan::SPEC, "auto_pan", &[("pan", 60), ("target", 1), ("shape", 1)]),
+            (crate::multiband::SPEC, "multiband", &[("low_threshold", 30000), ("low_ratio", 50000), ("low_gain", 40000), ("mid_state", 2), ("filter", 1)]),
+            (crate::seven_band::SPEC, "seven_band", &[("level1", 600), ("level4", -900), ("type6", 4), ("type7", 1), ("main", 200)]),
+            (crate::sweetener::SPEC, "sweetener", &[("mode", 3), ("amount", 1000)]),
         ];
         for (spec, name, values) in settings {
             let mut l = logic(spec);

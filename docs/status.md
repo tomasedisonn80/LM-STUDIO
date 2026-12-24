@@ -603,6 +603,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   instruments. [Instrument Sounds guide](plugins/instrument-sounds.md)
 - [Lemon Step Gate](plugins/lemon-step-gate.md) provides a tempo-synchronized 16-step stereo volume pattern.
   [Lemon Step Repeat](plugins/lemon-step-repeat.md) repeats or reverses the previous beat division using a 16-step pattern.
+  [Nine mix effects](plugins/mix-effects.md) play the FL slots of Fruity Compressor, Delay 2, Send, WaveShaper, Blood
+  Overdrive, PanOMatic, Multiband Compressor, Parametric EQ and Soundgoodizer.
   [Lemon Vocal Harmony](plugins/lemon-vocal-harmony.md) provides monophonic key and scale correction plus pitched harmony.
 - Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts

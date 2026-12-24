@@ -493,6 +493,15 @@ pub fn builtin_effects() -> Vec<Available> {
         stock!("stock-step-gate", lemon_step_gate),
         Some(&lemon_small_fx::vocal_harmony::LINKED_PLUGIN),
         Some(&lemon_small_fx::step_repeat::LINKED_PLUGIN),
+        Some(&lemon_small_fx::compressor::LINKED_PLUGIN),
+        Some(&lemon_small_fx::tempo_delay::LINKED_PLUGIN),
+        Some(&lemon_small_fx::send::LINKED_PLUGIN),
+        Some(&lemon_small_fx::wave_shaper::LINKED_PLUGIN),
+        Some(&lemon_small_fx::overdrive::LINKED_PLUGIN),
+        Some(&lemon_small_fx::auto_pan::LINKED_PLUGIN),
+        Some(&lemon_small_fx::multiband::LINKED_PLUGIN),
+        Some(&lemon_small_fx::seven_band::LINKED_PLUGIN),
+        Some(&lemon_small_fx::sweetener::LINKED_PLUGIN),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter().zip(entries).zip(names).filter_map(|((lib, entry), name)| Some(linked(lib, entry?, name))).flatten().collect()
@@ -1384,8 +1393,8 @@ pub const LEMON_SAMPLER: &str = "Lemon Sampler";
 pub const LEMON_EQ: &str = "Lemon Parametric EQ";
 /// Lemon Studio's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
-/// (`project_plugins::is_wrapped`).
-pub const LINKED_EFFECTS: [&str; 21] = [
+/// (`project_plugins::is_wrapped`). A new Lemon Send is the exception: it is stored as Fruity Send (`new_slot`).
+pub const LINKED_EFFECTS: [&str; 30] = [
     "Lemon Limiter",
     "Lemon Reverb",
     "Lemon Delay",
@@ -1407,6 +1416,15 @@ pub const LINKED_EFFECTS: [&str; 21] = [
     "Lemon Step Gate",
     lemon_small_fx::vocal_harmony::NAME,
     lemon_small_fx::step_repeat::NAME,
+    lemon_small_fx::compressor::NAME,
+    lemon_small_fx::tempo_delay::NAME,
+    lemon_small_fx::send::NAME,
+    lemon_small_fx::wave_shaper::NAME,
+    lemon_small_fx::overdrive::NAME,
+    lemon_small_fx::auto_pan::NAME,
+    lemon_small_fx::multiband::NAME,
+    lemon_small_fx::seven_band::NAME,
+    lemon_small_fx::sweetener::NAME,
 ];
 /// Lemon Studio's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.
@@ -1503,7 +1521,7 @@ pub fn same_uid(a: &str, b: &str) -> bool {
 /// (`App::sync_effects`, `App::store_builtin_states`; spec: plugins/lemon-small-effects.md "Opened projects' slots").
 /// Not Lemon Stereo Shaper: the difference output is the mixer slot's alone (spec: plugins/lemon-stereo-shaper.md §5),
 /// so the engine's own Stereo Shaper keeps playing those slots.
-pub const FL_RECREATIONS: [(&str, &str); 16] = [
+pub const FL_RECREATIONS: [(&str, &str); 25] = [
     ("Fruity Limiter", "Lemon Limiter"),
     ("Fruity Reeverb 2", "Lemon Reverb"),
     ("Fruity Delay 3", "Lemon Delay"),
@@ -1520,7 +1538,20 @@ pub const FL_RECREATIONS: [(&str, &str); 16] = [
     ("Fruity Formula Controller", LEMON_FORMULA_CONTROLLER),
     (VOCODEX_FILE_NAME, LEMON_VOCODER),
     (WAVE_CANDY_FILE_NAME, LEMON_DROP),
+    ("Fruity Compressor", lemon_small_fx::compressor::NAME),
+    ("Fruity Delay 2", lemon_small_fx::tempo_delay::NAME),
+    (SEND_FILE_NAME, lemon_small_fx::send::NAME),
+    ("Fruity WaveShaper", lemon_small_fx::wave_shaper::NAME),
+    ("Fruity Blood Overdrive", lemon_small_fx::overdrive::NAME),
+    ("Fruity PanOMatic", lemon_small_fx::auto_pan::NAME),
+    ("Fruity Multiband Compressor", lemon_small_fx::multiband::NAME),
+    ("Fruity Parametric EQ", lemon_small_fx::seven_band::NAME),
+    ("Soundgoodizer", lemon_small_fx::sweetener::NAME),
 ];
+
+/// The plugin name a project file stores for Fruity Send (file-format identifier, kept for interop): slots with it are
+/// played and edited by Lemon Send, and new ones are stored as it, so that the target is saved in its own field.
+pub const SEND_FILE_NAME: &str = "Fruity Send";
 
 /// Lemon Parametric EQ's plugin state for an EQ slot state; `None` when the EQ is not in this build.
 pub fn eq_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
@@ -1585,6 +1616,15 @@ pub fn recreation_state_from_fl(lemon: &str, fl: &[u8]) -> Option<Vec<u8>> {
         LEMON_PEAK_CONTROLLER => small(lemon_small_fx::peak_controller::SPEC, fl),
         LEMON_FORMULA_CONTROLLER => small(lemon_small_fx::formula_controller::SPEC, fl),
         LEMON_VOCODER => small(lemon_small_fx::vocoder::SPEC, fl),
+        lemon_small_fx::compressor::NAME => small(lemon_small_fx::compressor::SPEC, fl),
+        lemon_small_fx::tempo_delay::NAME => small(lemon_small_fx::tempo_delay::SPEC, fl),
+        lemon_small_fx::send::NAME => small(lemon_small_fx::send::SPEC, fl),
+        lemon_small_fx::wave_shaper::NAME => small(lemon_small_fx::wave_shaper::SPEC, fl),
+        lemon_small_fx::overdrive::NAME => small(lemon_small_fx::overdrive::SPEC, fl),
+        lemon_small_fx::auto_pan::NAME => small(lemon_small_fx::auto_pan::SPEC, fl),
+        lemon_small_fx::multiband::NAME => small(lemon_small_fx::multiband::SPEC, fl),
+        lemon_small_fx::seven_band::NAME => small(lemon_small_fx::seven_band::SPEC, fl),
+        lemon_small_fx::sweetener::NAME => small(lemon_small_fx::sweetener::SPEC, &lemon_small_fx::sweetener::whole(fl)),
         #[cfg(feature = "stock-drop")]
         LEMON_DROP => lemon_drop::plugin_state_from_fl(fl),
         _ => return None,
@@ -1614,6 +1654,15 @@ pub fn fl_from_recreation_state(lemon: &str, blob: &[u8]) -> Option<Vec<u8>> {
         LEMON_PEAK_CONTROLLER => small(lemon_small_fx::peak_controller::SPEC, blob),
         LEMON_FORMULA_CONTROLLER => small(lemon_small_fx::formula_controller::SPEC, blob),
         LEMON_VOCODER => small(lemon_small_fx::vocoder::SPEC, blob),
+        lemon_small_fx::compressor::NAME => small(lemon_small_fx::compressor::SPEC, blob),
+        lemon_small_fx::tempo_delay::NAME => small(lemon_small_fx::tempo_delay::SPEC, blob),
+        lemon_small_fx::send::NAME => small(lemon_small_fx::send::SPEC, blob),
+        lemon_small_fx::wave_shaper::NAME => small(lemon_small_fx::wave_shaper::SPEC, blob),
+        lemon_small_fx::overdrive::NAME => small(lemon_small_fx::overdrive::SPEC, blob),
+        lemon_small_fx::auto_pan::NAME => small(lemon_small_fx::auto_pan::SPEC, blob),
+        lemon_small_fx::multiband::NAME => small(lemon_small_fx::multiband::SPEC, blob),
+        lemon_small_fx::seven_band::NAME => small(lemon_small_fx::seven_band::SPEC, blob),
+        lemon_small_fx::sweetener::NAME => small(lemon_small_fx::sweetener::SPEC, blob),
         #[cfg(feature = "stock-drop")]
         LEMON_DROP => lemon_drop::fl_from_plugin_state(blob),
         _ => None,
@@ -1643,6 +1692,8 @@ pub fn new_slot(name: &str) -> os_model::SlotPlugin {
         os_model::SlotPlugin { id: os_model::Id::NONE, name: LOVE_PHILTER_FILE_NAME.into(), state: os_engine::effects::love_philter::state::State::new_default().to_bytes() }
     } else if name == PRESS {
         os_model::SlotPlugin { id: os_model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: os_engine::effects::maximus::state::State::new_default().to_bytes() }
+    } else if name == lemon_small_fx::send::NAME {
+        os_model::SlotPlugin { id: os_model::Id::NONE, name: SEND_FILE_NAME.into(), state: lemon_small_fx::params::default_state(lemon_small_fx::send::SPEC) }
     } else {
         os_model::SlotPlugin { id: os_model::Id::NONE, name: name.into(), state: Vec::new() }
     }

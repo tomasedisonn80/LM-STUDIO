@@ -7,8 +7,11 @@
 //! an engine with them (spec: audio/sidechain.md "Hosted plugins' input buses").
 
 use os_engine::effects::limiter::Limiter;
+use os_engine::effects::send::target as send_target;
 use os_flp::wrapper::{self, WRAPPER};
 use os_model::Project;
+
+use crate::plugins::SEND_FILE_NAME;
 
 /// The plugin name a project file stores for Vocodex (file-format identifier, kept for interop): slots with it are
 /// played and edited by Lemon Vocoder (spec: plugins/lemon-vocoder.md §6).
@@ -147,8 +150,11 @@ pub(crate) fn refresh_port_state(ses: &mut crate::session::Session, key: usize) 
     let changed = if let Some((track, slot)) = crate::plugins::fx_of(key) {
         let Some(current) = ses.project.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots[usize::from(slot)].as_ref()) else { return };
         let limiter = current.name.eq_ignore_ascii_case(LIMITER_FILE_NAME);
+        let send = current.name.eq_ignore_ascii_case(SEND_FILE_NAME);
         let expected = if limiter {
             LEMON_LIMITER
+        } else if send {
+            lemon_small_fx::send::NAME
         } else if current.name.eq_ignore_ascii_case(VOCODEX_FILE_NAME) {
             crate::plugins::LEMON_VOCODER
         } else {
@@ -162,6 +168,8 @@ pub(crate) fn refresh_port_state(ses: &mut crate::session::Session, key: usize) 
         let Some(now) = crate::plugins::fl_from_recreation_state(expected, &blob) else { return };
         let same = if limiter {
             Limiter::sidechain_input(&current.state) == Limiter::sidechain_input(&now)
+        } else if send {
+            send_target(&current.state) == send_target(&now)
         } else {
             if let Some(contour) = lemon_small_fx::vocoder::contour_from_plugin_state(&blob) {
                 if contour.packed() == 0 {
@@ -225,16 +233,22 @@ pub fn slot_output(project: &Project, track: usize, slot: usize, bus: u8) -> Opt
 }
 
 pub fn slot_output_routes(project: &Project, track: usize, slot: usize) -> impl Iterator<Item = (u8, usize)> + '_ {
-    let source = project.mixer.iter().find(|m| usize::from(m.index) == track)
-        .and_then(|m| Some((m.index, m.slots.get(slot)?.as_ref()?.id.0)));
-    project.effect_outputs.iter().filter_map(move |route| {
+    let found = project.mixer.iter().find(|m| usize::from(m.index) == track)
+        .and_then(|m| Some((m.index, m.slots.get(slot)?.as_ref()?)));
+    // Lemon Send keeps its target in its state: the mixer track's number.
+    let send = found.filter(|(_, s)| s.name.eq_ignore_ascii_case(SEND_FILE_NAME)).and_then(|(track, s)| {
+        let dest = send_target(&s.state)?;
+        valid_output(project, track, u16::try_from(dest).ok()?).then_some((0, dest))
+    });
+    let source = found.map(|(track, s)| (track, s.id.0));
+    send.into_iter().chain(project.effect_outputs.iter().filter_map(move |route| {
         let (track, slot_id) = source?;
         if route.slot_id != slot_id {
             return None;
         }
         let dest = project.mixer.iter().find(|m| m.id.0 == route.destination_id)?.index;
         valid_output(project, track, dest).then_some((route.bus, usize::from(dest)))
-    })
+    }))
 }
 
 /// Attaches hosted effects to `e` with the input and auxiliary output routes their slots use in `project`.
@@ -309,6 +323,54 @@ mod tests {
             });
             real.hypot(imag) * 2.0 / range.len() as f64
         })
+    }
+
+    /// A Fruity Send of an FL project reaches the track it names, by the engine's own effect and by Lemon Send alike,
+    /// only over an existing link, and a target changed in the editor moves the sound.
+    #[test]
+    fn a_send_reaches_the_linked_track_it_names() {
+        use crate::control::settle_in;
+        use crate::plugins::fx_key;
+        use crate::{project_plugins, session::Session, settings_file::SettingsStore, transport::Transport};
+        use lemon_small_fx::{params, send};
+
+        let state = |target: i32| [0, 0, 256, target].iter().flat_map(|v: &i32| v.to_le_bytes()).collect::<Vec<u8>>();
+        let (dir, mut project) = input_wavs("send");
+        // Track 2 is linked to 1 and 3 without a level, so it is heard through the send alone. Only 3 plays on.
+        project.mixer[1].routes.clear();
+        project.mixer[2].routes = vec![1, 3];
+        project.mixer[2].send_levels = vec![(1, 0.0), (3, 0.0)];
+        project.mixer[3].routes = vec![0];
+        project.mixer[3].send_levels.clear();
+        project.mixer[2].slots[0] = Some(SlotPlugin { id: Id::NONE, name: SEND_FILE_NAME.into(), state: state(3) });
+        let heard = |project: &Project| amplitudes(Engine::new(project, &mut SampleLibrary::new(None), RATE, PlayMode::Pattern(1)))[1];
+        let own = heard(&project);
+        assert!(own > 0.05, "{own}");
+        for (target, why) in [(1, "another track"), (0, "the master, not linked"), (-1, "the master, not linked")] {
+            let mut p = project.clone();
+            p.mixer[2].slots[0].as_mut().unwrap().state = state(target);
+            assert!(heard(&p) < 1e-4, "{why}");
+        }
+
+        let mut s = Session::new(project, Transport::new(None), SettingsStore::memory());
+        s.plugins = crate::plugins::Plugins::builtins();
+        s.plugins.set_rate(RATE);
+        settle_in(&mut s);
+        project_plugins::sync_effects(&mut s);
+        assert_eq!(s.plugins.descriptor(fx_key(2, 0)).unwrap().name, send::NAME);
+        let hosted = |s: &Session| {
+            let mut e = Engine::new(&s.project, &mut SampleLibrary::new(None), RATE, PlayMode::Pattern(1));
+            attach_effects(&mut e, &s.project, s.plugins.effects());
+            amplitudes(e)[1]
+        };
+        assert!((hosted(&s) - own).abs() < 1e-3, "{} hosted, {own} by the engine", hosted(&s));
+        let owner = s.project.mixer[2].slots[0].as_ref().unwrap().id.0;
+        let command = crate::control::Command::SetPluginState { owner, state: params::plugin_state_from_fl(send::SPEC, &state(1)) };
+        crate::control::apply_in(&mut s, &crate::control::By::User, None, vec![command]).unwrap();
+        crate::control::host::host_commands(&mut s);
+        assert_eq!(slot_output(&s.project, 2, 0, 0), Some(1));
+        assert!(hosted(&s) < 1e-4);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

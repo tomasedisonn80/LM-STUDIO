@@ -862,6 +862,15 @@ mod tests {
             cfg!(feature = "stock-step-gate"),
             true, // Lemon Vocal Harmony
             true, // Lemon Step Repeat
+            true, // Lemon Compressor
+            true, // Lemon Tempo Delay
+            true, // Lemon Send
+            true, // Lemon Wave Shaper
+            true, // Lemon Overdrive
+            true, // Lemon Auto Pan
+            true, // Lemon Multiband Compressor
+            true, // Lemon Seven-Band EQ
+            true, // Lemon Sweetener
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

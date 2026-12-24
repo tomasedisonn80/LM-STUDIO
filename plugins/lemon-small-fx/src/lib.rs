@@ -19,17 +19,24 @@
 // lemon-phaser.md), plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
+pub mod auto_pan;
 pub mod balance;
 pub mod chorus;
+pub mod compressor;
 #[cfg(feature = "editor")]
 pub mod editor;
 pub mod fast_distortion;
 pub mod filter;
 pub mod flanger;
 pub mod formula_controller;
+pub mod multiband;
+pub mod overdrive;
 pub mod params;
 pub mod peak_controller;
 pub mod phaser;
+mod planar;
+pub mod send;
+pub mod seven_band;
 pub mod soft_clipper;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
@@ -37,12 +44,15 @@ pub mod step_gate;
 mod step_gate_dsp;
 pub mod step_repeat;
 mod step_repeat_dsp;
+pub mod sweetener;
+pub mod tempo_delay;
 pub mod ticks;
 pub mod transient_processor;
 pub mod view;
 pub mod vocoder;
 pub mod vocal_harmony;
 mod vocal_harmony_dsp;
+pub mod wave_shaper;
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
@@ -55,7 +65,7 @@ use os_ui::{Canvas, Color, Rect};
 use params::FxParams;
 
 /// The most settings an effect here has.
-pub const MAX: usize = 26;
+pub const MAX: usize = 32;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).
@@ -94,6 +104,26 @@ pub enum Control {
     Text { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, show: fn(&[u8]) -> (String, String), edit: fn(&[u8], &str) -> Vec<u8> },
     /// A scrollable field for stored text with line editing. Its reader returns newline-separated plain text.
     TextLines { id: &'static str, rect: Rect, show: fn(&[u8]) -> String, edit: fn(&[u8], &str) -> Vec<u8> },
+    /// A graph kept in the saved state, drawn on with the mouse. `draw` gets the saved state, the settings and the
+    /// pointer (as in [`Stroke`]) while it is over the graph; `edit` gives the saved state after a stroke, `None` when
+    /// it changes nothing. `help` is the hint.
+    Graph { id: &'static str, rect: Rect, help: &'static str, draw: GraphDraw, edit: GraphEdit },
+}
+
+pub type GraphDraw = fn(&mut Canvas, Rect, &[u8], &[i32], Option<(f32, f32)>);
+pub type GraphEdit = fn(&[u8], &[i32], &mut Stroke) -> Option<Vec<u8>>;
+
+/// The mouse over a [`Control::Graph`], button down: positions run from (0, 0) at the bottom left to (1, 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stroke {
+    /// Where the last event was, and where this one is.
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    /// The press that starts the stroke.
+    pub first: bool,
+    pub right: bool,
+    /// What the stroke holds: the graph's own number, kept from event to event.
+    pub held: usize,
 }
 
 impl Control {
@@ -105,7 +135,8 @@ impl Control {
             | Control::Shape { id, .. }
             | Control::Tile { id, .. }
             | Control::Text { id, .. }
-            | Control::TextLines { id, .. } => id,
+            | Control::TextLines { id, .. }
+            | Control::Graph { id, .. } => id,
         }
     }
 }
@@ -138,6 +169,8 @@ pub struct Display {
 pub trait Sound: Send {
     /// New settings: they act from this block on (gains glide where the original's do).
     fn set(&mut self, v: &[i32]);
+    /// A new saved state, for a sound that plays more of it than the settings (a drawn curve).
+    fn set_state(&mut self, _raw: &[u8]) {}
     fn set_sample_rate(&mut self, rate: u32);
     /// Forgets what the sound holds (a delay line), as at the start of a song.
     fn reset(&mut self);
@@ -152,6 +185,10 @@ pub trait Sound: Send {
         self.process(left, right);
         aux_l.fill(0.0);
         aux_r.fill(0.0);
+    }
+    /// Processes with the signal of the plugin's sidechain input.
+    fn process_key(&mut self, left: &mut [f32], right: &mut [f32], _key_l: &[f32], _key_r: &[f32]) {
+        self.process(left, right);
     }
 }
 
@@ -254,6 +291,10 @@ pub struct SmallFx<K: Kind> {
     dsp: Option<Box<dyn Sound>>,
     raw: Vec<u8>,
     raw_seen: u64,
+    /// The `raw_seen` whose state the sound has.
+    raw_set: u64,
+    /// The latency the host was told.
+    latency: u32,
     kind: PhantomData<K>,
 }
 
@@ -265,6 +306,8 @@ impl<K: Kind> Default for SmallFx<K> {
             dsp: None,
             raw: params::default_state(K::SPEC),
             raw_seen: u64::MAX,
+            raw_set: u64::MAX,
+            latency: 0,
             kind: PhantomData,
         }
     }
@@ -280,6 +323,14 @@ impl<K: Kind> SmallFx<K> {
         if let Ok(b) = self.params.raw.try_read() {
             self.raw.clone_from(&b);
             self.raw_seen = v;
+        }
+    }
+
+    /// Gives the sound the saved state when it is a new one.
+    fn send_raw(&mut self) {
+        if let Some(d) = self.dsp.as_mut().filter(|_| self.raw_set != self.raw_seen) {
+            d.set_state(&self.raw);
+            self.raw_set = self.raw_seen;
         }
     }
 
@@ -325,11 +376,11 @@ impl<K: Kind> Plugin for SmallFx<K> {
             }
             None => self.dsp = Some((K::SPEC.sound)(rate, v)),
         }
-        if let Some(dsp) = &self.dsp {
-            let latency = dsp.latency();
-            if latency != 0 {
-                ctx.set_latency_samples(latency);
-            }
+        self.raw_set = u64::MAX;
+        self.send_raw();
+        self.latency = self.dsp.as_ref().map_or(0, |d| d.latency());
+        if self.latency != 0 {
+            ctx.set_latency_samples(self.latency);
         }
         true
     }
@@ -342,6 +393,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
 
     fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         let s = self.settings();
+        self.send_raw();
         let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
         dsp.set(&s[..K::SPEC.settings.len()]);
         if K::USES_TRANSPORT {
@@ -352,9 +404,15 @@ impl<K: Kind> Plugin for SmallFx<K> {
             return ProcessStatus::Normal;
         }
         let (left, right) = out.split_at_mut(1);
-        match aux.outputs.first_mut().map(Buffer::as_slice) {
-            Some([aux_l, aux_r, ..]) => dsp.process_aux(left[0], right[0], aux_l, aux_r),
+        match (aux.outputs.first_mut().map(Buffer::as_slice), aux.inputs.first_mut().map(Buffer::as_slice)) {
+            (Some([aux_l, aux_r, ..]), _) => dsp.process_aux(left[0], right[0], aux_l, aux_r),
+            (_, Some([key_l, key_r, ..])) => dsp.process_key(left[0], right[0], key_l, key_r),
             _ => dsp.process(left[0], right[0]),
+        }
+        let latency = dsp.latency();
+        if latency != self.latency {
+            self.latency = latency;
+            ctx.set_latency_samples(latency);
         }
         if K::SPEC.rings && !dsp.is_quiet() { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
     }
@@ -377,7 +435,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 15] = [
+    pub const SPECS: [&Spec; 24] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -393,6 +451,15 @@ mod tests {
         vocoder::SPEC,
         step_gate::SPEC,
         step_repeat::SPEC,
+        compressor::SPEC,
+        tempo_delay::SPEC,
+        send::SPEC,
+        wave_shaper::SPEC,
+        overdrive::SPEC,
+        auto_pan::SPEC,
+        multiband::SPEC,
+        seven_band::SPEC,
+        sweetener::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -429,6 +496,15 @@ mod tests {
             <phaser::LemonPhaser as ClapPlugin>::CLAP_ID,
             <step_gate::LemonStepGate as ClapPlugin>::CLAP_ID,
             <step_repeat::LemonStepRepeat as ClapPlugin>::CLAP_ID,
+            <compressor::LemonCompressor as ClapPlugin>::CLAP_ID,
+            <tempo_delay::LemonTempoDelay as ClapPlugin>::CLAP_ID,
+            <send::LemonSend as ClapPlugin>::CLAP_ID,
+            <wave_shaper::LemonWaveShaper as ClapPlugin>::CLAP_ID,
+            <overdrive::LemonOverdrive as ClapPlugin>::CLAP_ID,
+            <auto_pan::LemonAutoPan as ClapPlugin>::CLAP_ID,
+            <multiband::LemonMultibandCompressor as ClapPlugin>::CLAP_ID,
+            <seven_band::LemonSevenBandEq as ClapPlugin>::CLAP_ID,
+            <sweetener::LemonSweetener as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -443,6 +519,15 @@ mod tests {
             <phaser::LemonPhaser as Vst3Plugin>::VST3_CLASS_ID,
             <step_gate::LemonStepGate as Vst3Plugin>::VST3_CLASS_ID,
             <step_repeat::LemonStepRepeat as Vst3Plugin>::VST3_CLASS_ID,
+            <compressor::LemonCompressor as Vst3Plugin>::VST3_CLASS_ID,
+            <tempo_delay::LemonTempoDelay as Vst3Plugin>::VST3_CLASS_ID,
+            <send::LemonSend as Vst3Plugin>::VST3_CLASS_ID,
+            <wave_shaper::LemonWaveShaper as Vst3Plugin>::VST3_CLASS_ID,
+            <overdrive::LemonOverdrive as Vst3Plugin>::VST3_CLASS_ID,
+            <auto_pan::LemonAutoPan as Vst3Plugin>::VST3_CLASS_ID,
+            <multiband::LemonMultibandCompressor as Vst3Plugin>::VST3_CLASS_ID,
+            <seven_band::LemonSevenBandEq as Vst3Plugin>::VST3_CLASS_ID,
+            <sweetener::LemonSweetener as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

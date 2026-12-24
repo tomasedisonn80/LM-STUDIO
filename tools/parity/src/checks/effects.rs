@@ -10,7 +10,7 @@ use os_model::{Id, SlotPlugin};
 
 use super::{Check, Outcome, behaves};
 use crate::compare::{db, peak, rms};
-use crate::lab::{Lab, clip_song};
+use crate::lab::{Lab, TEMPO, clip_song};
 
 const EQ: &str = "plugins/Fruity%20Parametric%20EQ%202.htm";
 const EFFECTS: &str = "Effects";
@@ -81,6 +81,99 @@ pub fn checks() -> Vec<Check> {
         let first = |x: &[f32]| x.iter().position(|s| s.abs() > 0.1).map_or(f64::NAN, |i| i as f64 * 1000.0 / f64::from(out.rate));
         let late = first(&out.right) - first(&out.left);
         Ok(Outcome { pass: (late - 500.0).abs() < 25.0, measured: format!("{late:.0} ms") })
+    }));
+    checks.extend(everyday());
+    checks
+}
+
+/// A saved state of ints.
+fn ints(v: &[i32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// A tone's level behind an effect in dB, against its level before it, in the second half of its second.
+fn tone(lab: &Lab, hz: f64, level: f32, name: &str, state: Vec<u8>) -> Result<(f64, f64), String> {
+    let sample = lab.sample(&format!("tone-{hz}-{level}"), 48000, move |t| {
+        let v = (t * hz * std::f64::consts::TAU).sin() as f32 * level;
+        (v, v)
+    })?;
+    let out = through(lab, sample, name, state)?;
+    let gain = |x: &[f32]| db(rms(x) / (f64::from(level) / std::f64::consts::SQRT_2));
+    Ok((gain(out.left_between(0.4, 0.8)), gain(out.right_between(0.4, 0.8))))
+}
+
+/// The small mix effects, by what the manual says of them in numbers. The states are laid out as DawVert and PyFLP
+/// read them.
+fn everyday() -> Vec<Check> {
+    let mut checks = Vec::new();
+    let level = |db: f32| 10f32.powf(db / 20.0);
+    const COMPRESSOR: &str = "plugins/Fruity%20Compressor.htm";
+    checks.push(behaves("effects.compressor-ratio", EFFECTS, COMPRESSOR, "Fruity Compressor at 4:1 lets a signal 12 dB over the threshold out 3 dB over it", move |lab| {
+        let (l, _) = tone(lab, 1000.0, level(-8.0), "Fruity Compressor", ints(&[2, -200, 40, 0, 0, 200, 0]))?;
+        Ok(Outcome { pass: (l + 9.0).abs() < 0.3, measured: format!("{:.1} dB over", 12.0 + l) })
+    }));
+    checks.push(behaves("effects.compressor-soft-knee", EFFECTS, COMPRESSOR, "Fruity Compressor's soft knee, 15 dB wide, already compresses 5 dB below the threshold; the hard one does not", move |lab| {
+        let at = |kind| tone(lab, 1000.0, level(-25.0), "Fruity Compressor", ints(&[2, -200, 300, 0, 0, 200, kind])).map(|g| g.0);
+        let (hard, soft) = (at(0)?, at(3)?);
+        Ok(Outcome { pass: hard.abs() < 0.05 && soft < -0.1, measured: format!("{hard:.2} dB hard, {soft:.2} dB soft") })
+    }));
+    checks.push(behaves("effects.delay2-steps", EFFECTS, "plugins/Fruity%20Delay%202.htm", "Fruity Delay 2's time is in steps of 48: 4:00 is a quarter note; ping pong puts every echo on the other side", |lab| {
+        let click = lab.sample("click-left", 480, |_| (0.5, 0.0))?;
+        let project_state = ints(&[0, 128, 0, 64, 192, 0, 2, 128]);
+        let out = through(lab, click, "Fruity Delay 2", project_state)?;
+        let rate = f64::from(out.rate);
+        let first = |x: &[f32]| x.iter().position(|s| s.abs() > 0.05).map_or(f64::NAN, |i| i as f64 / rate);
+        let (r, l) = (first(&out.right), first(&out.left));
+        let beat = 60.0 / TEMPO;
+        Ok(Outcome { pass: (r - beat).abs() < 0.01 && (l - 2.0 * beat).abs() < 0.01, measured: format!("echoes at {:.2} beats on the right, {:.2} on the left", r / beat, l / beat) })
+    }));
+    checks.push(behaves("effects.multiband-limiter", EFFECTS, "plugins/Fruity%20Multiband%20Compressor.htm", "Fruity Multiband Compressor's gain ends at 17 dB, and with the limiter on the output does not pass 0 dB", |lab| {
+        use os_engine::effects::multiband as mb;
+        let at = |limiter| {
+            let mut v = mb::DEFAULTS;
+            (v[mb::GAIN], v[mb::LIMITER]) = (mb::FULL, limiter);
+            tone(lab, 1000.0, 0.1, "Fruity Multiband Compressor", ints(&[&[mb::VERSION][..], &v, &[0, 0]].concat())).map(|g| g.0)
+        };
+        let gain = at(0)?;
+        let mut v = mb::DEFAULTS;
+        (v[mb::GAIN], v[mb::LIMITER]) = (mb::FULL, 1);
+        let out = through(lab, lab.sine(1000.0, 1.0)?, "Fruity Multiband Compressor", ints(&[&[mb::VERSION][..], &v, &[0, 0]].concat()))?;
+        let top = db(peak(&out.left));
+        Ok(Outcome { pass: (gain - 17.0).abs() < 0.2 && top <= 0.01, measured: format!("{gain:.1} dB, limited to {top:.2} dB") })
+    }));
+    checks.push(behaves("effects.waveshaper-poles", EFFECTS, "plugins/Fruity%20WaveShaper.htm", "Fruity WaveShaper treats both halves of the wave alike in unipolar mode and apart in bipolar mode", |lab| {
+        use os_engine::effects::wave_shaper as ws;
+        // The curve is at the top from the middle on.
+        let point = |dist, level| os_dsp::curve::Point { dist, level, ..Default::default() };
+        let mut state = ws::with_curve(&ws::default_state(), &[point(0.0, 0.0), point(0.5, 1.0), point(0.5, 1.0)]);
+        let mean = |state: Vec<u8>| -> Result<f64, String> {
+            let out = through(lab, lab.sine(441.0, 1.0)?, "Fruity WaveShaper", state)?;
+            let x = out.left_between(0.25, 0.75);
+            Ok(x.iter().map(|&v| f64::from(v)).sum::<f64>() / x.len() as f64)
+        };
+        let uni = mean(state.clone())?;
+        state[16] = 1;
+        let bi = mean(state)?;
+        Ok(Outcome { pass: uni.abs() < 0.01 && bi > 0.2, measured: format!("mean {uni:.3} unipolar, {bi:.3} bipolar") })
+    }));
+    checks.push(behaves("effects.blood-overdrive-level", EFFECTS, "plugins/Fruity%20Blood%20Overdrive.htm", "Fruity Blood Overdrive's output is up to three times as loud as the input, and clipped at 0 dB", |lab| {
+        let quiet = tone(lab, 1000.0, 0.001, "Fruity Blood Overdrive", ints(&[3, 0, 5000, 0, 0, 0, 10000, 0, 0]))?.0;
+        let out = through(lab, lab.sine(200.0, 1.0)?, "Fruity Blood Overdrive", ints(&[3, 0, 5000, 10000, 1, 0, 10000, 0, 0]))?;
+        let top = peak(&out.left);
+        Ok(Outcome { pass: (quiet - db(3.0)).abs() < 1.0 && top <= 1.0 + 1e-4, measured: format!("{quiet:+.1} dB when quiet, peak {:.2} dB when driven", db(top)) })
+    }));
+    checks.push(behaves("effects.panomatic-volume", EFFECTS, "plugins/Fruity%20PanOMatic.htm", "Fruity PanOMatic turns the sound to one side and its LFO changes the level", |lab| {
+        let (l, r) = tone(lab, 1000.0, 0.5, "Fruity PanOMatic", ints(&[0, 256, 0, 0, 0, 20000]))?;
+        let sample = lab.constant(1.0)?;
+        let out = through(lab, sample, "Fruity PanOMatic", ints(&[128, 256, 2, 2, 128, 1000]))?;
+        let x = out.left_between(0.25, 0.75);
+        let (hi, lo) = (peak(x), x.iter().fold(f64::MAX, |a, &v| a.min(f64::from(v.abs()))));
+        Ok(Outcome { pass: l > -4.0 && r < -60.0 && hi > 0.3 && lo < 0.01, measured: format!("{l:+.1} dB left, {r:+.1} dB right; the square LFO goes from {hi:.2} to {lo:.2}") })
+    }));
+    checks.push(behaves("effects.soundgoodizer-blend", EFFECTS, "plugins/Soundgoodizer.htm", "Soundgoodizer's knob blends from the untouched sound to the maximized one", |lab| {
+        let at = |amount| tone(lab, 1000.0, 0.05, "Soundgoodizer", ints(&[3, 0, amount])).map(|g| g.0);
+        let (none, full) = (at(0)?, at(1000)?);
+        Ok(Outcome { pass: none.abs() < 0.3 && full > 1.0, measured: format!("{none:+.1} dB at 0%, {full:+.1} dB at 100%") })
     }));
     checks
 }
