@@ -899,6 +899,11 @@ mod tests {
             true, // Lemon Pitch Shifter
             true, // Lemon Frequency Shifter
             true, // Lemon Turntable
+            true, // Lemon Delay Bank
+            true, // Lemon Multiband Delay
+            true, // Lemon Analog Phaser
+            true, // Lemon Unison Flanger
+            true, // Lemon Stereo Spread
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

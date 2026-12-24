@@ -1281,14 +1281,30 @@ mod tests {
         (h.r.cx(), h.r.cy())
     }
 
+    /// How many pages an effect's editor has.
+    fn pages(spec: &Spec) -> usize {
+        spec.controls.iter().find_map(|c| if let Control::Tabs { names, .. } = c { Some(names.len()) } else { None }).unwrap_or(1)
+    }
+
     #[test]
     fn every_setting_has_a_control_and_controls_do_not_overlap() {
         for spec in SPECS {
-            let l = logic(spec);
-            let (w, h) = (spec.size.0 as f32, spec.size.1 as f32);
-            for s in spec.settings {
-                assert!(l.hits.iter().any(|h| h.t.id() == s.id), "{} {}", spec.name, s.id);
+            let mut l = logic(spec);
+            let mut seen = std::collections::BTreeSet::new();
+            for page in 0..pages(spec) {
+                l.view.tab = page;
+                paint(&mut l);
+                seen.extend(l.hits.iter().map(|h| h.t.id().to_string()));
+                one_page_is_tidy(spec, &l, page);
             }
+            for s in spec.settings {
+                assert!(seen.contains(s.id), "{} {}", spec.name, s.id);
+            }
+        }
+    }
+
+    fn one_page_is_tidy(spec: &Spec, l: &Logic, page: usize) {
+            let (w, h) = (spec.size.0 as f32, spec.size.1 as f32);
             for (i, a) in l.hits.iter().enumerate() {
                 assert!(a.r.x >= 0.0 && a.r.y >= 0.0 && a.r.x + a.r.w <= w && a.r.y + a.r.h <= h, "{} {:?}", spec.name, a.t);
                 for b in &l.hits[i + 1..] {
@@ -1298,10 +1314,19 @@ mod tests {
             }
             // Controls sit inside a card (a tile is its own); the display too. Cards, the hint well and the wordmark
             // stay apart.
-            let cards: Vec<os_ui::Rect> = spec.cards.iter().map(|k| os_ui::Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
+            let on = |k: &crate::Card| os_ui::Rect::span(k.x0, k.x1, k.y0, k.y1);
+            let mut cards: Vec<os_ui::Rect> = spec.cards.iter().map(on).collect();
+            let mut at = page;
+            for c in spec.controls {
+                match c {
+                    Control::Tab(n) => at = *n,
+                    Control::Card(k) if at == page => cards.push(on(k)),
+                    _ => {}
+                }
+            }
             let within = |r: os_ui::Rect, k: &os_ui::Rect| r.x >= k.x && r.right() <= k.right() && r.y >= k.y && r.bottom() <= k.bottom();
             for c in spec.controls {
-                if matches!(c, Control::Tile { .. }) {
+                if matches!(c, Control::Tile { .. }) || c.id().is_empty() {
                     continue;
                 }
                 for r in l.hits.iter().filter(|h| h.t.id() == c.id()).map(|h| h.r) {
@@ -1320,7 +1345,6 @@ mod tests {
                 assert!(boxes[i + 1..].iter().all(apart), "{}: {a:?} overlaps", spec.name);
                 assert!(Some(*a) == spec.hint || apart(&logo), "{}: {a:?} under the wordmark", spec.name);
             }
-        }
     }
 
     #[test]

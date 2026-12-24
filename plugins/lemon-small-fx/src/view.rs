@@ -172,6 +172,7 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             }
             Control::Pad { id, x, y, rect, .. } => pad(&mut ui, id, x, y, rect),
             Control::Tab(_) => {}
+            Control::Label { x, y, text } => inst::caption(ui.c, ui.t, x, y, text, false),
             Control::Tabs { rect, names } => tabs(&mut ui, rect, names),
             Control::Card(ref card) => {
                 lemon::plug_panel(ui.c, Rect::span(card.x0, card.x1, card.y0, card.y1));

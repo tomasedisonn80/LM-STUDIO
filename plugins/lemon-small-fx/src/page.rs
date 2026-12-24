@@ -20,6 +20,10 @@ pub(crate) enum Part {
     Own(&'static str, f32, f32, &'static [Control]),
     /// The next cards go in a new row.
     Row,
+    /// The names of pages, one of which shows at a time below everything before this. Each starts with a [`Part::Tab`].
+    Tabs(&'static [&'static str]),
+    /// The next page.
+    Tab,
 }
 
 pub(crate) struct Page<const C: usize, const G: usize> {
@@ -60,22 +64,40 @@ const fn cell(k: &Knob) -> f32 {
     }
 }
 
+/// The cards of `parts`.
 pub(crate) const fn count(parts: &[Part]) -> usize {
     let (mut i, mut n) = (0, 0);
     while i < parts.len() {
+        n += !matches!(parts[i], Part::Row | Part::Tab) as usize;
+        i += 1;
+    }
+    n
+}
+
+/// The cards that show whatever the page.
+pub(crate) const fn fixed(parts: &[Part]) -> usize {
+    let (mut i, mut n) = (0, 0);
+    while i < parts.len() && !matches!(parts[i], Part::Tab) {
         n += !matches!(parts[i], Part::Row) as usize;
         i += 1;
     }
     n
 }
 
-/// The controls that belong to no setting laid out here.
+/// The most controls `parts` can have that belong to no setting laid out here.
 pub(crate) const fn others(parts: &[Part]) -> usize {
-    let (mut i, mut n) = (0, 0);
+    let (mut i, mut n, mut tab) = (0, 0, false);
     while i < parts.len() {
+        // A card of a page is a control, and so are its settings' captions.
         n += match parts[i] {
-            Part::Picture(..) => 1,
-            Part::Own(_, _, _, own) => own.len(),
+            Part::Picture(..) => 1 + tab as usize,
+            Part::Own(_, _, _, own) => own.len() + tab as usize,
+            Part::Knobs(_, n) if tab => 1 + n,
+            Part::Tabs(_) => 1,
+            Part::Tab => {
+                tab = true;
+                1
+            }
             _ => 0,
         };
         i += 1;
@@ -86,13 +108,17 @@ pub(crate) const fn others(parts: &[Part]) -> usize {
 /// Lays `parts` out. `wide` is the least width, for the wordmark.
 pub(crate) const fn lay<const C: usize, const G: usize>(knobs: &'static [Knob], parts: &[Part], wide: f32) -> Page<C, G> {
     let mut cards = [const { Card { x0: 0.0, x1: 0.0, y0: 0.0, y1: 0.0, heading: "" } }; G];
-    let mut controls = [const { Control::Shape { id: "", cx: 0.0, cy: 0.0 } }; C];
+    let mut controls = [const { Control::Tab(usize::MAX) }; C];
     let mut labels = [(0.0, 0.0, ""); C];
     let mut width = wide;
     let (mut p, mut k, mut c, mut g) = (0, 0, 0, 0);
     let (mut x, mut y, mut tall, mut first) = (8.0, 28.0, HIGH, 0);
+    // The page being laid out from 1, where the pages start, how far the longest reaches, and each card's control.
+    let (mut tab, mut top, mut foot) = (0, 0.0, 0.0);
+    let mut at = [usize::MAX; G];
+    let mut ends = [false; G];
     while p <= parts.len() {
-        if p == parts.len() || matches!(parts[p], Part::Row) {
+        if p == parts.len() || matches!(parts[p], Part::Row | Part::Tab) {
             // The row's cards are as tall as its tallest.
             let mut i = first;
             while i < g {
@@ -102,11 +128,31 @@ pub(crate) const fn lay<const C: usize, const G: usize>(knobs: &'static [Knob], 
             if x > width {
                 width = x;
             }
-            (first, x, y, tall) = (g, 8.0, y + tall + BETWEEN, HIGH);
+            if g > first {
+                ends[g - 1] = true;
+                y += tall + BETWEEN;
+            }
+            (first, x, tall) = (g, 8.0, HIGH);
+            if y > foot {
+                foot = y;
+            }
+            if p < parts.len() && matches!(parts[p], Part::Tab) {
+                if tab == 0 {
+                    top = y;
+                }
+                y = top;
+                controls[c] = Control::Tab(tab);
+                c += 1;
+                tab += 1;
+            }
             p += 1;
             continue;
         }
         let x0 = x;
+        if tab > 0 {
+            at[g] = c;
+            c += 1;
+        }
         let heading = match parts[p] {
             Part::Picture(heading, id, w, h, draw) => {
                 controls[c] = Control::Live { id, rect: Rect::new(x0 + 8.0, y + 8.0, w, h), draw };
@@ -137,21 +183,32 @@ pub(crate) const fn lay<const C: usize, const G: usize>(knobs: &'static [Knob], 
                     let s = &knobs[k];
                     let w = cell(s);
                     let cx = x + w / 2.0;
-                    controls[c] = match s.unit {
+                    let control = match s.unit {
                         Unit::Names(names) if names.len() <= 4 => {
                             let mut top = y + 8.0;
                             if names.len() < 4 {
-                                labels[c] = (cx, y + 8.0, s.cap);
+                                if tab > 0 {
+                                    controls[c] = Control::Label { x: cx, y: y + 8.0, text: s.cap };
+                                    c += 1;
+                                } else {
+                                    labels[c] = (cx, y + 8.0, s.cap);
+                                }
                                 top = y + 24.0;
                             }
                             Control::Choice { id: s.id, x: x + 8.0, top, names }
                         }
                         Unit::Names(_) => {
-                            labels[c] = (cx, y + 5.0, s.cap);
+                            if tab > 0 {
+                                controls[c] = Control::Label { x: cx, y: y + 5.0, text: s.cap };
+                                c += 1;
+                            } else {
+                                labels[c] = (cx, y + 5.0, s.cap);
+                            }
                             Control::Knob { id: s.id, cx, cy: y + 37.0, r: 14.0, caption: "", bipolar: false }
                         }
                         _ => Control::Knob { id: s.id, cx, cy: y + 30.0, r: 18.0, caption: s.cap, bipolar: s.range.0 < 0 && s.range.1 > 0 },
                     };
+                    controls[c] = control;
                     x += w;
                     k += 1;
                     c += 1;
@@ -160,7 +217,15 @@ pub(crate) const fn lay<const C: usize, const G: usize>(knobs: &'static [Knob], 
                 x += 4.0;
                 heading
             }
-            Part::Row => "",
+            Part::Tabs(names) => {
+                let w = 24.0 + (12.0 + 6.6 * letters(names) as f32) * names.len() as f32;
+                controls[c] = Control::Tabs { rect: Rect::new(x0 + 8.0, y + 8.0, w - 16.0, 20.0), names };
+                c += 1;
+                x += w;
+                tall = 36.0;
+                ""
+            }
+            Part::Row | Part::Tab => "",
         };
         cards[g] = Card { x0, x1: x, y0: y, y1: 0.0, heading };
         g += 1;
@@ -170,12 +235,15 @@ pub(crate) const fn lay<const C: usize, const G: usize>(knobs: &'static [Knob], 
     // The last card of a row reaches the side.
     let mut i = 0;
     while i < G {
-        if i + 1 == G || cards[i + 1].y0 != cards[i].y0 {
+        if ends[i] {
             cards[i].x1 = width - 8.0;
+        }
+        if at[i] < C {
+            controls[at[i]] = Control::Card(cards[i]);
         }
         i += 1;
     }
-    Page { cards, controls, labels, size: (width as u32, (y - BETWEEN + 42.0) as u32) }
+    Page { cards, controls, labels, size: (width as u32, (foot - BETWEEN + 42.0) as u32) }
 }
 
 const fn shifted(r: Rect, dx: f32, dy: f32) -> Rect {
@@ -268,7 +336,7 @@ macro_rules! effect {
             about: $about,
             settings: &SETTINGS,
             size: SIZE,
-            cards: &PAGE.cards,
+            cards: PAGE.cards.split_at(crate::page::fixed(PARTS)).0,
             controls: &PAGE.controls,
             labels: &PAGE.labels,
             hint: Some(crate::page::hint(SIZE)),

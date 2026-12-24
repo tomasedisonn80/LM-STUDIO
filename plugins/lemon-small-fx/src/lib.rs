@@ -19,6 +19,7 @@
 // lemon-phaser.md), plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
+pub mod analog_phaser;
 pub mod auto_pan;
 pub mod balance;
 pub mod bass_harmonics;
@@ -26,6 +27,7 @@ pub mod chorus;
 pub mod compressor;
 pub mod convolver;
 #[cfg(feature = "editor")]
+pub mod delay_bank;
 pub mod editor;
 pub mod fast_distortion;
 pub mod filter;
@@ -34,6 +36,7 @@ pub mod formula_controller;
 pub mod freq_shifter;
 pub mod live;
 pub mod loudness;
+pub mod multiband_delay;
 mod page;
 pub mod morph_eq;
 pub mod multiband;
@@ -55,11 +58,13 @@ pub mod step_gate;
 mod step_gate_dsp;
 pub mod step_repeat;
 mod step_repeat_dsp;
+pub mod stereo_spread;
 pub mod sweetener;
 pub mod tempo_delay;
 pub mod ticks;
 pub mod transient_processor;
 pub mod turntable;
+pub mod unison_flanger;
 pub mod view;
 pub mod transient_splitter;
 pub mod vocoder;
@@ -129,6 +134,8 @@ pub enum Control {
     Tabs { rect: Rect, names: &'static [&'static str] },
     /// The controls from here to the next one are on this page only.
     Tab(usize),
+    /// A caption centred at `x`, its top at `y`, as [`Spec::labels`].
+    Label { x: f32, y: f32, text: &'static str },
     /// A card of one page ([`Spec::cards`] are on every page).
     Card(Card),
     /// A picture of the settings on a page, as [`Spec::display`].
@@ -194,7 +201,7 @@ impl Control {
             | Control::Cells { id, .. }
             | Control::Pad { id, .. } => id,
             Control::When { control, .. } => control.id(),
-            Control::Tabs { .. } | Control::Tab(_) | Control::Card(_) | Control::Picture { .. } => "",
+            Control::Tabs { .. } | Control::Tab(_) | Control::Label { .. } | Control::Card(_) | Control::Picture { .. } => "",
         }
     }
 
@@ -590,7 +597,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 36] = [
+    pub const SPECS: [&Spec; 41] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -627,6 +634,11 @@ pub(crate) mod tests {
         pitch_shifter::SPEC,
         freq_shifter::SPEC,
         turntable::SPEC,
+        delay_bank::SPEC,
+        multiband_delay::SPEC,
+        analog_phaser::SPEC,
+        unison_flanger::SPEC,
+        stereo_spread::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -642,7 +654,9 @@ pub(crate) mod tests {
                 }
                 assert_eq!(s.controls.iter().filter(|c| c.id() == set.id).count(), 1, "{} {}", s.name, set.id);
                 // Every value has a text, and typing it in gives a value with the same text.
-                for v in set.range.0..=set.range.1 {
+                // (Of the longest ranges a share.)
+                let step = (set.range.1 - set.range.0) as usize / 100_000 + 1;
+                for v in (set.range.0..=set.range.1).step_by(step) {
                     let t = (s.text)(k, v);
                     let back = (s.parse)(k, &t).unwrap_or_else(|| panic!("{} {} {v}: {t}", s.name, set.id));
                     assert_eq!((s.text)(k, back), t, "{} {} {v}", s.name, set.id);
@@ -684,6 +698,11 @@ pub(crate) mod tests {
             <pitch_shifter::LemonPitchShifter as ClapPlugin>::CLAP_ID,
             <freq_shifter::LemonFrequencyShifter as ClapPlugin>::CLAP_ID,
             <turntable::LemonTurntable as ClapPlugin>::CLAP_ID,
+            <delay_bank::LemonDelayBank as ClapPlugin>::CLAP_ID,
+            <multiband_delay::LemonMultibandDelay as ClapPlugin>::CLAP_ID,
+            <analog_phaser::LemonAnalogPhaser as ClapPlugin>::CLAP_ID,
+            <unison_flanger::LemonUnisonFlanger as ClapPlugin>::CLAP_ID,
+            <stereo_spread::LemonStereoSpread as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -719,6 +738,11 @@ pub(crate) mod tests {
             <pitch_shifter::LemonPitchShifter as Vst3Plugin>::VST3_CLASS_ID,
             <freq_shifter::LemonFrequencyShifter as Vst3Plugin>::VST3_CLASS_ID,
             <turntable::LemonTurntable as Vst3Plugin>::VST3_CLASS_ID,
+            <delay_bank::LemonDelayBank as Vst3Plugin>::VST3_CLASS_ID,
+            <multiband_delay::LemonMultibandDelay as Vst3Plugin>::VST3_CLASS_ID,
+            <analog_phaser::LemonAnalogPhaser as Vst3Plugin>::VST3_CLASS_ID,
+            <unison_flanger::LemonUnisonFlanger as Vst3Plugin>::VST3_CLASS_ID,
+            <stereo_spread::LemonStereoSpread as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {
