@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 default = [
-    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
+    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "export-m4a", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
     "stock-soft-clipper", "stock-fast-distortion", "stock-balance", "stock-stereo-enhancer",
     "stock-transient-processor", "stock-chorus", "stock-step-gate", "stock-stereo-shaper", "stock-filter", "stock-flanger",
     "stock-phaser", "stock-peak-controller", "stock-formula-controller", "stock-vocoder", "stock-limiter",
@@ -21,6 +21,7 @@ vst2 = ["os-session/vst2"]
 export-flac = ["os-session/export-flac"]
 export-mp3 = ["os-session/export-mp3"]
 export-ogg = ["os-session/export-ogg"]
+export-m4a = ["os-session/export-m4a"]
 # The system's MIDI ports.
 midi-io = ["os-session/midi-io", "dep:midir"]
 # The system's audio devices (the session's feature).

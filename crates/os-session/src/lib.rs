@@ -67,6 +67,7 @@ pub mod midi_out;
 pub mod misc;
 pub mod missing;
 pub mod mix_threads;
+pub mod mp4;
 pub mod native;
 pub mod mixer_state;
 pub mod monitor;

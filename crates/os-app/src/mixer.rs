@@ -4045,7 +4045,7 @@ mod tests {
             _ => panic!("not the Export form"),
         };
         let f = form(&a);
-        assert_eq!((f.tracks.clone(), f.name.text.as_str(), f.o.formats), (vec![2], "Bass_ sub", [true, false, false, false]));
+        assert_eq!((f.tracks.clone(), f.name.text.as_str(), f.o.formats), (vec![2], "Bass_ sub", [true, false, false, false, false]));
         assert!(!f.check(2).1 && !f.check(3).1, "Split mixer tracks does not apply");
         let job = a.export_job(&f);
         assert_eq!((job.tracks, job.options.split), (vec![2], true));

@@ -25,7 +25,7 @@ pub fn folder(s: &State) -> PathBuf {
 /// which the new channel plays through, and without markers or loop points.
 pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
     let options = Options {
-        formats: [true, false, false, false],
+        formats: std::array::from_fn(|f| f == crate::export::WAV),
         wav_depth: 2,
         rate: 0,
         channels: 0,
@@ -348,7 +348,7 @@ mod tests {
         let Some(crate::dialog::Modal { body: crate::dialog::Body::Project(crate::project_forms::Form::Export(f)), .. }) = app.state.dialogs.last() else {
             panic!("the form opens")
         };
-        assert!(f.to_clip && !f.song && !f.song_ok && f.o.formats == [true, false, false, false] && !f.o.master_fx);
+        assert!(f.to_clip && !f.song && !f.song_ok && f.o.formats == [true, false, false, false, false] && !f.o.master_fx);
         assert_eq!((f.folder.clone(), f.name.text.as_str()), (d.join("Rendered"), "Pattern 1"));
         app.dialog_click(crate::dialog::DHit::Form(crate::project_forms::FHit::Main));
         assert!(app.state.dialogs.is_empty() && app.state.session.pattern_render.is_some());

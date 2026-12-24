@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [features]
 default = [
-    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
+    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "export-m4a", "midi-io", "device", "fl-native", "rpc", "plugin-windows",
     "stock-soft-clipper", "stock-fast-distortion", "stock-balance", "stock-stereo-enhancer",
     "stock-transient-processor", "stock-chorus", "stock-step-gate", "stock-stereo-shaper", "stock-filter", "stock-flanger",
     "stock-phaser", "stock-peak-controller", "stock-formula-controller", "stock-vocoder", "stock-limiter",
@@ -25,6 +25,7 @@ vst2 = ["os-app/vst2"]
 export-flac = ["os-app/export-flac"]
 export-mp3 = ["os-app/export-mp3"]
 export-ogg = ["os-app/export-ogg"]
+export-m4a = ["os-app/export-m4a"]
 # The system's MIDI ports.
 midi-io = ["os-app/midi-io"]
 # The system's audio devices.

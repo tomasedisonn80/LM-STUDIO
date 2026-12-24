@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 default = [
-    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "midi-io", "device", "fl-native", "rpc",
+    "vst3", "vst2", "export-flac", "export-mp3", "export-ogg", "export-m4a", "midi-io", "device", "fl-native", "rpc",
     "stock-soft-clipper", "stock-fast-distortion", "stock-balance", "stock-stereo-enhancer",
     "stock-transient-processor", "stock-chorus", "stock-step-gate", "stock-stereo-shaper", "stock-filter", "stock-flanger",
     "stock-phaser", "stock-peak-controller", "stock-formula-controller", "stock-vocoder", "stock-limiter",
@@ -21,6 +21,7 @@ vst2 = ["dep:os-vst2"]
 export-flac = ["dep:flacenc"]
 export-mp3 = ["dep:mp3lame-encoder"]
 export-ogg = ["dep:vorbis_rs"]
+export-m4a = ["dep:oxideav-aac"]
 # The system's MIDI ports (`midi_ports`; off: none are listed or opened).
 midi-io = ["dep:midir"]
 # The system's audio devices (cpal; ASIO and WASAPI on Windows, the sound server on Linux). Off: playback runs on the
@@ -127,6 +128,8 @@ tempfile = "3"
 flacenc = { version = "0.5", optional = true }
 mp3lame-encoder = { version = "0.3", optional = true }
 vorbis_rs = { version = "0.5", optional = true }
+# AAC-LC for the .m4a export (pure Rust).
+oxideav-aac = { version = "0.2", optional = true }
 zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]

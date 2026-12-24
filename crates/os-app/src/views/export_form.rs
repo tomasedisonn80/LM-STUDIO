@@ -22,12 +22,12 @@ use crate::icons::Icon;
 use crate::project_forms::FHit;
 
 pub const W: f32 = 660.0;
-pub const H: f32 = 480.0;
+pub const H: f32 = 510.0;
 /// Groups: File's top and height, the columns' groups' heights, the gap between groups.
 const TOP: f32 = 34.0;
 const FILE_H: f32 = 84.0;
 const UPPER_H: f32 = 132.0;
-const LOWER_H: f32 = 152.0;
+const LOWER_H: f32 = 182.0;
 const GAP: f32 = 6.0;
 const ITEM_H: f32 = 20.0;
 
@@ -121,7 +121,7 @@ fn formats(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
     section(ui, g, "Formats");
     let t = ui.t;
     let font = Font::new(13).bold();
-    let combos: [&[(u8, f32)]; 4] = [&[(0, 140.0)], &[(1, 90.0), (2, 90.0)], &[(3, 110.0)], &[(4, 110.0)]];
+    let combos: [&[(u8, f32)]; 5] = [&[(0, 140.0)], &[(1, 90.0), (2, 90.0)], &[(3, 110.0)], &[(4, 110.0)], &[(8, 110.0)]];
     for (i, name) in FORMATS.iter().enumerate() {
         let y = g.y + 28.0 + i as f32 * 30.0;
         let tile = Rect::new(g.x + 12.0, y, 64.0, 24.0);
