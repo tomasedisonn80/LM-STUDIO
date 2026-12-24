@@ -107,6 +107,10 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 ## ✅ Song arrangement
 
 - Audio clip properties set pitch, pan and reverse. Fade and gain values can be typed from the clip menu.
+- An audio clip's menu extracts its sample's stems (vocals, drums, bass, instruments) onto tracks below it with a trained
+  model, Open-Unmix UMX-HQ, which is downloaded on first use (about 143 MB). Guitar and piano stems are not available.
+- The menu also opens the sample in Tesla for pitch correction or time warping, detects its tempo, fits it to the song's,
+  swaps the clip's source, and chops the clip at its hits.
   Reverse mirrors the source window for trimmed samples with compatible processing. Track height can be set per row.
 - Chop follows the grid. Merge joins compatible adjacent clips. Make unique copies an automation clip and its curve.
 - **Slice and insert space** (Ctrl+Alt+Insert) splits clips that cross the time selection start and moves their
@@ -463,9 +467,12 @@ audio clipboard to browser does the same with the audio on the clipboard (what T
 VIEW > Remote control opens the browser's Remote control section, one row per controller link.
 TOOLS > Set up for live performance prepares the arranger for performance mode. TOOLS > Switch auto-bypass for all
 plugins switches every plugin's Auto-bypass when silent.
-TOOLS > Chord progression tool... (Lemon Studio's design) asks for a progression, one chord a bar, as chord names
-(C G Am F7 Dm/F) or numerals (I V vi IV, with "Am:" first for the key) and writes it into the piano roll's pattern
-after its last note, as one undo step. TOOLS > Set keyboard focus of all plugins to ▸ Disabled keeps plugin editors
+TOOLS > Chord progression tool... (also in the piano roll's Tools menu) composes progressions in a key and previews
+them as notes: from conventional to adventurous, with chords from other keys and extensions if wanted. Single chords can
+be locked, swapped for others that fit, inverted, moved an octave, removed or led into by a passing chord. Voicing,
+bassline, rhythm and playing style shape the notes, Other notes says what happens to the ones already there, Analyze reads
+chords from notes, and Type takes chord names (C G Am F7 Dm/F) or numerals (I V vi IV, with "Am:" first for the key).
+Accept is one undo step. It composes with weighted rules, not a trained model. TOOLS > Set keyboard focus of all plugins to ▸ Disabled keeps plugin editors
 from taking typed keys, which then play and steer Lemon Studio instead (Windows and macOS; saved in `.lemon` projects). TOOLS >
 Lock all tracks to their clips locks each playlist track whose clips share one source to it, so Draw and Paint place
 that source there whatever the current one is (a lock shows in the track header); Unlock all tracks from their
@@ -713,7 +720,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 
 ## ✅ Audio editing
 
-- Tesla's [editing tools](tesla-editing.md) include warp markers, note-region tuning and four aligned source estimates.
+- Tesla's [editing tools](tesla-editing.md) include warp markers with quantize and grooves, note pitch and time editing, and four aligned source estimates.
   Preview individual estimates, export WAVs, or send them to the arranger as one Undoable edit.
 - Tesla, Lemon Studio's audio editor and recorder (its counterpart to FL's Edison), sits in a mixer slot and is also
   a VST3 and CLAP plugin for other hosts. It records what reaches its slot (now, on input, while input is present,

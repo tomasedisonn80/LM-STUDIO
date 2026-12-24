@@ -338,6 +338,13 @@ mod tests {
         let i = pl::clips(&app.state.session).iter().position(|c| c.id.0 == clip).unwrap();
         crate::playlist::run(&mut app, crate::playlist::Cmd::ClipStems(i));
         assert!(app.form_click(project_forms::FHit::Check(2)).is_none());
+        // `OS_STEMS_SHOT=<file.png>`: a picture of the dialog.
+        if let Some(out) = std::env::var_os("OS_STEMS_SHOT") {
+            let mut c = os_ui::Canvas::new(1280, 720, 1.0).unwrap();
+            app.invalidate();
+            app.paint(&mut c, None);
+            c.pixmap.save_png(Path::new(&out)).unwrap();
+        }
         app.dialog_key(&crate::keys::Key::Named(crate::keys::NamedKey::Enter), false, false);
         assert!(app.stems.is_some());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);

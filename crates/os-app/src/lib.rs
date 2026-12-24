@@ -143,6 +143,11 @@ pub use os_session::citrus;
 pub mod citrus_ui;
 pub use os_session::smith;
 pub mod smith_ui;
+pub mod clip_audio;
+
+/// How many stems the clip menu's extraction makes.
+pub const STEMS: usize = os_stems::Stem::ALL.len();
+
 pub mod chord_gen;
 pub mod chord_tool;
 pub mod note_properties;

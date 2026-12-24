@@ -34,6 +34,7 @@ mod capture_font;
 #[cfg(feature = "stock-soundfont")]
 pub mod instrument_capture;
 pub mod loop_starter;
+pub mod clip_audio;
 pub mod stems;
 pub mod edit;
 pub mod editor_process;

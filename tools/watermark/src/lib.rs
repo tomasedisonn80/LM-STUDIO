@@ -150,6 +150,10 @@ mod tests {
         let (first, other, close) = markers(style);
         let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines().peekable();
         lines.next_if(|l| l.starts_with("#!"));
+        // A controller script opens with what its host reads to list it.
+        if matches!(style, Style::Hash) {
+            while lines.next_if(|l| ["# name=", "# supportedDevices="].iter().any(|k| l.starts_with(k))).is_some() {}
+        }
         let mut holders = 0;
         while lines
             .next_if(|l| {

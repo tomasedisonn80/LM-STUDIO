@@ -19,6 +19,8 @@ pub enum Unit {
     BeatRandom,
     /// At the starts and ends of the regions stored in the clip's wave file (§1; `wav_facts`).
     Regions,
+    /// At the hits heard in the sample.
+    Transients,
 }
 
 /// The regions of the wave file clip `c` plays, as (start, end) in the sample's milliseconds (the unit of an audio
@@ -40,6 +42,18 @@ pub fn regions(s: &os_session::session::Session, c: &os_model::Clip) -> Vec<(f64
 /// The ticks inside clip `i` where its sample passes a region's start or end (`regions`), at the clip's speed and in
 /// its direction (a reversed clip meets them from its window's end), as Split keeps the content in place.
 fn region_lines(s: &State, i: usize) -> Vec<u32> {
+    sample_lines(s, i, |c| regions(&s.session, c))
+}
+
+/// The hits in the sample of clip `c`, as `regions` gives regions.
+fn hits(s: &os_session::session::Session, c: &os_model::Clip) -> Vec<(f64, f64)> {
+    let os_model::ClipSource::Channel(ch) = c.source else { return Vec::new() };
+    let Ok((l, r, rate)) = crate::clip_audio::audio(s, ch) else { return Vec::new() };
+    os_dsp::transients::detect(&l, &r, rate, os_dsp::transients::AUTO_DB[1]).into_iter()
+        .map(|f| f as f64 * 1000.0 / f64::from(rate.max(1))).map(|ms| (ms, ms)).collect()
+}
+
+fn sample_lines(s: &State, i: usize, places: impl Fn(&os_model::Clip) -> Vec<(f64, f64)>) -> Vec<u32> {
     let ss = &s.session;
     let Some(c) = clips(ss).get(i).copied() else { return Vec::new() };
     let (w0, w1) = crate::playlist::play_window(ss, &c);
@@ -47,7 +61,7 @@ fn region_lines(s: &State, i: usize) -> Vec<u32> {
     if rate <= 0.0 {
         return Vec::new();
     }
-    let mut out: Vec<u32> = regions(ss, &c)
+    let mut out: Vec<u32> = places(&c)
         .into_iter()
         .flat_map(|(a, b)| [a, b])
         .map(|m| f64::from(c.position) + (if rev { w1 - m } else { m - w0 }) / rate)
@@ -93,6 +107,9 @@ pub fn cuts(s: &State, i: usize, unit: Unit) -> Vec<u32> {
     let Some(c) = clips(&s.session).get(i) else { return Vec::new() };
     if unit == Unit::Regions {
         return region_lines(s, i);
+    }
+    if unit == Unit::Transients {
+        return sample_lines(s, i, |c| hits(&s.session, c));
     }
     lines(s, c.position, c.end(), unit)
 }
@@ -159,6 +176,7 @@ pub fn menu_items(s: &os_session::session::Session, i: usize) -> Vec<crate::play
             PItem::new("Beat", Cmd::Chop(i, Unit::Beat)),
             PItem::new("Beat Random", Cmd::Chop(i, Unit::BeatRandom)),
             by_regions,
+            PItem::new("Transients", Cmd::Chop(i, Unit::Transients)),
         ],
     )]
 }
@@ -342,7 +360,7 @@ mod tests {
         let mut app = app();
         let m = crate::playlist::clip_menu(&app.state, 0, 0.0, 0.0);
         let sub = &m.items.iter().find(|i| i.label == "Chop into").expect("Chop into").children;
-        assert_eq!(sub.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["Bar", "Beat", "Beat Random", "Regions"]);
+        assert_eq!(sub.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["Bar", "Beat", "Beat Random", "Regions", "Transients"]);
         assert!(!sub[3].enabled && sub[0].enabled);
         crate::playlist::run(&mut app, sub[0].cmd.clone());
         assert_eq!(spans(&app).len(), 3);

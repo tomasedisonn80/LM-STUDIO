@@ -254,7 +254,8 @@ fn chords(ui: &mut Ui, s: &State, x: f32, y: f32) {
         ui.c.push_clip(r.inset(2.0));
         let name = slot.name();
         let font = ui.c.fit_font(f, &name, r.w - 6.0);
-        label(ui, font, r.cx(), r.y + 11.0, 0, t.text, &name);
+        let ink = if i == set.picked { os_ui::Color::rgb(0x1c1c1c) } else { t.text };
+        label(ui, font, r.cx(), r.y + 11.0, 0, ink, &name);
         ui.c.pop_clip();
         let dot = Rect::new(r.cx() - 7.0, r.bottom() - 14.0, 14.0, 13.0);
         let over = ui.hit(dot, Action::PianoDlg(Act::Chord(Do::Lock(i as u8))), "Lock: Generate and Rework leave this chord alone");

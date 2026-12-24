@@ -407,6 +407,20 @@ impl Key {
     }
 }
 
+/// A tool that the next loaded sample opens with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenWith {
+    Tune,
+    Warp,
+}
+
+static OPEN_NEXT: std::sync::Mutex<Option<(String, OpenWith)>> = std::sync::Mutex::new(None);
+
+/// The Tesla in this process that shows the file `path` next opens `tool` over all of it.
+pub fn open_next_with(path: String, tool: OpenWith) {
+    *OPEN_NEXT.lock().unwrap() = Some((path, tool));
+}
+
 /// Copied in one Tesla, offered in all of them.
 static COPIED_GROOVE: std::sync::Mutex<Option<crate::warp::Groove>> = std::sync::Mutex::new(None);
 
@@ -3400,6 +3414,10 @@ impl Logic {
             self.view = ViewState::default();
             self.drag = None;
         }
+        let wanted = OPEN_NEXT.lock().unwrap().take_if(|(path, _)| self.doc(|d| d.frames() > 0 && d.path == *path));
+        if let Some((_, tool)) = wanted {
+            self.run_tool(if tool == OpenWith::Tune { ToolCmd::Tune } else { ToolCmd::Warp });
+        }
         let playing = self.shared.playing.load(Ordering::Relaxed);
         if playing && self.drag.is_none() {
             let pos = self.shared.position();
@@ -5725,6 +5743,22 @@ mod tests {
         picture(&mut editor, "warp");
         click(&mut editor, Target::Warp(WarpCtl::Clear), Btn::Left, plain);
         assert_eq!(editor.view.warp.as_ref().unwrap().markers.len(), 2);
+    }
+
+    #[test]
+    fn a_requested_tool_opens_on_its_file_only() {
+        let mut other = logic();
+        load(&mut other, vocal_phrase());
+        let mut wanted = logic();
+        wanted.doc(|d| d.load(vocal_phrase(), "/take/Voice.wav"));
+        open_next_with("/take/Voice.wav".into(), OpenWith::Tune);
+        other.poll();
+        assert!(other.view.tune.is_none());
+        wanted.poll();
+        assert_eq!(wanted.view.tune.as_ref().unwrap().regions.len(), 2);
+        wanted.key(Key::Escape, Mods::default());
+        wanted.poll();
+        assert!(wanted.view.tune.is_none(), "once");
     }
 
     #[test]

@@ -6,6 +6,7 @@
 //! and measures what Lemon Studio does. A pass means "as documented", not "as FL Studio sounds": only the reference
 //! renders ([`crate::references`]) show that.
 
+mod audio_tools;
 mod coverage;
 mod effects;
 mod levels;
@@ -106,5 +107,6 @@ pub fn all() -> Vec<Check> {
     checks.extend(timing::checks());
     checks.extend(sampler::checks());
     checks.extend(effects::checks());
+    checks.extend(audio_tools::checks());
     checks
 }

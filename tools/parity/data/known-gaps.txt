@@ -88,3 +88,4 @@ export.m4a # exports wav, flac, mp3, ogg
 sequencer.eighth-meter # 0.000, 0.500, 1.000 s
 sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms
 sampler.declick-smooth-in # half way after 0.0 ms, full after 0.0 ms
+clips.stems-6 # 4 stems

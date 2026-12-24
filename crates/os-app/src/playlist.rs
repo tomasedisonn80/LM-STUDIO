@@ -546,6 +546,8 @@ pub enum Cmd {
     ClipProperties(usize),
     /// An audio clip's Extract stems from sample... (`crate::stems_ui`).
     ClipStems(usize),
+    /// The clip menu's pitch, warp, tempo and source entries (`crate::clip_audio`).
+    ClipAudio(usize, crate::clip_audio::Do),
     ChopClips(Option<usize>),
     MergeSelectedClips,
     ClipHandleValue(usize, Handle),
@@ -2793,7 +2795,7 @@ fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
 /// sample goes into Tesla on the master track, its first Tesla when that holds no sample, else a new one in the first
 /// free slot, as Open capture in audio editor puts the retro audio capture there (spec: plugins/tesla/README.md
 /// "Recording into Tesla from Lemon Studio"). Tesla keeps the file's path; the channel keeps its sample as it was.
-fn edit_sample(app: &mut App, row: usize) -> Option<String> {
+pub(crate) fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let path = app.state.session.project.channels.get(row)?.sample_path.clone().filter(|p| !p.is_empty())?;
     let file = std::path::PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, &path));
     let name = file.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
@@ -4892,6 +4894,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::stems_ui::open(app, i);
             return None;
         }
+        Cmd::ClipAudio(i, what) => return crate::clip_audio::run(app, i, what),
         Cmd::ClipProperties(i) => {
             clip_ids(&mut app.state);
             if let Some((id, playback)) = clip_playback(&app.state, i) {
@@ -5049,7 +5052,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(format!("Snap: {}", s.playlist.snap.label()))
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             Some(if s.playlist.stretch { "Stretch mode on: resizing an audio clip stretches it".into() } else { "Stretch mode off".into() })
@@ -6770,6 +6773,7 @@ pub fn clip_menu(state: &State, i: usize, x: f32, y: f32) -> Popup {
                 && channel_sample(s, ch).is_some()
             {
                 items.push(PItem::new("Extract stems from sample...", Cmd::ClipStems(i)));
+                items.extend(crate::clip_audio::menu_items(state, i));
                 items.push(PItem::new(crate::external_editor::OPEN, Cmd::OpenExternalAudioEditor(ch)));
             }
             items.extend(crate::clip_props::menu_items(&c, i));

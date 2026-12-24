@@ -112,7 +112,7 @@ unsupported FL plugins and files it cannot open. Keep the source project and its
 | Built-in plugins | ✅ | Dual-source slicing, step gating and repeats, vocal harmony, drum pad buses and SoundFont sends |
 | Automation | ✅ | Editable clip targets, Control Surface, Control Builder, controller links, recorded gestures and an event editor |
 | Recording | ✅ | Mixer and Quick Record audio, loop takes, range comping and playlist punch markers |
-| Audio editing (Tesla) | ✅ | Waveform editing, warp markers, monophonic note tuning and aligned source estimates |
+| Audio editing (Tesla) | ✅ | Waveform editing, warp markers with grooves, pitch and time editing of notes, stem extraction with a trained model and aligned source estimates |
 | Time stretching | ✅ | |
 | Audio and MIDI export | ✅ | |
 | MIDI controllers and sync | ✅ | MIDI Learn, clock sync, live Python controller scripts for several devices, SysEx and hardware feedback |
