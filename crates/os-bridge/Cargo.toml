@@ -1,0 +1,25 @@
+[package]
+name = "os-bridge"
+description = "Lemon Studio's plugin bridge: any hosted plugin in a process of its own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+os-host.workspace = true
+os-engine.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+os-vst2-bridge.workspace = true
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+# The bridge program the tests start (`tests/helper.rs`, a plugin of its own that crashes and hangs on request).
+[[test]]
+name = "bridge"
+harness = false

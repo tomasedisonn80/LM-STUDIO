@@ -1,0 +1,26 @@
+[package]
+name = "lemonstudio-bridge"
+description = "Lemon Studio's small plugin bridge program: runs plugins built for another processor (32-bit ones)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lemonstudio-bridge"
+path = "src/main.rs"
+
+[dependencies]
+os-bridge.workspace = true
+os-host.workspace = true
+os-clap = { path = "../os-clap" }
+os-vst3.workspace = true
+os-vst2.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_UI_HiDpi"] }
+
+[dev-dependencies]
+os-engine.workspace = true

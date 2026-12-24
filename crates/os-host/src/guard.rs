@@ -73,6 +73,9 @@ static AFTER_CRASH: Mutex<Vec<fn()>> = Mutex::new(Vec::new());
 /// The exception code of an error raised by the Object Pascal runtime native plugins are built in, which the plugin
 /// did not handle (spec: plugins/fruity-abi.md, "Crash containment").
 pub const RUNTIME_ERROR: u32 = 0x0EED_FADE;
+/// A bridged plugin (`os-bridge`) that no longer answered and was ended, and one whose process ended without saying why.
+pub const HUNG: u32 = 0x0B1D_0001;
+pub const PROCESS_ENDED: u32 = 0x0B1D_0002;
 
 thread_local! {
     /// The text of the last contained exception on this thread ([`last_message`]).
@@ -324,6 +327,8 @@ pub fn describe(code: u32) -> String {
         0xC000_0090 => "a floating-point error".into(),
         0xE06D_7363 => "an error it did not handle".into(),
         RUNTIME_ERROR => "a plugin error".into(),
+        HUNG => "it no longer answered".into(),
+        PROCESS_ENDED => "its process ended".into(),
         c => format!("error {c:#010X}"),
     }
 }
