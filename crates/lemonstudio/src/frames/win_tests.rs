@@ -2084,4 +2084,4 @@ fn json_text(s: &str) -> String {
 }
 
 /// How long an instance without news is left alone (`os_session::plugins`, private there).
-const PLUGIN_LOOK_EVERY: Duration = Duration::from_millis(250);
+const PLUGIN_LOOK_EVERY: Duration = Duration::from_millis(2000);
