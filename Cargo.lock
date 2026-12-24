@@ -2810,10 +2810,12 @@ dependencies = [
 name = "lemon-small-fx"
 version = "0.0.1"
 dependencies = [
+ "lemon-soundfont",
  "nih_plug",
  "os-dsp",
  "os-engine",
  "os-hostlink",
+ "os-library",
  "os-plugkit",
  "os-script",
  "os-theme",

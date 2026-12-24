@@ -118,6 +118,14 @@ const AUDIO: [&str; 12] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4
 const PROGRAMS: [&str; 3] = ["sf2", "sfz", "dwp"];
 
 fn kinds(spec: &Spec) -> Vec<&'static str> {
+    for c in spec.controls {
+        match c {
+            crate::Control::File { id: "address", .. } => return vec!["html", "htm", "xhtml", "txt"],
+            crate::Control::File { id: "bank", .. } => return vec!["sf2"],
+            crate::Control::File { id: "video", .. } => return vec!["mp4", "m4v", "mov"],
+            _ => {}
+        }
+    }
     let programs = spec.controls.iter().any(|c| matches!(c, crate::Control::File { id: crate::PROGRAM_FILE, .. }));
     if programs { [&PROGRAMS[..], &AUDIO[..]].concat() } else { AUDIO.to_vec() }
 }

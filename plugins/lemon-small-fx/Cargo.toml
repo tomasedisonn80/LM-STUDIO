@@ -22,6 +22,9 @@ os-dsp.workspace = true
 os-engine.workspace = true
 os-hostlink.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
+# The instruments and the player of Lemon MIDI Synth.
+os-library.workspace = true
+lemon-soundfont = { path = "../lemon-soundfont", default-features = false, features = ["linked"] }
 # The Python of Lemon Note Script.
 os-script = { path = "../../crates/os-script", optional = true }
 os-ui = { path = "../../crates/os-ui" }

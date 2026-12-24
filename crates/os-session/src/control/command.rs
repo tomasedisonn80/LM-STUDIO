@@ -445,6 +445,8 @@ pub enum Command {
     },
     /// The input port a wrapped effect processes on its main bus. Zero takes the effect track's own audio.
     SetSlotMainInput { track: u32, slot: u8, port: u32 },
+    /// The virtual MIDI port (0 to 255) a wrapped effect listens on, none to leave it.
+    SetSlotMidiInput { track: u32, slot: u8, port: Option<u8> },
     /// A wrapper audio bus after the first key, and the incoming mixer cable it uses. Zero disconnects it.
     SetSlotAuxInput { track: u32, slot: u8, bus: u8, port: u32 },
     /// Assigns a zero-based auxiliary effect output to an existing cable, by destination track ID.
@@ -1722,6 +1724,7 @@ impl Command {
             Command::RemoveEffect { .. } => "Remove effect",
             Command::SetSlot { .. } => "Effect slot",
             Command::SetSlotMainInput { .. } => "Main input",
+            Command::SetSlotMidiInput { .. } => "MIDI input port",
             Command::SetSlotAuxInput { .. } => "Effect input",
             Command::SetSlotOutput { .. } => "Effect output",
             Command::AddPattern { .. } => "Add pattern",
@@ -1909,6 +1912,7 @@ impl Command {
             }
             Command::SetTrack { track, .. } | Command::ResetTrack { track }
             | Command::SetSlotMainInput { track, .. }
+            | Command::SetSlotMidiInput { track, .. }
             | Command::SetSlotAuxInput { track, .. } => {
                 Taken::Track(Box::new(p.mixer[track_place(p, *track)?].clone()))
             }
@@ -3072,6 +3076,13 @@ impl Command {
                     if !crate::project_plugins::set_slot_sidechain(s.project.get_mut(), &s.plugins, t, slot, port as usize) {
                         return Err("This effect has no sidechain input".into());
                     }
+                }
+                none
+            }
+            Command::SetSlotMidiInput { track, slot, port } => {
+                let t = track_number(&s.project, track)?;
+                if !crate::project_plugins::set_slot_midi_input(s.project.get_mut(), &s.plugins, t, slot, port) {
+                    return Err("This effect cannot listen on a MIDI port".into());
                 }
                 none
             }

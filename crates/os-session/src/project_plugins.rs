@@ -250,6 +250,26 @@ pub fn slot_has_main_input(project: &Project, plugins: &Plugins, track: u16, slo
         && plugins.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).is_none_or(|p| p.has_main_input())
 }
 
+/// Whether the slot's effect can listen on a virtual MIDI port of the project: any wrapped plugin.
+pub fn slot_accepts_midi_port(project: &Project, plugins: &Plugins, track: u16, slot: u8) -> bool {
+    crate::container::state_in(project, track, slot).is_none() && slot_has_wrapped_inputs(project, plugins, track, slot)
+}
+
+/// Sets the virtual MIDI port a wrapped effect listens on.
+pub fn set_slot_midi_input(proj: &mut Project, plugins: &Plugins, track: u16, slot: u8, port: Option<u8>) -> bool {
+    if !slot_accepts_midi_port(proj, plugins, track, slot) {
+        return false;
+    }
+    let Some(s) = proj.mixer.iter_mut().find(|m| m.index == track).and_then(|m| m.slots.get_mut(usize::from(slot))?.as_mut()) else { return false };
+    let key = crate::plugins::fx_key(track, slot);
+    if !wrap_slot(s, plugins, key) {
+        return false;
+    }
+    let Some(state) = wrapper::set_midi_input(&s.state, port) else { return false };
+    s.state = state;
+    true
+}
+
 fn slot_has_wrapped_inputs(project: &Project, plugins: &Plugins, track: u16, slot: u8) -> bool {
     let Some(s) = project.mixer.iter().find(|m| m.index == track).and_then(|m| m.slots.get(usize::from(slot))?.as_ref()) else { return false };
     if s.name == crate::container::CONTAINER {
@@ -287,6 +307,16 @@ pub fn set_slot_aux_input(proj: &mut Project, plugins: &Plugins, track: u16, slo
     set_slot_port(proj, plugins, track, slot, bus, port)
 }
 
+/// Makes a slot that hosts a wrapped plugin a wrapper's, when it is not one yet.
+fn wrap_slot(s: &mut SlotPlugin, plugins: &Plugins, key: usize) -> bool {
+    if s.name != WRAPPER {
+        let Some(d) = plugins.descriptor(key).filter(is_wrapped) else { return false };
+        s.state = wrapper::encode(None, &plugin_ref(&d, plugins.state(key).unwrap_or_default()));
+        s.name = WRAPPER.into();
+    }
+    true
+}
+
 fn set_slot_port(proj: &mut Project, plugins: &Plugins, track: u16, slot: u8, bus: usize, port: usize) -> bool {
     if slot != crate::container::CHANNEL && crate::container::state_in(proj, track, slot).is_some() {
         return crate::container::set_mixer_input(proj, track, slot, bus, port).is_some();
@@ -295,10 +325,8 @@ fn set_slot_port(proj: &mut Project, plugins: &Plugins, track: u16, slot: u8, bu
     let Some(s) = proj.mixer.iter_mut().find(|m| m.index == track).and_then(|m| m.slots.get_mut(usize::from(slot))?.as_mut()) else {
         return false;
     };
-    if s.name != WRAPPER {
-        let Some(d) = plugins.descriptor(key).filter(is_wrapped) else { return false };
-        s.state = wrapper::encode(None, &plugin_ref(&d, plugins.state(key).unwrap_or_default()));
-        s.name = WRAPPER.into();
+    if !wrap_slot(s, plugins, key) {
+        return false;
     }
     let Some(state) = wrapper::set_input_port(&s.state, bus, i32::try_from(port).unwrap_or(0)) else { return false };
     s.state = state;
@@ -917,6 +945,7 @@ mod tests {
             true, // Lemon Web Notebook
             true, // Lemon Visualizer
             true, // Lemon Keyboard Lights
+            true, // Lemon MIDI Synth
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();
