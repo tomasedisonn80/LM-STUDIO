@@ -12,14 +12,14 @@
 # (WiX 7 asks for its maintainers' licence to be accepted; 6.0.2 doesn't.) The art is tools/package/art.py's, kept in
 # the repository.
 #
-#   build.sh <program.exe> <version> <stable|nightly> <plugins> <out>
+#   build.sh <program.exe> <version> <stable|nightly|beta> <plugins> <out>
 #
 # <plugins> holds VST3/ and CLAP/ (the release workflow's plugins folder). Writes <out>/LemonStudio.msi (a nightly's:
 # LemonStudioNightly.msi).
 set -euo pipefail
 
 if [ $# -ne 5 ]; then
-  echo "usage: $0 <program.exe> <version> <stable|nightly> <plugins> <out>" >&2
+  echo "usage: $0 <program.exe> <version> <stable|nightly|beta> <plugins> <out>" >&2
   exit 2
 fi
 program=$1 version=$2 channel=$3 plugins=$4 out=$5
@@ -27,9 +27,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 
 case "$channel" in
-  stable) base=LemonStudio icon="$root/crates/os-app/assets/lemonstudio.ico" ;;
+  stable | beta) base=LemonStudio icon="$root/crates/os-app/assets/lemonstudio.ico" ;;
   nightly) base=LemonStudioNightly icon="$root/crates/os-app/assets/lemonstudio-nightly.ico" ;;
-  *) echo "channel must be stable or nightly, not $channel" >&2; exit 2 ;;
+  *) echo "channel must be stable, nightly or beta, not $channel" >&2; exit 2 ;;
 esac
 
 # Windows Installer compares the first three numbers of a version, each at most 255.255.65535. A tagged release's
@@ -65,7 +65,8 @@ win() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; 
 
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-art="$here/art/$channel"
+art="$here/art/stable"
+if [ "$channel" = nightly ]; then art="$here/art/nightly"; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

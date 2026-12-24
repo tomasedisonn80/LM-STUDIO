@@ -204,6 +204,15 @@ impl App {
     }
 }
 
+/// The uninstaller's `--forget-files`: `.flp` and `.lemon` go back to what they were, when it is this copy they open
+/// with.
+pub fn forget() {
+    let seen = look(reg::get);
+    if program().is_some_and(|p| ours(&seen) && seen.open_command.as_deref().is_some_and(|c| runs(c, &p))) {
+        reg::apply(&untick(&seen));
+    }
+}
+
 /// The real registry: reads anywhere, writes under `HKEY_CURRENT_USER\Software\Classes` only, then tells the shell.
 #[cfg(not(test))]
 mod reg {

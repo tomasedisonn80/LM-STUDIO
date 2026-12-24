@@ -2853,6 +2853,10 @@ impl App {
                     self.update_answer(found, a);
                 }
             }
+            Then::MenuEntry => {
+                #[cfg(target_os = "linux")]
+                self.menu_entry_answer(if let Reply::Button(a) = reply { a } else { Answer::No });
+            }
             Then::MidiExportConfirm => {
                 if reply == Reply::Button(Answer::Ok) {
                     self.state.message = Some(self.prepare_midi_export());

@@ -14,11 +14,18 @@
 //!   `available` (`version`, `notes`, `page`, `size`), or `error` (`message`).
 //! - `download --channel <c> --current <v> --to <folder>`: as `check`, then downloads the newer build into `folder`
 //!   (a download already there for the same build is kept), reporting `progress` (`done`, `total`) and then `staged`
-//!   (`version`, `path`, `notes`, `page`).
-//! - `apply --pid <n> --staged <path> --target <path> --version <v> --result <file> [--relaunch]`: waits for Lemon
+//!   (`version`, `path`, `notes`, `page`). With `--plugins`, the plugins for other DAWs come too (`plugins`: their
+//!   folder, holding `VST3` and `CLAP`).
+//! - Either answers `manual` (`version`, `page`) when the newer build's manifest is of a format this updater doesn't
+//!   know: that one is to be downloaded by hand.
+//! - `plugins --channel <c> --to <folder> --vst3 <folder> --clap <folder>`: downloads the channel's newest plugins for
+//!   other DAWs and installs them into those folders; answers `installed` (`version`).
+//! - `apply --pid <n> --staged <path> --target <path> --version <v> --result <file> [--relaunch]
+//!   [--plugins <folder> --vst3 <folder> --clap <folder>]`: waits for Lemon
 //!   Studio (process `n`) to close, puts the staged build in place of `target` (`swap`), writes the outcome to `file`
 //!   (`{"ok": bool, "version": "...", "message": "..."}`) for the next start to report, and starts Lemon Studio again
-//!   if asked to (the old one, should the update have failed).
+//!   if asked to (the old one, should the update have failed). The staged plugins replace the installed ones, and on
+//!   Windows Add and Remove Programs gets the new version.
 //!
 //! `--base <url>` replaces the releases URL (for testing against another server). Every manifest must carry a valid
 //! minisign signature by the release key, whose public half is built in (`LEMON_UPDATE_KEY` at build time): without
@@ -29,6 +36,9 @@
 
 mod manifest;
 mod net;
+mod plugins;
+#[cfg(windows)]
+mod registry;
 mod swap;
 
 use std::path::{Path, PathBuf};
@@ -36,10 +46,13 @@ use std::time::Duration;
 
 use serde_json::json;
 
-/// Where the releases are.
-const RELEASES: &str = "https://github.com/ItsAlphaNeon/Lemon-Studio/releases";
+/// Where the releases are: those of the repository whose release workflow built this.
+const RELEASES: &str = match option_env!("LEMON_RELEASES") {
+    Some(url) => url,
+    None => "https://github.com/ItsAlphaNeon/Lemon-Studio/releases",
+};
 
-/// The release key's public half (minisign), set by the release workflow from the repository's `MINISIGN_PUBLIC_KEY`.
+/// The release keys' public halves (minisign), a line each, set by the release workflow from the repository's `MINISIGN_PUBLIC_KEY`.
 const KEY: Option<&str> = option_env!("LEMON_UPDATE_KEY");
 
 /// How long `apply` waits for Lemon Studio to close (its plugins may take a while to shut down).
@@ -64,6 +77,7 @@ fn run(args: &[String]) -> Result<(), String> {
         "check" => check(&opts, None),
         "download" => check(&opts, Some(PathBuf::from(opts.need("--to")?))),
         "apply" => apply(&opts),
+        "plugins" => install_plugins(&opts),
         "--version" => {
             println!("lemonstudio-updater {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -96,20 +110,38 @@ fn emit(v: serde_json::Value) {
     let _ = out.flush();
 }
 
-/// `check`, and `download` when `to` is given.
-fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
+/// The channel's manifest; None when it has no release yet.
+fn manifest(opts: &Opts) -> Result<Option<(net::Net, manifest::Read)>, String> {
     let channel = opts.need("--channel")?;
-    let current = opts.need("--current")?;
     let base = opts.get("--base").unwrap_or(RELEASES);
     let key = KEY.filter(|k| !k.trim().is_empty()).ok_or("this updater was built without the release key")?;
     let url = manifest::url(base, channel)?;
     let net = net::Net::new()?;
-    let Some(body) = net.get(&url)? else {
+    let Some(body) = net.get(&url)? else { return Ok(None) };
+    let sig = net.get(&format!("{url}.minisig"))?.ok_or("the manifest has no signature")?;
+    Ok(Some((net, manifest::verified(&body, &String::from_utf8_lossy(&sig), key, channel)?)))
+}
+
+/// `check`, and `download` when `to` is given.
+fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
+    let channel = opts.need("--channel")?;
+    let current = opts.need("--current")?;
+    let Some((net, read)) = manifest(opts)? else {
         emit(json!({ "status": "none" }));
         return Ok(());
     };
-    let sig = net.get(&format!("{url}.minisig"))?.ok_or("the manifest has no signature")?;
-    let m = manifest::verified(&body, &String::from_utf8_lossy(&sig), key, channel)?;
+    let m = match read {
+        manifest::Read::Known(m) => m,
+        // Its version may be written in another way too: any other than this one is taken for newer.
+        manifest::Read::Newer(h) if h.version != current && manifest::newer(channel, &h.version, current).unwrap_or(true) => {
+            emit(json!({ "status": "manual", "version": h.version, "page": h.page }));
+            return Ok(());
+        }
+        manifest::Read::Newer(h) => {
+            emit(json!({ "status": "current", "version": h.version }));
+            return Ok(());
+        }
+    };
     if !manifest::newer(channel, &m.version, current)? {
         emit(json!({ "status": "current", "version": m.version }));
         return Ok(());
@@ -123,7 +155,21 @@ fn check(opts: &Opts, to: Option<PathBuf>) -> Result<(), String> {
         return Ok(());
     };
     let path = stage(&net, &m, asset, &to)?;
-    emit(json!({ "status": "staged", "version": m.version, "path": path, "notes": m.notes, "page": m.page }));
+    // The plugins are the lesser part: without them the program still updates, and its next update brings them.
+    let plugins = m.plugins.get(&manifest::platform()).filter(|_| opts.flag("--plugins")).and_then(|a| plugins::stage(&net, a, &to.join("plugins")).ok());
+    emit(json!({ "status": "staged", "version": m.version, "path": path, "plugins": plugins, "notes": m.notes, "page": m.page }));
+    Ok(())
+}
+
+fn install_plugins(opts: &Opts) -> Result<(), String> {
+    let to = PathBuf::from(opts.need("--to")?);
+    let Some((net, read)) = manifest(opts)? else { return Err("there is no release yet".into()) };
+    let manifest::Read::Known(m) = read else { return Err("the plugins are to be downloaded from the release's page".into()) };
+    let asset = m.plugins.get(&manifest::platform()).ok_or("the newest release has no plugins for this system")?;
+    let staged = plugins::stage(&net, asset, &to)?;
+    plugins::install(&staged, Path::new(opts.need("--vst3")?), Path::new(opts.need("--clap")?))?;
+    let _ = std::fs::remove_dir_all(&to);
+    emit(json!({ "status": "installed", "version": m.version }));
     Ok(())
 }
 
@@ -183,13 +229,24 @@ fn apply(opts: &Opts) -> Result<(), String> {
     } else {
         Err("Lemon Studio did not close".into())
     };
+    // The plugins after the program: one that a DAW holds open keeps its old version, and the update still counts.
+    let mut left = String::new();
+    if let (true, Some(from), Some(vst3), Some(clap)) = (outcome.is_ok(), opts.get("--plugins"), opts.get("--vst3"), opts.get("--clap")) {
+        if let Err(e) = plugins::install(Path::new(from), Path::new(vst3), Path::new(clap)) {
+            left = format!("The plugins for other DAWs were not all updated: {e}");
+        }
+    }
+    #[cfg(windows)]
+    if outcome.is_ok() {
+        registry::show_version(&target, version);
+    }
     if outcome.is_ok() {
         // The download is not needed any more (`staged` is inside the staging folder; its record too).
         if let Some(dir) = staged.ancestors().find(|d| d.join("staged.json").exists()) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
-    let message = outcome.as_ref().err().cloned().unwrap_or_default();
+    let message = outcome.as_ref().err().cloned().unwrap_or(left);
     let record = json!({ "ok": outcome.is_ok(), "version": version, "message": message });
     if let Some(dir) = result.parent() {
         let _ = std::fs::create_dir_all(dir);

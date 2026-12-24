@@ -98,6 +98,9 @@ pub use os_session::keep_on_disk;
 pub mod keep_on_disk_ui;
 pub use os_session::icon;
 pub mod icons;
+pub mod install_check;
+#[cfg(target_os = "linux")]
+pub mod desktop_entry;
 pub use os_session::init;
 pub mod init_ui;
 mod automation_ui;

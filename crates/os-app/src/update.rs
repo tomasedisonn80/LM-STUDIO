@@ -64,7 +64,7 @@ pub fn target() -> Result<PathBuf, String> {
     #[cfg(target_os = "linux")]
     let target = {
         let _ = exe;
-        match std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_absolute()) {
+        match crate::desktop_entry::appimage() {
             Some(p) => p,
             None => return Err("This copy of Lemon Studio is not running from its AppImage, so it can't update itself.".into()),
         }

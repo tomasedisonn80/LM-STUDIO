@@ -1,0 +1,155 @@
+# Makes each platform's installer as a beta has it and goes through it on a real machine: installs it, runs what it
+# installed, puts a newer version over it, uninstalls it (docs/installers.md; the steps are in tools/package/*/test.*).
+# Publishes nothing: the installers and pictures of their windows are the run's artifacts. release.yml makes the ones
+# people get, and runs the same tests on them.
+name: Installers
+
+on:
+  push:
+    branches: [codex-dex]
+    paths:
+      - tools/package/**
+      - tools/bundle-app/**
+      - tools/bundle-plugins/**
+      - tools/updater/**
+      - crates/lemonstudio/build.rs
+      - crates/lemonstudio-bridge/**
+      - crates/os-app/build.rs
+      - crates/os-app/assets/**
+      - crates/os-app/src/desktop_entry.rs
+      - crates/os-app/src/file_assoc.rs
+      - crates/os-app/src/install_check.rs
+      - crates/os-app/src/update.rs
+      - .cargo/config.toml
+      - .github/workflows/installers.yml
+  workflow_dispatch:
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  LEMON_CHANNEL: beta
+  LEMON_VERSION: 0.0.1
+  # A release build's last few percent of speed take most of its time.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+
+jobs:
+  installer:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-22.04 }
+          - { name: macOS (Apple silicon), os: macos-latest }
+          - { name: macOS (Intel), os: macos-15-intel }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          # The 32-bit test plugin's window code links Wayland.
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwayland-dev:i386 libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config \
+            gcc-multilib g++-multilib xvfb libxkbcommon-x11-0 desktop-file-utils shared-mime-info imagemagick
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # The 32-bit bridge, and a 32-bit plugin for the installed copy to load.
+      - name: Build the 32-bit bridge
+        if: runner.os != 'macOS'
+        run: |
+          target=i686-unknown-linux-gnu; if [ "$RUNNER_OS" = Windows ]; then target=i686-pc-windows-msvc; fi
+          rustup target add "$target"
+          cargo build --release --locked -p lemonstudio-bridge --target "$target"
+          if [ "$RUNNER_OS" = Linux ]; then
+            export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
+          fi
+          cargo build --release --locked -p lemon-soft-clipper --lib --target "$target"
+          mkdir -p dist
+          built=liblemon_soft_clipper.so; if [ "$RUNNER_OS" = Windows ]; then built=lemon_soft_clipper.dll; fi
+          cp "target/$target/release/$built" "dist/Old Clipper.clap"
+          echo "OLD=$target" >>"$GITHUB_ENV"
+
+      - name: Windows
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          LEMON_BRIDGE32="$GITHUB_WORKSPACE/target/$OLD/release/lemonstudio-bridge.exe" cargo build --release --locked -p lemonstudio
+          cargo run --release --locked -p bundle-plugins
+          dotnet tool install --global wix --version 6.0.2
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          wix extension add -g WixToolset.Util.wixext/6.0.2
+          mkdir -p plugins/VST3 plugins/CLAP
+          cp -R target/bundled/*.vst3 plugins/VST3/
+          cp -R target/bundled/*.clap plugins/CLAP/
+          bash tools/package/windows/build.sh target/release/lemonstudio.exe "$LEMON_VERSION" beta plugins dist
+          # The same program as a newer version, to install over it.
+          bash tools/package/windows/build.sh target/release/lemonstudio.exe 0.0.2 beta plugins newer
+
+      - name: Install, run, update and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: tools/package/windows/test.ps1 -Msi dist/LemonStudio.msi -Newer newer/LemonStudio.msi -Plugins "$pwd\dist\Old Clipper.clap" -Shots dist/pictures
+
+      - name: Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p lemonstudio
+          bash tools/package/linux/appimagetool.sh "$RUNNER_TEMP/appimagetool"
+          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" LEMON_BRIDGE32="target/$OLD/release/lemonstudio-bridge" \
+            bash tools/package/appimage.sh target/release/lemonstudio "$LEMON_VERSION" dist/LemonStudio.AppImage
+
+      - name: Run, add to the menu and remove (Linux)
+        if: runner.os == 'Linux'
+        run: SHOTS="$PWD/dist/pictures" bash tools/package/linux/test.sh dist/LemonStudio.AppImage "$PWD/dist/Old Clipper.clap"
+
+      - name: macOS
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_ARCH" = ARM64 ]; then
+            rustup target add x86_64-apple-darwin
+            cargo build --release --locked -p lemonstudio --target x86_64-apple-darwin
+            export LEMON_INTEL_PROGRAM=target/x86_64-apple-darwin/release/lemonstudio
+          fi
+          cargo run --release --locked -p bundle-app
+          mkdir -p dist
+          bash tools/package/dmg.sh "target/bundled/Lemon Studio.app" dist/LemonStudio.dmg
+
+      - name: Install and run (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          arch=x86_64
+          plugins=()
+          if [ "$RUNNER_ARCH" = ARM64 ]; then
+            arch=arm64
+            cargo build --release --locked -p lemon-soft-clipper --lib --target x86_64-apple-darwin
+            cp target/x86_64-apple-darwin/release/liblemon_soft_clipper.dylib "$RUNNER_TEMP/Intel Clipper.clap"
+            plugins=("$RUNNER_TEMP/Intel Clipper.clap")
+          fi
+          SHOTS="$PWD/dist/pictures" bash tools/package/macos/test.sh dist/LemonStudio.dmg "$arch" ${plugins[@]+"${plugins[@]}"}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: dist
+          retention-days: 14

@@ -160,6 +160,38 @@ fn info_plist(id: &Identity) -> String {
 				<string>flp</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Lemon Studio project</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>io.github.itsalphaneon.lemonstudio.project</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.itsalphaneon.lemonstudio.project</string>
+			<key>UTTypeDescription</key>
+			<string>Lemon Studio project</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lemon</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 </dict>
 </plist>

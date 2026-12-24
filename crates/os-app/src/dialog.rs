@@ -198,6 +198,8 @@ pub enum Then {
     PerfMarkers(u8, u8),
     /// The update offered (`crate::update`): Install (Yes), Skip this version (No) or Later (Cancel).
     Update(crate::update::Found),
+    /// Linux: the offer to put the AppImage into the applications menu (`crate::desktop_entry`).
+    MenuEntry,
     /// Merge automation clips' links question for these clips (`crate::playlist_merge::links_chosen`): Keep the first
     /// clip's links (Yes), Merge all links (No), Delete all links (Ok) or Cancel.
     MergeAutomation(Vec<usize>),

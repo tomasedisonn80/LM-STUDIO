@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-lemon-studio-project">
+    <comment>Lemon Studio project</comment>
+    <glob pattern="*.lemon"/>
+  </mime-type>
+  <mime-type type="application/x-fl-studio-project">
+    <comment>FL Studio project</comment>
+    <glob pattern="*.flp"/>
+  </mime-type>
+</mime-info>

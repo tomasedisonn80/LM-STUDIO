@@ -16,6 +16,14 @@
   Shown whenever the .msi is opened (a quiet install from the command line skips them).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- A beta has no updater. -->
+  <?if $(Channel) = "beta" ?>
+    <?define UpdatesText = "" ?>
+    <?define UpdatesDone = " This is a beta: install the next version over it yourself." ?>
+  <?else?>
+    <?define UpdatesText = ", and it updates itself" ?>
+    <?define UpdatesDone = " It checks for updates when it starts, and installs them itself." ?>
+  <?endif?>
   <Fragment>
     <Binary Id="LemonBg" SourceFile="$(Art)\msi.bmp" />
 
@@ -48,7 +56,7 @@
                  Text="{\Lemon_Dim}It installs beside Lemon Studio, for you only, with no administrator rights, and updates itself to newer nightlies." HideCondition="WIX_UPGRADE_DETECTED" />
         <?else?>
         <Control Id="Intro" Type="Text" X="24" Y="84" Width="322" Height="36" Transparent="yes" NoPrefix="yes"
-                 Text="{\Lemon_Dim}[ProductName] is installed for you only, in your own folders. It doesn't need administrator rights, and it updates itself." HideCondition="WIX_UPGRADE_DETECTED" />
+                 Text="{\Lemon_Dim}[ProductName] is installed for you only, in your own folders. It doesn't need administrator rights$(UpdatesText)." HideCondition="WIX_UPGRADE_DETECTED" />
         <?endif?>
         <Control Id="UpdateIntro" Type="Text" X="24" Y="84" Width="322" Height="36" Transparent="yes" NoPrefix="yes" Hidden="yes"
                  Text="{\Lemon_Dim}[ProductName] is installed already. This puts this version in its place, and keeps your shortcuts, settings and choices." ShowCondition="WIX_UPGRADE_DETECTED" />
@@ -126,7 +134,7 @@
         <Control Id="Title" Type="Text" X="24" Y="56" Width="322" Height="22" Transparent="yes" NoPrefix="yes"
                  Text="{\Lemon_Title}[ProductName] is installed" HideCondition="LEMONREMOVING" />
         <Control Id="Intro" Type="Text" X="24" Y="84" Width="322" Height="36" Transparent="yes" NoPrefix="yes"
-                 Text="{\Lemon_Dim}It's in the Start menu. It checks for updates when it starts, and installs them itself." HideCondition="LEMONREMOVING" />
+                 Text="{\Lemon_Dim}It's in the Start menu.$(UpdatesDone)" HideCondition="LEMONREMOVING" />
         <Control Id="RemovedTitle" Type="Text" X="24" Y="56" Width="322" Height="22" Transparent="yes" NoPrefix="yes" Hidden="yes"
                  Text="{\Lemon_Title}[ProductName] is uninstalled" ShowCondition="LEMONREMOVING" />
         <Control Id="RemovedIntro" Type="Text" X="24" Y="84" Width="322" Height="36" Transparent="yes" NoPrefix="yes" Hidden="yes"
