@@ -1,17 +1,6 @@
 # Where Lemon Studio is known not to do what FL Studio's manual describes, by check, with what was measured.
 # A check that fails and is not here fails the build. Rewrite the list with: cargo run -p parity -- --update-gaps
 # Never add a line to get a regression through: say in the commit why the gap is accepted.
-instrument.kepler-exo # no counterpart
-instrument.fruity-dx10 # no counterpart
-instrument.autogun # no counterpart
-instrument.wave-traveller # no counterpart
-instrument.fruity-slicer-2 # no counterpart
-instrument.fruity-granulizer # no counterpart
-instrument.beepmap # no counterpart
-instrument.speech-synthesizer # no counterpart
-instrument.drumpad # no counterpart
-instrument.bassdrum # no counterpart
-instrument.plucked # no counterpart
 effect.fruity-stereo-shaper # no counterpart
 effect.pressure # no counterpart
 effect.emphasis # no counterpart

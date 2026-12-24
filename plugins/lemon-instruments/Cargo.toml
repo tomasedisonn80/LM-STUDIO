@@ -24,6 +24,9 @@ os-engine.workspace = true
 os-library.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
 os-ui = { path = "../../crates/os-ui" }
+smith = { path = "../smith", default-features = false, features = ["linked"] }
+citrus = { path = "../citrus", default-features = false, features = ["linked"] }
+jpeg-decoder = { version = "0.3", default-features = false }
 os-theme = { path = "../../crates/os-theme" }
 
 [dev-dependencies]

@@ -1,0 +1,68 @@
+# Drums, samples, pictures and speech: more instruments that play FL Studio's
+
+These instruments do what the FL Studio plugin beside them does, with Lemon Studio's own names, look and sound. A channel
+of an FL Studio project that holds one of them opens as the Lemon instrument.
+
+| Instrument | Plays | What it is |
+|---|---|---|
+| Lemon FM | Fruity DX10 | One sine with two modulators |
+| Lemon Pluck | Plucked! | A plucked string |
+| Lemon Bass Drum | BassDrum | A kick from two falling sines, a click, a sub-bass and a sample |
+| Lemon Drumpad | Drumpad | One modelled drum, tuned over the keys |
+| Lemon Grains | Fruity Granulizer | A sample in overlapping grains, so pitch and time move apart |
+| Lemon Loop Cutter | Fruity Slicer 2 | A loop in slices, one to a key, with a filter, an envelope and a pitch for each |
+| Lemon Traveler | Wave Traveller | Keys that move over a sample as a hand moves a record |
+| Lemon Image Synth | BeepMap | A picture played from left to right |
+| Lemon Speech | Speech Synthesizer | A text spoken or sung on the keys |
+| Lemon Roulette | Autogun | A number from 1 to 4,294,967,296 is a sound |
+| Lemon Twelve | Kepler Exo | A two-oscillator polysynth with sync, cross modulation, eight free modulations and effects |
+
+## What loads from an FL Studio project
+
+| Instrument | Settings | Sample |
+|---|---|---|
+| Lemon FM, Lemon Pluck | Read and written back | None |
+| Lemon Grains | Read and written back; what each number means in milliseconds is a guess | The channel's |
+| Lemon Loop Cutter, Lemon Traveler | Not read | The one the settings name, or the channel's |
+| Lemon Bass Drum | Not read | The one the settings name |
+| Lemon Image Synth | Not read. The picture is inside the project in a form that isn't public: choose it again | None |
+| Lemon Drumpad, Lemon Roulette, Lemon Twelve | Not read | None |
+
+How FL Studio stores the settings marked "not read" isn't public. Those channels open with the instrument's first sound,
+and **they won't sound like the original until you set them by hand**. The original settings stay in the project and are
+written back when you save it as an FL Studio project.
+
+FL Studio's Speech Synthesizer isn't a channel plugin: it turns a text into a sample. Such a sample opens as any other
+does, and Lemon Speech is there for new texts.
+
+## Files, texts and numbers
+
+Click the line at the bottom of the window to change it, or drop a file on the window.
+
+- **Lemon Grains, Lemon Loop Cutter, Lemon Traveler and Lemon Bass Drum** take an audio file. Until you choose one, each
+  plays a sound of its own.
+- **Lemon Image Synth** takes a PNG, JPEG or BMP picture. Red is the left side, green the right one, and a row's height is
+  its pitch.
+- **Lemon Speech** takes English text. `up(1)` says a word a semitone higher, `down(-2)` two lower, and `this_way`
+  joins words. Set **Keys** to **A word each** to play the words from C5 (60) up.
+- **Lemon Roulette** takes a number, or press **Prev**, **Next** or **Random**.
+
+A project keeps the path of a file, not the file.
+
+## What is missing
+
+| Instrument | Missing |
+|---|---|
+| Lemon Loop Cutter | Moving slices by hand, the picture of the loop, and sending slices to the piano roll. Lemon Slicer has all three. Slices after the 32nd share the last pad's settings |
+| Lemon Traveler | A patch for every key: the twelve keys of an octave have one each, repeated in every octave, with nine points at even distances |
+| Lemon Image Synth | Copying and pasting pictures, and showing the picture |
+| Lemon Speech | Languages other than English, and the commands inside a text |
+| Lemon Roulette | Ogun's sounds: what sound a number is isn't public, so a number sounds different here |
+
+## Where this comes from
+
+The controls and signal paths follow Image-Line's public manual. The order of the settings in a project file comes from
+the open-source readers [DawVert](https://github.com/SatyrDiamond/DawVert) and
+[PyFLP](https://github.com/demberto/PyFLP), and Lemon FM's sound from the open-source mda DX10. Where none gives a number,
+Lemon Studio uses its own; the source of each instrument in `plugins/lemon-instruments/src/more` says so. None of the
+instruments has been compared with FL Studio's own sound.

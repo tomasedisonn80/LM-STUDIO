@@ -12,7 +12,7 @@
 
 pub mod acid;
 #[cfg(test)]
-mod check;
+pub(crate) mod check;
 pub mod drumhead;
 pub mod duo;
 pub mod matrix;

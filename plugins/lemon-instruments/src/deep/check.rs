@@ -10,15 +10,15 @@ use crate::voices::{Sound, Voices};
 use crate::Instrument;
 
 /// A note's key, velocity, start and end (seconds).
-pub(super) type Played = (u8, f32, f32, f32);
+pub(crate) type Played = (u8, f32, f32, f32);
 
 const RATE: f32 = 44100.0;
 
-pub(super) fn place<I: Instrument>(id: &str) -> usize {
+pub(crate) fn place<I: Instrument>(id: &str) -> usize {
     I::defs().iter().position(|d| d.id == id).unwrap_or_else(|| panic!("{} has no {id}", I::NAME))
 }
 
-pub(super) struct Heard {
+pub(crate) struct Heard {
     pub l: Vec<f32>,
     pub r: Vec<f32>,
     /// Voices that still sounded at the end.
@@ -48,7 +48,7 @@ impl Heard {
     }
 }
 
-pub(super) fn play<I: Instrument>(
+pub(crate) fn play<I: Instrument>(
     set: &[(&str, i32)],
     text: &str,
     notes: &[Played],
@@ -88,7 +88,7 @@ pub(super) fn play<I: Instrument>(
 /// Every setting at both ends leaves a finite sound of a sane level, and every one changes it but those in `silent`
 /// (settings that only a certain way of playing shows). `base` switches on what the settings belong to, `seconds` is
 /// how long they get to show.
-pub(super) fn every_setting_counts<I: Instrument>(base: &[(&str, i32)], silent: &[&str], seconds: f32) {
+pub(crate) fn every_setting_counts<I: Instrument>(base: &[(&str, i32)], silent: &[&str], seconds: f32) {
     let notes = [(45, 0.6, 0.0, 0.5), (57, 1.0, 0.25, 0.7), (64, 0.7, 0.72, 0.8)]
         .map(|(k, v, a, b)| (k, v, a * seconds, b * seconds));
     let play = |set: &[(&str, i32)]| play::<I>(set, "", &notes, seconds, 0.7);
@@ -119,7 +119,7 @@ pub(super) fn every_setting_counts<I: Instrument>(base: &[(&str, i32)], silent: 
 }
 
 /// A new instance plays in tune at a middling level and falls silent after its note.
-pub(super) fn starts_well<I: Instrument>() {
+pub(crate) fn starts_well<I: Instrument>() {
     let h = play::<I>(&[], "", &[(57, 0.8, 0.0, 0.8)], 6.0, 0.0);
     let peak = h.peak();
     assert!((0.08..1.0).contains(&peak), "{} peaks at {peak}", I::NAME);

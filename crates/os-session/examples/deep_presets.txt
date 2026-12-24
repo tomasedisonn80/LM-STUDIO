@@ -1,4 +1,4 @@
-# Lemon Studio's own presets for the deep synths, one a line; `deep_presets.rs` tells the notation.
+# Lemon Studio's own presets for the synths of `deep` and `more`, one a line; `deep_presets.rs` tells the notation.
 # Written for Lemon Studio. Licence of the sounds: CC0 1.0.
 
 [Lemon Six]
@@ -110,3 +110,42 @@ Kits | Big Hall Toms | C3 | pad8_size 100 ; pad9_size 95 ; pad10_size 85 ; pad8_
 Loops | Steady Hands | C3 | seq_on on ; text 1:X-----x-X------- 2:----X-------X--o 5:x-o-x-o-x-o-x-o- 7:--------------x-
 Loops | Broken Escalator | C3 | seq_on on ; seq_swing 20 ; text 1:X--x--X---x----- 2:----X--o-o--X--- 4:--x----x--x---x- 5:xoxoxoxoxoxoxoxo 15:--x---x---x---x-
 Loops | Hill Parade | C3 | seq_on on ; text 1:X---x---X---x--- 8:--x--x----x--x-- 9:------X-------X- 10:---x-------x---- 11:x-xx-xx-x-xx-xx- 13:X---x-x-X---x-x-
+
+[Lemon FM]
+Bells | Tin Chapel | C5 | decay 70 ; release 55 ; mod1_coarse 30 ; mod1_fine 40 ; mod1_init 55 ; mod1_time 65 ; mod1_sustain 0 ; mod2_coarse 45 ; mod2_init 25 ; mod2_time 40
+Keys | Night Shift Piano | C4 | decay 62 ; release 38 ; mod1_coarse 16 ; mod1_init 38 ; mod1_time 45 ; mod1_sustain 8 ; mod2_coarse 60 ; mod2_init 22 ; mod2_time 22
+Keys | Drawbar Office | C4 | decay 100 ; release 20 ; mod1_coarse 16 ; mod1_init 25 ; mod1_time 80 ; mod1_sustain 60 ; mod1_thru 45 ; mod2_init 0 ; vibrato 12
+Bass | Rubber Boots | C2 | decay 55 ; release 25 ; wave 20 ; mod1_coarse 0 ; mod1_init 60 ; mod1_time 35 ; mod1_sustain 12 ; mod2_init 10
+Mallets | Wooden Spoons | C5 | decay 40 ; release 35 ; mod1_coarse 32 ; mod1_init 28 ; mod1_time 18 ; mod1_sustain 0 ; mod2_init 0
+Brass | Paper Horns | C4 | attack 30 ; decay 100 ; release 30 ; mod1_coarse 16 ; mod1_init 5 ; mod1_time 40 ; mod1_sustain 45 ; mod2_init 0
+
+[Lemon Bass Drum]
+Kicks | Long Boulevard | C5 | duration 1.4s ; base 42Hz ; peak 260Hz ; slide 60ms ; sub_bass 25 ; click 15 ; sample_mix 0
+Kicks | Warehouse | C5 | duration 420ms ; base 52Hz ; peak 700Hz ; slide 45ms ; drive 60 ; click 40 ; sample_mix 10
+Kicks | Cardboard | C5 | duration 260ms ; base 70Hz ; peak 220Hz ; slide 30ms ; drive 10 ; click 55 ; click_freq 900Hz ; sub_bass 0 ; sample_mix 0
+Kicks | Cheap Sampler | C5 | sampling_ratio 25 ; duration 300ms ; base 190Hz ; peak 2kHz ; drive 40 ; sample_mix 15
+Kicks | Clap Along | C5 | duration 500ms ; base 48Hz ; peak 400Hz ; sample_mix 60 ; sample_pitch 1.5
+
+[Lemon Drumpad]
+Drums | Garden Tom | C5 | tension 30 ; size 80 ; decay 900ms ; sweep_level 20
+Drums | Clay Pot | C5 | tension 62 ; size 35 ; decay 350ms ; material 80 ; sweep_level 0
+Drums | Rim Of The Bucket | C5 | tension 80 ; size 20 ; decay 180ms ; material 90 ; mallet_noise 10 ; low_freq 300Hz ; sweep_level 0
+Drums | Dry Leaves | C5 | tension 95 ; decay 120ms ; mallet_noise 100 ; mallet_decay 30ms ; low_freq 2kHz ; high_level 50 ; sweep_level 0
+Drums | Big Room | C5 | tension 12 ; size 95 ; decay 2s ; sweep_level 60 ; sweep_decay 90ms
+
+[Lemon Speech]
+Voices | Good Morning | C5 | personality Woman ; text Good morning, how are you today?
+Voices | Machine Count | C5 | personality Robot ; style Sing ; text one two three four
+Voices | Secret | C5 | mode Whispered ; rate 120 ; text Do not tell them, keep it between us.
+Voices | Major Song | C5 | personality Choir ; style Sing ; rate 90 ; text la la(4) la(7) la(12)
+Voices | Small Giant | C5 | personality Giant ; rate 110 ; text This is the sound of the bass.
+
+[Lemon Twelve]
+Brass | Harbour Lights | C4 | env2: 40ms 900ms 80 300ms ; env1: 60ms 900ms 40 300ms ; vcf_cutoff 38 ; vcf_env 45 ; dco2_detune 12 ; chorus I
+Pads | Slow Glass | C4 | env2: 900ms 2s 90 2.5s ; dco1_pulse on ; dco1_saw off ; dco1_pwm 55 ; lfo1_rate 0.4Hz ; dco2_detune -9 ; vcf_cutoff 45 ; vcf_env 12 ; chorus II ; reverb_on on ; reverb_wet 35
+Pads | North Window | C4 | env2: 1.2s 2s 85 2s ; vcf_cutoff 50 ; vcf_env 10 ; mod1_source LFO 2 ; mod1_destination Cutoff ; mod1_amount 25 ; lfo2_rate 0.2Hz ; hyper_on on ; hyper_mix 45 ; dco2_semitones 12 ; dco2_level 35
+Bass | Double Decker | C2 | env2: 2ms 500ms 60 100ms ; env1: 1ms 280ms 15 100ms ; dco1_sub on ; dco1_sub_level 70 ; vcf_cutoff 25 ; vcf_env 42 ; vcf_resonance 30 ; chorus Off ; play_mode Mono 1
+Lead | Torn Poster | C4 | env2: 5ms 600ms 90 180ms ; dco2_sync on ; dco2_semitones 12 ; dco2_env 55 ; dco1_level 20 ; dco2_level 90 ; env1: 1ms 700ms 30 200ms ; vcf_cutoff 70 ; play_mode Mono 1 ; portamento 60ms ; delay_on on ; delay_amount 25
+Lead | Night Taxi | C5 | env2: 10ms 500ms 85 200ms ; dco1_lfo1 18 ; lfo1_delay 350ms ; lfo1_rate 5.5Hz ; vcf_cutoff 58 ; vcf_env 20 ; play_mode Mono 1b ; portamento 80ms ; delay_on on ; delay_amount 30
+Bells | Frozen Lake | C5 | env2: 1ms 1.8s 0 1.5s ; env1: 1ms 900ms 0 900ms ; dco1_saw off ; dco1_pulse on ; cross_2_to_1 40 ; dco2_semitones 19 ; dco2_level 0 ; vcf_cutoff 60 ; vcf_env 30 ; reverb_on on ; reverb_wet 40
+Arpeggios | Glass Stairs | C4 | arpeggio on ; arpeggio_range 2 octaves ; arpeggio_step 1/16 ; arpeggio_gate 40 ; env2: 1ms 300ms 40 200ms ; env1: 1ms 250ms 10 200ms ; vcf_cutoff 42 ; vcf_env 40 ; delay_on on ; delay_amount 35

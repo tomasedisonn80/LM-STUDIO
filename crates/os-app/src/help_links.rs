@@ -106,9 +106,23 @@ const PLUGIN_PAGES: &[(&str, &str)] = &[
 /// The guide the instruments of `lemon-instruments` share.
 const INSTRUMENTS_PAGE: &str = "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/everyday-instruments.md";
 
-/// Those of them with a guide of their own.
+/// Those of them with guides of their own.
 const DEEP: [&str; 9] =
     ["Lemon Prism", "Lemon String", "Lemon Saw", "Lemon Matrix", "Lemon Morph", "Lemon Duo", "Lemon Drumhead", "Lemon Acid", "Lemon Six"];
+
+const MORE: [&str; 11] = [
+    "Lemon FM",
+    "Lemon Pluck",
+    "Lemon Bass Drum",
+    "Lemon Drumpad",
+    "Lemon Grains",
+    "Lemon Loop Cutter",
+    "Lemon Traveler",
+    "Lemon Image Synth",
+    "Lemon Speech",
+    "Lemon Roulette",
+    "Lemon Twelve",
+];
 
 /// The plugin menu's guide for `name` or the wiki's plugin overview.
 pub fn plugin_page(name: &str) -> String {
@@ -117,6 +131,7 @@ pub fn plugin_page(name: &str) -> String {
         Some((_, page)) => format!("{PLUGINS_URL}{page}/"),
         None if os_session::instruments::is_note_tool(name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "note-tools"),
         None if DEEP.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "deep-synths"),
+        None if MORE.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "more-instruments"),
         None if os_session::instruments::names().any(|n| n == name) => INSTRUMENTS_PAGE.to_owned(),
         None => PLUGINS_URL.to_owned(),
     }

@@ -24,6 +24,8 @@ pub enum Unit {
     Switch,
     /// Whole numbers.
     Count,
+    /// Tenths, shown as decimals.
+    Tenths,
     /// Hundredths of a semitone per step times the number given (100: semitones).
     Cents(i32),
     /// Seconds by a law that never falls.
@@ -98,6 +100,7 @@ pub fn text(d: &Def, v: i32) -> String {
         Unit::Named(n) | Unit::Listed(n) => n[((v - d.range.0).max(0) as usize).min(n.len() - 1)].into(),
         Unit::Switch => if v != 0 { "On" } else { "Off" }.into(),
         Unit::Count => v.to_string(),
+        Unit::Tenths => format!("{:.1}", x / 10.0),
         Unit::Cents(step) => format!("{:.2} semitones", x * f64::from(step) / 100.0),
         Unit::Time(f) => {
             let s = f(v);
@@ -123,6 +126,7 @@ pub fn parse(d: &Def, s: &str) -> Option<i32> {
         Unit::Named(n) | Unit::Listed(n) => lo + n.iter().position(|x| x.eq_ignore_ascii_case(s))? as i32,
         Unit::Switch => i32::from(matches!(s.to_ascii_lowercase().as_str(), "on" | "1" | "yes")),
         Unit::Count => fit(leading_number(s)?),
+        Unit::Tenths => fit(leading_number(s)? * 10.0),
         Unit::Cents(step) => fit(leading_number(s)? * 100.0 / f64::from(step)),
         Unit::Time(f) => {
             let x = leading_number(s)?;
@@ -179,6 +183,11 @@ pub struct Page {
     /// A line of text the instrument keeps (a folder or a file).
     pub text: Option<Line>,
 }
+
+/// The [`Line`] of this name is a file's: a click opens the file dialog, and it is on every page.
+pub const FILE: &str = "file";
+/// The [`Line`] of this name is a number with buttons beside it.
+pub const NUMBER: &str = "number";
 
 pub struct Line {
     pub id: &'static str,
@@ -343,9 +352,20 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     let top = y + 28.0;
     let words = || {
         page.text.as_ref().map(|t| {
-            let field = if t.id == lemon_small_fx::PROGRAM_FILE { file } else { typed };
+            let field = if [FILE, lemon_small_fx::PROGRAM_FILE].contains(&t.id) { file } else { typed };
             let card = Card { x0: SIDE, x1: wide - SIDE, y0: top, y1: top + 48.0, heading: t.heading };
-            (card, field(t, SIDE + 8.0, top + 8.0, wide - SIDE - 8.0, top + 28.0))
+            let (x0, y0, mut x1, y1) = (SIDE + 8.0, top + 8.0, wide - SIDE - 8.0, top + 28.0);
+            let mut own = Vec::new();
+            if t.id == NUMBER {
+                let buttons = crate::more::roulette::buttons();
+                x1 -= 62.0 * buttons.len() as f32;
+                for (k, (id, caption, help, act)) in buttons.into_iter().enumerate() {
+                    let rect = Rect::new(x1 + 6.0 + 62.0 * k as f32, y0, 56.0, 20.0);
+                    own.push(Control::Button { id, rect, caption, help, on: |_| false, act });
+                }
+            }
+            own.push(field(t, x0, y0, x1, y1));
+            (card, own)
         })
     };
     if page.text.is_some() {
@@ -361,12 +381,12 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
             paged.push(Control::Tab(n));
             paged.extend(all_cards.by_ref().take(end.0 - card).map(Control::Card));
             paged.extend(all_controls.by_ref().take(end.1 - control));
-            paged.extend(words().into_iter().flat_map(|(card, line)| [Control::Card(card), line]));
+            paged.extend(words().into_iter().flat_map(|(card, line)| std::iter::once(Control::Card(card)).chain(line)));
         }
         (cards, controls) = (Vec::new(), paged);
     } else if let Some((card, line)) = words() {
         cards.push(card);
-        controls.push(line);
+        controls.extend(line);
     }
     Spec {
         name: page.name,

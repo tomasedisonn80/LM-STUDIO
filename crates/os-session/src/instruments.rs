@@ -66,12 +66,31 @@ impl Plugins {
 }
 
 /// Before a save: every hosted instrument on a file's channel writes its settings into it.
-pub fn store(proj: &mut Project, plugins: &Plugins) {
+pub fn store(proj: &mut Project, plugins: &Plugins, resolve: impl Fn(&str) -> String) {
     for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
         let Some(d) = plugins.descriptor(row).filter(|d| plays_channel(proj, row, d)) else { continue };
         let _ = d;
-        if let Some(st) = plugins.instrument_file_state(row) {
-            proj.channels[row].plugin_state = Some(st);
+        let Some(entry) = named(&d.name).filter(|e| e.file_sample) else {
+            if let Some(st) = plugins.instrument_file_state(row) {
+                proj.channels[row].plugin_state = Some(st);
+            }
+            continue;
+        };
+        // The sample is the channel's own, as every generator's of the file is; a stored path that still leads to it
+        // stays as it is written.
+        let Some(blob) = plugins.hosted.get(&row).and_then(|h| h.lock_for_state()?.save_state()) else { continue };
+        let sample = (entry.sample)(&blob);
+        let ch = &mut proj.channels[row];
+        let was = ch.sample_path.as_deref().map(&resolve).unwrap_or_default();
+        let held = ch.plugin_state.as_deref().map(|st| (entry.sample)(&(entry.plugin_state_from_fl)(st))).unwrap_or_default();
+        if entry.layout_known || (held.is_empty() && sample == was) {
+            if sample != was {
+                ch.sample_path = (!sample.is_empty()).then(|| sample.clone());
+            }
+            let bare = (entry.with_sample)(&blob, "");
+            ch.plugin_state = (entry.fl_from_plugin_state)(&bare).or(ch.plugin_state.take());
+        } else if let Some(st) = (entry.fl_from_plugin_state)(&blob) {
+            ch.plugin_state = Some(st);
         }
     }
 }
@@ -99,7 +118,13 @@ pub fn sync_instruments(s: &mut crate::session::Session) {
         if s.plugins.past_deadline() {
             break;
         }
-        let state = s.project.channels[row].plugin_state.as_deref().map(entry.plugin_state_from_fl);
+        let ch = &s.project.channels[row];
+        let mut state = ch.plugin_state.as_deref().map(entry.plugin_state_from_fl);
+        if let Some(path) = ch.sample_path.as_deref().filter(|p| entry.file_sample && !p.is_empty()) {
+            let blob = state.unwrap_or_else(|| (entry.plugin_state_from_fl)(&[]));
+            let empty = (entry.sample)(&blob).is_empty();
+            state = Some(if empty { (entry.with_sample)(&blob, &crate::plugins::resolve_sample(&s.settings, path)) } else { blob });
+        }
         match s.plugins.create_with(row, index, state.as_deref()) {
             Ok(_) => {
                 s.hosted_rows.push(row);
@@ -183,6 +208,35 @@ mod tests {
                 assert_eq!(again.channels[row].plugin.as_deref(), Some(*file));
                 assert_eq!(again.channels[row].plugin_state.as_deref(), Some(state.as_slice()), "{file}");
             }
+        }
+    }
+
+    /// A channel's sample is what its instrument plays, and a file chosen in the instrument is the channel's.
+    #[test]
+    fn a_channels_sample_is_its_instruments() {
+        let dir = tempfile::tempdir().unwrap();
+        let wavs = ["one.wav", "two.wav"].map(|n| dir.path().join(n).to_string_lossy().into_owned());
+        for entry in ALL.iter().filter(|e| e.file_sample) {
+            let state = if entry.layout_known { (entry.fl_from_plugin_state)(&(entry.plugin_state_from_fl)(&[])).unwrap() } else { b"\x02\0\0\0other\0".to_vec() };
+            let mut s = session(crate::projects::test_project());
+            let row = crate::projects::add_plugin_channel_in(&mut s, entry.file_names[0], "It".into(), state.clone());
+            s.project.get_mut().channels[row].sample_path = Some(wavs[0].clone());
+            sync_instruments(&mut s);
+            let held = |s: &Session| (entry.sample)(&s.plugins.hosted[&row].plugin.lock().unwrap().save_state_now().unwrap());
+            assert_eq!(held(&s), wavs[0], "{}", entry.name);
+            let store = |s: &mut Session| store(s.project.get_mut(), &s.plugins, |p| p.to_string());
+            store(&mut s);
+            assert_eq!(s.project.channels[row].plugin_state.as_deref(), Some(state.as_slice()), "{}", entry.name);
+            assert_eq!(s.project.channels[row].sample_path.as_deref(), Some(wavs[0].as_str()));
+            // Another file, chosen in the instrument.
+            let mut p = s.plugins.hosted[&row].plugin.lock().unwrap();
+            let blob = (entry.with_sample)(&p.save_state_now().unwrap(), &wavs[1]);
+            p.load_state(&blob);
+            drop(p);
+            store(&mut s);
+            let mut again = session(s.project.clone());
+            sync_instruments(&mut again);
+            assert_eq!(held(&again), wavs[1], "{}", entry.name);
         }
     }
 
