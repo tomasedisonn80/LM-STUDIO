@@ -807,7 +807,7 @@ mod tests {
         );
         crate::project_io::open_headless(&mut opened, &renamed).unwrap();
         assert_eq!(opened.tempo(), 154.0);
-        assert_eq!(opened.project.channels[0].sample_path.as_deref(), dir.join("After/Samples/Inside.wav").to_str());
+        assert_eq!(opened.project.channels[0].sample_path.as_deref().map(Path::new), Some(dir.join("After/Samples/Inside.wav").as_path()));
         assert_eq!(opened.project.channels[1].sample_path.as_deref(), dir.join("Outside.wav").to_str());
         for (row, expected) in [first, second].into_iter().enumerate() {
             let stored = opened.project.channels[row].sample_path.as_deref().unwrap();
@@ -972,19 +972,19 @@ mod tests {
         let raw = |row: usize| channels[row].plugin_state.as_deref().unwrap();
         let drums = lemon_drum_sampler::state::State::parse(raw(drum_row)).unwrap();
         let parts = drums.pad(0).unwrap().layers;
-        assert_eq!(parts[0].path, new.join(assets[0]).to_str().unwrap());
+        assert_eq!(Path::new(&parts[0].path), new.join(assets[0]));
         assert_eq!(parts[1].path, "./Layer.wav");
         assert_eq!(parts[2].path, outside.to_str().unwrap());
         assert_eq!(parts[3].path, missing.to_str().unwrap());
         assert_eq!(parts[4].path, "Z:\\missing\\Layer.wav");
-        assert_eq!(drums.pad(1).unwrap().layers[0].path, new.join(assets[0]).to_str().unwrap());
+        assert_eq!(Path::new(&drums.pad(1).unwrap().layers[0].path), new.join(assets[0]));
         assert_eq!(std::fs::read(&outside).unwrap(), outside_bytes);
         let resolve = |stored: &str| PathBuf::from(crate::plugins::resolve_sample(&opened.settings, stored));
         let slicer_path = |row| lemon_slicer::state::State::parse(raw(row)).unwrap().path();
         let font_path = |row| lemon_soundfont::state::State::parse(raw(row)).unwrap().path();
-        assert_eq!(slicer_path(slicer_rows[0]), new.join(assets[2]).to_str().unwrap());
+        assert_eq!(PathBuf::from(slicer_path(slicer_rows[0])), new.join(assets[2]));
         assert_eq!(slicer_path(slicer_rows[1]), "./Loop.wav");
-        assert_eq!(font_path(font_rows[0]), new.join("Samples/Instrument.sf2").to_str().unwrap());
+        assert_eq!(PathBuf::from(font_path(font_rows[0])), new.join("Samples/Instrument.sf2"));
         assert_eq!(font_path(font_rows[1]), "./Instrument.sf2");
         for &row in &font_rows {
             assert!(raw(row).ends_with(&[0, 0x9d, 0xaf, 0x55]));
@@ -995,7 +995,7 @@ mod tests {
             parts[0].path.clone(), parts[1].path.clone(), slicer_path(slicer_rows[0]), slicer_path(slicer_rows[1]),
             channels[trio_rows[0]].sample_path.clone().unwrap(), channels[trio_rows[1]].sample_path.clone().unwrap(),
         ];
-        assert_eq!(paths[4], new.join(assets[4]).to_str().unwrap());
+        assert_eq!(Path::new(&paths[4]), new.join(assets[4]));
         assert_eq!(paths[5], "./Shape.wav");
         for (stored, expected) in paths.iter().zip(before) {
             assert_eq!(os_engine::sample::load(&resolve(stored)).unwrap(), expected, "{stored}");

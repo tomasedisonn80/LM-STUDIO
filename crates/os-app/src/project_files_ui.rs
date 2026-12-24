@@ -962,7 +962,7 @@ mod tests {
         let opened = App::new(Some(target));
         assert_eq!(crate::data_folder_ui::folder(&opened.state), Some(target_data));
         assert_eq!(opened.state.session.project.info.title.as_deref(), Some("Edited title"));
-        assert_eq!(opened.state.session.project.channels.last().unwrap().sample_path.as_deref(), copy.to_str());
+        assert_eq!(opened.state.session.project.channels.last().unwrap().sample_path.as_deref().map(std::path::Path::new), Some(copy.as_path()));
         assert_eq!(os_engine::sample::load_shared(&copy).unwrap().left_at(0), 0.25);
         os_engine::sample::set_thread_search_folders(Vec::new());
         std::fs::remove_dir_all(dir).unwrap();

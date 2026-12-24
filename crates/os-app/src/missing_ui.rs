@@ -433,8 +433,9 @@ pub mod tests {
             let frames = engine.render_all(256);
             let actual = (frames[2000], frames[2001]);
             assert!((actual.0 - 0.25).abs() < 1e-6 && (actual.1 + 0.125).abs() < 1e-6, "moved clips rendered {actual:?}");
-            let resolved = paths.iter().map(|path| crate::plugins::resolve_sample(&app.state.session.settings, path)).collect::<Vec<_>>();
-            assert_eq!(resolved, [&drums, &bass].map(|path| path.to_str().unwrap()));
+            // Windows finds a file under any capitals, so the files are compared, not their spelling.
+            let resolved = paths.iter().map(|path| std::fs::canonicalize(crate::plugins::resolve_sample(&app.state.session.settings, path)).unwrap()).collect::<Vec<_>>();
+            assert_eq!(resolved, [&drums, &bass].map(|path| path.canonicalize().unwrap()));
             assert!(missing_samples(&app.state).is_empty());
         };
         let mut app = App::new(None);
@@ -457,8 +458,8 @@ pub mod tests {
         let project_dir = dir.join("Project");
         let library = dir.join("Recovery");
         std::fs::create_dir_all(&project_dir).unwrap();
-        let drums = library.join("dRuMs/HIT.WAV");
-        let bass = library.join("Collection/bAss/Hit.wav");
+        let drums = library.join("dRuMs").join("HIT.WAV");
+        let bass = library.join("Collection").join("bAss").join("Hit.wav");
         let lost_a = library.join("First/Lost.wav");
         let lost_b = library.join("Second/lost.WAV");
         let relative_decoy = library.join("Other/Drums/HIT.WAV");
@@ -523,7 +524,7 @@ pub mod tests {
         let mut reopened = App::new(None);
         reopened.open(native);
         wait(&mut reopened);
-        assert_eq!(paths(&reopened), linked);
+        assert_eq!(paths(&reopened).iter().map(Path::new).collect::<Vec<_>>(), linked.map(Path::new));
         check_signals(&reopened);
         assert_eq!(std::fs::read(source).unwrap(), source_bytes);
         assert_eq!(assets.map(|path| std::fs::read(path).unwrap()), audio_before);
@@ -582,7 +583,7 @@ pub mod tests {
     #[cfg(feature = "stock-trio")]
     fn find_samples_relinks_sampler_and_trio_in_one_undoable_step() {
         let root = std::env::temp_dir().join(format!("lemon-relink-samples-{}", std::process::id()));
-        let source = root.join("Recovered/Nested");
+        let source = root.join("Recovered").join("Nested");
         std::fs::create_dir_all(&source).unwrap();
         let sample = source.join("SAMPLE.wav");
         let shape = source.join("Shape.wav");
@@ -667,7 +668,7 @@ pub mod tests {
         let mut reopened = App::new(Some(saved));
         reopened.state.session.plugins.available = crate::plugins::builtin();
         wait(&mut reopened);
-        assert_eq!(paths(&reopened), expected);
+        assert_eq!(paths(&reopened).each_ref().map(Path::new), expected.each_ref().map(Path::new));
         assert!(missing_samples(&reopened.state).is_empty());
         for (row, path) in rows.into_iter().zip([sample, shape, unchanged]) {
             let reopened_media = os_engine::sample::load(Path::new(&stored(&reopened, row))).unwrap();

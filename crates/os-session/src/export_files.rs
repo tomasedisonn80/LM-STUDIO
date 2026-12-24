@@ -21,7 +21,8 @@ pub(crate) struct Batch {
 
 #[derive(Debug)]
 struct Previous {
-    identity: Handle,
+    /// Open until the file is replaced: Windows refuses to rename over a file that anyone holds open.
+    identity: Option<Handle>,
     bytes: TempPath,
 }
 
@@ -29,7 +30,8 @@ struct Output {
     name: PathBuf,
     target: PathBuf,
     staged: Option<TempPath>,
-    identity: Handle,
+    /// The published file's, open until a rollback replaces it (see [`Previous::identity`]).
+    identity: Option<Handle>,
     previous: Option<Previous>,
 }
 
@@ -90,14 +92,14 @@ impl Batch {
             saved.as_file().set_permissions(metadata.permissions())?;
             saved.as_file().sync_all()?;
             staged.as_file().set_permissions(metadata.permissions())?;
-            Some(Previous { identity, bytes: saved.into_temp_path() })
+            Some(Previous { identity: Some(identity), bytes: saved.into_temp_path() })
         } else {
             None
         };
         staged.write_all(bytes)?;
         staged.as_file().sync_all()?;
         let identity = Handle::from_file(staged.as_file().try_clone()?)?;
-        self.outputs.push(Output { name: name.to_owned(), target, staged: Some(staged.into_temp_path()), identity, previous });
+        self.outputs.push(Output { name: name.to_owned(), target, staged: Some(staged.into_temp_path()), identity: Some(identity), previous });
         Ok(())
     }
 
@@ -119,9 +121,15 @@ impl Batch {
 
     /// A worker already staged and synced this WAV in the batch's temporary directory.
     fn adopt(&mut self, source: &Path, target: PathBuf) -> io::Result<()> {
-        let identity = file_identity(source)?;
+        let identity = Some(file_identity(source)?);
         let staged = TempPath::try_from_path(source)?;
-        self.outputs.push(Output { name: target.clone(), target, staged: Some(staged), identity, previous: None });
+        // The canonical folder, as in `stage`: on Windows its form has no limit of 260 characters.
+        let name = target.clone();
+        let target = match (target.parent(), target.file_name()) {
+            (Some(parent), Some(leaf)) => parent.canonicalize()?.join(leaf),
+            _ => return Err(io::Error::other("Invalid export filename")),
+        };
+        self.outputs.push(Output { name, target, staged: Some(staged), identity, previous: None });
         Ok(())
     }
 }
@@ -138,10 +146,11 @@ impl Drop for Batch {
 impl Output {
     fn publish(&mut self) -> io::Result<()> {
         let staged = self.staged.take().unwrap();
-        let result = if let Some(previous) = &self.previous {
-            if file_identity(&self.target)? != previous.identity {
+        let result = if let Some(previous) = &mut self.previous {
+            if Some(file_identity(&self.target)?) != previous.identity {
                 return Err(io::Error::other("The destination changed during export"));
             }
+            previous.identity = None;
             staged.persist(&self.target)
         } else {
             staged.persist_noclobber(&self.target)
@@ -153,7 +162,10 @@ impl Output {
 
     fn rollback(&mut self) -> Result<(), String> {
         let current = file_identity(&self.target);
-        let is_ours = current.as_ref().is_ok_and(|id| *id == self.identity);
+        // Both handles close here, before the file is replaced or removed.
+        let ours = self.identity.take();
+        let is_ours = current.as_ref().is_ok_and(|id| Some(id) == ours.as_ref());
+        drop(ours);
         let gone = current.is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
         match self.previous.take() {
             Some(previous) if is_ours || gone => {
@@ -219,7 +231,7 @@ impl PlaylistStems {
                 io::copy(&mut original, backup.as_file_mut())?;
                 backup.as_file().set_permissions(meta.permissions())?;
                 backup.as_file().sync_all()?;
-                previous.insert(leaf, Previous { identity, bytes: backup.into_temp_path() });
+                previous.insert(leaf, Previous { identity: Some(identity), bytes: backup.into_temp_path() });
             }
         }
         stems.direct = Some(previous);
