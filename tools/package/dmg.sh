@@ -12,7 +12,7 @@
 #
 # Needs only macOS: hdiutil makes the disk image, and Finder lays out its window (AppleScript), which stores the layout
 # in the image's .DS_Store. The art is tools/package/art.py's, kept in the repository (macos/art/<channel>), drawn for a
-# window of 660 x 440 points with the icons at (170, 190) and (490, 190): change those there and here together.
+# window of 660 x 440 points with the icons at (170, 190) and (490, 190), and the note at (580, 44): change those there and here together.
 #
 # Finder lays the window out only where it can run: on a Mac with someone logged in, or a CI runner, which has Finder.
 # Where it can't, the .dmg is still made, with Finder's plain window, and a warning says so.
@@ -55,7 +55,7 @@ fi
 tiffutil -cathidpicheck "$art/$picture.png" "$art/$picture@2x.png" -out "$stage/.background/background.tiff" >/dev/null
 icns=$(find "$app/Contents/Resources" -maxdepth 1 -name '*.icns' | head -n 1)
 [ -n "$icns" ] && cp "$icns" "$stage/.VolumeIcon.icns"
-$notarized || cat >"$stage/How to open $name.txt" <<TXT
+$notarized || cat >"$stage/How to open.txt" <<TXT
 How to open $name the first time
 
 $name isn't notarized by Apple (that needs a paid Apple developer account the project doesn't have), so macOS stops
@@ -70,7 +70,7 @@ Or, instead of 2 and 3, paste this into Terminal and press Return:
 
     xattr -dr com.apple.quarantine "/Applications/$appname"
 
-After that it opens like any other app, and the updates it installs itself don't ask again.
+After that it opens like any other app.
 
 Its plugins for other DAWs (VST3 and CLAP) aren't in here: they're the release's plugin download.
 TXT
@@ -89,7 +89,7 @@ fi
 
 # The window: no toolbar, the background, the icons on their wells and the note top right, out of the drag's way. The
 # bounds are the window's frame, so its height is the picture's plus Finder's title bar.
-note="set position of item \"How to open $name.txt\" of container window to {596, 54}"
+note="set position of item \"How to open.txt\" of container window to {580, 44}"
 $notarized && note=""
 layout() {
     osascript <<APPLESCRIPT

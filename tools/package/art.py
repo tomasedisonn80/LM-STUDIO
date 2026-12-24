@@ -205,13 +205,19 @@ def msi_background(channel):
 DMG_W, DMG_H = 660, 440
 DMG_ICON_Y = 190
 DMG_APP_X, DMG_APPS_X = 170, 490
+DMG_NOTE_X, DMG_NOTE_Y = 580, 44
+# Finder writes the icons' names itself, in black or white as the Mac is light or dark, whatever the picture is. This
+# grey reads with both, so each name gets a plate of it, centred this far below its icon's middle.
+PLATE = "#7c7c7c"
+PLATE_NIGHT = "#7479a0"
+DMG_NAME_DY = 56
 
 
 def dmg_background(channel, scale, notarized=False):
     night = channel == "nightly"
     c = Canvas(DMG_W, DMG_H, scale)
     if night:
-        # The night sky, its moon and stars, clear of the icons, their names and the note (dmg.sh puts it at 596, 54).
+        # The night sky, its moon and stars, clear of the icons, their names and the note.
         c.sky(0, 0, DMG_W, DMG_H)
         c.moon(486, 44, 18)
         c.stars([(370, 30, 3), (404, 62, 4.5), (440, 22, 2.5), (530, 76, 2.5), (330, 92, 2), (36, 96, 3),
@@ -221,6 +227,11 @@ def dmg_background(channel, scale, notarized=False):
     # The drag: two wells the icons sit on, a lemon arrow between them.
     for x in (DMG_APP_X, DMG_APPS_X):
         c.rect(x - 74, DMG_ICON_Y - 74, 148, 168, well, well_line, 10)
+    names = [(DMG_APP_X, DMG_ICON_Y, 140), (DMG_APPS_X, DMG_ICON_Y, 140)]
+    if not notarized:
+        names.append((DMG_NOTE_X, DMG_NOTE_Y, 112))
+    for x, y, w in names:
+        c.rect(x - w / 2, y + DMG_NAME_DY - 11, w, 22, PLATE_NIGHT if night else PLATE, r=11)
     ay = DMG_ICON_Y
     c.d.line([c.px(DMG_APP_X + 92), c.px(ay), c.px(DMG_APPS_X - 100), c.px(ay)], fill=LEMON, width=c.px(4))
     tip = DMG_APPS_X - 90
@@ -236,7 +247,7 @@ def dmg_background(channel, scale, notarized=False):
     steps = [
         f"1. Open {app} from Applications. macOS says it can't check it: choose Done.",
         "2. Open System Settings, then Privacy & Security, and choose Open Anyway.",
-        "3. Updates install themselves after that, without asking again.",
+        "3. After that it opens like any other app.",
     ]
     for i, s in enumerate(steps):
         c.text(x + 18, y + 46 + i * 21, s, "ui", 14.5, SKY_DIM if night else DIM)

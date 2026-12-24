@@ -220,7 +220,7 @@ between them, and under them the steps to open it the first time:
 2. Open it. macOS says it can't check it: choose Done.
 3. Open **System Settings ▸ Privacy & Security** and choose **Open Anyway** next to Lemon Studio.
 
-The window also has `How to open Lemon Studio.txt`, which has the same steps and the Terminal command that does the same
+The window also has `How to open.txt`, which has the same steps and the Terminal command that does the same
 (`xattr -dr com.apple.quarantine "/Applications/Lemon Studio.app"`), to copy. Right-clicking and choosing Open no longer
 gets past this on macOS 15 and later.
 
