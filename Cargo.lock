@@ -2907,6 +2907,7 @@ dependencies = [
  "os-engine",
  "os-host",
  "os-vst2",
+ "os-vst2-bridge",
  "os-vst3",
  "windows-sys 0.61.2",
 ]
@@ -4225,6 +4226,7 @@ dependencies = [
  "libc",
  "midir",
  "mp3lame-encoder",
+ "os-bridge",
  "os-clap",
  "os-dsp",
  "os-engine",

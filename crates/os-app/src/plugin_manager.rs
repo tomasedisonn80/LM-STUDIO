@@ -18,6 +18,7 @@ impl App {
         match key {
             settings::STARTUP_CHECK => p.startup_scan = !p.startup_scan,
             settings::ERRORS_CHECK => p.rescan_errors = !p.rescan_errors,
+            settings::BRIDGE_CHECK => p.bridge_all = !p.bridge_all,
             settings::COMBINE_CHECK => p.combine = !p.combine,
             _ => return,
         }

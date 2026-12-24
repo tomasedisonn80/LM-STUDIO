@@ -2026,6 +2026,14 @@ pub fn raise_priority() {
     }
 }
 
+/// The thread of a plugin's bridge process that processes (`crate::plugin_bridge`): the mixer waits for it.
+pub(crate) fn raise_bridge_priority() {
+    #[cfg(target_os = "linux")]
+    let _ = crate::rt::promote(crate::rt::tid());
+    #[cfg(not(target_os = "linux"))]
+    request_high_priority();
+}
+
 #[cfg(windows)]
 fn request_high_priority() {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};

@@ -78,6 +78,7 @@ pub mod pattern_render;
 pub mod perf;
 pub mod perform;
 pub mod piano_split;
+pub mod plugin_bridge;
 pub mod plugin_db;
 pub mod plugin_scan;
 pub mod plugins;

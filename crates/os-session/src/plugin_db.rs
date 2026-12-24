@@ -75,6 +75,10 @@ pub struct Prefs {
     /// Plugin uids (`format:id`).
     pub favorites: Vec<String>,
     pub hidden: Vec<String>,
+    /// Plugins that run in a process of their own ("Make bridged", `crate::plugin_bridge`).
+    pub bridged: Vec<String>,
+    /// Every installed plugin does.
+    pub bridge_all: bool,
 }
 
 impl Default for Prefs {
@@ -90,6 +94,8 @@ impl Default for Prefs {
             standard_off: Vec::new(),
             favorites: Vec::new(),
             hidden: Vec::new(),
+            bridged: Vec::new(),
+            bridge_all: false,
         }
     }
 }
@@ -151,6 +157,16 @@ impl Prefs {
     /// Shows or hides plugin `uid` in the plugin menus.
     pub fn toggle_hidden(&mut self, uid: &str) {
         toggle(&mut self.hidden, uid);
+    }
+
+    /// Whether the user chose a process of its own for plugin `uid`.
+    pub fn is_bridged(&self, uid: &str) -> bool {
+        self.bridged.iter().any(|u| crate::plugins::same_uid(u, uid))
+    }
+
+    /// Gives plugin `uid` a process of its own, or takes it back into this one.
+    pub fn toggle_bridged(&mut self, uid: &str) {
+        toggle(&mut self.bridged, uid);
     }
 
     /// Adds search folder `path` (on); false when it is listed already (added or standard).

@@ -89,20 +89,24 @@ pub struct EditorProcess {
 
 impl EditorProcess {
     pub fn spawn(executable: &Path, plugin: &os_host::Descriptor) -> Result<Self, String> {
-        Self::spawn_with(executable, plugin, None)
+        Self::spawn_with(Command::new(executable), plugin, None)
     }
 
     pub fn spawn_mirrored(executable: &Path, plugin: &os_host::Descriptor, initial: Initial) -> Result<Self, String> {
+        Self::spawn_mirrored_by(Command::new(executable), plugin, initial)
+    }
+
+    /// `spawn_mirrored` with the editor program as command `cmd` starts it (its Intel half, on Apple silicon).
+    pub fn spawn_mirrored_by(cmd: Command, plugin: &os_host::Descriptor, initial: Initial) -> Result<Self, String> {
         if initial.state.len() > MAX_STATE || initial.rate == 0 {
             return Err(format!("The editor cannot transfer {}'s state at this size or sample rate", plugin.name));
         }
-        Self::spawn_with(executable, plugin, Some(initial))
+        Self::spawn_with(cmd, plugin, Some(initial))
     }
 
-    fn spawn_with(executable: &Path, plugin: &os_host::Descriptor, initial: Option<Initial>) -> Result<Self, String> {
+    fn spawn_with(mut cmd: Command, plugin: &os_host::Descriptor, initial: Option<Initial>) -> Result<Self, String> {
         let format = plugin.format.as_str();
         let label = format!("{} ({format}: {}, {})", plugin.name, plugin.id, plugin.path.display());
-        let mut cmd = Command::new(executable);
         cmd.arg(ARG).arg(format).arg(&plugin.path).arg(&plugin.id);
         if initial.is_some() {
             cmd.arg(MIRROR_ARG);

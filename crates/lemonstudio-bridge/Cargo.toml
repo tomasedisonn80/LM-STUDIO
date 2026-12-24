@@ -15,6 +15,7 @@ os-host.workspace = true
 os-clap = { path = "../os-clap" }
 os-vst3.workspace = true
 os-vst2.workspace = true
+os-vst2-bridge.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

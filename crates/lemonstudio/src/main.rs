@@ -1963,6 +1963,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(plugin_scan::ARG) {
         plugin_scan::child_main(&args[1..]);
     }
+    // A plugin in a process of its own (`os_session::plugin_bridge`).
+    if args.first().map(String::as_str) == Some(os_session::plugin_bridge::ARG) {
+        os_session::plugin_bridge::child_main(&args[1..]);
+    }
     // A child the app starts to try a native plugin before its first load (spec: plugins/fruity-abi.md).
     #[cfg(feature = "fl-native")]
     if args.first().map(String::as_str) == Some(os_native::check::CHECK_ARG) {

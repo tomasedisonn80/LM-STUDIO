@@ -255,10 +255,12 @@ pub const NATIVE_FIRST_CHECK: &str = "Experimental: real native plugins instead 
 pub const STARTUP_CHECK: &str = "Scan for new plugins at startup";
 pub const ERRORS_CHECK: &str = "Rescan plugins with errors";
 pub const COMBINE_CHECK: &str = "Combine formats of the same plugin";
+/// Every installed plugin in a process of its own (`crate::plugin_bridge`); new instances follow it.
+pub const BRIDGE_CHECK: &str = "Run installed plugins in separate processes";
 
 /// Whether `key` is one of the plugin manager's own checks (handled by `App::plugin_check`).
 pub fn plugin_check(key: &str) -> bool {
-    [STARTUP_CHECK, ERRORS_CHECK, COMBINE_CHECK].contains(&key)
+    [STARTUP_CHECK, ERRORS_CHECK, COMBINE_CHECK, BRIDGE_CHECK].contains(&key)
 }
 
 /// General ▸ System: whether `.flp` files open with this program. Not a stored setting: on Windows the check shows what
@@ -280,6 +282,7 @@ pub const LIVE: &[&str] = &[
     STARTUP_CHECK,
     ERRORS_CHECK,
     COMBINE_CHECK,
+    BRIDGE_CHECK,
     TRUNCATED_CHECK,
     CROSSFADES_CHECK,
     SHOW_INFO_CHECK,
@@ -872,6 +875,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check(STARTUP_CHECK, p.startup_scan),
                 Check(ERRORS_CHECK, p.rescan_errors),
                 Check(COMBINE_CHECK, p.combine),
+                Check(BRIDGE_CHECK, p.bridge_all),
                 Prefer(p.prefer),
             ];
             // The native host toggle appears only with `OPENSTUDIO_NATIVE_SETTINGS`, the second one only while the

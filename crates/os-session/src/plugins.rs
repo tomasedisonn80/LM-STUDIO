@@ -515,7 +515,12 @@ fn linked(cell: &'static OnceLock<Option<Arc<os_clap::Library>>>, meta: &'static
 }
 
 /// Loads plugin file `path` of `format` under the crash guard (spec: plugins/plugin-formats.md, "Crash containment").
+/// A file built for another processor loads in a bridge process built for that one (`crate::plugin_bridge`).
 pub fn load_file(path: &Path, format: os_host::Format) -> Result<Arc<dyn Library>, String> {
+    if let Some(cpu) = crate::plugin_bridge::foreign(path, format) {
+        let program = crate::plugin_bridge::program(cpu)?;
+        return os_bridge::BridgedLibrary::load(program, path, format).map(|l| l as Arc<dyn Library>);
+    }
     let load = || -> Result<Arc<dyn Library>, String> {
         match format {
             os_host::Format::Clap => os_clap::Library::load(path).map(|l| l as Arc<dyn Library>),
@@ -567,6 +572,9 @@ impl Library for LazyLibrary {
     }
 
     fn create(self: Arc<Self>, id: &str) -> Result<SharedPlugin, String> {
+        if let Some(program) = self.plugins.iter().find(|d| d.id == id).and_then(crate::plugin_bridge::chosen) {
+            return os_bridge::BridgedLibrary::known(program, &self.path, self.format, self.plugins.clone()).create(id);
+        }
         let real = self.real.get_or_init(|| load_file(&self.path, self.format)).clone()?;
         if !real.plugins().iter().any(|d| d.id == id) {
             return Err(format!("{} no longer offers this plugin: scan for plugins again", self.path.display()));
@@ -810,6 +818,33 @@ impl Plugins {
         if self.hosted.contains_key(&key) {
             self.editor_events.push(EditorEvent::Detached(key, on));
         }
+    }
+
+    /// Makes the hosted instances of plugin `uid` anew with the state they have, after the choice of the process they
+    /// run in changed. Those inside containers follow when their container is next made. What could not be made again
+    /// is told, and keeps the instance it had.
+    pub fn remake(&mut self, project: &os_model::Project, uid: &str) -> Result<usize, String> {
+        let keys: Vec<usize> = self.hosted.range(..MEMBER_KEY).map(|(&k, _)| k).filter(|&k| self.descriptor(k).is_some_and(|d| same_uid(&d.uid(), uid))).collect();
+        let mut made = 0;
+        for key in keys {
+            let state = self.state(key);
+            let (plugin, _) = if key >= FX_KEY {
+                self.instantiate_effect(self.effect_index_of_uid(uid).ok_or("the plugin is no longer listed")?, state.as_deref())?
+            } else {
+                self.instantiate(self.index_of_uid(uid).ok_or("the plugin is no longer listed")?, state.as_deref())?
+            };
+            let mut new = Hosted::new(plugin);
+            if let Some(old) = self.hosted.get(&key) {
+                (new.owner, new.keep_file_state, new.stand_in, new.hide_preset) = (old.owner, old.keep_file_state, old.stand_in, old.hide_preset);
+            }
+            self.editor_events.push(EditorEvent::Drop(key));
+            self.hosted.insert(key, new);
+            if let Some(n) = project.channels.get(key).and_then(|c| os_flp::wrapper::bend_range(c.plugin_state.as_deref()?)) {
+                self.set_bend_range(key, n);
+            }
+            made += 1;
+        }
+        Ok(made)
     }
 
     /// Removes the instance under `key` (closing its window first).

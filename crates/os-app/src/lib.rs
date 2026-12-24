@@ -181,6 +181,7 @@ pub use os_session::perf;
 pub use os_session::perform;
 pub mod perform_ui;
 pub mod playlist;
+pub use os_session::plugin_bridge;
 pub use os_session::plugin_db;
 pub mod plugin_manager;
 pub mod plugin_menu;

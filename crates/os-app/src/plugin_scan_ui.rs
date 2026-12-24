@@ -35,6 +35,7 @@ impl App {
         (self.state.session.plugins.owner, self.state.session.plugins.scale) = (owner, scale);
         let db = &mut self.state.plugdb;
         db.prefs = db::Prefs::load();
+        crate::plugin_bridge::configure(&db.prefs);
         let cached = db::Cache::load();
         let found = cached.is_some();
         db.cache = cached.unwrap_or_default();
@@ -102,8 +103,33 @@ impl App {
         self.invalidate();
     }
 
+    /// A plugin's menu ▸ Make bridged: the plugin under `key` runs in a process of its own from now on, or no longer.
+    /// The choice is the plugin's: its other instances follow at once, those inside containers when next loaded.
+    pub fn toggle_bridged(&mut self, key: usize) {
+        use crate::plugin_bridge::{bridging, Bridging};
+        let Some(d) = self.state.session.plugins.descriptor(key).filter(|d| matches!(bridging(d), Bridging::Chosen(_))) else { return };
+        let uid = d.uid();
+        self.state.plugdb.prefs.toggle_bridged(&uid);
+        self.prefs_changed();
+        let ses = &mut self.state.session;
+        let made = ses.plugins.remake(&ses.project, &uid);
+        ses.transport.set_instruments(ses.plugins.instruments());
+        ses.transport.set_effects(ses.plugins.effects());
+        self.state.message = Some(match (made, self.state.plugdb.prefs.is_bridged(&uid)) {
+            (Err(e), on) => {
+                // Back to the choice that works.
+                self.state.plugdb.prefs.toggle_bridged(&uid);
+                self.prefs_changed();
+                format!("{} stays {} Lemon Studio's process: {e}", d.name, if on { "in" } else { "out of" })
+            }
+            (Ok(_), true) => format!("{} runs in a process of its own: if it crashes, Lemon Studio carries on", d.name),
+            (Ok(_), false) => format!("{} runs in Lemon Studio's process again", d.name),
+        });
+    }
+
     /// The user changed a plugin choice: saved, and the lists follow.
     pub fn prefs_changed(&mut self) {
+        crate::plugin_bridge::configure(&self.state.plugdb.prefs);
         self.state.plugdb.prefs.save();
         self.state.plugdb.rebuild(&self.state.session.plugins);
         self.invalidate();

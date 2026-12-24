@@ -153,22 +153,16 @@ fn scan_file(path: &Path, format: Format) -> Scanned {
     if format == Format::Native || cfg!(any(test, feature = "test-util")) { scan_here(path, format) } else { scan_in_child(path, format) }
 }
 
-/// Why plugin file `path` cannot load in this program, when its file tells without loading it (`os_vst2::unsupported`).
-#[cfg_attr(not(feature = "vst2"), allow(unused_variables))]
+/// Why plugin file `path` cannot load in this program, when its file tells without loading it: it is built for another
+/// processor and there is no bridge for that one (`crate::plugin_bridge`).
 fn unsupported(path: &Path, format: Format) -> Option<String> {
-    match format {
-        #[cfg(feature = "vst2")]
-        Format::Vst2 => os_vst2::unsupported(path),
-        _ => None,
-    }
+    crate::plugin_bridge::foreign(path, format).and_then(|cpu| crate::plugin_bridge::program(cpu).err())
 }
 
 /// The cache without the files it lists as not supported that this program can load now (a 32-bit plugin once the
 /// 32-bit bridge is here): they are scanned again as new files.
 pub fn forget_now_loadable(mut old: Cache) -> Cache {
-    // Without VST 2 hosting in this build, no VST 2 file loads now that did not before.
-    #[cfg(feature = "vst2")]
-    old.files.retain(|f| !(f.status == Status::Unsupported && f.format == Format::Vst2.as_str() && os_vst2::unsupported(Path::new(&f.path)).is_none()));
+    old.files.retain(|f| f.status != Status::Unsupported || Format::parse(&f.format).is_none_or(|format| unsupported(Path::new(&f.path), format).is_some()));
     old
 }
 

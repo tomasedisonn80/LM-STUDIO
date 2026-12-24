@@ -431,6 +431,8 @@ pub enum Cmd {
     /// Plugin window menu > CPU: the window's channel row or `fx_key`, and which switch (`true` = Smart disable, else
     /// Allow threaded processing) to flip (spec: ui/plugin-window.md "CPU").
     PluginCpu(usize, bool),
+    /// A plugin's menu ▸ Make bridged (`App::toggle_bridged`), by `hosted` key.
+    PluginBridge(usize),
     NotYet(&'static str),
     Tool(PlTool),
     /// The playlist's magnet setting (§4).
@@ -4821,6 +4823,11 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return None;
         }
+        Cmd::PluginBridge(key) => {
+            app.toggle_bridged(key);
+            app.invalidate();
+            return None;
+        }
         Cmd::ChopClips(clip) => {
             let message = chop_clips(&mut app.state, clip);
             app.invalidate();
@@ -4880,7 +4887,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid_w = grid.map_or(1400.0, |g| g.w);
     let grid_wh = grid.map_or((1400.0, 800.0), |g| (g.w, g.h));
     let msg = match cmd {
-        Cmd::Nothing | Cmd::Pick(..) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::SlotWin(..) | Cmd::Param(_) | Cmd::EditEvents(..) | Cmd::EditEventsWindow(..) | Cmd::Events(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::Detach(..) | Cmd::PluginCpu(..) | Cmd::ChannelState(_) | Cmd::SetIcon(..) | Cmd::Piano(_) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::PickerFilter(_) | Cmd::RenamePickerGroup | Cmd::RemovePickerGroup | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::Arrange(_) | Cmd::Wallpaper | Cmd::BackColor(_) | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) | Cmd::KeyMarkerMenu | Cmd::KeyRoot(_) | Cmd::PerfPrepare | Cmd::PerfMarkerPick(..) => None,
+        Cmd::Nothing | Cmd::Pick(..) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::SlotWin(..) | Cmd::Param(_) | Cmd::EditEvents(..) | Cmd::EditEventsWindow(..) | Cmd::Events(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::Detach(..) | Cmd::PluginCpu(..) | Cmd::PluginBridge(..) | Cmd::ChannelState(_) | Cmd::SetIcon(..) | Cmd::Piano(_) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::PickerFilter(_) | Cmd::RenamePickerGroup | Cmd::RemovePickerGroup | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::Arrange(_) | Cmd::Wallpaper | Cmd::BackColor(_) | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) | Cmd::KeyMarkerMenu | Cmd::KeyRoot(_) | Cmd::PerfPrepare | Cmd::PerfMarkerPick(..) => None,
         Cmd::NotYet(name) => Some(format!("{name}: not available yet")),
         Cmd::Tool(t) => {
             s.playlist.tool = t;
@@ -6354,6 +6361,7 @@ pub fn plugin_window_menu(row: usize, detached: bool, x: f32, y: f32) -> Popup {
         PItem::head("CPU"),
         PItem::not_yet("Allow threaded processing").mark(Mark::Check(true)),
         PItem::not_yet("Auto-bypass when silent").mark(Mark::Check(false)),
+        PItem::not_yet(MAKE_BRIDGED).mark(Mark::Check(false)),
         PItem::sep(),
         PItem::not_yet("Rename, color and icon...").key("F2"),
         PItem::not_yet("Change color..."),
@@ -6808,12 +6816,28 @@ pub fn crossfade(s: &crate::session::Session, g: &PGeom, b: usize) -> Option<Xfa
     Some(Xfade { a, b, x0: g.body(c).x, x1: fade_xs(s, g, c).0, t_in, t_out })
 }
 
+/// A plugin's menu: run it in a process of its own (`crate::plugin_bridge`), as FL's wrapper names it.
+pub const MAKE_BRIDGED: &str = "Make bridged";
+
+/// `MAKE_BRIDGED` for the plugin under `key`: ticked while it runs in a process of its own, greyed where that is not its
+/// own choice (a built-in plugin, a plugin for another processor, all of them bridged).
+pub fn bridge_item(s: &crate::session::Session, key: usize) -> PItem {
+    use crate::plugin_bridge::{bridging, Bridging};
+    let b = s.plugins.descriptor(key).map_or(Bridging::No, |d| bridging(&d));
+    PItem { enabled: matches!(b, Bridging::Chosen(_)), ..PItem::new(MAKE_BRIDGED, Cmd::PluginBridge(key)) }.mark(Mark::Check(!matches!(b, Bridging::No | Bridging::Chosen(false))))
+}
+
 /// The window menu's CPU entries, ticked from the plugin's switches; greyed (with the defaults' ticks) for a channel
 /// hosting no plugin, as in the original.
 pub fn fill_cpu(s: &crate::session::Session, key: usize, menu: &mut Popup) {
     let Some(c) = plugin_cpu(s, key) else { return };
     for it in menu.items.iter_mut() {
         let (on, smart) = match &*it.label {
+            // A container's effects follow their plugin's choice, made on a channel or slot.
+            MAKE_BRIDGED if key < crate::plugins::MEMBER_KEY => {
+                *it = bridge_item(s, key);
+                continue;
+            }
             "Allow threaded processing" => (c.threaded, false),
             "Auto-bypass when silent" => (c.smart_disable, true),
             _ => continue,

@@ -201,7 +201,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           rustup target add i686-pc-windows-msvc
-          cargo build --release --locked -p os-vst2-bridge --bin lemonstudio-bridge32 --target i686-pc-windows-msvc
+          cargo build --release --locked -p lemonstudio-bridge --target i686-pc-windows-msvc
 
       - name: Build Lemon Studio
         run: |
@@ -216,7 +216,7 @@ jobs:
             export LEMON_UPDATER="$GITHUB_WORKSPACE/target/release/lemonstudio-updater$ext"
           fi
           if [ "$RUNNER_OS" = Windows ]; then
-            export LEMON_BRIDGE32="$GITHUB_WORKSPACE/target/i686-pc-windows-msvc/release/lemonstudio-bridge32.exe"
+            export LEMON_BRIDGE32="$GITHUB_WORKSPACE/target/i686-pc-windows-msvc/release/lemonstudio-bridge.exe"
           fi
           if [ "$RUNNER_OS" = macOS ]; then
             if [ "$RUNNER_ARCH" = X64 ] && { [ -n "${{ needs.plan.outputs.source_sha }}" ] || [ "$BETA_ARM_CROSS" = true ]; }; then

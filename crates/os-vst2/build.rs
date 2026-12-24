@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Release builds: `LEMON_BRIDGE32` names the 32-bit bridge's helper (`lemonstudio-bridge32.exe`, built for
+//! Release builds: `LEMON_BRIDGE32` names the 32-bit bridge's helper (`lemonstudio-bridge.exe`, built for
 //! i686-pc-windows-msvc just before), which the program carries (`bridged::helper`, through `LEMON_BRIDGE32_FILE`). A
 //! build from source has none and finds the one Cargo built beside it.
 

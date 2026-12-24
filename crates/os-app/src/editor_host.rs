@@ -69,16 +69,23 @@ impl Isolated {
     fn open(hosted: &Hosted, rate: u32) -> Result<Option<Self>, String> {
         let clap = crate::prefs::check(&crate::prefs::ISOLATE_CLAP_EDITORS);
         let vst3 = cfg!(feature = "vst3") && crate::prefs::check(&crate::prefs::ISOLATE_VST3_EDITORS);
-        if !clap && !vst3 {
+        // A bridged plugin's editor opens inside the frame from its own process, except on macOS, where a window holds
+        // the views of one process only: there it always gets this window of its own.
+        let bridges = cfg!(target_os = "macos");
+        if !clap && !vst3 && !bridges {
             return Ok(None);
         }
         let plugin = hosted.lock_for_state().ok_or("The plugin is busy")?;
         let descriptor = plugin.desc().clone();
+        let bridge = crate::plugin_bridge::program_of(&descriptor);
+        if bridge.is_some() && !bridges {
+            return Ok(None);
+        }
         let enabled = match descriptor.format {
             os_host::Format::Clap => clap,
             os_host::Format::Vst3 => vst3,
             _ => false,
-        };
+        } || bridge.is_some();
         if !enabled || crate::project_plugins::is_builtin(&descriptor) {
             return Ok(None);
         }
@@ -89,8 +96,15 @@ impl Isolated {
         let writable: BTreeSet<_> = (0..plugin.param_count()).filter_map(|i| plugin.param_info(i))
             .filter(|info| !info.read_only).map(|info| info.id).collect();
         drop(plugin);
-        let executable = std::env::current_exe().map_err(|e| format!("Could not find the editor program: {e}"))?;
-        let process = process::EditorProcess::spawn_mirrored(&executable, &descriptor, process::Initial { rate, state })?;
+        let command = match bridge {
+            Some(program) => {
+                let mut c = std::process::Command::new(program.file);
+                c.args(program.args);
+                c
+            }
+            None => std::process::Command::new(std::env::current_exe().map_err(|e| format!("Could not find the editor program: {e}"))?),
+        };
+        let process = process::EditorProcess::spawn_mirrored_by(command, &descriptor, process::Initial { rate, state })?;
         Ok(Some(Self {
             process, plugin: Arc::downgrade(&hosted.plugin), writable, sent: BTreeMap::new(), gestures: BTreeSet::new(), ready: false, closing: false,
         }))
