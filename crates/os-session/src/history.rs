@@ -235,7 +235,6 @@ impl History {
     }
 
     /// How many steps there are ("Last reset" not counted).
-    #[cfg(any(test, feature = "test-util"))]
     pub fn len(&self) -> usize {
         self.steps.len()
     }

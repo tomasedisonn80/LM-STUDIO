@@ -65,6 +65,7 @@ stock-soundfont = ["os-session/stock-soundfont", "dep:lemon-soundfont"]
 test-util = ["os-session/test-util"]
 
 [dependencies]
+os-script = { path = "../os-script" }
 os-session = { path = "../os-session", default-features = false }
 os-model.workspace = true
 os-dsp.workspace = true

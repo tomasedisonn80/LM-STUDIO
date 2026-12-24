@@ -14,11 +14,13 @@ pub(crate) struct Log {
     bytes: usize,
     /// Lines hidden after the viewport. Zero follows the most recent output.
     offset: usize,
+    /// The title of the last text.
+    title: String,
 }
 
 impl Default for Log {
     fn default() -> Self {
-        Self { pos: (420.0, 180.0), lines: VecDeque::new(), bytes: 0, offset: 0 }
+        Self { pos: (420.0, 180.0), lines: VecDeque::new(), bytes: 0, offset: 0, title: String::new() }
     }
 }
 
@@ -41,8 +43,22 @@ impl Log {
     }
 
     pub fn append(&mut self, title: &str, content: &str) {
+        self.add(Some(title), content);
+        title.clone_into(&mut self.title);
+    }
+
+    /// More from a script that stays running: its title only stands where another's text came between.
+    pub fn follow(&mut self, title: &str, content: &str) {
+        if self.lines.is_empty() || self.title != title {
+            self.append(title, content);
+        } else {
+            self.add(None, content);
+        }
+    }
+
+    fn add(&mut self, title: Option<&str>, content: &str) {
         let before = self.lines.len();
-        for text in std::iter::once(title).chain(content.lines()) {
+        for text in title.into_iter().chain(content.lines()) {
             self.bytes += text.len();
             self.lines.push_back(text.to_owned());
         }
@@ -85,6 +101,14 @@ impl Log {
 }
 
 impl crate::app::App {
+    /// What the controller script `title` prints.
+    pub(crate) fn follow_script_output(&mut self, title: &str, text: &str) {
+        self.state.script_output.follow(title, text);
+        if self.state.shown(crate::app::Win::ScriptOutput) {
+            self.invalidate();
+        }
+    }
+
     pub(crate) fn append_script_output(&mut self, title: &str, text: &str) {
         self.state.script_output.append(title, text);
         if self.state.shown(crate::app::Win::ScriptOutput) {

@@ -11,20 +11,30 @@ import _lemon
 
 
 class _Output:
+    """Passes on whole lines; what is left of the last one follows at the end of the job."""
+
     encoding = "utf-8"
+    rest = ""
 
     def write(self, text):
-        _lemon.write(str(text))
+        lines, end, rest = (self.rest + str(text)).rpartition("\n")
+        self.rest = rest
+        if end:
+            _lemon.write(lines + end)
+        if len(rest) > 4096:
+            self.flush()
         return len(text)
 
     def flush(self):
-        pass
+        rest, self.rest = self.rest, ""
+        if rest:
+            _lemon.write(rest)
 
     def isatty(self):
         return False
 
 
-sys.stdout = sys.stderr = _Output()
+_output = sys.stdout = sys.stderr = _Output()
 
 
 class _Finder:
@@ -305,6 +315,13 @@ def _evaluate(text):
 
 
 def run(job, *args):
+    try:
+        return _run(job, *args)
+    finally:
+        _output.flush()
+
+
+def _run(job, *args):
     if job == "@midi":
         return _midi(*args)
     if job == "@load":

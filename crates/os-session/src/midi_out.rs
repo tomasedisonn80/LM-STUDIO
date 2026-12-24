@@ -45,8 +45,8 @@ pub struct Config {
     pub sync: Vec<(String, bool)>,
     /// Output devices with a port number (open): what Lemon MIDI Out sends to that port goes to them.
     pub ports: Vec<(String, u8)>,
-    /// The explicitly selected feedback output for a trusted controller script.
-    pub script: Option<String>,
+    /// The output devices that controller scripts send to (open).
+    pub scripts: Vec<String>,
     pub kind: SyncKind,
     /// Master sync offset, milliseconds.
     pub offset_ms: i32,
@@ -59,14 +59,14 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { sync: Vec::new(), ports: Vec::new(), script: None, kind: SyncKind::Clock, offset_ms: 0, ports_off: Vec::new(), ppq: 96, tempo: 120.0 }
+        Config { sync: Vec::new(), ports: Vec::new(), scripts: Vec::new(), kind: SyncKind::Clock, offset_ms: 0, ports_off: Vec::new(), ppq: 96, tempo: 120.0 }
     }
 }
 
 enum Cmd {
     Config(Config),
     NotesOff,
-    ScriptFeedback(String, Vec<[u8; 3]>, Arc<AtomicBool>),
+    ScriptFeedback(String, Vec<Vec<u8>>, Arc<AtomicBool>),
 }
 
 /// The output thread's handle.
@@ -102,7 +102,7 @@ impl MidiOut {
     pub fn configure(&mut self, c: Config) {
         if c != self.last {
             self.last = c.clone();
-            if self.tx.is_none() && (!c.sync.is_empty() || !c.ports.is_empty() || c.script.is_some()) {
+            if self.tx.is_none() && (!c.sync.is_empty() || !c.ports.is_empty() || !c.scripts.is_empty()) {
                 self.ensure_started();
             }
             if let Some(tx) = &self.tx {
@@ -111,8 +111,9 @@ impl MidiOut {
         }
     }
 
-    /// A validated batch of feedback for the active controller script's own output.
-    pub fn script_feedback(&self, output: String, messages: Vec<[u8; 3]>, cancelled: Arc<AtomicBool>) {
+    /// Messages from a controller script to its output (one of `Config::scripts`), each whole: a short message or a
+    /// System Exclusive one. Those not sent yet are dropped once `cancelled` is set.
+    pub fn script_feedback(&self, output: String, messages: Vec<Vec<u8>>, cancelled: Arc<AtomicBool>) {
         if let Some(tx) = &self.tx {
             let _ = tx.send(Cmd::ScriptFeedback(output, messages, cancelled));
         }
@@ -198,8 +199,8 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
             Ok(Cmd::Config(c)) => {
                 let sync_of = |n: &str| c.sync.iter().find(|(m, _)| m == n).map(|s| s.1);
                 let port_of = |n: &str| c.ports.iter().find(|(m, _)| m == n).map(|p| p.1);
-                open.retain(|o| sync_of(&o.name).is_some() || port_of(&o.name).is_some() || c.script.as_ref() == Some(&o.name));
-                let names: Vec<&String> = c.sync.iter().map(|s| &s.0).chain(c.ports.iter().map(|p| &p.0)).chain(c.script.iter()).collect();
+                open.retain(|o| sync_of(&o.name).is_some() || port_of(&o.name).is_some() || c.scripts.contains(&o.name));
+                let names: Vec<&String> = c.sync.iter().map(|s| &s.0).chain(c.ports.iter().map(|p| &p.0)).chain(&c.scripts).collect();
                 for name in names {
                     let (sync, port) = (sync_of(name), port_of(name));
                     // Send all notes off is per device: a port-only device has it from its settings too.
@@ -230,13 +231,11 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                 continue;
             }
             Ok(Cmd::ScriptFeedback(output, messages, cancelled)) => {
-                if cfg.script.as_ref() == Some(&output)
+                if cfg.scripts.contains(&output)
                     && let Some(device) = open.iter_mut().find(|device| device.name == output) {
                     for message in messages {
                         if cancelled.load(Ordering::Relaxed) { break; }
-                        // Program change and channel pressure have one data byte.
-                        let len = if matches!(message[0] & 0xf0, 0xc0 | 0xd0) { 2 } else { 3 };
-                        let _ = device.conn.send(&message[..len]);
+                        let _ = device.conn.send(&message);
                     }
                 }
                 continue;

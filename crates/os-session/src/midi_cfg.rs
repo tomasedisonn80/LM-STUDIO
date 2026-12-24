@@ -65,6 +65,16 @@ pub fn set_input(st: &crate::settings_file::SettingsStore, name: &str, c: InCfg)
     st.write(&key("midi_in", name), &format!("{}|{}", bit(c.enabled), port_text(c.port)));
 }
 
+/// The controller type chosen for input `name` (`crate::midi_script` of the app): `None` while none was, `""` for the
+/// generic controller.
+pub fn controller(st: &crate::settings_file::SettingsStore, name: &str) -> Option<String> {
+    st.get(&key("midi_controller", name)).map(|v| if v == "generic" { String::new() } else { v })
+}
+
+pub fn set_controller(st: &crate::settings_file::SettingsStore, name: &str, kind: &str) {
+    st.write(&key("midi_controller", name), if kind.is_empty() { "generic" } else { kind });
+}
+
 /// `"---|0|1"`: port, send master sync, send all notes off.
 pub fn output(st: &crate::settings_file::SettingsStore, name: &str) -> OutCfg {
     let Some(v) = st.get(&key("midi_out", name)) else { return OutCfg::default() };
@@ -228,6 +238,11 @@ mod tests {
         set_input(st, "Keys", InCfg { enabled: false, port: Some(12) });
         assert_eq!(input(st, "Keys"), InCfg { enabled: false, port: Some(12) });
         assert_eq!(output(st, "Synth=1"), OutCfg { port: None, sync: false, notes_off: true });
+        assert_eq!(controller(st, "Synth=1"), None);
+        set_controller(st, "Synth=1", "pad.py");
+        assert_eq!(controller(st, "Synth=1").as_deref(), Some("pad.py"));
+        set_controller(st, "Synth=1", "");
+        assert_eq!(controller(st, "Synth=1").as_deref(), Some(""));
         set_output(st, "Synth=1", OutCfg { port: Some(3), sync: true, notes_off: false });
         assert_eq!(output(st, "Synth=1"), OutCfg { port: Some(3), sync: true, notes_off: false });
     }

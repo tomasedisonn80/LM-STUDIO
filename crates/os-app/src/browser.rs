@@ -474,7 +474,7 @@ impl App {
     /// open one and plays a sample again; Left closes an open node, else selects the row's parent. With nothing selected
     /// Up selects the last row, the others the first. A sample the selection lands on plays (§7), as a click does; other
     /// rows are only selected, not acted on (a history step is not gone to, a pattern not made current).
-    fn browser_arrow(&mut self, k: crate::keys::NamedKey) {
+    pub(crate) fn browser_arrow(&mut self, k: crate::keys::NamedKey) {
         use crate::keys::NamedKey::*;
         let s = &mut self.state;
         let rows = view::rows(s);

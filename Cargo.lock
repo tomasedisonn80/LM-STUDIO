@@ -3999,6 +3999,7 @@ dependencies = [
  "os-hostlink",
  "os-model",
  "os-paths",
+ "os-script",
  "os-session",
  "os-smf",
  "os-stems",
@@ -4348,6 +4349,7 @@ dependencies = [
  "os-engine",
  "os-flp",
  "os-model",
+ "os-script",
 ]
 
 [[package]]

@@ -76,7 +76,7 @@ impl App {
         }
     }
 
-    fn active_remote_links(&self) -> Vec<(Priority, Link)> {
+    pub(crate) fn active_remote_links(&self) -> Vec<(Priority, Link)> {
         use crate::app::Win;
         let s = &self.state;
         let focused = s.z.last().filter(|_| !s.no_focus && !s.settings.open).copied();
@@ -282,7 +282,7 @@ impl App {
 
     /// Sets the knob as a change of it with the mouse would: undoable (one step while the same knob keeps changing),
     /// recorded while recording automation.
-    fn remote_set(&mut self, t: Target, v: f32) {
+    pub(crate) fn remote_set(&mut self, t: Target, v: f32) {
         let v = v.clamp(0.0, 1.0);
         match t {
             Target::Knob(k) => {

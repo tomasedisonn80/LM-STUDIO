@@ -85,6 +85,17 @@ pub struct Ev {
     pub at: Instant,
 }
 
+/// A System Exclusive message (F0 to F7) from an input device, for its controller script.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SysEx {
+    pub dev: Arc<str>,
+    pub bytes: Vec<u8>,
+    pub at: Instant,
+}
+
+/// The longest System Exclusive message taken, in bytes: a controller's own are far shorter.
+const SYSEX_MAX: usize = 64 * 1024;
+
 /// An input device as Settings > MIDI lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InPort {
@@ -193,6 +204,8 @@ impl ExtClock {
 pub struct MidiIn {
     tx: Sender<Ev>,
     rx: Receiver<Ev>,
+    sysex_tx: Sender<SysEx>,
+    sysex: Receiver<SysEx>,
     wake: fn(),
     /// Every input device the system lists, in its order.
     pub inputs: Vec<InPort>,
@@ -280,12 +293,23 @@ impl MidiIn {
     pub fn none() -> MidiIn {
         fn nothing() {}
         let (tx, rx) = channel();
-        MidiIn { tx, rx, wake: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default() }
+        let (sysex_tx, sysex) = channel();
+        MidiIn { tx, rx, sysex_tx, sysex, wake: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default() }
     }
 
     /// Tests: message `msg` arrives from device `dev`.
     pub fn arrive(&self, dev: &str, msg: Msg) {
         let _ = self.tx.send(Ev { dev: Arc::from(dev), msg, at: Instant::now() });
+    }
+
+    /// Tests: a System Exclusive message arrives from device `dev`.
+    pub fn arrive_sysex(&self, dev: &str, bytes: &[u8]) {
+        let _ = self.sysex_tx.send(SysEx { dev: Arc::from(dev), bytes: bytes.to_vec(), at: Instant::now() });
+    }
+
+    /// The System Exclusive messages received since the last call, oldest first.
+    pub fn poll_sysex(&self) -> Vec<SysEx> {
+        self.sysex.try_iter().collect()
     }
 
     /// Messages received since the last call, oldest first.
@@ -329,12 +353,19 @@ impl MidiIn {
 
     /// Opens the `i`-th input (named `name` in `unique`'s list).
     fn connect(&self, i: usize, name: &str) -> Option<crate::midi_ports::InConn<()>> {
-        // SysEx and active sensing never reach the UI; the clock does (External clock sync).
+        // Active sensing never reaches the UI; the clock does (External clock sync), and SysEx on its own queue.
         let (tx, wake, clock): (Sender<Ev>, fn(), Arc<ExtClock>) = (self.tx.clone(), self.wake, self.clock.clone());
+        let sysex = self.sysex_tx.clone();
         let dev: Arc<str> = Arc::from(name);
         // Runs on the driver's thread: only queues the message and wakes the UI.
         let take = move |_stamp: u64, bytes: &[u8], _: &mut ()| {
             let Some(&status) = bytes.first() else { return };
+            if status == 0xf0 {
+                if bytes.len() <= SYSEX_MAX && sysex.send(SysEx { dev: dev.clone(), bytes: bytes.to_vec(), at: Instant::now() }).is_ok() {
+                    wake();
+                }
+                return;
+            }
             if status >= 0xf0 && !clock.feed(&dev, status, bytes, wake) {
                 // Real-time and system messages of other devices are not used.
                 return;

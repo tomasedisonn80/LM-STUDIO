@@ -56,8 +56,8 @@ loads your CLAP, VST3 and VST2 plugins.
   [Suno MCP guide](docs/suno-mcp.md)
 - **Time stretching.** Fit samples and audio clips to the project's tempo.
 - **Export.** Render the song, a pattern or stems to WAV, FLAC, MP3 and OGG at once. MIDI files import and export too.
-- **MIDI controllers.** Link knobs, faders and plugin controls with MIDI Learn. Trusted Python scripts can control
-  the transport and mixer and send feedback to compatible controllers.
+- **MIDI controllers.** Link knobs, faders and plugin controls with MIDI Learn. Python controller scripts run inside
+  the app, one for each device, and come with [scripts for popular pads and keyboards](docs/midi-controller-scripting.md).
 - **Themes.** Pick from 25 built-in themes or make your own.
 
 <table>
@@ -115,7 +115,7 @@ unsupported FL plugins and files it cannot open. Keep the source project and its
 | Audio editing (Tesla) | ✅ | Waveform editing, warp markers, monophonic note tuning and aligned source estimates |
 | Time stretching | ✅ | |
 | Audio and MIDI export | ✅ | |
-| MIDI controllers and sync | ✅ | MIDI Learn, clock sync, trusted Python scripts and hardware feedback |
+| MIDI controllers and sync | ✅ | MIDI Learn, clock sync, live Python controller scripts for several devices, SysEx and hardware feedback |
 | Project files | ✅ | Native saves, FLP conversion, sample relinking and import diagnostics |
 | Undo | ✅ | Project-wide history, grouped step graph edits and recording file restoration |
 | Settings and themes | ✅ | Live theme controls, sampler quality, display and browser settings and external audio editor integration |

@@ -50,7 +50,7 @@ impl MRow {
             MRow::Outputs => LIST_HEAD + ROW_H * OUT_ROWS as f32 + 10.0,
             MRow::Inputs => LIST_HEAD + ROW_H * IN_ROWS as f32 + 10.0,
             MRow::OutOptions | MRow::InOptions | MRow::Offset(_) | MRow::Link(_) | MRow::ExtSync => 27.0,
-            MRow::Script => 49.0,
+            MRow::Script => 27.0,
             MRow::Status => 20.0,
         }
     }
@@ -59,8 +59,8 @@ impl MRow {
 /// What a click on one of the rows does (`SAct::Midi`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MAct {
-    Script,
-    ConsumeScriptCc,
+    Script(f32, f32),
+    ScriptFolder,
     /// Selects list row i.
     Output(usize),
     Input(usize),
@@ -142,7 +142,7 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                 .iter()
                 .map(|i| {
                     let c = cfg::input(&s.session.settings, &i.name);
-                    let kind = if i.failed { "(in use)".to_string() } else { crate::prefs::choice(&crate::prefs::CONTROLLER_TYPE).to_string() };
+                    let kind = if i.failed { "(in use)".to_string() } else { crate::midi_script::type_name(&s.session.settings, &i.name) };
                     (i.name.clone(), format!("{kind}   port {}", port_text(c.port)), c.enabled)
                 })
                 .collect();
@@ -210,22 +210,19 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
             ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, "External clock sync");
         }
         MRow::Script => {
-            let b = Rect::new(x0, y + 3.0, 168.0, 21.0);
-            let (name, hint) = if p.script_label.is_some() {
-                ("Disable script", "Stop the controller script and discard queued commands")
-            } else {
-                ("Load trusted script…", "Use the selected MIDI input and output for a local Python script")
-            };
-            let hov = ui.hit(b, act(MAct::Script), hint);
-            button_face(ui, b, hov);
-            ui.c.text_center(f, b, if hov { t.glyph } else { t.text }, name);
-            check(ui, b.right() + 12.0, cy - 11.0, p.script_consume_cc, MAct::ConsumeScriptCc,
-                "Consume handled CCs", "Suppress selected control changes when the script marks them handled", p.script_label.is_some());
-            if let Some(label) = &p.script_label {
-                ui.c.push_clip(Rect::new(x0, b.bottom(), g.right() - x0 - 6.0, 24.0));
-                ui.c.text(f, x0, b.bottom() + 4.0, t.text_dim, label);
-                ui.c.pop_clip();
+            let input = p.selected_input().map(|i| i.name.as_str());
+            let b = Rect::new(x0, y + 3.0, 230.0, 21.0);
+            let name = input.map_or_else(|| crate::midi_script::GENERIC.into(), |n| crate::midi_script::type_name(&s.session.settings, n));
+            let hov = input.is_some() && ui.hit(b, act(MAct::Script(b.x, b.bottom())), "The controller script of the selected input device");
+            kit::combo(ui.c, t, b, &name, f, kit::State::hover(hov));
+            if input.is_none() {
+                grey(ui, b);
             }
+            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, "Controller type");
+            let fb = Rect::new(g.right() - 134.0, y + 3.0, 124.0, 21.0);
+            let hov = ui.hit(fb, act(MAct::ScriptFolder), "Open the folder that your controller scripts go in");
+            button_face(ui, fb, hov);
+            ui.c.text_center(f, fb, if hov { t.glyph } else { t.text }, "Scripts folder");
         }
         MRow::Status => {
             let text = if p.status.is_empty() { "Status: off" } else { &p.status };

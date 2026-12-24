@@ -5,7 +5,7 @@
 //! What is there at all: plugins, script functions, formats, slots.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use os_app::{export, project_plugins};
 use os_model::{Channel, ChannelKind, MixerTrack, SlotPlugin};
@@ -165,37 +165,26 @@ fn plugin(line: &'static str) -> Check {
     }
 }
 
-/// How many of the documented functions a controller script can reach, asked by a script run through the app's own
-/// adapter.
-// The adapter's payload is `midi_script.rs`'s.
+/// How many of the documented functions a controller script can reach, asked by a script in the app's own interpreter.
+/// That the app answers each one is tested in `os_app::midi_script`.
 fn script_functions(names: &[&str]) -> Result<usize, String> {
-    use std::io::Write;
-    let list: Vec<String> = names.iter().map(|n| format!("\\\"{n}\\\"")).collect();
-    let source = format!(
-        "import importlib\\nfound = 0\\nfor name in [{}]:\\n    module, function = name.split('.')\\n    try:\\n        found += \
-         callable(getattr(importlib.import_module(module), function, None))\\n    except ImportError:\\n        pass\\nprint('FOUND', \
-         found)\\ndef OnMidiMsg(event):\\n    pass\\n",
-        list.join(", ")
+    use os_script::{Out, Script, Source};
+    let text = format!(
+        "import importlib\nfound = 0\nfor name in {names:?}:\n    module, function = name.split('.')\n    try:\n        found += \
+         callable(getattr(importlib.import_module(module), function, None))\n    except ImportError:\n        pass\nprint('FOUND', found)\n"
     );
-    let payload = format!(
-        r#"{{"source": "{source}", "filename": "parity.py", "has_output": false, "playing": false, "input_name": "", "initial": true,
-        "events": [], "state": null, "refresh": 0, "mixer": {{"tracks": {{}}, "selected": 0}},
-        "transport": {{"song": true, "pattern": {{"position": 0, "length": 0}}, "arrangement": {{"position": 0, "length": 0}}}}}}"#
-    );
-    let adapter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-app/src");
-    let console = std::fs::read_to_string(adapter.join("script_console.py")).map_err(|e| format!("script_console.py: {e}"))?;
-    let script = std::fs::read_to_string(adapter.join("midi_script.py")).map_err(|e| format!("midi_script.py: {e}"))?;
-    let mut child = Command::new(if cfg!(windows) { "python" } else { "python3" })
-        .args(["-I", "-c", &format!("{console}\n{script}")])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Python did not start: {e}"))?;
-    child.stdin.take().ok_or("no input to Python")?.write_all(payload.as_bytes()).map_err(|e| e.to_string())?;
-    let reply = child.wait_with_output().map_err(|e| e.to_string())?;
-    let reply = String::from_utf8_lossy(&reply.stdout).into_owned();
-    let count = reply.split_once("FOUND ").map(|(_, n)| n.chars().take_while(char::is_ascii_digit).collect::<String>());
-    count.and_then(|n| n.parse().ok()).ok_or_else(|| format!("the script did not run: {reply}"))
+    let script = Script::start(Source { file: "parity.py".into(), text, modules: Vec::new() }).map_err(|e| e.to_string())?;
+    let mut printed = String::new();
+    loop {
+        match script.wait(Duration::from_secs(30)).ok_or("the script did not finish")? {
+            Out::Print(t) => printed.push_str(&t),
+            Out::Request { name, .. } => return Err(format!("the script called {name}")),
+            Out::Loaded(_) | Out::Done(_) => break,
+            Out::Error(e) => return Err(e),
+        }
+    }
+    let count = printed.strip_prefix("FOUND ").and_then(|n| n.trim().parse().ok());
+    count.ok_or_else(|| format!("the script did not run: {printed}"))
 }
 
 /// The audio files of the repository that are not build output, tests or third-party sources.

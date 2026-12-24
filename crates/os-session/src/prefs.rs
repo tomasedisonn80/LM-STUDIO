@@ -510,10 +510,6 @@ pub const VELOCITY_LINK: Combo =
 /// MIDI ▸ Input: what a note's release velocity becomes. Spec: as above.
 pub const RELEASE_LINK: Combo = Combo { key: "midi_release_link", label: "Link release velocity to", choices: &["(none)", "Release"], default: 1 };
 
-/// MIDI ▸ Input: Lemon Studio runs no device scripts, so every device is a generic controller. Spec:
-/// ui/midi-settings.md §1.
-pub const CONTROLLER_TYPE: Combo = Combo { key: "midi_controller_type", label: "Controller type", choices: &["(generic controller)"], default: 0 };
-
 /// MIDI ▸ Output: what master sync sends (`crate::midi_out::SyncKind::of`, by index). Spec: ui/midi-settings.md §7.
 pub const SYNC_TYPE: Combo = Combo {
     key: "midi_sync_type",
@@ -685,7 +681,7 @@ pub const CHECKS: &[&Check] = &[
     &AUTO_NAME_TRACKS,
 ];
 /// The declared combos.
-pub const COMBOS: &[&Combo] = &[&MAIN_GUI_SCALING, &POPUPS_SCALING, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &MIXING_PRIORITY, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE, &COUNT_IN_LENGTH, &EXTERNAL_INPUT, &REC_DEPTH];
+pub const COMBOS: &[&Combo] = &[&MAIN_GUI_SCALING, &POPUPS_SCALING, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &MIXING_PRIORITY, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &SYNC_TYPE, &COUNT_IN_LENGTH, &EXTERNAL_INPUT, &REC_DEPTH];
 /// The declared value boxes.
 pub const NUMBERS: &[&Number] = &[&MAX_UNDO_LEVELS, &NEW_TRACK_SLOTS, &BACKUP_MAXIMUM, &BROWSER_PREVIEW_TRACK, &METRONOME_TRACK, &OMNI_CHANNEL, &MARKER_CHANNEL, &MUTING_CHANNEL, &PERFORMANCE_CHANNEL];
 

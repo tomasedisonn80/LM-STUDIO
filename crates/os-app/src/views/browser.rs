@@ -87,6 +87,8 @@ pub const REMOTE_CONTROL: &str = "Remote control";
 pub const PROJECT_DATA: &str = "Project data";
 
 /// The Current project, Plugin database and Favorites tabs (spec §1).
+/// The tabs' names.
+pub const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
 pub const PROJECT_TAB: usize = 1;
 pub const PLUGIN_TAB: usize = 2;
 pub const FAV_TAB: usize = 3;
@@ -1086,7 +1088,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if tabs_vis {
             ui.c.fill_rect(tabs_r, t.browser_tabs);
         }
-        const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
+        pub const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
         // Show icons and text on tabs ▸ (§4): names share the strip's width; Auto shows them once every name fits its
         // tab, icons otherwise.
         let tab_font = os_ui::Font::new(13);

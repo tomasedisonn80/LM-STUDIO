@@ -604,15 +604,15 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 g("Input", vec![
                     Midi(MRow::Inputs),
                     Midi(MRow::InOptions),
-                    combo(p::choice(&p::CONTROLLER_TYPE), 250.0, p::CONTROLLER_TYPE.label),
+                    Midi(MRow::Script),
                     pair(Midi(MRow::Link(CurveOf::Velocity)), ValueR(p::OMNI_CHANNEL.label, number_text(&p::OMNI_CHANNEL))),
                     pair(Midi(MRow::Link(CurveOf::Release)), ValueR(p::MARKER_CHANNEL.label, number_text(&p::MARKER_CHANNEL))),
                     pair(Check(p::PICKUP.label, false), ValueR(p::PERFORMANCE_CHANNEL.label, number_text(&p::PERFORMANCE_CHANNEL))),
                     pair(Check(p::AUTO_ACCEPT.label, true), ValueR(p::MUTING_CHANNEL.label, number_text(&p::MUTING_CHANNEL))),
                     pair(Check(p::FOOT_PEDAL.label, true), Check(p::TOGGLE_ON_RELEASE.label, false)),
+                    Buttons(vec![(REFRESH_MIDI, 136.0)]),
                 ]),
                 g("External sync", vec![pair(Midi(MRow::ExtSync), Midi(MRow::Offset(Offset::External))), Midi(MRow::Status)]),
-                g("Controller script", vec![Midi(MRow::Script), Buttons(vec![(REFRESH_MIDI, 136.0)])]),
             ]
         }
         AUDIO => {

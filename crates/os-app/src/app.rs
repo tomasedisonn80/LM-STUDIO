@@ -1612,7 +1612,7 @@ thread_local! {
 pub struct App {
     pub state: State,
     pub(crate) piano_script: Option<crate::piano_script::Pending>,
-    pub(crate) midi_script: Option<crate::midi_script::Controller>,
+    pub(crate) midi_script: crate::midi_script::Scripts,
     pub theme: Theme,
     /// A stem extraction at work.
     pub(crate) stems: Option<crate::stems_ui::Pending>,
@@ -1952,7 +1952,7 @@ impl App {
                 drop_on: None,
             },
             piano_script: None,
-            midi_script: None,
+            midi_script: Default::default(),
             theme: load_theme(),
             hits: Vec::new(),
             keep: Keep::default(),
@@ -2835,9 +2835,9 @@ impl App {
                     self.midi_file_chosen(p, piano);
                 }
             }
-            Then::MidiScript(ports) => {
+            Then::MidiScript(input) => {
                 if let Some(path) = file {
-                    crate::midi_script::start(self, ports, path);
+                    crate::midi_script::file_chosen(self, &input, &path);
                 }
             }
             Then::PianoScript(target) => {
@@ -2912,7 +2912,7 @@ impl App {
     pub(crate) fn forget_project_ui(&mut self) {
         self.remote = Default::default();
         self.piano_script = None;
-        crate::midi_script::disable(self);
+        crate::midi_script::project_loading(self);
         crate::stems_ui::cancel(self, false);
         #[cfg(feature = "stock-soundfont")]
         {
@@ -4524,6 +4524,12 @@ impl App {
         self.damage_win(Win::Tapper);
     }
 
+    /// A tap from a controller script (`midi.FPT_TapTempo`), with the tapper open or not.
+    pub(crate) fn tap_tempo(&mut self) {
+        let t = self.state.tapper.clock();
+        self.tap(t);
+    }
+
     /// A key on a MIDI keyboard taps while the tapper is open (its pad's hint, §1), and so do a typing-keyboard note
     /// and a Touch controller press (§8); the keys of a chord tap once.
     pub fn key_tap(&mut self) {
@@ -4861,6 +4867,7 @@ impl App {
             || self.smooth.running()
             || !self.state.session.ext_pending.is_empty()
             || self.remote.busy()
+            || self.midi_script.busy()
             || self.state.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()).is_some()
             || self.state.browser_play.is_some()
             || self.state.cpu.fps_view
@@ -11194,7 +11201,7 @@ impl App {
     }
 
     /// Name button click (spec: ui/channel-rack.md §13): opens the channel's plugin window, or closes it when open.
-    fn toggle_channel_window(&mut self, i: usize) {
+    pub(crate) fn toggle_channel_window(&mut self, i: usize) {
         // A channel's container: its window (spec: plugins/patcher/README.md §4.4).
         if self.state.session.project.channels.get(i).is_some_and(crate::container::is_container_channel) {
             let place = (i as u16, crate::container::CHANNEL);
@@ -16769,7 +16776,7 @@ mod tests {
         let r = hit_rect(&app, &Action::Settings(SAct::Check("Soft takeover")));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.message.as_deref(), Some("Soft takeover: on"));
-        assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Midi(views::midi_page::MAct::Script))));
+        assert!(app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Midi(views::midi_page::MAct::Script(..))))));
         assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel"))));
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
         click(&mut app, &mut c, r);

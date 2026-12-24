@@ -564,7 +564,7 @@ impl EventFile {
 }
 
 /// The level of the editor's target, independent of which control was last tweaked.
-fn current_level(s: &State, target: os_model::target::Target) -> Option<f64> {
+pub(crate) fn current_level(s: &State, target: os_model::target::Target) -> Option<f64> {
     use crate::knobs::KnobId;
     use os_model::target::{Target, mixer_track_level};
 

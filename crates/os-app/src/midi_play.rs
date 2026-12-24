@@ -32,8 +32,6 @@ pub struct Page {
     pub status: String,
     /// The mapping curve window, while open.
     pub curve: Option<crate::views::midi_page::CurveEdit>,
-    pub script_label: Option<String>,
-    pub script_consume_cc: bool,
 }
 
 impl Page {
@@ -107,7 +105,7 @@ impl App {
 
     /// Messages received, oldest first (spec §3, §4, §8): the session plays them (`crate::midi_notes`), and what else
     /// they do happens here. With Enable MIDI remote control off, all are ignored.
-    pub fn midi_events(&mut self, mut evs: Vec<Ev>) {
+    pub fn midi_events(&mut self, evs: Vec<Ev>) {
         if evs.is_empty() || !Switch::Remote.on(&self.state.session.settings) {
             return;
         }
@@ -295,7 +293,7 @@ impl App {
             sync,
             ports,
             ports_off,
-            script: crate::midi_script::output(self),
+            scripts: crate::midi_script::outputs(self),
             kind: crate::midi_out::SyncKind::of(prefs::index(&prefs::SYNC_TYPE)),
             offset_ms: cfg::offset(&self.state.session.settings, Offset::MasterSync),
             ppq: self.state.session.project.ppq.max(1),
@@ -318,8 +316,14 @@ impl App {
         let out = p.selected_output().cloned();
         let inp = p.selected_input().map(|i| i.name.clone());
         match m {
-            MAct::Script => return crate::midi_script::choose_or_disable(self),
-            MAct::ConsumeScriptCc => return crate::midi_script::toggle_consume_cc(self),
+            MAct::Script(x, y) => return crate::midi_script::menu(self, x, y),
+            MAct::ScriptFolder => {
+                let said = crate::midi_script::run(self, crate::midi_script::ScriptCmd::Folder);
+                if said.is_some() {
+                    self.state.message = said;
+                }
+                return self.invalidate();
+            }
             MAct::Output(i) => self.state.midi.output = i,
             MAct::Input(i) => self.state.midi.input = i,
             MAct::Power(i) => {

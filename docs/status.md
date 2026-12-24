@@ -912,7 +912,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - [Suno MCP](suno-mcp.md) discovers tools from a user-configured server. Connect with browser OAuth,
   run tools, and preview or place returned audio in the arranger.
 - [Piano Roll Python](piano-roll-scripting.md) supports edits to notes and supported markers. [MIDI controller scripts](midi-controller-scripting.md)
-  can navigate playback, drive the mixer and send device feedback from an explicitly enabled port-scoped script.
+  run in a built-in Python, one for each device, with SysEx and scripts for popular pads and keyboards. The bundled
+  scripts have not been tried on real hardware.
 - The control plane ([control-plane.md](control-plane.md)): `--control <socket>` beside the window, `--serve` without
   one; JSON-RPC 2.0 over a Unix socket or a local port
 - Reads the project (channels, mixer, patterns, notes, playlist, plugin parameters) with stable ids, and changes it

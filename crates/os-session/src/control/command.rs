@@ -888,7 +888,7 @@ fn plugin_named(s: &crate::session::Session, plugin: &str, instrument: bool) -> 
 
 /// A time marker as commands give it: its position, name and action (`SetMarker`'s kinds), a time signature's
 /// numerator and denominator, a key marker's root (0 = C) and scale (its place in `os_model::SCALES`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MarkerIn {
     pub position: u32,
