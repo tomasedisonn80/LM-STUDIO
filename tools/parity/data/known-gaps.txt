@@ -23,11 +23,11 @@ effect.vfx-keyboard-splitter # Lemon Keyboard Splitter does this, but a project'
 effect.vfx-key-mapper # Lemon Key Mapper does this, but a project's own slot does not open with it
 effect.vfx-sequencer # Lemon Note Sequencer does this, but a project's own slot does not open with it
 effect.vfx-script # Lemon Note Script does this, but a project's own slot does not open with it
-effect.fruity-lsd # no counterpart
+effect.fruity-lsd # Lemon MIDI Synth does this, but a project's own slot does not open with it
 tool.newtone # Tesla does this, but a project's own slot does not open with it
 tool.newtime # Tesla does this, but a project's own slot does not open with it
 visual.zgameeditor-visualizer # Lemon Visualizer does this, but a project's own slot does not open with it
-visual.fruity-video-player # no counterpart
+visual.fruity-video-player # Lemon Video Player does this, but a project's own slot does not open with it
 visual.fruity-db-meter # Lemon Level Meter does this, but a project's own slot does not open with it
 sequencer.eighth-meter # 0.000, 0.500, 1.000 s
 sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms

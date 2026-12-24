@@ -110,7 +110,7 @@ effect | VFX Key Mapper | VFX Key Mapper | Lemon Key Mapper
 effect | VFX Sequencer | VFX Sequencer | Lemon Note Sequencer
 effect | VFX Script | VFX Script | Lemon Note Script
 effect | Tuner | Tuner
-effect | Fruity LSD | Fruity LSD
+effect | Fruity LSD | Fruity LSD | Lemon MIDI Synth
 effect | Fruity NoteBook | Fruity NoteBook
 effect | Fruity NoteBook 2 | Fruity NoteBook 2
 effect | Fruity HTML NoteBook | Fruity HTML NoteBook
@@ -120,7 +120,7 @@ audio tool | Newtone | Newtone | Tesla
 audio tool | NewTime | NewTime | Tesla
 visual tool | Wave Candy | Wave Candy
 visual tool | ZGameEditor Visualizer | ZGameEditor Visualizer | Lemon Visualizer
-visual tool | Fruity Video Player | Fruity Video Player
+visual tool | Fruity Video Player | Fruity Video Player | Lemon Video Player
 visual tool | Fruity Big Clock | Fruity Big Clock
 visual tool | Fruity dB Meter | Fruity dB Meter | Lemon Level Meter
 visual tool | Spectroman | Spectroman;Fruity Spectroman
