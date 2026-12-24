@@ -991,6 +991,9 @@ ASIO is a registered trademark of Steinberg Media Technologies GmbH.
   map native touch gestures to primary and secondary drawing.
 - File settings support short browser previews, clearing the browser cache and a configured external audio editor.
   Open an audio file in that editor from its browser or arranger menu.
+- General ▸ Language: the interface in the language chosen, at once, no restart ([translations.md](translations.md)).
+  `.po` files in the user folder's `Languages` folder add languages or stand in for a built-in one, and Update
+  languages reads them again.
 - Device-specific buffer modes, adaptive overload priority and tick alignment remain unavailable with the current
   audio engine. Availability hints describe platform and backend dependencies.
 - General ▸ Input ▸ Manage shortcuts: the F8 keys (browser, plugin picker, plugin database) and the audio clip

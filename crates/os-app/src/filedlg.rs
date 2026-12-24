@@ -444,7 +444,7 @@ impl FileDlg {
             self.go(p);
             self.focus = Focus::Name;
         } else {
-            self.status = Some(format!("No folder {}", p.display()));
+            self.status = Some(os_lang::tr!("No folder {}", p.display()));
         }
     }
 
@@ -468,7 +468,7 @@ impl FileDlg {
             return if p.is_dir() {
                 Outcome::Done(p)
             } else {
-                self.status = Some(format!("No folder {}", p.display()));
+                self.status = Some(os_lang::tr!("No folder {}", p.display()));
                 Outcome::Stay
             };
         }
@@ -487,7 +487,7 @@ impl FileDlg {
                 if p.is_file() {
                     Outcome::Done(p)
                 } else {
-                    self.status = Some(format!("{typed} was not found"));
+                    self.status = Some(os_lang::tr!("{} was not found", typed));
                     Outcome::Stay
                 }
             }
@@ -501,7 +501,7 @@ impl FileDlg {
                     }
                 }
                 if !p.parent().is_some_and(Path::is_dir) {
-                    self.status = Some(format!("No folder {}", p.parent().unwrap_or(&p).display()));
+                    self.status = Some(os_lang::tr!("No folder {}", p.parent().unwrap_or(&p).display()));
                     return Outcome::Stay;
                 }
                 if p.is_dir() {
@@ -534,9 +534,9 @@ impl FileDlg {
                 if let Some(i) = self.entries.iter().position(|e| e.name == name) {
                     self.select(i);
                 }
-                self.status = Some(format!("Made {name}"));
+                self.status = Some(os_lang::tr!("Made {}", name));
             }
-            Err(e) => self.status = Some(format!("Could not make a folder: {e}")),
+            Err(e) => self.status = Some(os_lang::tr!("Could not make a folder: {}", e)),
         }
     }
 

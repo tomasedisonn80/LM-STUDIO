@@ -428,7 +428,7 @@ impl App {
             put(s, Some(i), text);
         }
         self.invalidate();
-        Some(format!("Data folder: {label}"))
+        Some(os_lang::tr!("Data folder: {}", os_lang::t(label)))
     }
 }
 

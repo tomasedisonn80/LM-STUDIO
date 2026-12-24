@@ -670,7 +670,7 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let st = ui.state(ar, Target::Append, l.rec.append);
     ui.hit(ar, Target::Append);
     lemon::toggle(ui.c, 161.0, 47.0, l.rec.append, st);
-    ui.c.text(CAPTION, 170.0, 41.5, if st.hover { brand::TEXT } else { plug::DIM }, "APPEND");
+    ui.c.text(CAPTION, 170.0, 41.5, if st.hover { brand::TEXT } else { plug::DIM }, os_ui::lang::t("APPEND"));
     // When and For.
     let wr = Rect::new(188.0, 11.0, 66.0, 20.0);
     let st = ui.state(wr, Target::When, false);
@@ -679,7 +679,7 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let when = state::WHEN_NAMES[l.rec.when.min(3) as usize].to_uppercase();
     ui.c.text_clip(LABEL, wr.x + 6.0, wr.y + 4.0, wr.w - 16.0, brand::TEXT, &when);
     caret(ui.c, wr, plug::DIM);
-    ui.c.text(CAPTION, 257.0, 16.0, plug::DIM, "FOR");
+    ui.c.text(CAPTION, 257.0, 16.0, plug::DIM, os_ui::lang::t("FOR"));
     let mr = MAX_SEL;
     let st = ui.state(mr, Target::Max, false);
     ui.hit(mr, Target::Max);
@@ -769,7 +769,7 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let rate = l.shown.rate;
     let (cap_y, val_y) = (r.y + 4.0, r.y + 14.0);
     let field = |ui: &mut Ui, x: f32, cap: &str, val: &str, col: Color| {
-        ui.c.text(CAPTION, x, cap_y, plug::FAINT, cap);
+        ui.c.text(CAPTION, x, cap_y, plug::FAINT, os_ui::lang::t(cap));
         ui.c.text(VALUE, x, val_y, col, val);
     };
     // Edison's columns, with its separators.
@@ -796,7 +796,7 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     field(ui, 119.0, "TEMPO", &tempo, brand::TEXT);
     // FREE stays in its column, before TITLE's separator (narrowed, then cut, when long).
     let room = 193.0 - 2.0 - 162.0;
-    ui.c.text(CAPTION, 162.0, cap_y, plug::FAINT, "FREE");
+    ui.c.text(CAPTION, 162.0, cap_y, plug::FAINT, os_ui::lang::t("FREE"));
     let f = ui.c.fit_font(VALUE, &l.free, room);
     ui.c.text_clip(f, 162.0, val_y, room, brand::TEXT, &l.free);
     // Length, at the right: "LENGTH", then the time format's name over the value.
@@ -805,14 +805,14 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let lw = right - 5.0;
     ui.c.text_right(CAPTION, lw, cap_y, plug::FAINT, unit);
     let unit_w = ui.c.text_width(CAPTION, unit);
-    let len_x = lw - unit_w - 10.0 - ui.c.text_width(CAPTION, "LENGTH");
-    ui.c.text(CAPTION, len_x, cap_y, plug::FAINT, "LENGTH");
+    let len_x = lw - unit_w - 10.0 - ui.c.text_width(CAPTION, os_ui::lang::t("LENGTH"));
+    ui.c.text(CAPTION, len_x, cap_y, plug::FAINT, os_ui::lang::t("LENGTH"));
     let len = time_text(if fmt == state::TIME_AUTO { state::TIME_MSM } else { fmt }, l.shown.frames() as f64, rate, s.tempo, 1.0);
     ui.c.text_right(VALUE, lw, val_y, brand::TEXT, &len);
     // Title ("RECORDING" in red while armed), and the hint where no host shows it.
     let title_x = 198.0;
-    let (title, col) = if l.armed { ("RECORDING".to_string(), RECORD) } else { (l.doc.title(), brand::TEXT) };
-    ui.c.text(CAPTION, title_x, cap_y, plug::FAINT, "TITLE");
+    let (title, col) = if l.armed { (os_ui::lang::owned("RECORDING"), RECORD) } else { (l.doc.title(), brand::TEXT) };
+    ui.c.text(CAPTION, title_x, cap_y, plug::FAINT, os_ui::lang::t("TITLE"));
     let title_end = if l.hosted { len_x - 10.0 } else { (title_x + 150.0).min(len_x - 10.0) };
     let title = elide(ui.c, TITLE, &title, title_end - title_x);
     ui.c.text_clip(TITLE, title_x, val_y - 1.0, title_end - title_x, col, &title);
@@ -849,7 +849,7 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     let doc = l.doc;
     if n == 0 && !l.armed {
         // Near the bottom, where Edison has it: 16 px over the wave area's bottom (y 421 at the default size).
-        ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 26.0, wr.w, 20.0), plug::FAINT, "Click to load a sample");
+        ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 26.0, wr.w, 20.0), plug::FAINT, os_ui::lang::t("Click to load a sample"));
         return;
     }
     let (start, per_px) = span(doc, n, lane.w);
@@ -900,7 +900,7 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
         let x = fx(doc.sample.downbeat as f64).round();
         if x >= lane.x && x <= lane.right() {
             ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), LOOP.with_alpha(150));
-            ui.c.text(SMALL, x + 3.0, lane.bottom() - 26.0, LOOP, "Downbeat");
+            ui.c.text(SMALL, x + 3.0, lane.bottom() - 26.0, LOOP, os_ui::lang::t("Downbeat"));
         }
     }
     // The waveform (the spectrogram is drawn under the selection and the grid).
@@ -983,7 +983,7 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
                 ui.c.fill_rect(Rect::new(x0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
                 ui.c.fill_rect(Rect::new(x1 - 1.0, lane.y, 1.0, wr.bottom() - lane.y - 1.0), LOOP.with_alpha(120));
                 ui.c.fill_rect(fr, LOOP);
-                ui.c.text(SMALL, x0 + 4.0, y - 2.0, Color::rgb(0xffffff), "Loop");
+                ui.c.text(SMALL, x0 + 4.0, y - 2.0, Color::rgb(0xffffff), os_ui::lang::t("Loop"));
                 ui.hit(fr, Target::LoopFlag);
             }
         }
@@ -1170,7 +1170,7 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Time stretch / pitch shift");
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t("Time stretch / pitch shift"));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
@@ -1178,7 +1178,7 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
         let s = ui.state(r, t, false);
         if ctl == AmpCtl::Preserve {
             lemon::toggle(ui.c, r.x + 7.0, r.cy(), st.preserve, s);
-            ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, "FORMANT PRESERVATION");
+            ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, os_ui::lang::t("FORMANT PRESERVATION"));
             continue;
         }
         let (v, cap, val) = match ctl {
@@ -1187,7 +1187,7 @@ fn stretch_panel(ui: &mut Ui, a: &AmpUi, st: &Stretch, lay: &Layout) {
             _ => (st.formant, "FORMANT", if st.preserve { format!("{:+.2} st", st.formant_semitones()) } else { "with pitch".into() }),
         };
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
+        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
         ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
     }
     panel_buttons(ui, a, p);
@@ -1213,7 +1213,7 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Drum(loop) stretch");
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t("Drum(loop) stretch"));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
@@ -1226,7 +1226,7 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
             AmpCtl::Tails | AmpCtl::AutoSlice => {
                 let (on, cap) = if ctl == AmpCtl::Tails { (ds.tails, "INSERT TAILS") } else { (ds.auto, "AUTO-SLICE") };
                 lemon::toggle(ui.c, r.x + 7.0, r.cy(), on, s);
-                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
+                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, os_ui::lang::t(cap));
             }
             AmpCtl::Filling => {
                 let col = ui.button(r, t, false, ds.tails);
@@ -1240,7 +1240,7 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
                     (ds.tail, "TAIL", if p == 0 { "smooth".into() } else { format!("{p:+}%") })
                 };
                 lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, s);
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
+                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
                 ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
             }
         }
@@ -1273,7 +1273,7 @@ fn env_panel(ui: &mut Ui, a: &AmpUi, e: &EnvDlg, lay: &Layout) {
         let (v, cap, val) = if ctl == AmpCtl::EnvA { (e.a, ca, &ta) } else { (e.b, cb.unwrap_or(""), &tb) };
         let centred = e.tool == crate::env::EnvTool::Scale;
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
+        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
         ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, val);
     }
     panel_buttons(ui, a, p);
@@ -1298,7 +1298,7 @@ fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Convolution reverb");
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t("Convolution reverb"));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     for (ctl, rr) in parts {
         let t = Target::Amp(ctl);
@@ -1307,7 +1307,7 @@ fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
         if matches!(ctl, AmpCtl::Tail | AmpCtl::ClipImpulse) {
             let (on, cap) = if ctl == AmpCtl::Tail { (r.tail, "ADD TAIL") } else { (r.clip, "CLIPBOARD") };
             lemon::toggle(ui.c, rr.x + 7.0, rr.cy(), on, s);
-            ui.c.text(CAPTION, rr.x + 18.0, rr.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
+            ui.c.text(CAPTION, rr.x + 18.0, rr.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, os_ui::lang::t(cap));
             continue;
         }
         let (v, cap, val) = match ctl {
@@ -1316,7 +1316,7 @@ fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
             _ => (r.decay, "DECAY", if r.clip { "clipboard".into() } else { format!("{:.2} s", r.seconds()) }),
         };
         lemon::dial(ui.c, rr.cx(), rr.cy(), rr.w / 2.0, 4.0, (v + 1.0) / 2.0, false, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.y - 15.0, rr.w + 40.0, 12.0), plug::DIM, cap);
+        ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.y - 15.0, rr.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
         ui.c.text_center(CAPTION, Rect::new(rr.x - 20.0, rr.bottom() + 4.0, rr.w + 40.0, 12.0), brand::TEXT, &val);
     }
     panel_buttons(ui, a, p);
@@ -1341,7 +1341,7 @@ fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
     let title = if a.deverb.is_some() { "Deverb" } else { "Vocal denoise / isolator" };
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, title);
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t(title));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     let dv = a.deverb.unwrap_or_default();
     for (ctl, r) in parts {
@@ -1367,7 +1367,7 @@ fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             None => (dv.mix * 2.0 - 1.0, false, format!("{:.0}%", dv.mix * 100.0)),
         };
         lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, "MIX");
+        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t("MIX"));
         ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), brand::TEXT, &val);
     }
     panel_buttons(ui, a, p);
@@ -1435,7 +1435,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     } else {
         "Clean up (denoise)"
     };
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, title);
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t(title));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     // The curve box: a dark field with its grid, what lies behind the curve, then the curve.
     lemon::outlined(ui.c, bx.outset(1.0), 0.0, plug::PANEL_LINE, plug::BG);
@@ -1456,7 +1456,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             let tw = ui.c.text_width(CAPTION, label);
             let lx = (px - tw / 2.0).clamp(bx.x, bx.right() - tw).round();
             let ly = (bx.bottom() + 3.0 + (11.0 - ui.c.line_height(CAPTION)) / 2.0).round();
-            ui.c.text(CAPTION, lx, ly, plug::DIM, label);
+            ui.c.text(CAPTION, lx, ly, plug::DIM, os_ui::lang::t(label));
         }
     }
     ui.c.fill_rect(Rect::new(bx.x, (bx.y + bx.h / 2.0).round(), bx.w, 1.0), plug::TICK.with_alpha(90));
@@ -1478,7 +1478,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     ui.hit(bx, t);
     if a.clean.is_some() {
         if !ui.st.profile {
-            ui.c.text_center(LABEL, bx, plug::DIM, "Noise profile required: select noise only, then ACQUIRE (Alt+U)");
+            ui.c.text_center(LABEL, bx, plug::DIM, os_ui::lang::t("Noise profile required: select noise only, then ACQUIRE (Alt+U)"));
         }
     } else {
         let smooth = a.spectral_undo.is_none() && a.eq.is_none_or(|e| e.smooth);
@@ -1505,11 +1505,11 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                     _ => (a.clean.is_some_and(|c| c.declip), "DECLIPPER"),
                 };
                 lemon::toggle(ui.c, r.x + 7.0, r.cy(), on, s);
-                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
+                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, os_ui::lang::t(cap));
             }
             AmpCtl::Acquire => {
                 let col = ui.button(r, t, false, true);
-                ui.c.text_center(LABEL, r, col, "ACQUIRE");
+                ui.c.text_center(LABEL, r, col, os_ui::lang::t("ACQUIRE"));
             }
             AmpCtl::Mode => {
                 let cl = a.clean.unwrap_or_default();
@@ -1521,7 +1521,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                 let s = ui.state(r, t, false);
                 let (v, centred, cap, val) = spectral_knob(a, ctl);
                 lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, v, centred, brand::MAIN, s);
-                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, cap);
+                ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, os_ui::lang::t(cap));
                 ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &val);
             }
         }
@@ -1813,7 +1813,7 @@ fn panel_buttons(ui: &mut Ui, a: &AmpUi, p: Rect) {
     for (ctl, label, x, w) in buttons {
         let r = Rect::new(p.x + x, by, w, 29.0);
         let col = ui.button(r, Target::Amp(ctl), ctl == AmpCtl::Preview && a.previewing, ctl == AmpCtl::Reset || ready);
-        ui.c.text_center(LABEL, r, col, label);
+        ui.c.text_center(LABEL, r, col, os_ui::lang::t(label));
     }
     let cr = Rect::new(p.right() - 26.0, p.y + 5.0, 20.0, 20.0);
     let col = ui.flat(cr, Target::Amp(AmpCtl::Close), false, true);
@@ -1844,7 +1844,7 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Amp");
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t("Amp"));
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     for (ctl, r) in parts {
         let t = Target::Amp(ctl);
@@ -1855,11 +1855,11 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                 let v = if ctl == AmpCtl::Pan { a.amp.pan } else { a.amp.sep };
                 lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, true, brand::MAIN, st);
                 if ctl == AmpCtl::Sep {
-                    ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), plug::DIM, "STEREO SEP");
+                    ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), plug::DIM, os_ui::lang::t("STEREO SEP"));
                 }
             }
             AmpCtl::Law => {
-                ui.c.text_right(CAPTION, r.x - 5.0, r.y + 5.0, plug::DIM, "PANNING");
+                ui.c.text_right(CAPTION, r.x - 5.0, r.y + 5.0, plug::DIM, os_ui::lang::t("PANNING"));
                 lemon::field(ui.c, r, st);
                 let s = if a.amp.law == Law::Circular { "CIRCULAR" } else { "TRIANGULAR" };
                 ui.c.text_clip(LABEL, r.x + 6.0, r.y + 4.0, r.w - 16.0, brand::TEXT, s);
@@ -1899,7 +1899,7 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
                     AmpCtl::Right => "RIGHT",
                     _ => "LEFT / RIGHT",
                 };
-                ui.c.text_center(CAPTION, Rect::new(r.cx() - 40.0, r.y - 15.0, 80.0, 12.0), plug::DIM, cap);
+                ui.c.text_center(CAPTION, Rect::new(r.cx() - 40.0, r.y - 15.0, 80.0, 12.0), plug::DIM, os_ui::lang::t(cap));
             }
             _ => {}
         }

@@ -68,15 +68,18 @@ const TOOL_ICONS: [Icon; 9] =
 const PICK_ROW: f32 = pl::PICK_ROW;
 const PICK_TITLE: f32 = 26.0;
 
+/// The window's title: the arrangement's name, then the clip source's.
+const TITLE: &str = "Arranger - {}  \u{203a}  {}  \u{203a}";
+
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
     window_body(ui, r);
     let outer = r;
     let (fr, fc) = super::frame_rects(s, Win::Playlist, r);
     let title_vis = ui.c.visible(Rect::new(fr.x, fr.y, fr.w, 24.0));
-    let arr = if title_vis { pl::arrangement_name(&s.session) } else { String::new() };
+    let arr = if title_vis { pl::arrangement_shown(&s.session) } else { String::new() };
     let title = if title_vis {
-        format!("Arranger - {arr}  \u{203a}  {}  \u{203a}", pl::source_name(&s.session, pl::source(s)))
+        os_lang::format(TITLE, &[&arr, &pl::source_shown(&s.session, pl::source(s))])
     } else {
         String::new()
     };
@@ -89,9 +92,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.c.set_cover(None);
     // The arrangement name opens the arrangement menu; hovered it turns orange with a down arrow (§12, as FL).
     if title_vis || ui.hovering(Rect::new(r.x + 280.0, r.y, super::title_room(r, true).max(0.0), 23.0)) {
-        let arr_name = if arr.is_empty() { pl::arrangement_name(&s.session) } else { arr };
+        let arr_name = if arr.is_empty() { pl::arrangement_shown(&s.session) } else { arr };
         let f = Font::new(17);
-        let x0 = r.x + 281.0 + ui.c.text_width(f, "Arranger - ");
+        let x0 = r.x + 281.0 + ui.c.text_width(f, super::template_parts(TITLE).0);
         let w = ui.c.text_width(f, &arr_name);
         let arrow_w = ui.c.text_width(f, "  \u{203a}  ");
         // Short of the window buttons, as the title (a narrow window cuts it).
@@ -190,7 +193,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         for (i, (icon, label)) in [(Icon::Wave, "NOTE"), (Icon::Slide, "CHAN"), (Icon::PianoRoll, "PAT")].into_iter().enumerate() {
             let cx = strip.x + 45.0 + 26.0 * i as f32;
             icons::draw(ui.c, icon, Rect::new(cx - 8.0, client.y + 3.0, 16.0, 16.0), if i == 2 { t.glyph } else { t.text_faint });
-            ui.c.text_center(Font::condensed(8, 4).bold(), Rect::new(cx - 14.0, client.y + 25.0, 28.0, 10.0), if i == 2 { t.glyph } else { t.text_faint }, label);
+            let (lf, label) = super::fit_label(ui, Font::condensed(8, 4).bold(), label, 27.0);
+            ui.c.text_center(lf, Rect::new(cx - 14.0, client.y + 25.0, 28.0, 10.0), if i == 2 { t.glyph } else { t.text_faint }, label);
         }
     }
 
@@ -1670,11 +1674,11 @@ fn source_name_ref(s: &os_session::session::Session, src: ClipSource) -> std::bo
     match src {
         ClipSource::Pattern(n) => match s.project.pattern(n).and_then(|p| p.name.as_deref()) {
             Some(name) => std::borrow::Cow::Borrowed(name),
-            None => std::borrow::Cow::Owned(format!("Pattern {n}")),
+            None => std::borrow::Cow::Owned(os_lang::tr!("Pattern {}", n)),
         },
         ClipSource::Channel(c) => match pl::channel_of(s, c).and_then(|ch| ch.name.as_deref()) {
             Some(name) => std::borrow::Cow::Borrowed(name),
-            None => std::borrow::Cow::Owned(format!("Channel {}", c + 1)),
+            None => std::borrow::Cow::Owned(os_lang::tr!("Channel {}", c + 1)),
         },
     }
 }
@@ -2362,6 +2366,8 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, skip_bg: boo
         let custom = info.and_then(|i| i.name.as_deref()).filter(|n| !n.is_empty());
         if let Some(name) = custom {
             ui.c.text_clip(Font::new(16), name_x, hr.y + 1.0, name_w, text, name);
+        } else if !os_lang::current().is_english() {
+            ui.c.text_clip(Font::new(16), name_x, hr.y + 1.0, name_w, text, &pl::track_shown(&s.session, row));
         } else {
             // Stack-format "Track N" with zero heap allocation.
             let mut buf = [b'T', b'r', b'a', b'c', b'k', b' ', 0, 0, 0, 0, 0, 0];
@@ -2575,7 +2581,7 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
     let mut lw: f32 = 80.0;
     let mut kw: f32 = 0.0;
     for it in items {
-        lw = lw.max(ui.c.text_width(font, &it.label));
+        lw = lw.max(ui.c.text_width(font, it.text()));
         if !it.key.is_empty() {
             kw = kw.max(ui.c.text_width(font.italic(), it.key));
         }
@@ -2649,7 +2655,7 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
             } else {
                 ui.c.fill_rect(rr, t.menu_pop_head);
             }
-            ui.c.text(Font::new(12), rr.x + 4.0, rr.y + 1.0 + (rr.h - os_ui::kit::menu::HEAD) / 2.0, t.menu_pop_head_text, &it.label);
+            ui.c.text(Font::new(12), rr.x + 4.0, rr.y + 1.0 + (rr.h - os_ui::kit::menu::HEAD) / 2.0, t.menu_pop_head_text, it.text());
             continue;
         }
         // Greyed out: a disabled entry, or a submenu with nothing available in it (it still opens, to show what is
@@ -2689,7 +2695,7 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
         // At Playful the captions enter one after another; the rest of a row is there at once.
         let (left, shows) = fx.s.motion.borrow().caption(fx.slot, i);
         let color = color.with_alpha((f32::from(color.a) * shows) as u8);
-        ui.c.text_clip(font, rr.x + 20.0 - left, rr.y + 2.0 + dy, lw + 4.0, color, &it.label);
+        ui.c.text_clip(font, rr.x + 20.0 - left, rr.y + 2.0 + dy, lw + 4.0, color, it.text());
         let right = rr.right() - if it.children.is_empty() { 8.0 } else { 16.0 };
         if !it.key.is_empty() {
             let sc = if live { t.menu_pop_shortcut } else { t.menu_pop_dim.mix(t.menu_pop, 0.35) };

@@ -52,6 +52,9 @@ const SCALE_W: f32 = 44.0;
 const MASTER_GAP: f32 = 9.0;
 
 fn bus_name(n: u16) -> std::borrow::Cow<'static, str> {
+    if !os_lang::current().is_english() {
+        return std::borrow::Cow::Owned(os_lang::tr!("Bus {}", n));
+    }
     static NAMES: std::sync::OnceLock<Box<[String]>> = std::sync::OnceLock::new();
     let table = NAMES.get_or_init(|| (0..=512u16).map(|i| format!("Bus {i}")).collect());
     if let Some(s) = table.get(usize::from(n)) {
@@ -260,8 +263,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let current_open = current == Some(s.selected_mixer);
     let hover = current.is_some() && ui.hit(c, Action::Mix(MHit::Current), "Current: process the selected track's output");
     let ink = if current_open { ui.t.accent } else if hover { ui.t.text } else { ui.t.s(0x6d7275) };
-    ui.c.text_center(Font::new(17), c, ink, "C");
-    ui.c.text_center(Font::new(17), Rect::new(r.x + SCALE_W, ly.y(HEAD_Y0), master_width, 21.0), ui.t.s(0x6d7275), "M");
+    // One letter each, in the interface's language (the mixer's own: "C" is a key's name elsewhere).
+    ui.c.text_center(Font::new(17), c, ink, os_lang::t_in("mixer", "C"));
+    ui.c.text_center(Font::new(17), Rect::new(r.x + SCALE_W, ly.y(HEAD_Y0), master_width, 21.0), ui.t.s(0x6d7275), os_lang::t_in("mixer", "M"));
 
     // "C" column: the level scale with the current track's meter (spec: ui/mixer.md §9).
     let col = Rect::new(r.x + 9.0, ly.y(METER_Y0), 28.0, bottom - 156.0 - ly.y(METER_Y0));
@@ -275,7 +279,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let hint = if col.contains(ui.mouse.0, ui.mouse.1) {
         // The level at the mouse (the scale is not linear in y: invert it through the law).
         let db = meters::db_at((col.bottom() - ui.mouse.1) / col.h.max(1.0), floor, alt);
-        format!("Current  {db:.2}dB  {:.2}", 10f32.powf(db / 20.0))
+        os_lang::tr!("Current  {}dB  {}", format!("{db:.2}"), format!("{:.2}", 10f32.powf(db / 20.0)))
     } else {
         "Level scale".to_string()
     };
@@ -509,7 +513,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let hov = ui.hit(pb, Action::Mix(MHit::AddAfter), "Add a new track after the selected track");
     let ink = ui.hover_ink(hov, pb, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
     icons::draw(ui.c, Icon::Plus, Rect::new(r.x + 110.0 + px, y - 7.0, 14.0, 14.0), ink);
-    let layout = mx::strip_layout(s.mixer.layout).name;
+    let layout = os_lang::t(mx::strip_layout(s.mixer.layout).name);
     let font = Font::new(17);
     let lb = Rect::new(r.x + 130.0 + px, r.y + 2.0, ui.c.text_width(font, layout) + 10.0, 20.0);
     let hov = ui.hit(lb, Action::Mix(MHit::Layout), "Mixer layout");
@@ -679,8 +683,8 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     // The whole strip selects (Ctrl adds, Shift renames); controls register on top of it (spec: ui/mixer.md §2).
     let name: std::borrow::Cow<'static, str> = match track.and_then(|m| m.name.as_deref()).filter(|s| !s.is_empty()) {
         Some(s) => std::borrow::Cow::Owned(s.to_owned()),
-        None if n == 0 => std::borrow::Cow::Borrowed("Master"),
-        None if mx::current_track(&s.session) == Some(n) => std::borrow::Cow::Borrowed("Current"),
+        None if n == 0 => std::borrow::Cow::Owned(os_lang::owned("Master")),
+        None if mx::current_track(&s.session) == Some(n) => std::borrow::Cow::Owned(os_lang::owned("Current")),
         None => bus_name(n),
     };
     ui.hit(clip, Action::Mix(MHit::Strip(n)), name.clone());
@@ -918,7 +922,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     let lat_hint: std::borrow::Cow<'static, str> = if lat == 0.0 {
         std::borrow::Cow::Borrowed("Track latency  (none)")
     } else {
-        std::borrow::Cow::Owned(format!("Track latency  {}", mx::latency_text(lat)))
+        std::borrow::Cow::Owned(os_lang::tr!("Track latency  {}", mx::latency_text(lat)))
     };
     let hov = ui.hit_in(clip, clock, Action::Mix(MHit::Latency(n)), lat_hint);
     let clk = ui.hover_ink(hov, clock, if master || lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4d4e0) }, ui.t.tx(0xffffff));
@@ -926,7 +930,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         g.ring(ox, oy, 6.0, 1.6).rect(ox - 0.7, oy - 4.0, 1.4, 4.5).rect(ox - 0.7, oy - 0.7, 3.5, 1.4);
     });
     let hint: std::borrow::Cow<'static, str> = if armed {
-        std::borrow::Cow::Owned(format!("Record to: {}", crate::track_rec_ui::armed_file(s, n)))
+        std::borrow::Cow::Owned(os_lang::tr!("Record to: {}", crate::track_rec_ui::armed_file(s, n)))
     } else {
         std::borrow::Cow::Borrowed("Arm disk recording")
     };
@@ -957,11 +961,11 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.hit_in(clip, Rect::new(kx - 13.0, ky - 13.0, 26.0, 26.0), Action::Knob(id), s.knob_text(id));
         send_knob(ui, s, n, kx, ky, level);
         let ur = Rect::new(kx - 6.0, by - 61.0, 12.0, 8.0);
-        let hov = ui.hit_in(clip, ur, Action::Mix(MHit::Unroute(n)), format!("Remove the send from {cur_name} to {name}"));
+        let hov = ui.hit_in(clip, ur, Action::Mix(MHit::Unroute(n)), os_lang::tr!("Remove the send from {} to {}", cur_name, name));
         let ink = ui.hover_ink(hov, ur, t.accent, ui.t.tx(0xffffff));
         ui.c.fill_polygon(&[(kx - 4.0, by - 55.0), (kx, by - 59.0), (kx + 4.0, by - 55.0)], ink);
     } else if !(master && cur == 0) {
-        let hint = format!("Enable send from {cur_name} to {name}  Ctrl/Shift");
+        let hint = os_lang::tr!("Enable send from {} to {}  Ctrl/Shift", cur_name, name);
         let route = Rect::new(kx - 8.0, ay - 8.0, 16.0, 14.0);
         let hov = ui.hit_in(clip, route, Action::Mix(MHit::Route(n)), hint);
         let ink = ui.hover_ink(hov, route, ui.t.tx(0xd8e0e6), t.accent);
@@ -1136,7 +1140,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.fill_rect(Rect::new(r.x, r.y + 23.0, r.w, 36.0), input_bg);
     if current {
         let source = mx::name(&s.session, s.mixer.current_source);
-        ui.c.text_clip(Font::new(15), r.x + 9.0, r.y + 33.0, r.w - 18.0, ui.t.text, &format!("Listening to {source}"));
+        ui.c.text_clip(Font::new(15), r.x + 9.0, r.y + 33.0, r.w - 18.0, ui.t.text, &os_lang::tr!("Listening to {}", source));
     } else {
         let io = track.map_or((-1, os_model::REC_POST_EQ), |m| (m.audio_in, m.rec_source));
         let icon = Rect::new(r.x + 3.0, r.y + 28.0, 21.0, 23.0);
@@ -1187,7 +1191,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         }
         let plugin = mx::slot_name(&s.session, n, k);
         let fs = (18.0 * kp.max(0.62)).round() as u16;
-        let hint = format!("FX slot {} options", i + 1);
+        let hint = os_lang::tr!("FX slot {} options", i + 1);
         let ha = ui.hit(Rect::new(row.x, row.y, 19.0, row.h), Action::Mix(MHit::SlotArrow(k)), hint.clone());
         let hn = ui.hit(Rect::new(row.x + 19.0, row.y, row.w - 64.0, row.h), Action::Mix(MHit::SlotName(k)), hint);
         let hov = ha || hn;
@@ -1215,7 +1219,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         turned_chevron(ui, row.x + 10.0, row.cy(), turn * PI / 2.0, ui.t.tx(0xc4ccd0).mix(ui.t.tx(0xffffff), arrow));
         let (f, name, ink) = match &plugin {
             Some(p) => (Font::new(fs), p.to_string(), ui.t.tx(0xc9d0d4)),
-            None => (Font::new(fs).italic(), format!("Slot {}", i + 1), ui.t.s(0x50575b)),
+            None => (Font::new(fs).italic(), os_lang::tr!("Slot {}", i + 1), ui.t.s(0x50575b)),
         };
         // Lemon centres the name's capitals on the row, level with the chevron, knob and LED: the baseline sits half a
         // cap height (the face's is about 0.72 of its size) under the middle, measured on the face drawn (the italic
@@ -1296,7 +1300,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     }
     let ly = eq.bottom() + 8.0;
     if knobs {
-        ui.c.text(Font::new(17), r.x + 4.0, ly, ui.t.tx(0xa9b2b7), "Equalizer");
+        ui.c.text(Font::new(17), r.x + 4.0, ly, ui.t.tx(0xa9b2b7), os_lang::t("Equalizer"));
     }
     for row in 0..2 {
         if !knobs {
@@ -1330,7 +1334,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         return;
     }
     let lat = mx::track(&s.session, n).map_or(0.0, |m| m.latency_out);
-    let hov = ui.hit(Rect::new(r.x + 3.0, b - 60.0, r.w - 6.0, 22.0), Action::Mix(MHit::OutLatency), format!("Track latency  {}", mx::latency_text(lat)));
+    let hov = ui.hit(Rect::new(r.x + 3.0, b - 60.0, r.w - 6.0, 22.0), Action::Mix(MHit::OutLatency), os_lang::tr!("Track latency  {}", mx::latency_text(lat)));
     let mut g = Glyph::new();
     g.ring(r.x + 14.0, b - 48.5, 8.0, 1.5).rect(r.x + 13.3, b - 53.0, 1.4, 5.0).rect(r.x + 13.3, b - 49.2, 4.0, 1.4);
     ui.c.glyph(if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4ccd0) }, &g);
@@ -1343,10 +1347,16 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.glyph(ui.t.tx(0xc4ccd0), &g);
     let out = Rect::new(r.x + 26.0, b - 28.0, 189.0, 24.0);
     let hov = ui.hit(out, Action::Mix(MHit::Output), "Audio output target");
-    os_ui::kit::combo(ui.c, ui.t, out, &mx::output_label(&s.session, n), Font::new(17), os_ui::kit::State::hover(hov));
+    os_ui::kit::combo(ui.c, ui.t, out, &choice_text(mx::output_label(&s.session, n)), Font::new(17), os_ui::kit::State::hover(hov));
 }
 
 /// An input combo with nothing to choose (no device inputs): drawn greyed out with `text`, its hit only says so.
+/// An input or output combo's text (`mx::choice_label`): "(none)" and "(not available)" in the interface's language, a
+/// device's channel names as they are.
+fn choice_text(text: String) -> String {
+    if matches!(text.as_str(), "(none)" | "(not available)") { os_lang::owned(&text) } else { text }
+}
+
 fn off_combo(ui: &mut Ui, r: Rect, name: &'static str, text: &str, bg: Color) {
     ui.off(r, name);
     let st = os_ui::kit::State::NORMAL.with_disabled(true);

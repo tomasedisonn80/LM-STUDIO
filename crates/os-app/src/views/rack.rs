@@ -815,12 +815,12 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         ui.c.fill_rect(Rect::span(cf.x, cf.right(), cf.y + 1.0 + cf.h / 2.0, cf.bottom()), ui.t.s(0x1b1c1d));
     }
     let label: std::borrow::Cow<'_, str> = match rk::filter(&s.session.project) {
-        rk::Filter::All => std::borrow::Cow::Borrowed("All"),
+        rk::Filter::All => std::borrow::Cow::Owned(os_lang::owned("All")),
         rk::Filter::Group(g) => rk::groups(&s.session.project)
             .into_iter()
             .nth(g)
-            .map_or(std::borrow::Cow::Borrowed("All"), |g| std::borrow::Cow::Owned(g.name)),
-        rk::Filter::Unsorted => std::borrow::Cow::Borrowed("Unsorted"),
+            .map_or(std::borrow::Cow::Owned(os_lang::owned("All")), |g| std::borrow::Cow::Owned(g.name)),
+        rk::Filter::Unsorted => std::borrow::Cow::Owned(os_lang::owned("Unsorted")),
     };
     let lf = Font::new(17);
     let (label, _) = shorten(ui, lf, &label, combo.w - 18.0);
@@ -836,7 +836,8 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     ui.c.push_clip(Rect::span(x + 236.0 + c.dx, r - 165.0, y, y + 29.0));
     // The window's name; "Instruments" where the full one does not fit before the swing knob.
     let (tf, tx) = (Font::new(17), x + 236.0 + c.dx);
-    let name = if tx + ui.c.text_width(tf, "Instrument rack") <= r - 165.0 { "Instrument rack" } else { "Instruments" };
+    let full = os_lang::t("Instrument rack");
+    let name = if tx + ui.c.text_width(tf, full) <= r - 165.0 { full } else { os_lang::t("Instruments") };
     ui.c.text(tf, tx, y + 5.0, t.text, name);
     ui.c.pop_clip();
     ui.c.fill_circle(kx, y + 14.5, 12.0, ui.t.s(0x212225));
@@ -1008,7 +1009,7 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
     }
     ui.c.pop_clip();
     let hint = match ch {
-        Some(_) => format!("Step parameters: {} - drag to edit, right-drag to ramp, Ctrl to scale, Alt to reset", tab.label()),
+        Some(_) => os_lang::tr!("Step parameters: {} - drag to edit, right-drag to ramp, Ctrl to scale, Alt to reset", os_lang::t(tab.label())),
         None => "Step parameters".into(),
     };
     ui.hit(bars, Action::RackGraphArea, hint);
@@ -1021,7 +1022,8 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
         let hov = ui.hit(r, Action::RackGraphTab(i), tb.label());
         let c = if tb == tab { ui.t.a(tb.color()) } else if hov { t.glyph } else { t.text_dim };
         ui.c.push_clip(r);
-        ui.c.text_center(Font::new(12), r, c, tb.label());
+        let (tf, label) = super::fit_label(ui, Font::new(12), tb.label(), r.w - 4.0);
+        ui.c.text_center(tf, r, c, label);
         ui.c.pop_clip();
     }
 }
@@ -1179,7 +1181,7 @@ fn add_button(ui: &mut Ui, x: f32, w: f32, bottom: f32) {
 }
 
 pub fn insert_name(track: u16) -> String {
-    if track == 0 { "Master".into() } else { format!("Bus {track}") }
+    if track == 0 { os_lang::owned("Master") } else { os_lang::tr!("Bus {}", track) }
 }
 
 /// The Advanced fill dialog (§22), drawn above everything while open.
@@ -1194,13 +1196,14 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
     let font = Font::new(14);
     // Title bar.
     ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 26.0), t.window_title_hi.shade(-0.05));
-    ui.c.text_mid(Font::new(15), r.x + 10.0, r.y + 14.0, t.text, "Advanced fill");
+    ui.c.text_mid(Font::new(15), r.x + 10.0, r.y + 14.0, t.text, os_lang::t("Advanced fill"));
     let close = Rect::new(r.right() - 22.0, r.y + 6.0, 16.0, 16.0);
     let hov = super::close_button(ui, close, close, Action::RackFill(FillHit::Close), "Close");
     icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
     // Preview row: the channel.
-    let name = s.session.project.channels.get(fd.row).map(|c| c.name.clone().unwrap_or_else(|| format!("Channel {}", c.index + 1))).unwrap_or_default();
-    ui.c.text(font, r.x + 12.0, r.y + 34.0, t.text_dim, "Preview");
+    let name = s.session.project.channels.get(fd.row).map(|c| c.name.clone().unwrap_or_else(|| os_lang::tr!("Channel {}", c.index + 1))).unwrap_or_default();
+    let (pf, preview) = super::fit_label(ui, font, "Preview", 54.0);
+    ui.c.text(pf, r.x + 12.0, r.y + 34.0, t.text_dim, preview);
     ui.c.fill_polygon(&[(r.x + 70.0, r.y + 38.0), (r.x + 75.0, r.y + 42.0), (r.x + 70.0, r.y + 46.0)], t.glyph);
     ui.c.text_clip(font, r.x + 82.0, r.y + 34.0, r.w - 94.0, t.text, &name);
     // Ring of steps.
@@ -1225,7 +1228,7 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
         let (px, py) = pos(k);
         let active = fd.steps.get(k).copied().unwrap_or(false);
         let hr = Rect::new(px - 7.0, py - 7.0, 14.0, 14.0);
-        let hov = ui.hit(hr, Action::RackFill(FillHit::Dot(k)), format!("Step {} - click to toggle", k + 1));
+        let hov = ui.hit(hr, Action::RackFill(FillHit::Dot(k)), os_lang::tr!("Step {} - click to toggle", k + 1));
         if active {
             ui.c.fill_circle(px, py, 6.0, if hov { brown.shade(0.2) } else { brown });
         } else {
@@ -1246,14 +1249,15 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
         let br = Rect::new(r.x + 12.0 + i as f32 * 84.0, by, 76.0, 22.0);
         let hov = ui.hit(br, Action::RackFill(hit), label);
         os_ui::kit::button(ui.c, t, br, os_ui::kit::State::hover(hov));
-        ui.c.text_center(font, br, t.text, label);
+        let (bf, label) = super::fit_label(ui, font, label, br.w - 6.0);
+        ui.c.text_center(bf, br, t.text, label);
     }
     // Sequence group.
     let gy = r.y + 330.0;
     ui.c.fill_rect(Rect::new(r.x + 8.0, gy, r.w - 16.0, 18.0), t.menu_pop_head);
-    ui.c.text(Font::new(12), r.x + 12.0, gy + 2.0, t.menu_pop_head_text, "Sequence");
+    ui.c.text(Font::new(12), r.x + 12.0, gy + 2.0, t.menu_pop_head_text, os_lang::t("Sequence"));
     let rows: [(&str, String, Option<FillHit>, Option<(FillHit, FillHit)>); 3] = [
-        ("Fill type", fd.kind.label().to_string(), Some(FillHit::Type), None),
+        ("Fill type", os_lang::owned(fd.kind.label()), Some(FillHit::Type), None),
         ("Sequence length", fd.len.to_string(), None, Some((FillHit::Len(-1), FillHit::Len(1)))),
         (
             if fd.kind == FillType::Euclid { "Step count" } else { "Interval" },
@@ -1264,7 +1268,8 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
     ];
     for (i, (label, value, click, arrows)) in rows.into_iter().enumerate() {
         let ry = gy + 24.0 + i as f32 * 24.0;
-        ui.c.text(font, r.x + 14.0, ry + 2.0, t.text_dim, label);
+        let (lf, label) = super::fit_label(ui, font, label, 122.0);
+        ui.c.text(lf, r.x + 14.0, ry + 2.0, t.text_dim, label);
         let vb = Rect::new(r.x + 140.0, ry, 90.0, 21.0);
         let hov = match click {
             Some(h) => ui.hit(vb, Action::RackFill(h), "Click to change"),
@@ -1285,5 +1290,6 @@ pub fn paint_fill(ui: &mut Ui, s: &State) {
     let ar = Rect::new(r.right() - 92.0, r.bottom() - 32.0, 80.0, 24.0);
     let hov = ui.hit(ar, Action::RackFill(FillHit::Accept), "Write the sequence to the channel's steps (Enter)");
     os_ui::kit::button(ui.c, t, ar, os_ui::kit::State::hover(hov));
-    ui.c.text_center(font, ar, t.text, "Accept");
+    let (af, accept) = super::fit_label(ui, font, "Accept", ar.w - 6.0);
+    ui.c.text_center(af, ar, t.text, accept);
 }

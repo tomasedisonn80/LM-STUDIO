@@ -147,7 +147,7 @@ impl App {
     pub fn set_template(&mut self, pick: &str) -> Option<String> {
         prefs::set_text(TEMPLATE_KEY, pick);
         self.invalidate();
-        Some(format!("Default template: {}", name()))
+        Some(os_lang::tr!("Default template: {}", name()))
     }
 
     /// FILE ▸ New with a template picked: the template opened as an untitled project (Save asks where), started now.
@@ -172,7 +172,7 @@ impl App {
         s.session.path = None;
         s.session.template_source = Some(path);
         crate::project_info_ui::created(s);
-        s.message = Some(format!("New project from the template {name}"));
+        s.message = Some(os_lang::tr!("New project from the template {}", name));
         self.mark_saved();
         true
     }

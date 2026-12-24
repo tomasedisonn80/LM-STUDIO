@@ -150,7 +150,7 @@ impl App {
         let end = playing.pattern_length(cur);
         let src: Vec<Note> = playing.pattern(cur).map(|p| p.notes.iter().filter(|n| n.channel == ch.index).copied().collect()).unwrap_or_default();
         if !src.iter().any(|n| !n.muted() && !n.slide()) {
-            return Some(format!("{name} has no notes in this pattern to burn"));
+            return Some(os_lang::tr!("{} has no notes in this pattern to burn", name));
         }
         let own = os_engine::channel_notes::generate_before(ch, &src, ppq, end);
         let rack_generated = own.is_some();
@@ -166,8 +166,8 @@ impl App {
         let notes = match (from_plugin, own) {
             (Some(p), _) if !p.is_empty() => p,
             (_, Some(o)) => o,
-            (Some(_), None) => return Some(format!("{name} generates no notes: its arpeggiator and echo delay are off, and its plugin put out none")),
-            (None, None) => return Some(format!("{name} generates no notes: its arpeggiator and echo delay are off")),
+            (Some(_), None) => return Some(os_lang::tr!("{} generates no notes: its arpeggiator and echo delay are off, and its plugin put out none", name)),
+            (None, None) => return Some(os_lang::tr!("{} generates no notes: its arpeggiator and echo delay are off", name)),
         };
         let index = ch.index;
         let count = notes.iter().filter(|n| !n.muted() && !n.slide()).count();

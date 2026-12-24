@@ -738,7 +738,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::Highlights => {
             s.piano.highlights = !s.piano.highlights;
-            return Some(format!("Note grid highlights {}", if s.piano.highlights { "on" } else { "off" }));
+            return Some(os_lang::tr!("Note grid highlights {}", os_lang::t(if s.piano.highlights { "on" } else { "off" })));
         }
         NCmd::ScaleMenu | NCmd::HighlightRoot(_) => {
             scale_menu(app, cmd, None);
@@ -790,7 +790,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         NCmd::AutoLocate => {
             s.piano.auto_locate = !s.piano.auto_locate;
             s.piano.locate_seen = Some(s.pattern());
-            return Some(format!("Auto locate {}", if s.piano.auto_locate { "on" } else { "off" }));
+            return Some(os_lang::tr!("Auto locate {}", os_lang::t(if s.piano.auto_locate { "on" } else { "off" })));
         }
         NCmd::Target(row) => {
             if row >= s.session.project.channels.len() {
@@ -929,17 +929,17 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::ScaleSnapNotes => {
             s.piano.scale_snap.notes = !s.piano.scale_snap.notes;
-            return Some(format!("Snap to scale {}", if s.piano.scale_snap.notes { "on" } else { "off" }));
+            return Some(os_lang::tr!("Snap to scale {}", os_lang::t(if s.piano.scale_snap.notes { "on" } else { "off" })));
         }
         NCmd::ScaleSnapDevices => {
             let on = &mut s.piano.scale_snap.midi_devices;
             *on = !*on;
-            return Some(format!("Snap incoming MIDI (all devices) {}", if *on { "on" } else { "off" }));
+            return Some(os_lang::tr!("Snap incoming MIDI (all devices) {}", os_lang::t(if *on { "on" } else { "off" })));
         }
         NCmd::ScaleSnapTyping => {
             let on = &mut s.piano.scale_snap.midi_typing;
             *on = !*on;
-            return Some(format!("Snap incoming MIDI (typing keyboard) {}", if *on { "on" } else { "off" }));
+            return Some(os_lang::tr!("Snap incoming MIDI (typing keyboard) {}", os_lang::t(if *on { "on" } else { "off" })));
         }
         NCmd::ChordStamp(pick) => {
             let st = s.piano.chord_stamp.get_or_insert_with(Default::default);
@@ -959,21 +959,17 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::ChordName => {
             s.piano.chord_name = !s.piano.chord_name;
-            return Some(format!("Show chord name for selection {}", if s.piano.chord_name { "on" } else { "off" }));
+            return Some(os_lang::tr!("Show chord name for selection {}", os_lang::t(if s.piano.chord_name { "on" } else { "off" })));
         }
         NCmd::StampOnlyOne => {
             let st = s.piano.chord_stamp.get_or_insert_with(Default::default);
             st.only_one = !st.only_one;
-            return Some(format!("Stamp: only one {}", if st.only_one { "on" } else { "off" }));
+            return Some(os_lang::tr!("Stamp: only one {}", os_lang::t(if st.only_one { "on" } else { "off" })));
         }
         NCmd::NewSlide | NCmd::NewPorta => {
             let slide = cmd == NCmd::NewSlide;
             let on = piano::toggle_new_type(s, slide);
-            return Some(format!(
-                "Piano roll: new notes {} {}",
-                if slide { "slide" } else { "portamento" },
-                if on { "on" } else { "off" }
-            ));
+            return Some(os_lang::tr!("Piano roll: new notes {} {}", os_lang::t(if slide { "slide" } else { "portamento" }), os_lang::t(if on { "on" } else { "off" })));
         }
     };
     s.session.dirty = true;

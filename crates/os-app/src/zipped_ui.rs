@@ -26,7 +26,7 @@ fn run(app: &mut App, kind: Job, file: &Path, job: impl FnOnce(&AtomicU64, &Atom
         let _ = tx.send(job(&d, &t));
     });
     if let Err(e) = spawned {
-        app.state.message = Some(format!("{} failed: {e}", kind.title()));
+        app.state.message = Some(os_lang::tr!("{} failed: {}", os_lang::t(kind.title()), e));
         return;
     }
     let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -106,7 +106,7 @@ pub fn export(app: &mut App, zip: PathBuf) {
     let (flp, pack) = match prepare(app, &zip) {
         Ok(p) => p,
         Err(e) => {
-            app.state.message = Some(format!("Export zipped project failed: {e}"));
+            app.state.message = Some(os_lang::tr!("Export zipped project failed: {}", e));
             return app.invalidate();
         }
     };
@@ -146,7 +146,7 @@ pub fn tick(app: &mut App) {
             }
         }
         Ok(Done::Zipped { zip, samples, missing }) => {
-            app.state.message = Some(format!("Exported {} with {samples} samples", zip.display()));
+            app.state.message = Some(os_lang::tr!("Exported {} with {} samples", zip.display(), samples));
             if !missing.is_empty() {
                 let mut names = missing;
                 names.sort_by_key(|n| n.to_lowercase());

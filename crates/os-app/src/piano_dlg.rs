@@ -1350,7 +1350,7 @@ pub fn quant_cmd(s: &mut State, c: quantize::QCmd) -> Option<String> {
         quantize::QCmd::Template(None) => s.piano_dlg.quant_tpl = quantize::Template::default(),
         quantize::QCmd::Template(Some(p)) => match quantize::load_template(&p) {
             Ok(tpl) => s.piano_dlg.quant_tpl = tpl,
-            Err(e) => return Some(format!("Quantizer: {e}")),
+            Err(e) => return Some(os_lang::tr!("Quantizer: {}", e)),
         },
         quantize::QCmd::Snap(i) => s.piano_dlg.quant_tpl = quantize::Template::Snap(usize::from(i)),
         quantize::QCmd::Mode(m) => s.piano_dlg.quant.mode = m,
@@ -1380,7 +1380,7 @@ pub fn chop_cmd(s: &mut State, p: Option<std::path::PathBuf>) -> Option<String> 
         None => s.piano_dlg.chop_pat = chop::ChopPattern::default(),
         Some(p) => match crate::arpeggiate::load(&p) {
             Ok(pat) => s.piano_dlg.chop_pat = chop::ChopPattern(pat),
-            Err(e) => msg = Some(format!("Chopper: {e}")),
+            Err(e) => msg = Some(os_lang::tr!("Chopper: {}", e)),
         },
     }
     preview(s);

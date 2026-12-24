@@ -310,7 +310,8 @@ fn tree(s: &State) -> Vec<Row> {
         let (label, icon, cat) = ROOTS[r];
         let key = format!("{tab}:{label}");
         let open = is_open(s, &key);
-        out.push(Row { key: key.clone(), depth: 0, label: label.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
+        // Drawn in the interface's language; its key stays English (`section_key`).
+        out.push(Row { key: key.clone(), depth: 0, label: os_lang::t(label).into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
         if !open {
             continue;
         }
@@ -342,7 +343,7 @@ fn tree(s: &State) -> Vec<Row> {
 fn section(s: &State, parent: &str, label: &str, icon: Icon, cat: u8, out: &mut Vec<Row>) -> bool {
     let key = format!("{parent}/{label}");
     let open = is_open(s, &key);
-    out.push(Row { key, depth: 1, label: label.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
+    out.push(Row { key, depth: 1, label: os_lang::t(label).into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: None });
     open
 }
 
@@ -480,14 +481,14 @@ fn project_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
                 for (e, step) in s.session.history.entries(&s.session.settings) {
                     let icon = if s.session.history.undone(e) { Icon::Redo } else { Icon::Undo };
                     let (bright, item) = (s.session.history.current(e), Item::History(e));
-                    out.push(Row { key: format!("{parent}/{e}"), depth: 2, label: step.into(), icon, cat, open: None, bright, item, path: None });
+                    out.push(Row { key: format!("{parent}/{e}"), depth: 2, label: os_lang::t(step).into(), icon, cat, open: None, bright, item, path: None });
                 }
             }
             "Patterns" => {
                 let mut pats: Vec<_> = p.patterns.iter().collect();
                 pats.sort_by_key(|p| p.number);
                 for pat in pats {
-                    let label = pat.name.clone().unwrap_or_else(|| format!("Pattern {}", pat.number));
+                    let label = pat.name.clone().unwrap_or_else(|| os_lang::tr!("Pattern {}", pat.number));
                     leaf(out, &parent, label, Icon::Note, cat, pat.number == s.pattern(), Item::Pattern(pat.number));
                 }
             }
@@ -549,7 +550,7 @@ fn data_folder_rows(s: &State, root: &str, dir: &Path, cat: u8, out: &mut Vec<Ro
     let key = format!("{root}/{PROJECT_DATA}");
     let open = is_open(s, &key);
     let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-    out.push(Row { key: key.clone(), depth: 1, label: PROJECT_DATA.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: Some(dir.to_path_buf()) });
+    out.push(Row { key: key.clone(), depth: 1, label: os_lang::t(PROJECT_DATA).into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: Some(dir.to_path_buf()) });
     if open {
         disk_rows(s, dir, &key, 2, out);
     }
@@ -558,7 +559,7 @@ fn data_folder_rows(s: &State, root: &str, dir: &Path, cat: u8, out: &mut Vec<Ro
 /// A channel's row label under Generators.
 pub fn channel_label(s: &State, i: usize) -> Option<String> {
     let c = s.session.project.channels.get(i)?;
-    Some(c.name.clone().or_else(|| crate::project_plugins::plugin_title(c)).unwrap_or_else(|| format!("Channel {}", i + 1)))
+    Some(c.name.clone().or_else(|| crate::project_plugins::plugin_title(c)).unwrap_or_else(|| os_lang::tr!("Channel {}", i + 1)))
 }
 
 /// A generator / effect row: a leaf, or a node listing its parameters when it is a hosted plugin that has some.
@@ -698,7 +699,7 @@ fn preset_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
             continue;
         }
         let fk = format!("{pk}/<factory>");
-        if folder(out, &fk, 2, "Factory") {
+        if folder(out, &fk, 2, os_lang::t("Factory")) {
             for p in &fac {
                 preset(out, &fk, 3, p.name.clone(), &p.path);
             }
@@ -727,7 +728,7 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
         let parent = format!("{root}/{name}");
         for c in crate::plugin_db::categories(effect) {
             let key = format!("{parent}/{c}");
-            if list.iter().any(|e| e.category == c) && folder(out, key.clone(), 2, c) {
+            if list.iter().any(|e| e.category == c) && folder(out, key.clone(), 2, os_lang::t(c)) {
                 for e in list.iter().filter(|e| e.category == c) {
                     plugin(out, &key, 3, e, icon, effect);
                 }
@@ -744,13 +745,13 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
     }
     for &(name, icon, list, effect) in &lists {
         let parent = format!("{root}/{INSTALLED}/{name}");
-        if !folder(out, parent.clone(), 2, name) {
+        if !folder(out, parent.clone(), 2, os_lang::t(name)) {
             continue;
         }
         for f in [BUILT_IN, "CLAP", "VST3", "VST2", "native"] {
             let of = |e: &&crate::plugin_db::Entry| if e.builtin { f == BUILT_IN } else { f == crate::plugin_db::format_label(e.format) };
             let key = format!("{parent}/{f}");
-            if list.iter().any(|e| of(&e)) && folder(out, key.clone(), 3, if f == "native" { "Native" } else { f }) {
+            if list.iter().any(|e| of(&e)) && folder(out, key.clone(), 3, os_lang::t(if f == "native" { "Native" } else { f })) {
                 for e in list.iter().filter(of) {
                     plugin(out, &key, 4, e, icon, effect);
                 }
@@ -982,16 +983,20 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
     let size = if dir { list_dir(s, path).iter().filter(|e| !e.dir).map(|e| e.size).sum() } else { md.as_ref().map_or(0, |m| m.len()) };
     let date = md.and_then(|m| m.modified().ok()).map(date_text).unwrap_or_default();
     let f = os_ui::Font::new(13);
-    let (lx, vx, lh) = (r.x + 5.0, r.x + 40.0, 15.0);
+    // The values start after the longest name, in the interface's language (35 px in English).
+    let names = ["Title", "Date", "Size", "Path"].map(os_lang::t);
+    let name_w = names.iter().map(|n| ui.c.text_width(f, n)).fold(0.0, f32::max);
+    let (lx, lh) = (r.x + 5.0, 15.0);
+    let vx = (lx + name_w + 6.0).max(r.x + 40.0).round();
     let vw = r.right() - vx - 4.0;
     let mut y = r.y + 3.0;
     let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
-    for (k, v) in [("Title", title), ("Date", date), ("Size", size_text(size))] {
+    for (k, v) in [(names[0], title), (names[1], date), (names[2], size_text(size))] {
         ui.c.text(f, lx, y, t.text_dim, k);
         ui.c.text_clip(f, vx, y, vw, t.text, &v);
         y += lh;
     }
-    ui.c.text(f, lx, y, t.text_dim, "Path");
+    ui.c.text(f, lx, y, t.text_dim, names[3]);
     // Wrap the path at any character (FL breaks mid-word too).
     let mut line = String::new();
     for ch in path.display().to_string().chars() {
@@ -1102,6 +1107,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rect(tabs_r, t.browser_tabs);
         }
         pub const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
+        // The names in the interface's language (the hints are translated where they are drawn).
+        let names_shown = TIPS.map(os_lang::t);
         // Show icons and text on tabs ▸ (§4): names share the strip's width; Auto shows them once every name fits its
         // tab, icons otherwise.
         let tab_font = os_ui::Font::new(13);
@@ -1109,7 +1116,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let names = match tabs_mode(s) {
             1 => false,
             2 => true,
-            _ => TIPS.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w),
+            _ => names_shown.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w),
         };
         for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
             let cx = if names { 2.0 + tab_w * (i as f32 + 0.5) } else { 25.0 + 50.0 * i as f32 };
@@ -1123,9 +1130,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             }
             let c = if hov || i == s.browser_tab { t.glyph } else { t.glyph.shade(-0.1) };
             if names {
-                let w = ui.c.text_width(tab_font, TIPS[i]).min(rr.w - 6.0);
+                let w = ui.c.text_width(tab_font, names_shown[i]).min(rr.w - 6.0);
                 ui.c.push_clip(rr.inset(2.0));
-                ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, TIPS[i]);
+                ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, names_shown[i]);
                 ui.c.pop_clip();
             } else {
                 icons::draw(ui.c, icon, Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0), c);
@@ -1248,18 +1255,22 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         *s.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()) = marquee;
     }
     let indexing = opt(s, OPT_INDEX) && s.browser_index.building();
-    let empty: &[&str] = if !s.browser_tags.on.is_empty() {
-        &["Nothing has these tags"]
+    let empty = os_lang::t(if !s.browser_tags.on.is_empty() {
+        "Nothing has these tags"
     } else if s.browser_search.is_empty() {
-        &["No favorites yet: right-click a", "file or a plugin, tick Favorite"]
+        "No favorites yet: right-click a file or a plugin, tick Favorite"
     } else if indexing {
-        &["No matches yet (indexing folders)"]
+        "No matches yet (indexing folders)"
     } else {
-        &["No matches"]
-    };
+        "No matches"
+    });
     if rows.is_empty() && (s.browser_tab == FAV_TAB || !s.browser_search.is_empty() || !s.browser_tags.on.is_empty()) {
-        for (k, line) in empty.iter().enumerate() {
-            ui.c.text(os_ui::Font::new(14).italic(), 22.0, top + 6.0 + 18.0 * k as f32, t.text_faint, line);
+        // Wrapped to the list's width, in whatever language it is drawn in.
+        let f = os_ui::Font::new(14).italic();
+        let chars: Vec<char> = empty.chars().collect();
+        for (k, (start, n)) in super::settings::wrap(ui, f, empty, list.right() - 26.0).into_iter().enumerate() {
+            let line: String = chars[start..start + n].iter().collect();
+            ui.c.text(f, 22.0, top + 6.0 + 18.0 * k as f32, t.text_faint, line.trim_end());
         }
     }
     ui.c.pop_clip();
@@ -1284,12 +1295,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let tags = Rect::new(13.0, fy + 4.0, 41.0, 20.0);
         // Lit while the list is filtered by tags.
         let on = &s.browser_tags.on;
-        let hint = if on.is_empty() { "Tags: show only what has the tags chosen".to_string() } else { format!("Tags: {}", on.join(", ")) };
+        let hint = if on.is_empty() { os_lang::owned("Tags: show only what has the tags chosen") } else { os_lang::tr!("Tags: {}", on.join(", ")) };
         let hov = ui.hit(tags, Action::BrowserTags, hint);
         if footer_vis {
             ui.c.fill_rrect(tags, 3.0, t.sunken);
             let ink = if !on.is_empty() { t.browser_search } else if hov { ui.t.tx(0xffffff) } else { ui.t.tx(0xc0c8cc) };
-            ui.c.text_center(os_ui::Font::condensed(11, 6).bold(), tags, ink, "TAGS");
+            let label = os_lang::t("TAGS");
+            let font = ui.c.fit_font(os_ui::Font::condensed(11, 6).bold(), label, tags.w - 4.0);
+            ui.c.text_center(font, tags, ink, label);
         }
         let field = Rect::new(57.0, fy + 4.0, bw - 82.0, 20.0);
         if !search_on_top {

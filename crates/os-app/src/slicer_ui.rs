@@ -118,7 +118,7 @@ impl crate::app::App {
             crate::history::done_with(&mut s.session);
         }
         s.session.dirty = true;
-        s.message = Some(format!("Dumped {} notes to the piano roll", notes.len()));
+        s.message = Some(os_lang::tr!("Dumped {} notes to the piano roll", notes.len()));
         self.invalidate();
     }
 }

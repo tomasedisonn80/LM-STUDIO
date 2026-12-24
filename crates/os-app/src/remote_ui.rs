@@ -454,7 +454,7 @@ impl App {
                 };
                 self.sync_remote_links();
                 let name = crate::typein_ui::caption(&self.state, target);
-                self.state.message = Some(format!("Linked channel {}, {} to {}", l.ch + 1, l.controller.label(), name.trim_start_matches("Value for ")));
+                self.state.message = Some(os_lang::tr!("Linked channel {}, {} to {}", l.ch + 1, l.controller.label(), name.trim_start_matches("Value for ")));
             }
             None => self.state.message = Some("No controller: nothing linked".into()),
         }
@@ -541,7 +541,7 @@ impl App {
             m.queue.push_back(t);
             let name = crate::typein_ui::caption(&self.state, t);
             let n = self.state.multilink.queue.len();
-            self.state.message = Some(format!("MIDI learn {n}: {}", name.trim_start_matches("Value for ")));
+            self.state.message = Some(os_lang::tr!("MIDI learn {}: {}", n, name.trim_start_matches("Value for ")));
         }
     }
 }

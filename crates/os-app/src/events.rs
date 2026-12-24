@@ -1222,7 +1222,7 @@ impl App {
             }
             EvCmd::Relocate => {
                 s.events.relocate = !s.events.relocate;
-                Some(format!("Relocate events {}", if s.events.relocate { "on" } else { "off" }))
+                Some(os_lang::tr!("Relocate events {}", os_lang::t(if s.events.relocate { "on" } else { "off" })))
             }
             EvCmd::ZoomIn | EvCmd::ZoomOut => {
                 zoom(s, if c == EvCmd::ZoomIn { ZOOM_STEP } else { 1.0 / ZOOM_STEP });
@@ -1442,7 +1442,7 @@ pub fn turn_into_clip(s: &mut State) -> Option<String> {
     };
     close(s);
     let name = s.session.project.channels.get(row).and_then(|c| c.name.clone()).unwrap_or(name);
-    Some(format!("Created automation clip \"{name}\""))
+    Some(os_lang::tr!("Created automation clip \"{}\"", name))
 }
 
 /// Convert Tempo events to held levels, widening the range when their values require it.

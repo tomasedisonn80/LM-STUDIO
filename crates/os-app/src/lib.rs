@@ -107,6 +107,7 @@ pub mod lasso;
 pub mod sheet;
 pub mod auto_tools;
 pub mod knobs;
+pub mod language;
 pub mod layout;
 pub use os_session::lemon_state;
 pub mod lemon_state_ui;
