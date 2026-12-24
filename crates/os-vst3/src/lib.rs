@@ -1570,12 +1570,19 @@ impl Plugin {
     }
 }
 
-/// Note id of each key's latest note on (-1 = none), and the next id to give; the MIDI channel each key's latest note
-/// on went on (its note off goes on the same one).
+/// Most notes of one key the host remembers as held for their note offs; past it the oldest is forgotten (its note off
+/// then goes out with id -1, which ends the pitch).
+const HELD_PER_KEY: usize = 16;
+
+/// Note ids (spec §5): the next id to give; per key, the id of its latest note on (-1 = none, for tunings) and the MIDI
+/// channel it went on, and the notes on that have not had their note off yet, oldest first, each with its id and MIDI
+/// channel (fixed storage: no allocation on the audio thread).
 struct NoteIds {
     ids: [i32; 128],
     next: i32,
     chs: [u8; 128],
+    held: [[(i32, u8); HELD_PER_KEY]; 128],
+    count: [u8; 128],
     scheduled: Vec<ScheduledVoice>,
 }
 
@@ -1589,11 +1596,23 @@ struct ScheduledVoice {
 
 impl NoteIds {
     fn new() -> Self {
-        Self { ids: [-1; 128], next: 0, chs: [0; 128], scheduled: Vec::with_capacity(64) }
+        Self {
+            ids: [-1; 128], next: 0, chs: [0; 128], held: [[(-1, 0); HELD_PER_KEY]; 128], count: [0; 128],
+            scheduled: Vec::with_capacity(os_engine::voices::MAX_VOICES),
+        }
     }
 
-    /// Converts a note (spec §5). A scheduled note-off addresses its own note ID, key and channel. Live note-offs
-    /// keep their former key-only behavior. Tuning uses the named voice when supplied.
+    /// Notes on of `key` without a scheduled name still waiting for their note offs.
+    fn held(&self, key: u8) -> usize {
+        usize::from(self.count[usize::from(key.min(127))])
+    }
+
+    /// The VST 3 event of a queued note (spec §5). A note on gets a note id; its note off carries the same id and MIDI
+    /// channel, so the plug-in can tell which voice ends (Steinberg's documentation of NoteOffEvent: the note id of
+    /// its note on, -1 when there is none). A scheduled note off ends the note of its name. Any other ends the oldest
+    /// unnamed note held of its key, or with none held has id -1 (the pitch) on the key's latest channel. A tuning goes
+    /// to the named voice when supplied, else to the key's latest note, also in its release, and is dropped when the
+    /// key has none.
     fn event(&mut self, n: Note) -> Option<Event> {
         let key = usize::from(n.key.min(127));
         let (type_, event) = match n.kind {
@@ -1607,6 +1626,15 @@ impl NoteIds {
                         self.scheduled.remove(0);
                     }
                     self.scheduled.push(ScheduledVoice { name, id, key: n.key, ch: n.ch & 15 });
+                } else {
+                    let c = usize::from(self.count[key]);
+                    if c == HELD_PER_KEY {
+                        self.held[key].copy_within(1.., 0);
+                        self.held[key][HELD_PER_KEY - 1] = (id, n.ch & 15);
+                    } else {
+                        self.held[key][c] = (id, n.ch & 15);
+                        self.count[key] += 1;
+                    }
                 }
                 let on = NoteOnEvent { channel: i16::from(n.ch & 15), pitch: i16::from(n.key), tuning: 0.0, velocity: n.velocity, length: 0, note_id: id };
                 (NOTE_ON_EVENT, EventData { note_on: on })
@@ -1616,6 +1644,11 @@ impl NoteIds {
                     let at = self.scheduled.iter().position(|v| v.name == name)?;
                     let voice = self.scheduled.remove(at);
                     (voice.key, voice.ch, voice.id)
+                } else if self.count[key] > 0 {
+                    let (id, ch) = self.held[key][0];
+                    self.held[key].copy_within(1.., 0);
+                    self.count[key] -= 1;
+                    (n.key, ch, id)
                 } else {
                     (n.key, self.chs[key], -1)
                 };
@@ -1900,22 +1933,28 @@ impl os_engine::Instrument for Plugin {
         self.set_context(None);
         self.queue.retain(|n| matches!(n.kind, NoteKind::Off));
         self.sounding = false;
-        let mut sent = [false; 128];
+        // Per key, the note offs queued: without a scheduled name, and with one.
+        let mut sent = [(0usize, 0usize); 128];
         for n in &mut self.queue {
             n.time = 0;
-            sent[usize::from(n.key.min(127))] = true;
+            let (plain, named) = &mut sent[usize::from(n.key.min(127))];
+            *(if n.scheduled.is_some() { named } else { plain }) += 1;
         }
         for voice in &self.note_ids.scheduled {
             if !self.queue.iter().any(|n| n.scheduled == Some(voice.name)) {
                 self.queue.push(Note {
                     time: 0, kind: NoteKind::Off, key: voice.key, velocity: 0.0, ch: voice.ch, scheduled: Some(voice.name),
                 });
+                sent[usize::from(voice.key.min(127))].1 += 1;
             }
         }
-        let held: Vec<u8> = self.ledger.held().collect();
-        for key in held {
-            if !std::mem::replace(&mut sent[usize::from(key.min(127))], true) {
+        // One note off per note the plug-in holds: each carries its own note id, and ends only that voice.
+        for key in self.ledger.held() {
+            let (plain, named) = &mut sent[usize::from(key.min(127))];
+            let want = self.note_ids.held(key).max(usize::from(*named == 0));
+            while *plain < want {
                 self.queue.push(Note { time: 0, kind: NoteKind::Off, key, velocity: 0.0, ch: 0, scheduled: None });
+                *plain += 1;
             }
         }
         self.ledger.clear();

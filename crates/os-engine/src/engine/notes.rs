@@ -216,6 +216,8 @@ struct Voice {
     /// A step's release velocity, for the natural song end.
     step_release: Option<u8>,
     scheduled: Option<u32>,
+    /// Its note is a step (length 0), which has no end of its own.
+    step: bool,
 }
 
 impl Voice {
@@ -283,6 +285,18 @@ impl Voices {
         let mut notes: Vec<_> = self.list.iter().copied().chain(held).collect();
         notes.sort_by_key(|n| n.key);
         notes
+    }
+
+    /// The held voices whose notes are steps (length 0, no end of their own), one per voice: a looping
+    /// playback ends them when a pass of the loop is over, as a song's end does. Mono channels are left out (their
+    /// waiting notes are not told apart), and so are audio clips' voices.
+    pub fn step_notes(&self, mono: bool) -> Vec<HeldNote> {
+        if mono {
+            return Vec::new();
+        }
+        self.pool.iter().filter(|v| v.state == State::Held && v.step && v.voice.is_none()).map(|v| {
+            HeldNote { key: v.sent, release_velocity: v.step_release, scheduled: v.scheduled }
+        }).collect()
     }
 
     /// Current tuning of instrument key `key`.
@@ -582,7 +596,8 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
     }
     if v.pool.len() >= POOL_CAP {
         let gone = v.pool.remove(0);
-        if gone.scheduled.is_some() && gone.state == State::Held {
+        // A held note the rules forget is ended first, or the plugin would hold it with nothing left to end it.
+        if (r.plugin || gone.scheduled.is_some()) && gone.state == State::Held && gone.voice.is_none() {
             out.push((e.ch, e.off, gone.off(None)));
         }
         v.voice_gone(gone);
@@ -603,7 +618,7 @@ fn note_start(v: &mut Voices, r: &Rules, e: &Event, out: &mut Vec<(usize, u32, N
     v.glides.retain(|g| g.target != target);
     out.push((e.ch, e.off, Note::On { key, vel: e.vel, start: e.start, end: e.end, fine: e.fine, levels: e.levels, voice: e.voice, scheduled: e.scheduled }));
     let step_release = if e.long { None } else { e.release_velocity };
-    v.pool.push(Voice { sent: key, fine: e.fine, born: v.tick, group, state: State::Held, left, layer: e.layer, voice: e.voice, colour: e.colour, step_release, scheduled: e.scheduled });
+    v.pool.push(Voice { sent: key, fine: e.fine, born: v.tick, group, state: State::Held, left, layer: e.layer, voice: e.voice, colour: e.colour, step_release, scheduled: e.scheduled, step: !e.long });
     if r.mono {
         v.sounding = Some((key, key));
     }
@@ -648,6 +663,25 @@ mod tests {
         assert_eq!(ticks(700.0 / 1024.0, 192), 16);
         assert_eq!(closing_frames(0, 48000), 480);
         assert_eq!(closing_frames(5, 44100), 8820);
+    }
+
+    /// A held plugin note the full pool forgets gets its note off first (else nothing could end it); the steps held are
+    /// listed for a loop's pass end, notes with a length are not.
+    #[test]
+    fn a_plugin_note_the_full_pool_drops_is_ended() {
+        let r = [Rules::default()];
+        let mut v = vec![Voices::default()];
+        let step = |key| Event { long: false, ..Event::on(0, 0, key, 0.8) };
+        for k in 0..POOL_CAP {
+            let out = tick(&r, &mut v, &[step((k % 100) as u8)], 100);
+            assert!(!out.iter().any(|e| matches!(e.2, Note::Off(_))));
+        }
+        let out = tick(&r, &mut v, &[Event::on(0, 0, 120, 0.8)], 100);
+        assert_eq!(out.iter().filter(|e| e.2 == Note::Off(0)).count(), 1, "{out:?}");
+        let keys = v[0].step_notes(false);
+        assert_eq!(keys.len(), POOL_CAP - 1);
+        assert!(keys.iter().all(|n| n.key != 120));
+        assert!(v[0].step_notes(true).is_empty());
     }
 
     #[test]
