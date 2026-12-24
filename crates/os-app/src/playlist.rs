@@ -1954,7 +1954,9 @@ fn end_solo(s: &mut State) -> Vec<bool> {
     match s.playlist.solo.take() {
         Some((_, states)) => {
             let back = crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO);
-            now.iter().enumerate().map(|(k, &v)| !back || states.get(k).copied().unwrap_or(v)).collect()
+            let locks = tracks_locked(s);
+            let state = |k: usize, v: bool| if locks[k] { v } else { !back || states.get(k).copied().unwrap_or(v) };
+            now.iter().enumerate().map(|(k, &v)| state(k, v)).collect()
         }
         None => now,
     }

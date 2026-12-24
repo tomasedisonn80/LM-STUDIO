@@ -627,7 +627,7 @@ mod tests {
         let sample = SAMPLES.wait("").unwrap();
         let mut c = Cutter::new(44100.0);
         c.take(Cutter::load(state::text(&moved, COUNT)).map(Arc::new));
-        let ctx = Ctx { v: &v, rate: 44100.0, tempo: 120.0, time: 0.0, wheel: 0.0, pitch: 0.0 };
+        let ctx = Ctx { v: &v, rate: 44100.0, tempo: 120.0, time: 0, wheel: 0.0, pitch: 0.0 };
         let own = c.bank.as_ref().unwrap().own.as_ref();
         let (from, to) = Cuts::of(&sample.tape, own, 0, Cutter::beats(&sample.tape, ctx.v[BPM])).slice(2, sample.tape.len()).unwrap();
         assert!(near(from as f32 / len, 0.15) && near(to as f32 / len, 0.1875));

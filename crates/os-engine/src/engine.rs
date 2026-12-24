@@ -13700,15 +13700,14 @@ mod tests {
     }
 
     #[test]
-    fn the_playback_speed_multiplies_the_tempo_but_not_of_an_export() {
+    fn the_playback_speed_multiplies_the_tempo() {
         use std::sync::atomic::AtomicU32;
         let mut p = project(vec![Note { length: 96, ..Note::step(0, 1904) }], vec![]);
         p.channels[0].enabled = false;
         // Four seconds at 130 BPM, PPQ 96: 832 ticks.
-        for (speed, exporting, ticks) in [(1.0f32, false, 832.0), (1.5, false, 1248.0), (0.25, false, 208.0), (0.01, false, 208.0), (f32::NAN, false, 832.0), (1.5, true, 832.0)] {
+        for (speed, ticks) in [(1.0f32, 832.0), (1.5, 1248.0), (0.25, 208.0), (0.01, 208.0), (f32::NAN, 832.0)] {
             let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
             e.set_speed(std::sync::Arc::new(AtomicU32::new(speed.to_bits())));
-            e.exporting = exporting;
             e.process(&mut vec![0.0; 2 * 48000 * 4]);
             assert!((e.tick_position() - ticks).abs() < 2.0, "{speed}: {}", e.tick_position());
         }

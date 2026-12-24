@@ -74,7 +74,7 @@ compensates. Turn **Dry** down to 0% to hear the equalizer alone.
 To level a sound, hold **Analyze** while the song plays and let go. The bank shown becomes the opposite of what was heard,
 and a negative **Mix** turns it over. How strongly FL Studio's Analyze corrects isn't public, so the amount is our guess.
 
-Click the switch under a band to turn the band off, click again to lock it, and once more to turn it back on. A locked
+Click the switch above a band to turn the band off, click again to lock it, and once more to turn it back on. A locked
 band keeps its level when you draw, reset, randomize or analyze.
 
 The **Master** bank is applied on top and does not morph. **Send** draws how much of each band goes to the effect's

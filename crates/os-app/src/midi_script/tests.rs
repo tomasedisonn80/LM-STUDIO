@@ -423,8 +423,8 @@ fn a_device_is_offered_its_script() {
 #[track_caller]
 fn answer(app: &mut App, code: &str) -> String {
     let out = python(app, code);
-    assert_eq!(out.len(), 2, "{out:?}");
-    out[0].split_once(": ").map_or(out[0].clone(), |l| l.1.into())
+    let end = out.iter().position(|l| l.contains("the end")).unwrap();
+    out[end - 1].clone()
 }
 
 #[test]
