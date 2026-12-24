@@ -68,7 +68,7 @@ use os_ui::{Canvas, Color, Rect};
 use params::FxParams;
 
 /// The most settings an effect here has.
-pub const MAX: usize = 32;
+pub const MAX: usize = 256;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).
@@ -116,6 +116,16 @@ pub enum Control {
     /// As [`Control::Text`], for the path of an audio file: a click opens the desktop's file dialog, and a file dropped
     /// on the editor goes here.
     File { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, show: fn(&[u8]) -> (String, String), edit: fn(&[u8], &str) -> Vec<u8> },
+    /// A field that shows the chosen one of `names` (from the range's minimum); a click opens them as a menu.
+    List { id: &'static str, rect: Rect, names: &'static [&'static str] },
+    /// A toggle with its name beside it: a click turns a setting of 0 and 1 over.
+    Switch { id: &'static str, x: f32, y: f32, name: &'static str },
+    /// A grid of buttons, one for each value, `cols` in a row. `name` reads a value's name from the saved state.
+    Cells { id: &'static str, rect: Rect, cols: usize, name: fn(&[u8], i32) -> String },
+    /// A pad that moves two other settings at once. While it is held, the setting `off` (if any) is 0.
+    Pad { id: &'static str, x: &'static str, y: &'static str, rect: Rect, off: Option<&'static str> },
+    /// `control`, there only while setting number `setting` has a value whose bit is set in `values`.
+    When { setting: usize, values: u64, control: &'static Control },
 }
 
 pub type GraphDraw = fn(&mut Canvas, Rect, &[u8], &[i32], Option<(f32, f32)>);
@@ -146,7 +156,20 @@ impl Control {
             | Control::TextLines { id, .. }
             | Control::Graph { id, .. }
             | Control::Button { id, .. }
-            | Control::File { id, .. } => id,
+            | Control::File { id, .. }
+            | Control::List { id, .. }
+            | Control::Switch { id, .. }
+            | Control::Cells { id, .. }
+            | Control::Pad { id, .. } => id,
+            Control::When { control, .. } => control.id(),
+        }
+    }
+
+    /// The control itself, whatever it depends on.
+    pub fn inner(&self) -> &Control {
+        match self {
+            Control::When { control, .. } => control.inner(),
+            c => c,
         }
     }
 }
@@ -190,6 +213,8 @@ pub trait Sound: Send {
     fn is_quiet(&self) -> bool { false }
     /// The transport for effects that derive their phase from the project.
     fn follow_transport(&mut self, _transport: &Transport) {}
+    /// A key pressed (its velocity from 0 to 1) or let go (`None`), for a [`Kind::MIDI_INPUT`].
+    fn key(&mut self, _note: u8, _velocity: Option<f32>) {}
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
     fn process_aux(&mut self, left: &mut [f32], right: &mut [f32], aux_l: &mut [f32], aux_r: &mut [f32]) {
         self.process(left, right);
@@ -278,6 +303,7 @@ pub trait Kind: 'static + Send + Sync {
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[STEREO_LAYOUT];
     const USES_TRANSPORT: bool = false;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
+    const MIDI_INPUT: MidiConfig = MidiConfig::None;
 }
 
 /// What the audio thread and the editor share.
@@ -360,6 +386,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = K::AUDIO_IO_LAYOUTS;
     const SAMPLE_ACCURATE_AUTOMATION: bool = K::SAMPLE_ACCURATE_AUTOMATION;
+    const MIDI_INPUT: MidiConfig = K::MIDI_INPUT;
 
     type SysExMessage = ();
     type BackgroundTask = ();
@@ -414,10 +441,40 @@ impl<K: Kind> Plugin for SmallFx<K> {
             return ProcessStatus::Normal;
         }
         let (left, right) = out.split_at_mut(1);
-        match (aux.outputs.first_mut().map(Buffer::as_slice), aux.inputs.first_mut().map(Buffer::as_slice)) {
-            (Some([aux_l, aux_r, ..]), _) => dsp.process_aux(left[0], right[0], aux_l, aux_r),
-            (_, Some([key_l, key_r, ..])) => dsp.process_key(left[0], right[0], key_l, key_r),
-            _ => dsp.process(left[0], right[0]),
+        let (mut left, mut right) = (&mut *left[0], &mut *right[0]);
+        let mut key = aux.inputs.first_mut().map(Buffer::as_slice).and_then(|k| match k {
+            [l, r, ..] => Some((&**l, &**r)),
+            _ => None,
+        });
+        // A key acts from its own frame on.
+        if K::MIDI_INPUT != MidiConfig::None {
+            let mut done = 0;
+            while let Some(event) = ctx.next_event() {
+                let (at, note, velocity) = match event {
+                    NoteEvent::NoteOn { timing, note, velocity, .. } => (timing, note, Some(velocity)),
+                    NoteEvent::NoteOff { timing, note, .. } | NoteEvent::Choke { timing, note, .. } => (timing, note, None),
+                    _ => continue,
+                };
+                let n = (at as usize).saturating_sub(done).min(left.len());
+                if n > 0 {
+                    let (l, rest_l) = std::mem::take(&mut left).split_at_mut(n);
+                    let (r, rest_r) = std::mem::take(&mut right).split_at_mut(n);
+                    match &mut key {
+                        Some((kl, kr)) => {
+                            dsp.process_key(l, r, &kl[..n], &kr[..n]);
+                            (*kl, *kr) = (&kl[n..], &kr[n..]);
+                        }
+                        None => dsp.process(l, r),
+                    }
+                    (left, right, done) = (rest_l, rest_r, done + n);
+                }
+                dsp.key(note, velocity);
+            }
+        }
+        match (aux.outputs.first_mut().map(Buffer::as_slice), key) {
+            (Some([aux_l, aux_r, ..]), _) => dsp.process_aux(left, right, aux_l, aux_r),
+            (_, Some((key_l, key_r))) => dsp.process_key(left, right, key_l, key_r),
+            _ => dsp.process(left, right),
         }
         let latency = dsp.latency();
         if latency != self.latency {

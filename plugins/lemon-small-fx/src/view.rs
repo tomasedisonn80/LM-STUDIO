@@ -71,6 +71,10 @@ pub enum Target {
     Button(String),
     /// A file's field (a click opens the file dialog).
     File(String),
+    /// A setting whose values a click opens as a menu.
+    List(String),
+    /// A pad and the settings it moves across and up.
+    Pad(String, &'static str, &'static str),
     /// The wordmark (the About menu).
     Logo,
 }
@@ -79,7 +83,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Button(id) | Target::File(id) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Button(id) | Target::File(id) | Target::List(id) | Target::Pad(id, ..) => id,
             Target::Logo => "",
         }
     }
@@ -141,7 +145,19 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
         }
     }
     for control in spec.controls {
+        let Some(control) = shown(spec, control, m) else { continue };
         match *control {
+            Control::When { .. } => {}
+            Control::List { id, rect, names } => {
+                let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
+                list(&mut ui, id, rect, min, names);
+            }
+            Control::Switch { id, x, y, name } => switch(&mut ui, id, x, y, name),
+            Control::Cells { id, rect, cols, name } => {
+                let range = spec.index(id).map_or((0, 0), |k| spec.settings[k].range);
+                cells(&mut ui, id, rect, cols, range, name);
+            }
+            Control::Pad { id, x, y, rect, .. } => pad(&mut ui, id, x, y, rect),
             Control::Knob { id, cx, cy, r, caption, bipolar } => knob(&mut ui, id, cx, cy, r, caption, bipolar),
             Control::Choice { id, x, top, names } => {
                 let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
@@ -331,6 +347,80 @@ fn fader(ui: &mut Ui, id: &str, x: f32, top: f32, bot: f32, label: &str, col: Co
     let lh = ui.c.line_height(LABEL);
     ui.c.text_center(LABEL, Rect::new(x - 12.0, top - 10.0 - lh, 24.0, lh), col, label);
     ui.hit(hr, target);
+}
+
+/// The control to paint, if what it depends on holds ([`Control::When`]).
+fn shown<'a>(spec: &Spec, control: &'a Control, m: &dyn Model) -> Option<&'a Control> {
+    match control {
+        Control::When { setting, values, control } => {
+            let v = m.plain(spec.settings[*setting].id).round() as i32;
+            if (0..64).contains(&v) && values >> v & 1 == 1 { shown(spec, control, m) } else { None }
+        }
+        c => Some(c),
+    }
+}
+
+/// A field with the chosen name and an arrow; a click opens the names.
+fn list(ui: &mut Ui, id: &str, r: Rect, min: i32, names: &[&str]) {
+    let target = Target::List(id.into());
+    let st = ui.state(r, &target);
+    lemon::field(ui.c, r, st);
+    let chosen = names.get((ui.m.plain(id).round() as i32 - min).max(0) as usize).copied().unwrap_or("");
+    let lh = ui.c.line_height(LABEL);
+    let s = fitted(ui.c, LABEL, chosen, r.w - 22.0);
+    ui.c.text(LABEL, r.x + 6.0, (r.cy() - lh / 2.0).round(), brand::TEXT, &s);
+    let (x, y) = (r.right() - 9.0, r.cy());
+    ui.c.polyline(&[(x - 3.0, y - 1.5), (x, y + 1.5), (x + 3.0, y - 1.5)], 1.3, if st.hover { brand::MAIN } else { plug::DIM });
+    ui.hit(r, target);
+}
+
+/// A toggle and its name.
+fn switch(ui: &mut Ui, id: &str, x: f32, y: f32, name: &str) {
+    let on = ui.m.plain(id) >= 0.5;
+    let target = Target::Choice(id.into(), i32::from(!on));
+    let w = ui.c.text_width(LABEL, name);
+    let r = Rect::span(x - 2.0, (x + 20.0 + w).ceil(), y, y + 15.0);
+    let st = ui.state(r, &target);
+    let lh = ui.c.line_height(LABEL);
+    lemon::toggle(ui.c, x + 6.0, y + 7.5, on, st);
+    let ink = if on { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
+    ui.c.text(LABEL, x + 17.0, (y + 7.5 - lh / 2.0).round(), ink, name);
+    ui.hit(r, target);
+}
+
+/// A button for each value, the chosen one lit.
+fn cells(ui: &mut Ui, id: &str, r: Rect, cols: usize, (lo, hi): (i32, i32), name: fn(&[u8], i32) -> String) {
+    let chosen = ui.m.plain(id).round() as i32;
+    let rows = ((hi - lo + 1) as usize).div_ceil(cols);
+    let (w, h) = (r.w / cols as f32, r.h / rows as f32);
+    let lh = ui.c.line_height(LABEL);
+    for v in lo..=hi {
+        let i = (v - lo) as usize;
+        let cell = Rect::new(r.x + (i % cols) as f32 * w + 1.0, r.y + (i / cols) as f32 * h + 1.0, w - 2.0, h - 2.0);
+        let target = Target::Choice(id.into(), v);
+        let st = ui.state(cell, &target);
+        lemon::plug_button(ui.c, cell, 3.0, st);
+        if v == chosen {
+            ui.c.stroke_rrect(cell, 3.0, 1.5, brand::MAIN);
+        }
+        let s = fitted(ui.c, LABEL, &name(&ui.st.raw, v), cell.w - 6.0);
+        let ink = if v == chosen { brand::MAIN } else { plug::DIM };
+        ui.c.text(LABEL, cell.x + 4.0, (cell.cy() - lh / 2.0).round(), ink, &s);
+        ui.hit(cell, target);
+    }
+}
+
+/// A pad with a dot where its two settings are.
+fn pad(ui: &mut Ui, id: &str, x: &'static str, y: &'static str, r: Rect) {
+    lemon::plug_well(ui.c, r, 6.0);
+    let target = Target::Pad(id.into(), x, y);
+    let st = ui.state(r, &target);
+    graph_grid(ui.c, r, &[0.25, 0.5, 0.75], &[0.25, 0.5, 0.75]);
+    let (px, py) = graph_xy(r, (ui.m.norm(x), ui.m.norm(y)));
+    ui.c.line(px, r.y + 2.0, px, r.bottom() - 2.0, 1.0, plug::FAINT);
+    ui.c.line(r.x + 2.0, py, r.right() - 2.0, py, 1.0, plug::FAINT);
+    ui.c.fill_circle(px, py, if st.hover || st.pressed { 7.0 } else { 5.5 }, brand::MAIN);
+    ui.hit(r, target);
 }
 
 /// An envelope shape button (as the original's): a raised button showing a rise, a hold and a fall, the rise sharper
@@ -554,6 +644,7 @@ pub fn name(spec: &Spec, id: &str) -> String {
 pub fn hint(spec: &Spec, t: &Target, m: &dyn Model) -> String {
     match t {
         Target::Logo => spec.name.into(),
+        Target::Pad(_, x, y) => format!("{}: {}, {}: {}", name(spec, x), m.text(x), name(spec, y), m.text(y)),
         Target::Graph(id) => spec.controls.iter().find_map(|c| match c {
             Control::Graph { id: i, help, .. } if i == id => Some((*help).into()),
             _ => None,

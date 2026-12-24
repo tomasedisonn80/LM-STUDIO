@@ -2753,6 +2753,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lemon-signature-fx"
+version = "0.0.1"
+dependencies = [
+ "lemon-small-fx",
+ "nih_plug",
+ "os-dsp",
+ "os-engine",
+ "os-plugkit",
+ "os-theme",
+ "os-ui",
+ "tiny-skia",
+]
+
+[[package]]
 name = "lemon-slicer"
 version = "0.0.1"
 dependencies = [

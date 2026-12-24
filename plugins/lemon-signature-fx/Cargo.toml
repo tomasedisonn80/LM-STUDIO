@@ -1,0 +1,22 @@
+[package]
+name = "lemon-signature-fx"
+description = "Lemon Studio's signature effects (Lemon Time Bender, Lemon Vocal Tuner, Lemon Vintage Chorus, Lemon Super Chorus, Lemon Distortion Rack, Lemon Performance FX, Lemon Relooper, Lemon Grand Reverb, Lemon Guitar Rack) over the small effects' plugin, parameters and editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+lemon-small-fx = { path = "../lemon-small-fx", default-features = false }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+os-dsp.workspace = true
+os-engine.workspace = true
+os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
+os-theme = { path = "../../crates/os-theme" }
+os-ui = { path = "../../crates/os-ui" }
+
+[dev-dependencies]
+lemon-small-fx = { path = "../lemon-small-fx" }
+tiny-skia = "0.11"

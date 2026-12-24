@@ -18,7 +18,7 @@ use std::sync::Arc;
 use nih_plug::prelude::*;
 use os_plugkit::vals::Vals;
 use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::params::{self, FxParams};
 use crate::view::{self, Target, ViewState};
@@ -136,6 +136,7 @@ pub enum Cmd {
     TypeIn(String),
     DeleteLine(String, usize),
     Automate(String),
+    Set(String, i32),
     About,
 }
 
@@ -143,6 +144,8 @@ pub enum Cmd {
 pub enum MenuReq {
     Param(String),
     TextLine(String, usize),
+    /// The values of a list.
+    List(String),
     About,
 }
 
@@ -186,6 +189,9 @@ struct Drag {
     px: f32,
 }
 
+/// The pad held: what it moves across and up, its place, and the setting that is off meanwhile with its value.
+type HeldPad = (&'static str, &'static str, os_ui::Rect, Option<(&'static str, f32)>);
+
 pub struct Logic {
     pub spec: &'static Spec,
     pub vals: Vals,
@@ -196,6 +202,7 @@ pub struct Logic {
     drag: Option<Drag>,
     /// The stroke on a graph, with the graph's id and place.
     stroke: Option<(String, os_ui::Rect, crate::Stroke)>,
+    pad: Option<HeldPad>,
     /// Hint text.
     pub hint: String,
     copied: Option<f32>,
@@ -224,11 +231,11 @@ impl Logic {
 
     pub fn new(spec: &'static Spec, params: Arc<FxParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
+        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
     }
 
     pub fn dragging(&self) -> bool {
-        self.drag.is_some() || self.stroke.is_some()
+        self.drag.is_some() || self.stroke.is_some() || self.pad.is_some()
     }
 
     /// The pointer moves on a graph with a button down (or is just pressed): the graph's description edits the state.
@@ -400,11 +407,28 @@ impl Logic {
                 self.draw_on(x, y);
             }
             (Target::Graph(_), _) => {}
+            (Target::Pad(_, across, up), Btn::Left) => {
+                let off = self.spec.controls.iter().find_map(|c| match *c.inner() {
+                    crate::Control::Pad { id: i, off, .. } if i == id => off,
+                    _ => None,
+                });
+                self.pad = Some((*across, *up, rect, off.map(|o| (o, self.vals.norm(o)))));
+                self.view.pressed = Some(t.clone());
+                self.vals.begin(across);
+                self.vals.begin(up);
+                if let Some(o) = off {
+                    self.edit(o, 0.0);
+                }
+                self.move_pad(x, y);
+            }
+            (Target::Pad(..), _) => {}
+            (Target::List(_), Btn::Left) if !m.alt => acts.push(Act::Menu(MenuReq::List(id.clone()), x, y)),
             (_, Btn::Left) if m.alt => self.reset(&id),
             (_, Btn::Middle) => self.reset(&id),
             (_, Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id), x, y)),
             (Target::Knob(_), Btn::Left) => acts = self.begin_drag(&id, KNOB_PX, t.clone()),
             (Target::Fader(_, px), Btn::Left) => acts = self.begin_drag(&id, *px, t.clone()),
+            (Target::List(_), Btn::Left) => {}
             (Target::Choice(_, v), Btn::Left) => {
                 let n = self.vals.plain_to_norm(&id, *v as f32);
                 self.edit(&id, n);
@@ -428,7 +452,26 @@ impl Logic {
         vec![Act::Repaint]
     }
 
+    /// Puts a held pad's settings where the pointer is.
+    fn move_pad(&mut self, x: f32, y: f32) {
+        let Some((across, up, rect, _)) = self.pad else { return };
+        let (h, v) = view::graph_at(rect, x, y);
+        self.vals.set(across, h);
+        self.vals.set(up, v);
+        let t = self.view.pressed.clone();
+        self.hint = self.hint_for(t.as_ref());
+    }
+
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
+        if let Some((across, up, _, off)) = self.pad.take() {
+            self.vals.end(across);
+            self.vals.end(up);
+            if let Some((id, was)) = off {
+                self.edit(id, was);
+            }
+            self.view.pressed = None;
+            return vec![Act::Repaint];
+        }
         if self.stroke.take().is_some() {
             self.view.pressed = None;
             return vec![Act::Repaint];
@@ -442,6 +485,7 @@ impl Logic {
     pub fn moved(&mut self, x: f32, y: f32, _m: Mods) -> Vec<Act> {
         self.view.mouse = Some((x, y));
         self.draw_on(x, y);
+        self.move_pad(x, y);
         if !self.dragging() {
             let t = self.hit(x, y).map(|h| h.0);
             self.hint = self.hint_for(t.as_ref());
@@ -457,7 +501,7 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Button(_))) else { return vec![] };
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Button(_) | Target::Pad(..))) else { return vec![] };
         if let Target::TextLine(id, _) | Target::TextScroll(id) = &t {
             let end = self.last_scroll(id);
             self.view.text_scroll = self.view.text_scroll.min(end).saturating_add_signed(-notches.signum() as isize).min(end);
@@ -504,6 +548,18 @@ impl Logic {
                 }
                 m
             }
+            MenuReq::List(id) => {
+                let mut m = MenuDef::new(MenuStyle::Context);
+                let names = self.spec.controls.iter().find_map(|c| match *c.inner() {
+                    crate::Control::List { id: i, names, .. } if i == id => Some(names),
+                    _ => None,
+                });
+                let chosen = self.vals.plain(id).round() as i32;
+                for (v, name) in (self.range(id).0..).zip(names.unwrap_or_default()) {
+                    m.add(MenuItem::item(name).mark(Mark::Radio(v == chosen)), Cmd::Set(id.clone(), v));
+                }
+                m
+            }
             MenuReq::About => {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head(self.spec.name, Cmd::None);
@@ -518,6 +574,7 @@ impl Logic {
         match cmd {
             Cmd::None => {}
             Cmd::Reset(id) => self.reset(&id),
+            Cmd::Set(id, v) => self.vals.edit_plain(&id, v as f32),
             Cmd::CopyValue(id) => self.copied = Some(self.vals.norm(&id)),
             Cmd::PasteValue(id) => {
                 if let Some(v) = self.copied {
@@ -579,7 +636,7 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
-        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. })) {
+        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
             self.view.raw = self.params.raw_copy();
         }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
