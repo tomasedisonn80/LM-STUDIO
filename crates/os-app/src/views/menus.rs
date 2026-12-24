@@ -41,6 +41,10 @@ pub enum MenuCmd {
     SaveAsTemplate,
     DeleteUnused,
     ExportZip,
+    /// FILE ▸ Save and back up (`crate::backup_zip`).
+    BackUp,
+    /// FILE ▸ Export project bones... (false), Export project data files... (true) (`crate::bones`).
+    Bones(bool),
     /// FILE ▸ Export all playlist track groups... (`crate::group_export`).
     ExportGroups,
     RestoreBackup,
@@ -191,13 +195,13 @@ pub const FILE_SAVE_AS: usize = 5;
 pub const FILE_SAVE_VERSION: usize = 6;
 /// FILE > Export audio (Ctrl+R; the toolbar's render button) and Export MP3 (Shift+Ctrl+R): the Export form (spec:
 /// audio/export.md §2).
-pub const FILE_EXPORT: usize = 12;
-pub const FILE_EXPORT_MP3: usize = 13;
+pub const FILE_EXPORT: usize = 13;
+pub const FILE_EXPORT_MP3: usize = 14;
 /// FILE > Export MIDI... (Shift+Ctrl+M; spec: ui/midi-files.md §10.1).
-pub const FILE_EXPORT_MIDI: usize = 14;
+pub const FILE_EXPORT_MIDI: usize = 15;
 /// FILE > Export zipped project...: the project and its samples in one .zip (`crate::zipped`).
 pub const EXPORT_ZIP_LABEL: &str = "Export zipped project...";
-pub const FILE_EXIT: usize = 20;
+pub const FILE_EXIT: usize = 23;
 /// OPTIONS > Theme settings (flat index: header counts).
 #[cfg(test)]
 pub const OPT_THEME: usize = 5;
@@ -252,6 +256,7 @@ const FILE: &[Item] = &[
     it("Save", "Ctrl+S").on(),
     it("Save as...", "Shift+Ctrl+S").on(),
     it("Save new version", "Ctrl+N").on(),
+    it(crate::backup_zip::LABEL, "").on().cmd(MenuCmd::BackUp),
     it("Save to new project folder...", "").on().cmd(MenuCmd::SaveToNewFolder),
     it("Save as template...", "").on().cmd(MenuCmd::SaveAsTemplate),
     it(DELETE_UNUSED_LABEL, "").on().cmd(MenuCmd::DeleteUnused),
@@ -262,6 +267,8 @@ const FILE: &[Item] = &[
     it("Export MIDI...", "Shift+Ctrl+M").on(),
     it("Export all playlist track groups...", "").on().cmd(MenuCmd::ExportGroups),
     it(EXPORT_ZIP_LABEL, "").on().cmd(MenuCmd::ExportZip),
+    it(crate::bones::BONES_LABEL, "").on().cmd(MenuCmd::Bones(false)),
+    it(crate::bones::DATA_LABEL, "").on().cmd(MenuCmd::Bones(true)),
     SEP,
     it("Restore backup...", "").on().cmd(MenuCmd::RestoreBackup),
     SEP,

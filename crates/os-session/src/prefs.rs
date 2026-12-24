@@ -483,6 +483,10 @@ pub const ASK_DATA_FOLDER: Combo = Combo {
     default: 3,
 };
 
+/// File ▸ Backup: every save by hand also puts the project and its samples in a zip in a folder of the user's choice
+/// (`crate::backup_zip` in the interface).
+pub const BACKUP_ZIP: Check = Check { key: "backup_zip", label: "Save a zipped copy to another folder on every save", default: false };
+
 /// Project ▸ Data folder: the samples a project uses are copied into `<data folder>/Samples` (`crate::data_folder`):
 /// all of them when it is ticked (after a question), then each sample loaded while it is ticked. A program setting,
 /// not the project's. Spec: ui/data-folder.md §4.
@@ -656,6 +660,7 @@ pub const CHECKS: &[&Check] = &[
     &MULTITHREADED_AUTO,
     &INVERT_PENCIL_BUTTONS,
     &COPY_USED_SAMPLES,
+    &BACKUP_ZIP,
     &PICKUP,
     &AUTO_ACCEPT,
     &FOOT_PEDAL,

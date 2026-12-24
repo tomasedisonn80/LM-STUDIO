@@ -41,6 +41,8 @@ pub struct Zipping {
 pub enum Job {
     Import,
     Export,
+    /// The project's samples copied into a folder.
+    Copy,
 }
 
 impl Job {
@@ -48,6 +50,7 @@ impl Job {
         match self {
             Self::Import => "Unzipping project",
             Self::Export => "Zipping project",
+            Self::Copy => "Copying project data files",
         }
     }
 }
@@ -57,6 +60,8 @@ pub enum Done {
     Unzipped { project: PathBuf, approved: Option<Box<OpenBaseline>> },
     /// The zip written, how many samples it holds, and the samples not found (not in it).
     Zipped { zip: PathBuf, samples: usize, missing: Vec<String> },
+    /// The samples copied into `dir`, how many, and the samples not found.
+    Copied { dir: PathBuf, samples: usize, missing: Vec<String> },
 }
 
 /// The active project's unsaved state already considered by the open request, before the extraction worker started.

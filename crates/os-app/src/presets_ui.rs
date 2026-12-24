@@ -151,8 +151,8 @@ pub(crate) fn load_sound(app: &mut App, path: &Path, new_channel: bool) -> Optio
 }
 
 /// The preset header of the instance under `key`.
-fn header(app: &App, key: usize) -> Option<Header> {
-    let d = app.state.session.plugins.descriptor(key)?;
+pub(crate) fn header(s: &crate::app::State, key: usize) -> Option<Header> {
+    let d = s.session.plugins.descriptor(key)?;
     Some(Header { plugin: d.name.clone(), id: d.uid(), format: d.format.as_str().into(), body: String::new() })
 }
 
@@ -190,7 +190,7 @@ fn rows(app: &App, key: usize, list: &[Preset], nested: bool) -> Vec<PItem> {
 /// submenu, which cannot open a further submenu). The plugin window's popups are Windows-only so far.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn items(app: &App, key: usize, nested: bool) -> Vec<PItem> {
-    let Some(h) = header(app, key) else { return Vec::new() };
+    let Some(h) = header(&app.state, key) else { return Vec::new() };
     let (mine, fac) = (user(&h.plugin), factory(&app.state.session.settings, &h.plugin));
     let both = !mine.is_empty() && !fac.is_empty();
     let mut v: Vec<PItem> = Vec::new();
@@ -253,7 +253,7 @@ pub fn run(app: &mut App, c: PCmd) -> Option<String> {
     let msg = match c {
         PCmd::Load(key, path) => load_into(app, key, &path),
         PCmd::Step(key, dir) => {
-            let h = header(app, key)?;
+            let h = header(&app.state, key)?;
             let l = list(&app.state.session.settings, &h.plugin);
             match step(&l, app.state.session.plugins.presets.get(&key).map(PathBuf::as_path), dir) {
                 Some(i) => load_into(app, key, &l[i].path),
@@ -262,7 +262,7 @@ pub fn run(app: &mut App, c: PCmd) -> Option<String> {
         }
         PCmd::SaveAs(key) => save_as(app, key),
         PCmd::Import(key) => {
-            header(app, key)?;
+            header(&app.state, key)?;
             let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Import preset", "preset import", crate::dialog::Then::ImportPreset(key))
                 .filter("Presets", IMPORT_EXTS)
                 .filter("All files", &[]);
@@ -320,7 +320,7 @@ pub fn load_into(app: &mut App, key: usize, path: &Path) -> Option<String> {
 
 /// Save preset as...: the save dialog, in the plugin's preset folder (`save_chosen` writes the file).
 fn save_as(app: &mut App, key: usize) -> Option<String> {
-    let h = header(app, key)?;
+    let h = header(&app.state, key)?;
     if app.state.session.plugins.state(key).is_none() {
         return Some(os_lang::tr!("{} has no state to save", h.plugin));
     }
@@ -337,7 +337,7 @@ fn save_as(app: &mut App, key: usize) -> Option<String> {
 
 /// The preset file chosen in Save preset as...: the plugin's state is written there. Returns the status message.
 pub fn save_chosen(app: &mut App, key: usize, target: PathBuf) -> Option<String> {
-    let h = header(app, key)?;
+    let h = header(&app.state, key)?;
     let Some(state) = app.state.session.plugins.state(key) else { return Some(os_lang::tr!("{} has no state to save", h.plugin)) };
     let target = with_ext(target);
     Some(match save(&target, &h, &state) {
@@ -353,7 +353,7 @@ pub fn save_chosen(app: &mut App, key: usize, target: PathBuf) -> Option<String>
 /// The file chosen in Import preset...: its presets are copied into the plugin's folder (a bank's into a sub-folder
 /// named after it), as Lemon Studio presets, and the first one loads. Returns the status message.
 pub fn import_chosen(app: &mut App, key: usize, file: PathBuf) -> Option<String> {
-    let h = header(app, key)?;
+    let h = header(&app.state, key)?;
     let d = app.state.session.plugins.descriptor(key)?;
     let found = match read_any(&file, &d) {
         Ok(v) if !v.is_empty() => v,
@@ -426,7 +426,7 @@ fn refresh_preset_directory(app: &mut App, path: &Path) {
 
 /// Browse presets: the browser shows, on its All tab, Plugin presets opened at the plugin's folder.
 fn browse(app: &mut App, key: usize) -> Option<String> {
-    let h = header(app, key)?;
+    let h = header(&app.state, key)?;
     let s = &mut app.state;
     s.show_browser = true;
     s.browser_tab = 0;
@@ -737,7 +737,7 @@ mod tests {
         assert_eq!(fresh.state.session.project.channels[key].id, id);
         assert_eq!(render(&fresh, key), expected);
 
-        let title = header(&fresh, key).unwrap();
+        let title = header(&fresh.state, key).unwrap();
         let broken = target.join("Broken.ospreset");
         save(&broken, &title, br#"{"version":"0.0.1","params":{},"fields":{"ogun-state":"\"ff\""}}"#).unwrap();
         let wrong = target.join("Wrong engine.ospreset");
@@ -778,7 +778,7 @@ mod tests {
     #[test]
     fn presets_of_a_hosted_plugin() {
         let (mut app, dir, _env) = hosted_sampler("hosted");
-        let h = header(&app, 0).unwrap();
+        let h = header(&app.state, 0).unwrap();
         assert_eq!(h.plugin, "Lemon Sampler");
         assert!(h.id.starts_with("clap:"));
         let state = app.state.session.plugins.state(0).unwrap();
@@ -818,7 +818,7 @@ mod tests {
         let key = crate::plugins::MEMBER_KEY;
         let index = app.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
         app.state.session.plugins.create(key, index).unwrap();
-        let h = header(&app, key).unwrap();
+        let h = header(&app.state, key).unwrap();
         let other = crate::plugins::with_sample_path(&app.state.session.plugins.state(key).unwrap(), "C:/x/rim.wav").unwrap();
         let rim = file_for(&dir_for(&h.plugin).unwrap(), "Rim");
         save(&rim, &h, &other).unwrap();
@@ -901,7 +901,7 @@ mod tests {
     #[test]
     fn presets_box_commands() {
         let (mut app, dir, _env) = hosted_sampler("box");
-        let h = header(&app, 0).unwrap();
+        let h = header(&app.state, 0).unwrap();
         let enabled = |app: &App, label: &str| popup(app, 0, 0.0, 0.0).items.iter().find(|i| i.label == label).unwrap().enabled;
         assert!(enabled(&app, "Save preset as...") && enabled(&app, "Import preset...") && enabled(&app, "Browse presets"));
         assert!(!enabled(&app, "Rename preset...") && !enabled(&app, "Delete preset..."), "no current preset");
@@ -959,7 +959,7 @@ mod tests {
         app.state.session.plugins = pl;
         app.state.session.project.get_mut().channels[0].name = Some("808 Snare".into());
         crate::mixer::track_mut(&mut app.state.session, 1).unwrap().slots[0] = Some(crate::plugins::new_slot("Fruity Delay 3"));
-        let (h, state) = (header(&app, 0).unwrap(), app.state.session.plugins.state(0).unwrap());
+        let (h, state) = (header(&app.state, 0).unwrap(), app.state.session.plugins.state(0).unwrap());
         let preset = |name: &str| {
             let p = file_for(&dir, name);
             save(&p, &h, &state).unwrap();
@@ -1003,7 +1003,7 @@ mod tests {
     #[test]
     fn parameter_presets_load_through_the_parameters() {
         let (mut app, dir, _env) = hosted_sampler("param-load");
-        let h = header(&app, 0).unwrap();
+        let h = header(&app.state, 0).unwrap();
         let infos = app.state.session.plugins.param_infos(0);
         let knob = infos.iter().find(|i| !i.read_only && !i.hidden && !i.bypass && i.steps == 0 && i.max > i.min).expect("a knob").clone();
         let mid = knob.min + (knob.max - knob.min) * 0.25;

@@ -88,6 +88,10 @@ pub enum Then {
     RecoverSlicex(u32),
     /// FILE ▸ Export ▸ Zipped loop package...: the zip file (`crate::zipped`).
     ExportZip,
+    /// The folder for zipped backups; `true`: for the check in the settings (`crate::backup_zip`).
+    BackupZip(bool),
+    /// FILE ▸ Export project bones... (false) and Export project data files... (true): the folder (`crate::bones`).
+    Bones(bool),
     /// Save preset as... for the plugin with this key (`plugins::Plugins::hosted`).
     SavePreset(usize),
     SaveSurfacePreset(u32),

@@ -2180,7 +2180,7 @@ impl App {
     }
 
     /// FILE > Save (`choose` = false: to the project's file, when it has one) and Save as.
-    fn save(&mut self, choose: bool) {
+    pub(crate) fn save(&mut self, choose: bool) {
         if choose {
             self.save_dialog(None);
         } else {
@@ -2339,6 +2339,7 @@ impl App {
             crate::templates::remember(&target);
             crate::recent::add(&target);
             self.size_notice(bytes);
+            crate::backup_zip::saved(self);
             return true;
         }
         false
@@ -2498,7 +2499,10 @@ impl App {
         use crate::dialog::Next;
         match n {
             Next::Close => self.want_exit = true,
-            Next::Quit => self.quit_answer = Some(true),
+            Next::Quit => {
+                crate::backup_zip::finish(self);
+                self.quit_answer = Some(true);
+            }
             Next::NewProject => {
                 self.new_project();
                 self.offer_new_form();
@@ -2643,6 +2647,16 @@ impl App {
             Then::ExportZip => {
                 if let Some(p) = file {
                     crate::zipped_ui::export(self, p);
+                }
+            }
+            Then::BackupZip(every) => {
+                if let Some(p) = file {
+                    crate::backup_zip::folder_chosen(self, &p, every);
+                }
+            }
+            Then::Bones(data) => {
+                if let Some(p) = file {
+                    crate::bones::chosen(self, p, data);
                 }
             }
             Then::ExportReplace => self.export_replace(reply == crate::dialog::Reply::Button(crate::dialog::Answer::Yes)),
@@ -6839,6 +6853,7 @@ impl App {
             SAct::Check(k) if views::settings::plugin_check(k) => self.plugin_check(k),
             SAct::Plug(p) => self.plugin_act(p),
             SAct::Check(k) if k == crate::prefs::COPY_USED_SAMPLES.label => self.toggle_copy_samples(),
+            SAct::Check(k) if k == crate::prefs::BACKUP_ZIP.label => crate::backup_zip::toggle(self),
             SAct::Check(k) if crate::prefs::find_check(k).is_some() => self.pref_toggle(k),
             SAct::Check(k) if k == views::settings::TRUNCATED_CHECK => self.toggle_play_truncated(),
             SAct::Check(k) if k == views::settings::CROSSFADES_CHECK => self.toggle_auto_crossfades(),
@@ -11661,6 +11676,8 @@ impl App {
             // Theme import (spec: ui/flstheme.md): pick a .flstheme, starting in FL's theme folder when installed.
             MenuCmd::Settings(tab) => self.open_settings(tab),
             MenuCmd::ExportZip => crate::zipped_ui::export_dialog(self),
+            MenuCmd::BackUp => crate::backup_zip::save(self),
+            MenuCmd::Bones(data) => crate::bones::choose(self, data),
             MenuCmd::ExportGroups => crate::group_export::ask_folder(self),
             // ADD > Sampler: a new Lemon Sampler channel at the bottom of the rack (spec: ui/plugin-menu.md §1).
             MenuCmd::Sampler => {

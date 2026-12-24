@@ -117,6 +117,48 @@ pub fn export(app: &mut App, zip: PathBuf) {
     });
 }
 
+/// Export project data files...: the project's samples and its plugins' settings, copied into a new folder in `root` on
+/// a thread of its own.
+pub fn export_data(app: &mut App, root: &Path) {
+    if app.state.session.zipping.is_some() {
+        return;
+    }
+    let dir = crate::bones::new_folder(&app.state, root, "data");
+    let ready = prepare(app, &dir).and_then(|(_, pack)| {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        crate::bones::write_presets(&app.state, &dir.join("Presets"))?;
+        Ok(pack)
+    });
+    let pack = match ready {
+        Ok(p) => p,
+        Err(e) => {
+            app.state.message = Some(format!("Export project data files failed: {e}"));
+            return app.invalidate();
+        }
+    };
+    let d = dir.clone();
+    run(app, Job::Copy, &dir, move |done, total| {
+        let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+        total.store(pack.files.iter().map(|(p, _)| size(p)).sum(), Ordering::Relaxed);
+        for (from, name) in &pack.files {
+            let n = std::fs::copy(from, d.join(name)).map_err(|e| format!("{}: {e}", from.display()))?;
+            done.fetch_add(n, Ordering::Relaxed);
+        }
+        Ok(Done::Copied { dir: d, samples: pack.files.len(), missing: pack.missing })
+    });
+}
+
+/// Names the samples that were not found.
+fn tell_missing(app: &mut App, title: &str, name: &str, mut names: Vec<String>) {
+    if names.is_empty() {
+        return;
+    }
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    let text = format!(" was written without these samples, which were not found: {}.", names.join(", "));
+    app.tell(Kind::Warning, title, spans(&[name, &text]));
+}
+
 /// Follows the running job: when it is over, an unzipped project opens, a written zip is reported.
 pub fn tick(app: &mut App) {
     let Some(z) = &app.state.session.zipping else { return };
@@ -147,13 +189,11 @@ pub fn tick(app: &mut App) {
         }
         Ok(Done::Zipped { zip, samples, missing }) => {
             app.state.message = Some(os_lang::tr!("Exported {} with {} samples", zip.display(), samples));
-            if !missing.is_empty() {
-                let mut names = missing;
-                names.sort_by_key(|n| n.to_lowercase());
-                names.dedup();
-                let text = format!(" was written without these samples, which were not found: {}.", names.join(", "));
-                app.tell(Kind::Warning, "Samples not zipped", spans(&[&z.name, &text]));
-            }
+            tell_missing(app, "Samples not zipped", &z.name, missing);
+        }
+        Ok(Done::Copied { dir, samples, missing }) => {
+            app.state.message = Some(os_lang::tr!("Exported {} samples to {}", samples, dir.display()));
+            tell_missing(app, "Samples not copied", &z.name, missing);
         }
         Err(e) => {
             let what = if z.job == Job::Import { "Could not open " } else { "Could not write " };
