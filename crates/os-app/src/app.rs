@@ -16776,7 +16776,10 @@ mod tests {
         let r = hit_rect(&app, &Action::Settings(SAct::Check("Soft takeover")));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.message.as_deref(), Some("Soft takeover: on"));
-        assert!(app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Midi(views::midi_page::MAct::Script(..))))));
+        // Without a device there is no controller type to choose, only the scripts folder.
+        let script = |app: &App, a: fn(&views::midi_page::MAct) -> bool| app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Midi(m)) if a(m)));
+        assert!(!script(&app, |m| matches!(m, views::midi_page::MAct::Script(..))));
+        assert!(script(&app, |m| *m == views::midi_page::MAct::ScriptFolder));
         assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel"))));
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
         click(&mut app, &mut c, r);

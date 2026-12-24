@@ -389,6 +389,30 @@ fn mixer_scripts_move_faders() {
 }
 
 #[test]
+fn the_type_is_chosen_in_the_settings() {
+    use crate::app::Action;
+    use crate::views::{midi_page::MAct, settings};
+    let mut app = rig();
+    // Opening the page reads the system's devices.
+    let inputs = app.state.midi.inputs.clone();
+    app.open_settings(settings::MIDI);
+    app.state.midi.inputs = inputs;
+    app.state.midi.input = 0;
+    let mut canvas = os_ui::Canvas::new(1280, 880, 1.0).unwrap();
+    app.paint(&mut canvas, None);
+    let combo = |a: &Action| matches!(a, Action::Settings(settings::SAct::Midi(MAct::Script(..))));
+    let r = app.hits.iter().rev().find(|h| combo(&h.action)).expect("the controller type").rect;
+    app.mouse_move(r.cx(), r.cy());
+    app.mouse_down();
+    app.mouse_up();
+    let items = app.state.playlist.popup.take().expect("its menu").items;
+    let item = items.iter().find(|i| i.label == "Akai APC mini").expect("the bundled script");
+    crate::playlist::run(&mut app, item.cmd.clone());
+    wait(&mut app, |app| quiet(app, "Pads"));
+    assert_eq!(app.midi_script.name("Pads"), Some("Akai APC mini"));
+}
+
+#[test]
 fn a_device_is_offered_its_script() {
     assert_eq!(library::for_device("APC MINI MIDI 1").unwrap().name, "Akai APC mini");
     assert_eq!(library::for_device("nanoKONTROL2 SLIDER/KNOB").unwrap().name, "Korg nanoKONTROL2");
