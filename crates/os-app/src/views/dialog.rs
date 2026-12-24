@@ -56,6 +56,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::Markers(f) => markers_box(ui, s, m, f),
             Body::Project(f) => super::project_forms::paint(ui, s, m, f),
             Body::Sheet(f) => super::sheet::paint(ui, s, m, f),
+            Body::Keys(e) => super::keymap::paint(ui, s, m, e),
         }
     }
 }

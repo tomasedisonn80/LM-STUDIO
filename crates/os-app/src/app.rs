@@ -1754,6 +1754,8 @@ pub struct App {
     /// The physical key behind the key now passed to [`App::key`], when known: shortcuts named by a digit key (Shift+4,
     /// Shift+5) go by the key, not by the character the layout gives it with Shift.
     pub code: Option<crate::keys::KeyCode>,
+    /// The only windows' keys the key now passed to [`App::key`] may be (`crate::keymap`); `None`: anyone's.
+    pub(crate) key_to: Option<crate::keymap::Cat>,
     /// Playlist regions from the last paint (grid, ruler, marker lane).
     pub(crate) pl_grid: Option<Rect>,
     /// Playlist scrolls since the last paint: how far the content moved (logical px, right and down), see
@@ -2036,6 +2038,7 @@ impl App {
             rshift: false,
             repeat: false,
             code: None,
+            key_to: None,
             pl_grid: None,
             scrolled: None,
             shifts: Vec::new(),
@@ -2579,6 +2582,16 @@ impl App {
             Then::Wallpaper => {
                 if let Some(p) = file {
                     self.set_wallpaper(&p);
+                }
+            }
+            Then::KeysImport => {
+                if let Some(p) = file {
+                    self.keymap_import(&p);
+                }
+            }
+            Then::KeysExport => {
+                if let Some(p) = file {
+                    self.keymap_export(&p);
                 }
             }
             Then::WallpaperPage => {
@@ -6938,6 +6951,7 @@ impl App {
             SAct::Button("Rescan all") => self.start_scan(crate::plugin_db::Mode::All),
             SAct::Button("Add folder...") => self.add_plugin_folder(),
             SAct::Button(views::settings::RESET_WORK_TIME) => self.reset_work_time(),
+            SAct::Button(views::settings::EDIT_SHORTCUTS) => return self.open_keymap(),
             SAct::Button(views::settings::MANAGE_SHORTCUTS) => return self.open_shortcuts(),
             SAct::Button(crate::data_folder::RENAME) => self.open_rename(),
             SAct::Button(crate::data_folder::SET_FOLDER) => self.data_folder_pick(),
@@ -8185,6 +8199,9 @@ impl App {
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.close_song_info();
+        if let Some(Action::Dlg(crate::dialog::DHit::Keys(h))) = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.action.clone()) {
+            return self.keymap_click(h, true);
+        }
         if let Some(Action::Dlg(crate::dialog::DHit::Sheet(h))) = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.action.clone()) {
             return self.sheet_click(h, true);
         }
@@ -9716,6 +9733,7 @@ impl App {
     }
 
     pub fn key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        use crate::keymap::Cat;
         use crate::keys::{Key, NamedKey};
         self.invalidate();
         if self.state.session.export.is_some() && matches!(key, Key::Named(NamedKey::Escape)) {
@@ -9752,6 +9770,10 @@ impl App {
                 Key::Named(NamedKey::Enter) => self.link_accept(),
                 _ => {}
             }
+            return;
+        }
+        // The shortcuts the user has changed (`crate::keymap`).
+        if self.remap(key, ctrl, alt) {
             return;
         }
         // Ctrl+J: Multilink to controllers (spec: ui/remote-control.md §4).
@@ -9827,11 +9849,11 @@ impl App {
         } else {
             s.surface.is_none() && s.z.iter().rev().find(|&&w| !s.is_detached(w)) == Some(&Win::Events)
         };
-        if event_focus && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() && self.events_key(key, ctrl, alt) {
+        if self.key_for(Cat::Events) && event_focus && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() && self.events_key(key, ctrl, alt) {
             return self.invalidate();
         }
         let s = &mut self.state;
-        if !ctrl && !alt && s.surface.is_none() && s.z.iter().rev().find(|&&w| !s.is_detached(w)) == Some(&Win::ControlSurface)
+        if self.key_to.is_none() && !ctrl && !alt && s.surface.is_none() && s.z.iter().rev().find(|&&w| !s.is_detached(w)) == Some(&Win::ControlSurface)
             && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none()
         {
             if matches!(key, Key::Named(NamedKey::Escape)) {
@@ -9843,7 +9865,8 @@ impl App {
         }
         // The channel rack's keys while it is in front (spec: ui/channel-rack.md §20).
         let s = &self.state;
-        if (s.z.last() == Some(&Win::ChannelRack) || s.rack.fill.is_some())
+        if self.key_for(Cat::Rack)
+            && (s.z.last() == Some(&Win::ChannelRack) || s.rack.fill.is_some())
             && s.menu_open.is_none()
             && !s.settings.open
             && s.playlist.edit.is_none()
@@ -9854,11 +9877,14 @@ impl App {
         }
         // The mixer's keys while it is in front (spec: ui/mixer.md §2).
         let s = &self.state;
-        if s.z.last() == Some(&Win::Mixer) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() && crate::mixer::key(self, key, ctrl, alt) {
+        if self.key_for(Cat::Mixer) && s.z.last() == Some(&Win::Mixer) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() && crate::mixer::key(self, key, ctrl, alt) {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
-        if self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+        if self.key_for(Cat::Playlist) && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+            return;
+        }
+        if !self.key_for(Cat::PianoRoll) && !self.key_for(Cat::Global) {
             return;
         }
         if self.state.z.last() == Some(&Win::PianoDlg) && matches!(self.state.piano_dlg.tool, crate::piano_dlg::Tool::Properties | crate::piano_dlg::Tool::Script) {
@@ -9868,7 +9894,7 @@ impl App {
                 _ => {}
             }
         }
-        if let Some(cmd) = pattern_shortcut(key, ctrl, self.shift) {
+        if let Some(cmd) = pattern_shortcut(key, ctrl, self.shift).filter(|_| self.key_for(Cat::Global)) {
             if let Some(m) = self.pattern_cmd(cmd) {
                 self.state.message = Some(m);
             }
@@ -9876,7 +9902,7 @@ impl App {
         }
         // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
         let s = &self.state;
-        if self.shift && !ctrl && !alt && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f"))
+        if self.key_for(Cat::PianoRoll) && self.shift && !ctrl && !alt && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f"))
             && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() {
             let focused = if s.is_detached(Win::PianoRoll) {
                 s.surface == Some(Win::PianoRoll) && s.shown(Win::PianoRoll)
@@ -9888,7 +9914,7 @@ impl App {
                 return;
             }
         }
-        if s.shown(Win::PianoRoll) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && crate::piano_tools::key(self, key, ctrl, alt) {
+        if self.key_for(Cat::PianoRoll) && s.shown(Win::PianoRoll) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && crate::piano_tools::key(self, key, ctrl, alt) {
             return;
         }
         match key {
@@ -10093,6 +10119,12 @@ impl App {
 
     pub fn typing_on(&self) -> bool {
         self.state.toggles.contains(&"typing")
+    }
+
+    /// Plain letters and digits are shortcuts: the typing keyboard is off, or the key now handled stands for a changed
+    /// shortcut (`crate::keymap`), whatever was pressed.
+    pub(crate) fn letters_free(&self) -> bool {
+        !self.typing_on() || self.key_to.is_some()
     }
 
     /// A physical key went down or up. Returns true when the typing keyboard took it (a note key or
@@ -12040,6 +12072,7 @@ fn pattern_shortcut(key: &crate::keys::Key, ctrl: bool, shift: bool) -> Option<c
     let k = match key {
         // spec: ui/browser-commands.md §4
         Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("p") => return Some(Cmd::OpenInBrowser),
+        Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("c") => return Some(Cmd::Clone),
         Key::Named(k) => k,
         _ => return None,
     };
@@ -17013,6 +17046,7 @@ mod tests {
             crate::dialog::Body::File(f) => f,
             crate::dialog::Body::Msg(m) => panic!("a message box is on top: {}", m.plain()),
             crate::dialog::Body::Shortcuts(_) => panic!("Manage shortcuts is on top"),
+            crate::dialog::Body::Keys(_) => panic!("the shortcut editor is on top"),
             crate::dialog::Body::Sheet(_) => panic!("a tool sheet is on top"),
             crate::dialog::Body::TimeSig(_) => panic!("the time signature dialog is on top"),
             crate::dialog::Body::Markers(_) => panic!("Marker settings is on top"),

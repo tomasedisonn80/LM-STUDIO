@@ -449,8 +449,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if shift && !ctrl && !alt && is(c, "g") => NCmd::Group(true),
         Key::Character(c) if alt && !ctrl && !shift && is(c, "g") => NCmd::Group(false),
         Key::Character(c) if shift && !ctrl && !alt && is(c, "n") => NCmd::ChordStamp(crate::chord_stamp::Pick::None),
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && is(c, "s") => NCmd::NewSlide,
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && is(c, "o") => NCmd::NewPorta,
+        Key::Character(c) if !ctrl && !alt && !shift && app.letters_free() && is(c, "s") => NCmd::NewSlide,
+        Key::Character(c) if !ctrl && !alt && !shift && app.letters_free() && is(c, "o") => NCmd::NewPorta,
         Key::Character(c) if ctrl && !alt && is(c, "d") => {
             app.state.piano.clear_selection();
             app.invalidate();
@@ -487,7 +487,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if ctrl && !alt && !shift && is(c, "k") => return cycle_channel(app, 1, false),
         Key::Character(c) if shift && !ctrl && !alt && is(c, "k") => return cycle_channel(app, 1, false),
         Key::Character(c) if shift && !ctrl && !alt && is(c, "h") => return cycle_channel(app, 1, true),
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") => {
+        Key::Character(c) if !ctrl && !alt && !shift && app.letters_free() && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") => {
             let l = c.to_ascii_lowercase();
             let dir = if l == "g" || l == "h" { -1 } else { 1 };
             return cycle_channel(app, dir, l == "h" || l == "j");

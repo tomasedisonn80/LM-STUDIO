@@ -69,6 +69,9 @@ pub enum Then {
     OpenEventData(crate::events::EventImport),
     SaveEventData(crate::events::EventFile),
     LoadTheme,
+    /// The shortcut editor's Import and Export.
+    KeysImport,
+    KeysExport,
     /// VIEW ▸ Background ▸ Set image wallpaper... (`App::set_wallpaper`).
     Wallpaper,
     /// VIEW ▸ Background ▸ Set dynamic wallpaper / HTML document... (`App::set_wallpaper_page`).
@@ -313,6 +316,8 @@ pub enum Body {
     Markers(crate::perform::MarkerForm),
     /// A tool's settings (`crate::sheet`).
     Sheet(Box<crate::sheet::Sheet>),
+    /// General ▸ Input ▸ Edit keyboard shortcuts (`crate::keymap_ui`).
+    Keys(Box<crate::keymap_ui::Editor>),
 }
 
 /// A dialog on the stack (`State::dialogs`, bottom to top; only the top one takes input).
@@ -370,6 +375,8 @@ pub enum DHit {
     Form(crate::project_forms::FHit),
     /// A tool's settings: their parts (`crate::sheet`).
     Sheet(crate::sheet::SHit),
+    /// The shortcut editor's parts.
+    Keys(crate::keymap_ui::KHit),
 }
 
 /// A one-line text field: the text, the caret (in characters) and whether all of it is selected (typing replaces it).
@@ -603,6 +610,7 @@ impl App {
             }
             Body::Shortcuts(f) => return self.shortcuts_closed(&f, reply == Reply::Button(Answer::Ok)),
             Body::Project(f) => return self.form_closed(f, reply),
+            Body::Keys(e) => return self.keymap_closed(*e, reply == Reply::Button(Answer::Ok)),
             Body::Sheet(f) => return self.sheet_closed(*f, reply == Reply::Button(Answer::Ok)),
             Body::TimeSig(f) => {
                 // Its value list goes with it.
@@ -629,6 +637,10 @@ impl App {
         self.dialog_done(then, reply);
     }
 
+    pub(crate) fn dialog_reply(&mut self, a: Answer) {
+        self.answer(Reply::Button(a));
+    }
+
     /// What Esc and the caption's × answer.
     fn escape_reply(&self) -> Option<Reply> {
         Some(match &self.state.dialogs.last()?.body {
@@ -636,14 +648,14 @@ impl App {
             Body::File(_) => Reply::File(None),
             Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) | Body::Sheet(_) => Reply::Button(Answer::Cancel),
+            Body::Project(_) | Body::Sheet(_) | Body::Keys(_) => Reply::Button(Answer::Cancel),
         })
     }
 
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) => None,
+            Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) | Body::Keys(_) => None,
         }
     }
 
@@ -688,6 +700,9 @@ impl App {
             }
         }
         match h {
+            // It stays open while there is a conflict.
+            DHit::Close if matches!(m.body, Body::Keys(_)) => self.keymap_close(false),
+            DHit::Keys(h) => self.keymap_click(h, false),
             DHit::Body | DHit::List if !matches!(m.body, Body::File(_)) => {}
             DHit::Caption => self.drag = Some(Drag::Dialog { dx: x - r.x, dy: y - r.y }),
             DHit::Close | DHit::Cancel => {
@@ -703,7 +718,7 @@ impl App {
             DHit::Button(i) => {
                 let a = match &m.body {
                     Body::Msg(msg) => msg.buttons.get(i).copied(),
-                    Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) => None,
+                    Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) | Body::Keys(_) => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -863,6 +878,7 @@ impl App {
                     _ => {}
                 }
             }
+            Body::Keys(_) => self.keymap_key(key, ctrl, alt),
             Body::Sheet(_) => {
                 if let Some(reply) = self.sheet_key(key, ctrl, alt) {
                     self.answer(reply);
@@ -878,6 +894,9 @@ impl App {
 
     /// The wheel over a dialog: scrolls the file list.
     pub fn dialog_wheel(&mut self, dy: f32) {
+        if matches!(self.state.dialogs.last().map(|m| &m.body), Some(Body::Keys(_))) {
+            return self.keymap_wheel(dy);
+        }
         if self.sheet().is_some() && dy != 0.0 {
             return self.sheet_wheel(dy);
         }
@@ -925,7 +944,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) => None,
+            Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Sheet(_) | Body::Keys(_) => None,
         }
     }
 }

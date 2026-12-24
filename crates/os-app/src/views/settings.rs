@@ -293,6 +293,7 @@ pub const LIVE: &[&str] = &[
     FIX_TEXT,
     RESET_WORK_TIME,
     MANAGE_SHORTCUTS,
+    EDIT_SHORTCUTS,
     "Manage plugins",
     "Manage messages",
     REFRESH_MIDI,
@@ -427,6 +428,7 @@ pub const FIX_TEXT: &str = "Fix text";
 pub const RESET_WORK_TIME: &str = "Reset time spent on project";
 /// General ▸ Input: opens the Manage shortcuts window (`App::open_shortcuts`).
 pub const MANAGE_SHORTCUTS: &str = "Manage shortcuts";
+pub const EDIT_SHORTCUTS: &str = crate::keymap_ui::TITLE;
 
 /// General ▸ Miscellaneous: FILE ▸ New's template; its tree is found at run time (`crate::templates`).
 pub const DEFAULT_TEMPLATE: &str = "Default template";
@@ -775,6 +777,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             gf("Input", false, vec![
                 combo("Multi-button mouse", 136.0, "Optimize for"),
                 Buttons(vec![(MANAGE_SHORTCUTS, 212.0)]),
+                Buttons(vec![(EDIT_SHORTCUTS, 212.0)]),
                 Check("Click-and-hold gestures", false),
                 Check("Right button clears steps", false),
                 Slider("Vertical scrolling speed", 0.5),

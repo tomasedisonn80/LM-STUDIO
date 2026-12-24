@@ -6405,7 +6405,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         // 7 / 8 pitch the selected audio clips, 9 reverses them, while the typing keyboard is off (spec:
         // ui/playlist-clip-properties.md §1).
         // By the key's place (the digit row), whatever the layout types there. Alt+7 / Alt+8 move by a cent.
-        Key::Character(_) if !ctrl && !shift && !app.typing_on() && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) => {
+        Key::Character(_) if !ctrl && !shift && app.letters_free() && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) => {
             match ([7, 8].into_iter().find(|&d| app.digit_key(key, d)), alt) {
                 (Some(7), false) => Cmd::PitchSelected(-1),
                 (Some(8), false) => Cmd::PitchSelected(1),
@@ -6424,7 +6424,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         }
         // Tool letters; with Shift too, which the typing keyboard leaves alone (it takes the plain letters as notes).
         // Shift+T and Shift+Z were taken above (as in the piano roll, spec: ui/piano-keys.md §4 rule 16).
-        Key::Character(c) if !ctrl && !alt && (shift || !app.typing_on()) && PlTool::from_letter(c).is_some() => {
+        Key::Character(c) if !ctrl && !alt && (shift || app.letters_free()) && PlTool::from_letter(c).is_some() => {
             Cmd::Tool(PlTool::from_letter(c).expect("checked"))
         }
         Key::Named(NamedKey::Delete) if ctrl_only => Cmd::DeleteSpace,
