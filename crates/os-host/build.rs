@@ -14,6 +14,9 @@ fn main() {
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let unix = std::env::var_os("CARGO_CFG_UNIX").is_some();
     let file = match () {
+        // A 32-bit Windows build is the bridge program (`lemonstudio-bridge`), whose process is the guard: a crash ends
+        // it, and the host reads the reason from its exit code.
+        _ if os == "windows" && std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86") => return,
         _ if os == "windows" && env == "msvc" => "src/guard.c",
         _ if unix => "src/guard_unix.c",
         _ => return,
