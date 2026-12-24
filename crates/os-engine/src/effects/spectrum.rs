@@ -11,8 +11,14 @@ use super::eq::fft::Fft;
 /// The level of each of the first `x.len() / 2` bins (1 for a full-scale sine), under a Hann window. The length is a
 /// power of two.
 pub fn levels(x: &[f32]) -> Vec<f32> {
+    levels_of(x, true)
+}
+
+/// The same, without the window unless `window`: then a steady sound spreads over its neighbours.
+pub fn levels_of(x: &[f32], window: bool) -> Vec<f32> {
     let n = x.len();
-    let mut re: Vec<f64> = (0..n).map(|i| f64::from(x[i]) * (0.5 - 0.5 * (TAU * i as f64 / n as f64).cos())).collect();
+    let share = |i: usize| if window { 0.5 - 0.5 * (TAU * i as f64 / n as f64).cos() } else { 0.5 };
+    let mut re: Vec<f64> = (0..n).map(|i| f64::from(x[i]) * share(i)).collect();
     let mut im = vec![0.0; n];
     Fft::new(n).run(&mut re, &mut im, false);
     // Half the window's sum, twice: a sine is split between two bins.

@@ -26,6 +26,7 @@ pub mod band_splitter;
 pub mod bass_harmonics;
 pub mod chorus;
 pub mod classic_vocoder;
+pub mod clock;
 pub mod compressor;
 pub mod convolver;
 pub mod delay_bank;
@@ -36,9 +37,12 @@ pub mod filter;
 pub mod flanger;
 pub mod formula_controller;
 pub mod freq_shifter;
+pub mod keyboard_lights;
+pub mod level_meter;
 pub mod live;
 pub mod loudness;
 pub mod multiband_delay;
+pub mod notebook;
 mod page;
 pub mod morph_eq;
 pub mod notes;
@@ -46,14 +50,17 @@ pub mod multiband;
 pub mod overdrive;
 pub mod params;
 pub mod peak_controller;
+pub(crate) mod pages;
 pub mod phaser;
 pub mod master_compressor;
 pub mod pitch_shifter;
 mod planar;
 pub mod quick_loudness;
+pub mod rich_notebook;
 pub mod send;
 pub mod seven_band;
 pub mod soft_clipper;
+pub mod spectrum;
 pub mod squeeze;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
@@ -66,15 +73,18 @@ pub mod sweetener;
 pub mod tempo_delay;
 pub mod ticks;
 pub mod transient_processor;
+pub mod tuner;
 pub mod turntable;
 pub mod unison_flanger;
 pub mod view;
 pub mod transient_splitter;
+pub mod visualizer;
 pub mod vocoder;
 pub mod vocal_harmony;
 mod vocal_harmony_dsp;
 pub mod voice_tuner;
 pub mod wave_shaper;
+pub mod web_notebook;
 pub mod xy_controller;
 pub mod xyz_controller;
 
@@ -606,7 +616,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 52] = [
+    pub const SPECS: [&Spec; 61] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -659,6 +669,15 @@ pub(crate) mod tests {
         notes::level_scaler::SPEC,
         notes::script::SPEC,
         notes::sequencer::SPEC,
+        clock::SPEC,
+        level_meter::SPEC,
+        spectrum::SPEC,
+        tuner::SPEC,
+        notebook::SPEC,
+        rich_notebook::SPEC,
+        web_notebook::SPEC,
+        visualizer::SPEC,
+        keyboard_lights::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -734,6 +753,15 @@ pub(crate) mod tests {
             <notes::level_scaler::LemonLevelScaler as ClapPlugin>::CLAP_ID,
             <notes::script::LemonNoteScript as ClapPlugin>::CLAP_ID,
             <notes::sequencer::LemonNoteSequencer as ClapPlugin>::CLAP_ID,
+            <clock::LemonClock as ClapPlugin>::CLAP_ID,
+            <level_meter::LemonLevelMeter as ClapPlugin>::CLAP_ID,
+            <spectrum::LemonSpectrum as ClapPlugin>::CLAP_ID,
+            <tuner::LemonTuner as ClapPlugin>::CLAP_ID,
+            <notebook::LemonNotebook as ClapPlugin>::CLAP_ID,
+            <rich_notebook::LemonRichNotebook as ClapPlugin>::CLAP_ID,
+            <web_notebook::LemonWebNotebook as ClapPlugin>::CLAP_ID,
+            <visualizer::LemonVisualizer as ClapPlugin>::CLAP_ID,
+            <keyboard_lights::LemonKeyboardLights as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -785,6 +813,15 @@ pub(crate) mod tests {
             <notes::level_scaler::LemonLevelScaler as Vst3Plugin>::VST3_CLASS_ID,
             <notes::script::LemonNoteScript as Vst3Plugin>::VST3_CLASS_ID,
             <notes::sequencer::LemonNoteSequencer as Vst3Plugin>::VST3_CLASS_ID,
+            <clock::LemonClock as Vst3Plugin>::VST3_CLASS_ID,
+            <level_meter::LemonLevelMeter as Vst3Plugin>::VST3_CLASS_ID,
+            <spectrum::LemonSpectrum as Vst3Plugin>::VST3_CLASS_ID,
+            <tuner::LemonTuner as Vst3Plugin>::VST3_CLASS_ID,
+            <notebook::LemonNotebook as Vst3Plugin>::VST3_CLASS_ID,
+            <rich_notebook::LemonRichNotebook as Vst3Plugin>::VST3_CLASS_ID,
+            <web_notebook::LemonWebNotebook as Vst3Plugin>::VST3_CLASS_ID,
+            <visualizer::LemonVisualizer as Vst3Plugin>::VST3_CLASS_ID,
+            <keyboard_lights::LemonKeyboardLights as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

@@ -1068,6 +1068,8 @@ pub fn plain_rtf(s: &str) -> String {
     let mut out = String::new();
     // Per group: whether its text is skipped.
     let mut stack = vec![false];
+    // The first half of a character outside the first 65536.
+    let mut high = None;
     let mut i = 0;
     while i < ch.len() {
         let skip = *stack.last().unwrap_or(&false);
@@ -1104,13 +1106,30 @@ pub fn plain_rtf(s: &str) -> String {
                         j += 1;
                     }
                     let word: String = ch[i + 1..j].iter().collect();
+                    let number = j;
                     while j < ch.len() && (ch[j] == '-' || ch[j].is_ascii_digit()) {
                         j += 1;
                     }
                     if j < ch.len() && ch[j] == ' ' {
                         j += 1;
                     }
-                    if SKIP.contains(&word.as_str()) {
+                    if word == "u" && j > number {
+                        // A UTF-16 unit, then a character for readers that do not know it.
+                        let unit = ch[number..j].iter().filter(|c| !c.is_whitespace()).collect::<String>().parse::<i32>();
+                        if let (false, Ok(u)) = (skip, unit) {
+                            let u = u as u16;
+                            match high.take() {
+                                Some(h) => out.extend(char::decode_utf16([h, u]).map(|c| c.unwrap_or('\u{fffd}'))),
+                                None if (0xd800..0xdc00).contains(&u) => high = Some(u),
+                                None => out.extend(char::from_u32(u.into())),
+                            }
+                        }
+                        j += match ch.get(j..) {
+                            Some(['\\', '\'', ..]) => 4,
+                            Some([c, ..]) if !['\\', '{', '}'].contains(c) => 1,
+                            _ => 0,
+                        };
+                    } else if SKIP.contains(&word.as_str()) {
                         if let Some(top) = stack.last_mut() {
                             *top = true;
                         }

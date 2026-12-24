@@ -308,7 +308,7 @@ impl Logic {
                 Some((show, _)) => {
                     let mut name = id.clone();
                     name[..1].make_ascii_uppercase();
-                    format!("{name}: {}", show(&self.params.raw_copy()).1)
+                    format!("{name}: {}", show(&self.params.shown_state()).1)
                 }
                 None => String::new(),
             },
@@ -342,13 +342,13 @@ impl Logic {
 
     fn last_scroll(&self, id: &str) -> usize {
         self.line_control(id).map_or(0, |(show, _, rows)| {
-            (view::lines(&show(&self.params.raw_copy())).len() + 1).saturating_sub(rows)
+            (view::lines(&show(&self.params.shown_state())).len() + 1).saturating_sub(rows)
         })
     }
 
     fn edit_line(&mut self, id: &str, index: usize, replacement: Option<&str>) {
         let Some((show, edit, _)) = self.line_control(id) else { return };
-        let raw = self.params.raw_copy();
+        let raw = self.params.shown_state();
         let text = show(&raw);
         let mut lines = view::lines(&text);
         match replacement {
@@ -560,7 +560,7 @@ impl Logic {
             }
             MenuReq::TextLine(id, index) => {
                 let mut m = MenuDef::new(MenuStyle::Context);
-                let exists = self.line_control(id).is_some_and(|(show, _, _)| *index < view::lines(&show(&self.params.raw_copy())).len());
+                let exists = self.line_control(id).is_some_and(|(show, _, _)| *index < view::lines(&show(&self.params.shown_state())).len());
                 let title = if exists { "Edit line..." } else { "Add line..." };
                 m.add(MenuItem::item(title), Cmd::TypeIn(format!("{id}/{index}")));
                 if exists {
@@ -614,7 +614,7 @@ impl Logic {
         if let Some((control, index)) = self.line_field(id)
             && let Some((show, _, _)) = self.line_control(control)
         {
-            return view::lines(&show(&self.params.raw_copy())).get(index).copied().unwrap_or("").to_string();
+            return view::lines(&show(&self.params.shown_state())).get(index).copied().unwrap_or("").to_string();
         }
         match self.text_control(id) {
             Some((show, _)) => show(&self.params.raw_copy()).0,
@@ -657,12 +657,14 @@ impl Logic {
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
-            self.view.raw = self.params.raw_copy();
+            self.view.raw = self.params.shown_state();
         }
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
             && let Ok(live) = self.shared.live.lock()
         {
             self.view.live.clone_from(&live);
+            drop(live);
+            self.view.live.raw = self.params.shown_state();
         }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
         if self.spec.display.is_some() {
@@ -1780,7 +1782,7 @@ mod tests {
                 sound.process(&mut a, &mut b);
                 sound.show(&mut live.values);
             }
-            l.hint = format!("{}: {}", spec.settings[0].name, l.vals.text(spec.settings[0].id));
+            l.hint = spec.settings.first().map_or(String::new(), |s| format!("{}: {}", s.name, l.vals.text(s.id)));
             save(&mut l, &spec.name[6..].to_ascii_lowercase().replace(' ', "_"), 1.0);
         }
     }

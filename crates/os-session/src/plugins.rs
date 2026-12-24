@@ -536,6 +536,15 @@ pub fn builtin_effects() -> Vec<Available> {
         Some(&lemon_small_fx::classic_vocoder::LINKED_PLUGIN),
         Some(&lemon_small_fx::xy_controller::LINKED_PLUGIN),
         Some(&lemon_small_fx::xyz_controller::LINKED_PLUGIN),
+        Some(&lemon_small_fx::clock::LINKED_PLUGIN),
+        Some(&lemon_small_fx::level_meter::LINKED_PLUGIN),
+        Some(&lemon_small_fx::spectrum::LINKED_PLUGIN),
+        Some(&lemon_small_fx::tuner::LINKED_PLUGIN),
+        Some(&lemon_small_fx::notebook::LINKED_PLUGIN),
+        Some(&lemon_small_fx::rich_notebook::LINKED_PLUGIN),
+        Some(&lemon_small_fx::web_notebook::LINKED_PLUGIN),
+        Some(&lemon_small_fx::visualizer::LINKED_PLUGIN),
+        Some(&lemon_small_fx::keyboard_lights::LINKED_PLUGIN),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter().zip(entries).zip(names).filter_map(|((lib, entry), name)| Some(linked(lib, entry?, name))).flatten().collect()
@@ -1428,7 +1437,7 @@ pub const LEMON_EQ: &str = "Lemon Parametric EQ";
 /// Lemon Studio's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`). A new Lemon Send is the exception: it is stored as Fruity Send (`new_slot`).
-pub const LINKED_EFFECTS: [&str; 60] = [
+pub const LINKED_EFFECTS: [&str; 69] = [
     "Lemon Limiter",
     "Lemon Reverb",
     "Lemon Delay",
@@ -1489,6 +1498,15 @@ pub const LINKED_EFFECTS: [&str; 60] = [
     lemon_small_fx::classic_vocoder::NAME,
     lemon_small_fx::xy_controller::NAME,
     lemon_small_fx::xyz_controller::NAME,
+    lemon_small_fx::clock::NAME,
+    lemon_small_fx::level_meter::NAME,
+    lemon_small_fx::spectrum::NAME,
+    lemon_small_fx::tuner::NAME,
+    lemon_small_fx::notebook::NAME,
+    lemon_small_fx::rich_notebook::NAME,
+    lemon_small_fx::web_notebook::NAME,
+    lemon_small_fx::visualizer::NAME,
+    lemon_small_fx::keyboard_lights::NAME,
 ];
 /// Lemon Studio's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.
@@ -1585,7 +1603,7 @@ pub fn same_uid(a: &str, b: &str) -> bool {
 /// (`App::sync_effects`, `App::store_builtin_states`; spec: plugins/lemon-small-effects.md "Opened projects' slots").
 /// Not Lemon Stereo Shaper: the difference output is the mixer slot's alone (spec: plugins/lemon-stereo-shaper.md §5),
 /// so the engine's own Stereo Shaper keeps playing those slots.
-pub const FL_RECREATIONS: [(&str, &str); 40] = [
+pub const FL_RECREATIONS: [(&str, &str); 47] = [
     ("Fruity Limiter", "Lemon Limiter"),
     ("Fruity Reeverb 2", "Lemon Reverb"),
     ("Fruity Delay 3", "Lemon Delay"),
@@ -1626,6 +1644,13 @@ pub const FL_RECREATIONS: [(&str, &str); 40] = [
     ("Fruity Flangus", lemon_small_fx::unison_flanger::NAME),
     ("Spreader", lemon_small_fx::stereo_spread::NAME),
     ("Fruity Vocoder", lemon_small_fx::classic_vocoder::NAME),
+    ("Fruity Big Clock", lemon_small_fx::clock::NAME),
+    ("Fruity Spectroman", lemon_small_fx::spectrum::NAME),
+    ("Tuner", lemon_small_fx::tuner::NAME),
+    ("Fruity NoteBook 2", lemon_small_fx::notebook::NAME),
+    ("Fruity NoteBook", lemon_small_fx::rich_notebook::NAME),
+    ("Fruity HTML NoteBook", lemon_small_fx::web_notebook::NAME),
+    ("Razer Chroma", lemon_small_fx::keyboard_lights::NAME),
 ];
 
 /// The plugin name a project file stores for Fruity Send (file-format identifier, kept for interop): slots with it are
@@ -1710,6 +1735,13 @@ pub fn recreation_state_from_fl(lemon: &str, fl: &[u8]) -> Option<Vec<u8>> {
         lemon_small_fx::unison_flanger::NAME => small(lemon_small_fx::unison_flanger::SPEC, fl),
         lemon_small_fx::stereo_spread::NAME => small(lemon_small_fx::stereo_spread::SPEC, fl),
         lemon_small_fx::classic_vocoder::NAME => small(lemon_small_fx::classic_vocoder::SPEC, fl),
+        lemon_small_fx::clock::NAME => small(lemon_small_fx::clock::SPEC, fl),
+        lemon_small_fx::spectrum::NAME => small(lemon_small_fx::spectrum::SPEC, fl),
+        lemon_small_fx::tuner::NAME => small(lemon_small_fx::tuner::SPEC, fl),
+        lemon_small_fx::notebook::NAME => small(lemon_small_fx::notebook::SPEC, fl),
+        lemon_small_fx::rich_notebook::NAME => small(lemon_small_fx::rich_notebook::SPEC, fl),
+        lemon_small_fx::web_notebook::NAME => small(lemon_small_fx::web_notebook::SPEC, fl),
+        lemon_small_fx::keyboard_lights::NAME => small(lemon_small_fx::keyboard_lights::SPEC, fl),
         #[cfg(feature = "stock-drop")]
         LEMON_DROP => lemon_drop::plugin_state_from_fl(fl),
         _ => lemon_signature_fx::effect(lemon)?.plugin_state(fl),
@@ -1754,6 +1786,13 @@ pub fn fl_from_recreation_state(lemon: &str, blob: &[u8]) -> Option<Vec<u8>> {
         lemon_small_fx::unison_flanger::NAME => small(lemon_small_fx::unison_flanger::SPEC, blob),
         lemon_small_fx::stereo_spread::NAME => small(lemon_small_fx::stereo_spread::SPEC, blob),
         lemon_small_fx::classic_vocoder::NAME => small(lemon_small_fx::classic_vocoder::SPEC, blob),
+        lemon_small_fx::clock::NAME => small(lemon_small_fx::clock::SPEC, blob),
+        lemon_small_fx::spectrum::NAME => small(lemon_small_fx::spectrum::SPEC, blob),
+        lemon_small_fx::tuner::NAME => small(lemon_small_fx::tuner::SPEC, blob),
+        lemon_small_fx::notebook::NAME => small(lemon_small_fx::notebook::SPEC, blob),
+        lemon_small_fx::rich_notebook::NAME => small(lemon_small_fx::rich_notebook::SPEC, blob),
+        lemon_small_fx::web_notebook::NAME => small(lemon_small_fx::web_notebook::SPEC, blob),
+        lemon_small_fx::keyboard_lights::NAME => small(lemon_small_fx::keyboard_lights::SPEC, blob),
         #[cfg(feature = "stock-drop")]
         LEMON_DROP => lemon_drop::fl_from_plugin_state(blob),
         _ => lemon_signature_fx::effect(lemon)?.slot_state(blob),

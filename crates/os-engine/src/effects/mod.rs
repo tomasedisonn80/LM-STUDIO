@@ -45,6 +45,7 @@ pub mod parametric_eq1;
 pub mod peak_ctrl;
 pub mod phaser;
 pub mod pitch_shifter;
+pub mod pitch;
 pub mod planar;
 pub mod master_compressor;
 pub mod reverb;

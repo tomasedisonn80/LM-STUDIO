@@ -82,6 +82,12 @@ impl FxParams {
         self.raw.read().map(|b| b.clone()).unwrap_or_else(|_| default_state(self.spec))
     }
 
+    /// The saved state with the settings as the editor shows them, its own unconfirmed edits included.
+    pub fn shown_state(&self) -> Vec<u8> {
+        let vals: Vec<i32> = (0..self.p.len()).map(|k| self.v(k)).collect();
+        to_fl(self.spec, &vals, &self.raw_copy())
+    }
+
     /// The original's saved state of the current settings.
     pub fn fl_state(&self) -> Vec<u8> {
         let vals: Vec<i32> = self.p.iter().map(|p| p.value()).collect();
