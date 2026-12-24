@@ -43,6 +43,8 @@ pub const BANK: usize = 15;
 pub const PARAMS: usize = 16;
 
 pub const VERSION: i32 = 1;
+/// The frames the linear-phase split looks at together.
+const SIZE: usize = 2048;
 
 pub const KNOBS: [Knob; PARAMS] = [
     choice("filter", "Filter type", "FILTER", &["Gentle", "Steep", "Linear phase"], 1),
@@ -254,7 +256,7 @@ impl MultibandDelay {
             hp: Default::default(),
             hp_at: SvfAt::default(),
             level: Pole::default(),
-            dry_lines: std::array::from_fn(|_| Line::new(Masks::LATE + 2)),
+            dry_lines: std::array::from_fn(|_| Line::new(SIZE + 2)),
             wet: g,
             dry: g,
         };
@@ -274,7 +276,7 @@ impl MultibandDelay {
         let k = if v[FILTER] > 0.5 { std::f32::consts::SQRT_2 } else { 2.0 };
         self.at = std::array::from_fn(|b| SvfAt::new(edge(b), k, self.rate));
         if self.linear() && self.masks.is_none() {
-            let mut m = Box::new(Masks::new(BANDS));
+            let mut m = Box::new(Masks::new(BANDS, SIZE));
             // A crossover a tenth of a band wide at either side.
             let below = |k: usize, hz: f32| ((edge(k) / hz.max(1.0)).log2() / 0.125 + 0.5).clamp(0.0, 1.0);
             m.shape(self.rate, |b, hz| {
@@ -322,7 +324,7 @@ impl Planar for MultibandDelay {
         self.set_sample_rate(self.rate as u32);
     }
     fn latency(&self) -> usize {
-        if self.linear() { Masks::LATE } else { 0 }
+        if self.linear() { SIZE } else { 0 }
     }
     fn hold(&self) -> f32 {
         let turns = |f: f32| 1.0 + if f > 0.001 { 6.9 / -f.min(0.995).ln() } else { 0.0 };

@@ -8,9 +8,11 @@
 
 pub mod analog_phaser;
 pub mod balance;
+pub mod band_splitter;
 pub mod bass_harmonics;
 pub mod blood_overdrive;
 pub mod chorus;
+pub mod classic_vocoder;
 pub mod compressor;
 pub mod control_surface;
 pub mod convolve;
@@ -49,6 +51,7 @@ pub mod reverb;
 pub mod send;
 pub mod soft_clipper;
 pub mod soundgoodizer;
+pub mod spectrum;
 pub mod squeeze;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
@@ -61,6 +64,7 @@ pub mod vocoder;
 pub mod voice;
 pub mod voice_tuner;
 pub mod wave_shaper;
+pub mod xy_controller;
 
 /// An insert effect processing interleaved stereo in place.
 pub trait Effect: Send {

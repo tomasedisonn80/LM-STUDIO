@@ -19,6 +19,10 @@ sound: the controls and what they do are the manual's, and the curves and times 
 | Lemon Analog Phaser | Vintage Phaser | Yes | **Engine**, **Drive** and **Inv FB** are not read from FL projects. |
 | Lemon Unison Flanger | Fruity Flangus | Yes | |
 | Lemon Stereo Spread | Spreader | Yes | The light theme. |
+| Lemon Band Splitter | Frequency Splitter | No | Linking the two frequencies; the display's options. |
+| Lemon Classic Vocoder | Fruity Vocoder | Yes | |
+| Lemon XY Controller | Fruity X-Y Controller | No | Joysticks. |
+| Lemon XYZ Controller | Fruity X-Y-Z Controller | No | Input mapping, relative mode, pinching for Z. |
 | Lemon Turntable | Fruity Scratcher | No | Timecode vinyl and CDs. |
 
 "No" means that no public source gives the layout FL saves the effect in. Such a slot keeps its bytes when a project is
@@ -34,3 +38,8 @@ opened and saved, and passes the sound through.
 - **Lemon Delay Bank** scales every bank's feedback by **FB**. Whether FL Studio's global feedback does the same is a guess.
 - **Lemon Multiband Delay**: click a square over a band to turn it off (its sound goes by undelayed), again to lock its
   value, and again to turn it back on. Draw banks **1** and **8**, press **Interpolate 1 to 8**, then automate **Morph**.
+- **Lemon Band Splitter** has three extra outputs, Low, Mid and High. Its main output carries the bands too: mute them
+  there to hear only what the outputs feed.
+- **Lemon Classic Vocoder** takes the voice from the left side and the synth from the right. Pan them there, or press
+  **Swap L and R**.
+- **Lemon XY** and **XYZ Controller**: link a control to the controller's *X*, *Y* or *Z*, then drag in the field.

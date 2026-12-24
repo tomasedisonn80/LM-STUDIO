@@ -709,6 +709,25 @@ pub fn scope(c: &mut Canvas, r: Rect, live: &crate::live::Live, which: usize) {
     }
 }
 
+/// The spectrum of the last frames of a signal from 20 Hz to 20 kHz, filled from the bottom, which is `floor` dB.
+pub fn spectrum(c: &mut Canvas, r: Rect, live: &crate::live::Live, which: usize, floor: f32, col: Color) {
+    use os_engine::effects::spectrum::{between, levels};
+    let x: Vec<f32> = live.last(which, 4096).map(|f| 0.5 * (f[0] + f[1])).collect();
+    if x.is_empty() || live.rate <= 0.0 {
+        return;
+    }
+    let l = levels(&x);
+    let cols = (r.w - 12.0) as usize;
+    let hz = |i: usize| 20.0 * 1000f32.powf(i as f32 / cols as f32);
+    for i in 0..cols {
+        let level = 20.0 * between(&l, live.rate, hz(i), hz(i + 1)).max(1e-7).log10();
+        let h = (1.0 - level / floor).clamp(0.0, 1.0) * (r.h - 8.0);
+        if h > 0.5 {
+            c.fill_rect(Rect::new(r.x + 6.0 + i as f32, r.bottom() - 4.0 - h, 1.0, h), col);
+        }
+    }
+}
+
 /// Horizontal meters, one under the other: the name, how full it is (0 to 1) and the number at the end.
 pub fn meters(c: &mut Canvas, r: Rect, rows: &[(&str, f32, String)]) {
     let lh = c.line_height(LABEL);

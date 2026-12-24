@@ -22,8 +22,10 @@
 pub mod analog_phaser;
 pub mod auto_pan;
 pub mod balance;
+pub mod band_splitter;
 pub mod bass_harmonics;
 pub mod chorus;
+pub mod classic_vocoder;
 pub mod compressor;
 pub mod convolver;
 pub mod delay_bank;
@@ -72,6 +74,8 @@ pub mod vocal_harmony;
 mod vocal_harmony_dsp;
 pub mod voice_tuner;
 pub mod wave_shaper;
+pub mod xy_controller;
+pub mod xyz_controller;
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
@@ -597,7 +601,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 41] = [
+    pub const SPECS: [&Spec; 45] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -639,6 +643,10 @@ pub(crate) mod tests {
         analog_phaser::SPEC,
         unison_flanger::SPEC,
         stereo_spread::SPEC,
+        band_splitter::SPEC,
+        classic_vocoder::SPEC,
+        xy_controller::SPEC,
+        xyz_controller::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -703,6 +711,10 @@ pub(crate) mod tests {
             <analog_phaser::LemonAnalogPhaser as ClapPlugin>::CLAP_ID,
             <unison_flanger::LemonUnisonFlanger as ClapPlugin>::CLAP_ID,
             <stereo_spread::LemonStereoSpread as ClapPlugin>::CLAP_ID,
+            <band_splitter::LemonBandSplitter as ClapPlugin>::CLAP_ID,
+            <classic_vocoder::LemonClassicVocoder as ClapPlugin>::CLAP_ID,
+            <xy_controller::LemonXyController as ClapPlugin>::CLAP_ID,
+            <xyz_controller::LemonXyzController as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -743,6 +755,10 @@ pub(crate) mod tests {
             <analog_phaser::LemonAnalogPhaser as Vst3Plugin>::VST3_CLASS_ID,
             <unison_flanger::LemonUnisonFlanger as Vst3Plugin>::VST3_CLASS_ID,
             <stereo_spread::LemonStereoSpread as Vst3Plugin>::VST3_CLASS_ID,
+            <band_splitter::LemonBandSplitter as Vst3Plugin>::VST3_CLASS_ID,
+            <classic_vocoder::LemonClassicVocoder as Vst3Plugin>::VST3_CLASS_ID,
+            <xy_controller::LemonXyController as Vst3Plugin>::VST3_CLASS_ID,
+            <xyz_controller::LemonXyzController as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

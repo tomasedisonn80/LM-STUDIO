@@ -530,6 +530,10 @@ pub fn builtin_effects() -> Vec<Available> {
         Some(&lemon_small_fx::analog_phaser::LINKED_PLUGIN),
         Some(&lemon_small_fx::unison_flanger::LINKED_PLUGIN),
         Some(&lemon_small_fx::stereo_spread::LINKED_PLUGIN),
+        Some(&lemon_small_fx::band_splitter::LINKED_PLUGIN),
+        Some(&lemon_small_fx::classic_vocoder::LINKED_PLUGIN),
+        Some(&lemon_small_fx::xy_controller::LINKED_PLUGIN),
+        Some(&lemon_small_fx::xyz_controller::LINKED_PLUGIN),
     ];
     let names = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS);
     LIBS.iter().zip(entries).zip(names).filter_map(|((lib, entry), name)| Some(linked(lib, entry?, name))).flatten().collect()
@@ -1422,7 +1426,7 @@ pub const LEMON_EQ: &str = "Lemon Parametric EQ";
 /// Lemon Studio's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`). A new Lemon Send is the exception: it is stored as Fruity Send (`new_slot`).
-pub const LINKED_EFFECTS: [&str; 56] = [
+pub const LINKED_EFFECTS: [&str; 60] = [
     "Lemon Limiter",
     "Lemon Reverb",
     "Lemon Delay",
@@ -1479,6 +1483,10 @@ pub const LINKED_EFFECTS: [&str; 56] = [
     lemon_small_fx::analog_phaser::NAME,
     lemon_small_fx::unison_flanger::NAME,
     lemon_small_fx::stereo_spread::NAME,
+    lemon_small_fx::band_splitter::NAME,
+    lemon_small_fx::classic_vocoder::NAME,
+    lemon_small_fx::xy_controller::NAME,
+    lemon_small_fx::xyz_controller::NAME,
 ];
 /// Lemon Studio's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
 /// state (`new_slot`, `store_builtin_states`), so they are never saved wrapped.
@@ -1575,7 +1583,7 @@ pub fn same_uid(a: &str, b: &str) -> bool {
 /// (`App::sync_effects`, `App::store_builtin_states`; spec: plugins/lemon-small-effects.md "Opened projects' slots").
 /// Not Lemon Stereo Shaper: the difference output is the mixer slot's alone (spec: plugins/lemon-stereo-shaper.md §5),
 /// so the engine's own Stereo Shaper keeps playing those slots.
-pub const FL_RECREATIONS: [(&str, &str); 39] = [
+pub const FL_RECREATIONS: [(&str, &str); 40] = [
     ("Fruity Limiter", "Lemon Limiter"),
     ("Fruity Reeverb 2", "Lemon Reverb"),
     ("Fruity Delay 3", "Lemon Delay"),
@@ -1615,6 +1623,7 @@ pub const FL_RECREATIONS: [(&str, &str); 39] = [
     ("Vintage Phaser", lemon_small_fx::analog_phaser::NAME),
     ("Fruity Flangus", lemon_small_fx::unison_flanger::NAME),
     ("Spreader", lemon_small_fx::stereo_spread::NAME),
+    ("Fruity Vocoder", lemon_small_fx::classic_vocoder::NAME),
 ];
 
 /// The plugin name a project file stores for Fruity Send (file-format identifier, kept for interop): slots with it are
@@ -1698,6 +1707,7 @@ pub fn recreation_state_from_fl(lemon: &str, fl: &[u8]) -> Option<Vec<u8>> {
         lemon_small_fx::analog_phaser::NAME => small(lemon_small_fx::analog_phaser::SPEC, fl),
         lemon_small_fx::unison_flanger::NAME => small(lemon_small_fx::unison_flanger::SPEC, fl),
         lemon_small_fx::stereo_spread::NAME => small(lemon_small_fx::stereo_spread::SPEC, fl),
+        lemon_small_fx::classic_vocoder::NAME => small(lemon_small_fx::classic_vocoder::SPEC, fl),
         #[cfg(feature = "stock-drop")]
         LEMON_DROP => lemon_drop::plugin_state_from_fl(fl),
         _ => lemon_signature_fx::effect(lemon)?.plugin_state(fl),
@@ -1741,6 +1751,7 @@ pub fn fl_from_recreation_state(lemon: &str, blob: &[u8]) -> Option<Vec<u8>> {
         lemon_small_fx::analog_phaser::NAME => small(lemon_small_fx::analog_phaser::SPEC, blob),
         lemon_small_fx::unison_flanger::NAME => small(lemon_small_fx::unison_flanger::SPEC, blob),
         lemon_small_fx::stereo_spread::NAME => small(lemon_small_fx::stereo_spread::SPEC, blob),
+        lemon_small_fx::classic_vocoder::NAME => small(lemon_small_fx::classic_vocoder::SPEC, blob),
         #[cfg(feature = "stock-drop")]
         LEMON_DROP => lemon_drop::fl_from_plugin_state(blob),
         _ => lemon_signature_fx::effect(lemon)?.slot_state(blob),

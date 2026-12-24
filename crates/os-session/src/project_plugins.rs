@@ -904,6 +904,10 @@ mod tests {
             true, // Lemon Analog Phaser
             true, // Lemon Unison Flanger
             true, // Lemon Stereo Spread
+            true, // Lemon Band Splitter
+            true, // Lemon Classic Vocoder
+            true, // Lemon XY Controller
+            true, // Lemon XYZ Controller
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

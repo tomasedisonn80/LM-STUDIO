@@ -57,6 +57,8 @@ pub fn controller_outputs(plugin: &SlotPlugin) -> &'static [&'static str] {
         crate::plugins::LEMON_PEAK_CONTROLLER => &["Peak + LFO", "Peak", "LFO"],
         crate::plugins::LEMON_FORMULA_CONTROLLER => &["Formula"],
         lemon_small_fx::transient_splitter::NAME => &["Transient envelope"],
+        lemon_small_fx::xy_controller::NAME => &["X", "Y"],
+        lemon_small_fx::xyz_controller::NAME => &["X", "Y", "Z"],
         _ => &[],
     }
 }
