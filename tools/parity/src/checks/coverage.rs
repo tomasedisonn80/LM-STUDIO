@@ -117,7 +117,7 @@ pub fn checks() -> Vec<Check> {
         },
     ));
     checks.push(exists("flp.slot-25", "FLP compatibility", "mixer.htm", "an effect in slot 25 survives saving and opening", |_| {
-        let mut project = song(vec![], vec![], 4);
+        let mut project = song(vec![channel(0, ChannelKind::Sampler, None)], vec![], 4);
         let Some(slot) = project.mixer[1].slots.get_mut(24) else {
             return Ok(Outcome { pass: false, measured: "no slot 25".into() });
         };

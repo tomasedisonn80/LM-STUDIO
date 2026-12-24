@@ -94,11 +94,9 @@ visual.fruity-big-clock # no counterpart
 visual.fruity-db-meter # no counterpart
 visual.spectroman # no counterpart
 midi.functions # 22 of 376
-mixer.slots # 10 slots
 export.m4a # exports wav, flac, mp3, ogg
 hosting.au # hosts Clap, Vst3, Vst2, Native
 sounds.samples # 0 audio files in the repository
-flp.slot-25 # no slot 25
 levels.pan-triangular # -120.00 dB left, 3.01 dB right
 sequencer.eighth-meter # 0.000, 0.500, 1.000 s
 sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms
