@@ -1155,6 +1155,7 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         let lw = ui.c.text_width(lf, label);
         ui.c.text(lf, r.x + 12.5 - lw / 2.0, r.y + 43.0, ink, label);
         let (text, any) = mx::input_label(&s.session, n);
+        let text = choice_text(text);
         let combo = Rect::new(r.x + 27.0, r.y + 28.0, 159.0, 23.0);
         if any {
             let hov = ui.hit(combo, Action::Mix(MHit::Input), "Audio input source");
@@ -1350,13 +1351,13 @@ fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     os_ui::kit::combo(ui.c, ui.t, out, &choice_text(mx::output_label(&s.session, n)), Font::new(17), os_ui::kit::State::hover(hov));
 }
 
-/// An input combo with nothing to choose (no device inputs): drawn greyed out with `text`, its hit only says so.
 /// An input or output combo's text (`mx::choice_label`): "(none)" and "(not available)" in the interface's language, a
 /// device's channel names as they are.
 fn choice_text(text: String) -> String {
     if matches!(text.as_str(), "(none)" | "(not available)") { os_lang::owned(&text) } else { text }
 }
 
+/// An input combo with nothing to choose (no device inputs): drawn greyed out with `text`, its hit only says so.
 fn off_combo(ui: &mut Ui, r: Rect, name: &'static str, text: &str, bg: Color) {
     ui.off(r, name);
     let st = os_ui::kit::State::NORMAL.with_disabled(true);

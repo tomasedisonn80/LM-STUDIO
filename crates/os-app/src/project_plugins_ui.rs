@@ -280,9 +280,6 @@ mod tests {
                 continue;
             }
             // One setting away from its default.
-            let p = a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass).unwrap();
-            // The far side of the range, so a switch moves too.
-            let n = if p.default < (p.min + p.max) / 2.0 { 0.8 } else { 0.2 };
             let Some(p) = a.state.session.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass) else {
                 assert_eq!(*name, "Lemon Web Notebook", "no settings");
                 set.push((u32::MAX, 0.0));

@@ -424,7 +424,7 @@ fn lights(c: &mut Canvas, r: Rect, v: &[i32], live: &Live) {
         }
     }
     let text = if x[COLS + 4] > 0.0 { "Connected to Razer Synapse" } else { "Razer Synapse not found: a preview only" };
-    c.text(Font::new(10), r.x + 9.0, r.bottom() - 20.0, os_ui::kit::lemon::plug::DIM, text);
+    c.text(Font::new(10), r.x + 9.0, r.bottom() - 20.0, os_ui::kit::lemon::plug::DIM, os_ui::lang::t(text));
 }
 
 #[cfg(test)]

@@ -13890,3 +13890,96 @@ msgstr "avec hauteur"
 
 msgid "{} points"
 msgstr "{} points"
+
+msgid "Set dynamic wallpaper / HTML document"
+msgstr "Définir un fond dynamique / document HTML"
+
+msgid "Document"
+msgstr "Document"
+
+msgid "Its own sound plays. Click to choose a file, or drop one here"
+msgstr "Son propre son est joué. Cliquez pour choisir un fichier, ou déposez-en un ici"
+
+msgid "Click to choose another file, or drop one here"
+msgstr "Cliquez pour choisir un autre fichier, ou déposez-en un ici"
+
+msgid "This file is not there"
+msgstr "Ce fichier est introuvable"
+
+msgid "Its own picture plays. Click to choose a PNG, JPEG or BMP file, or drop one here"
+msgstr "Sa propre image est jouée. Cliquez pour choisir un fichier PNG, JPEG ou BMP, ou déposez-en un ici"
+
+msgid "Click to choose another picture, or drop one here"
+msgstr "Cliquez pour choisir une autre image, ou déposez-en une ici"
+
+msgid "A preset's number, 1 to 4294967296. Click to type or paste one"
+msgstr "Numéro de préréglage, de 1 à 4294967296. Cliquez pour en saisir ou coller un"
+
+msgid "Not a number from 1 to 4294967296: preset 1 plays"
+msgstr "Pas un nombre de 1 à 4294967296 : le préréglage 1 est joué"
+
+msgid "The preset before this one"
+msgstr "Le préréglage précédent"
+
+msgid "The preset after this one"
+msgstr "Le préréglage suivant"
+
+msgid "Any preset"
+msgstr "N'importe quel préréglage"
+
+msgid "The page before"
+msgstr "La page précédente"
+
+msgid "The next page"
+msgstr "La page suivante"
+
+msgid "Page"
+msgstr "Page"
+
+msgid "Open the page in the web browser"
+msgstr "Ouvrir la page dans le navigateur web"
+
+msgid "Click to choose an HTML file, right-click to type an address"
+msgstr "Cliquez pour choisir un fichier HTML, clic droit pour saisir une adresse"
+
+msgid "A web page"
+msgstr "Une page web"
+
+msgid "A file on this computer"
+msgstr "Un fichier sur cet ordinateur"
+
+msgid "No HTML file there"
+msgstr "Aucun fichier HTML à cet endroit"
+
+msgid "No page"
+msgstr "Aucune page"
+
+msgid "Press OPEN to see this page in the web browser."
+msgstr "Appuyez sur OPEN pour voir cette page dans le navigateur web."
+
+msgid "The file does not open: {}"
+msgstr "Le fichier ne s'ouvre pas : {}"
+
+msgid "Forget the held peaks"
+msgstr "Oublier les crêtes maintenues"
+
+msgid "The text on the picture; %time is the song's time"
+msgstr "Le texte sur l'image ; %time est le temps du morceau"
+
+msgid "Lights that follow the song"
+msgstr "Des lumières qui suivent le morceau"
+
+msgid "Connected to Razer Synapse"
+msgstr "Connecté à Razer Synapse"
+
+msgid "Razer Synapse not found: a preview only"
+msgstr "Razer Synapse introuvable : aperçu seulement"
+
+msgid "Say it all"
+msgstr "Tout dire"
+
+msgid "A word each"
+msgstr "Un mot à la fois"
+
+msgid "Words a minute"
+msgstr "Mots par minute"

@@ -13890,3 +13890,96 @@ msgstr "带音高"
 
 msgid "{} points"
 msgstr "{} 个点"
+
+msgid "Set dynamic wallpaper / HTML document"
+msgstr "设置动态壁纸 / HTML 文档"
+
+msgid "Document"
+msgstr "文档"
+
+msgid "Its own sound plays. Click to choose a file, or drop one here"
+msgstr "正在播放自带声音。点击选择文件，或拖放到此处"
+
+msgid "Click to choose another file, or drop one here"
+msgstr "点击选择其他文件，或拖放到此处"
+
+msgid "This file is not there"
+msgstr "此文件不存在"
+
+msgid "Its own picture plays. Click to choose a PNG, JPEG or BMP file, or drop one here"
+msgstr "正在播放自带图片。点击选择 PNG、JPEG 或 BMP 文件，或拖放到此处"
+
+msgid "Click to choose another picture, or drop one here"
+msgstr "点击选择其他图片，或拖放到此处"
+
+msgid "A preset's number, 1 to 4294967296. Click to type or paste one"
+msgstr "预设编号，1 到 4294967296。点击输入或粘贴"
+
+msgid "Not a number from 1 to 4294967296: preset 1 plays"
+msgstr "不是 1 到 4294967296 之间的数字：播放预设 1"
+
+msgid "The preset before this one"
+msgstr "上一个预设"
+
+msgid "The preset after this one"
+msgstr "下一个预设"
+
+msgid "Any preset"
+msgstr "任意预设"
+
+msgid "The page before"
+msgstr "上一页"
+
+msgid "The next page"
+msgstr "下一页"
+
+msgid "Page"
+msgstr "页"
+
+msgid "Open the page in the web browser"
+msgstr "在网页浏览器中打开此页"
+
+msgid "Click to choose an HTML file, right-click to type an address"
+msgstr "点击选择 HTML 文件，右键点击输入地址"
+
+msgid "A web page"
+msgstr "网页"
+
+msgid "A file on this computer"
+msgstr "此电脑上的文件"
+
+msgid "No HTML file there"
+msgstr "该处没有 HTML 文件"
+
+msgid "No page"
+msgstr "没有页面"
+
+msgid "Press OPEN to see this page in the web browser."
+msgstr "按 OPEN 在网页浏览器中查看此页。"
+
+msgid "The file does not open: {}"
+msgstr "文件无法打开：{}"
+
+msgid "Forget the held peaks"
+msgstr "清除保持的峰值"
+
+msgid "The text on the picture; %time is the song's time"
+msgstr "画面上的文字；%time 为歌曲时间"
+
+msgid "Lights that follow the song"
+msgstr "跟随歌曲的灯光"
+
+msgid "Connected to Razer Synapse"
+msgstr "已连接到 Razer Synapse"
+
+msgid "Razer Synapse not found: a preview only"
+msgstr "未找到 Razer Synapse：仅预览"
+
+msgid "Say it all"
+msgstr "全部朗读"
+
+msgid "A word each"
+msgstr "逐词朗读"
+
+msgid "Words a minute"
+msgstr "每分钟词数"

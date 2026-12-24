@@ -101,7 +101,7 @@ fn text_of(raw: &[u8]) -> String {
         return String::new();
     }
     if is_web(&a) {
-        return "Press OPEN to see this page in the web browser.".into();
+        return os_ui::lang::owned("Press OPEN to see this page in the web browser.");
     }
     if !is_page(&a) {
         return String::new();
@@ -110,7 +110,7 @@ fn text_of(raw: &[u8]) -> String {
     let mut b = Vec::new();
     match std::fs::File::open(file(&a)).and_then(|f| f.take(MOST).read_to_end(&mut b)) {
         Ok(_) => wrapped(&plain(&String::from_utf8_lossy(&b)), 84),
-        Err(e) => format!("The file does not open: {e}"),
+        Err(e) => os_ui::lang::tr!("The file does not open: {}", e),
     }
 }
 
