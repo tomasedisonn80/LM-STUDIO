@@ -1,0 +1,338 @@
+// Copyright (C) 2026 OpenAI
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! Lemon Studio's everyday instruments: the kick, bass, keys, synthesizers, drum synthesizer and samplers a project
+//! reaches for first. Each is a table of settings ([`def`]) over a sound ([`voices::Sound`]); the plugin, its voices,
+//! its saved state ([`state`]) and its editor (`lemon-small-fx`'s) are shared.
+//!
+//! They stand in for FL Studio's everyday instruments when a project file holds one. What is known about each of those
+//! comes from its public manual page and, for the saved state, from open source readers of the format; each module says
+//! what it follows and what is Lemon Studio's own choice. See `docs/plugins/everyday-instruments.md`.
+#![allow(semicolon_in_expressions_from_non_local_macros)]
+
+pub mod analog;
+pub mod bass;
+pub mod def;
+pub mod keys;
+pub mod kick;
+pub mod parts;
+pub mod state;
+#[cfg(test)]
+mod tests;
+pub mod voices;
+
+use std::marker::PhantomData;
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use lemon_small_fx::params::{self, FxParams};
+use lemon_small_fx::Spec;
+use nih_plug::prelude::*;
+use os_plugkit::levels::Levels;
+use os_plugkit::linked::LinkedPlugin;
+
+use def::Def;
+use voices::{Sound, Voices};
+
+/// What makes a plugin of an instrument.
+pub trait Instrument: 'static + Send + Sync + Sized {
+    type Sound: Sound;
+    const NAME: &'static str;
+    const CLAP_ID: &'static str;
+    const ABOUT: &'static str;
+    const CLASS_ID: [u8; 16];
+    const FEATURES: &'static [ClapFeature];
+    /// The plugin names a project file has for it.
+    const FILE_NAMES: &'static [&'static str];
+    /// Whether the layout of the file's state is public: then [`Self::read`] and [`Self::write`] convert it.
+    const LAYOUT_KNOWN: bool = false;
+
+    fn defs() -> &'static [Def];
+    fn spec() -> &'static Spec;
+
+    /// Reads the settings the file's state holds into `v`, which starts on the defaults.
+    fn read(_own: &[u8], _v: &mut [i32]) {}
+    /// The file's state of a new instance.
+    fn fl_blank() -> Vec<u8> {
+        Vec::new()
+    }
+    /// Writes setting `k` into the file's state.
+    fn write(_own: &mut Vec<u8>, _k: usize, _v: i32) {}
+    /// Settings, and the text, that suit the words found in a state with no public layout.
+    fn guess(_words: &[String], _v: &mut [i32], _text: &mut String) {}
+}
+
+/// What the audio thread, the loader and the editor share.
+struct Shared<I: Instrument> {
+    /// A bank loaded for the audio thread; after it is taken, the one it replaced (dropped by the next loader).
+    bank: Mutex<Option<Arc<<I::Sound as Sound>::Bank>>>,
+    fresh: AtomicBool,
+}
+
+pub struct Player<I: Instrument> {
+    params: Arc<FxParams>,
+    shared: Arc<Shared<I>>,
+    editor: Arc<lemon_small_fx::Shared>,
+    voices: Option<Voices<I>>,
+    raw: Vec<u8>,
+    raw_seen: u64,
+    /// The text the bank was asked for.
+    text: String,
+    /// Frames of the effects' ringing left.
+    ringing: u64,
+    kind: PhantomData<I>,
+}
+
+/// Loads the bank a text names, off the audio thread.
+pub struct Load(String);
+
+impl<I: Instrument> Default for Player<I> {
+    fn default() -> Self {
+        Player {
+            params: Arc::new(FxParams::new(I::spec())),
+            shared: Arc::new(Shared { bank: Mutex::new(None), fresh: AtomicBool::new(false) }),
+            editor: Arc::default(),
+            voices: None,
+            raw: state::blank::<I>(),
+            raw_seen: u64::MAX,
+            text: String::new(),
+            ringing: 0,
+            kind: PhantomData,
+        }
+    }
+}
+
+impl<I: Instrument> Player<I> {
+    /// The saved state's copy (never waits: keeps the last one while the editor writes); whether it is a new one.
+    fn read_raw(&mut self) -> bool {
+        let v = self.params.raw_version.load(Ordering::Acquire);
+        if v == self.raw_seen {
+            return false;
+        }
+        let Ok(b) = self.params.raw.try_read() else { return false };
+        self.raw.clone_from(&b);
+        self.raw_seen = v;
+        true
+    }
+
+    fn take_bank(&mut self) {
+        if !self.shared.fresh.load(Ordering::Acquire) {
+            return;
+        }
+        if let (Some(voices), Ok(mut bank)) = (&mut self.voices, self.shared.bank.try_lock()) {
+            // Voices of the old samples stop with them.
+            voices.all_off();
+            let new = bank.take();
+            *bank = voices.sound.take(new);
+            self.shared.fresh.store(false, Ordering::Release);
+        }
+    }
+}
+
+impl<I: Instrument> Plugin for Player<I> {
+    const NAME: &'static str = I::NAME;
+    const VENDOR: &'static str = "Lemon Studio";
+    const URL: &'static str = "";
+    const EMAIL: &'static str = "";
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
+    const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
+    const SAMPLE_ACCURATE_AUTOMATION: bool = false;
+
+    type SysExMessage = Levels;
+    type BackgroundTask = Load;
+
+    fn params(&self) -> Arc<dyn Params> {
+        self.params.clone()
+    }
+
+    fn task_executor(&mut self) -> TaskExecutor<Self> {
+        let shared = self.shared.clone();
+        Box::new(move |Load(text)| {
+            let bank = I::Sound::load(&text).map(Arc::new);
+            if let Ok(mut b) = shared.bank.lock() {
+                *b = bank;
+                shared.fresh.store(true, Ordering::Release);
+            }
+        })
+    }
+
+    #[cfg(feature = "editor")]
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        Some(Box::new(lemon_small_fx::editor::FxEditor::new(I::spec(), self.params.clone(), self.editor.clone())))
+    }
+
+    fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
+        self.editor.rate.store(config.sample_rate.round() as u32, Ordering::Relaxed);
+        self.raw_seen = u64::MAX;
+        self.read_raw();
+        let mut voices = Voices::<I>::new(config.sample_rate);
+        self.text = state::text(&self.raw, I::defs().len()).to_string();
+        // A restored state's samples are loaded here, where waiting is allowed.
+        voices.sound.take(I::Sound::load(&self.text).map(Arc::new));
+        self.voices = Some(voices);
+        true
+    }
+
+    fn reset(&mut self) {
+        if let Some(v) = &mut self.voices {
+            v.reset();
+        }
+        self.ringing = 0;
+    }
+
+    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+        if self.read_raw() && state::text(&self.raw, I::defs().len()) != self.text {
+            self.text = state::text(&self.raw, I::defs().len()).to_string();
+            ctx.execute_background(Load(self.text.clone()));
+        }
+        self.take_bank();
+        let settings = self.params.settings(&self.raw);
+        let v = &settings[..I::defs().len()];
+        let Some(voices) = &mut self.voices else { return ProcessStatus::Normal };
+        voices.tempo = ctx.transport().tempo.unwrap_or(140.0).max(1.0) as f32;
+        let len = buffer.samples();
+        let out = buffer.as_slice();
+        for ch in out.iter_mut() {
+            ch.fill(0.0);
+        }
+        if out.len() < 2 {
+            return ProcessStatus::Normal;
+        }
+        let (left, right) = out.split_at_mut(1);
+        let mut at = 0;
+        while let Some(ev) = ctx.next_event() {
+            let t = (ev.timing() as usize).min(len);
+            if t > at {
+                voices.render(&mut left[0][at..t], &mut right[0][at..t], v);
+                at = t;
+            }
+            match ev {
+                NoteEvent::NoteOn { note, velocity, voice_id, .. } => voices.note_on(note, velocity, voice_id, v),
+                NoteEvent::NoteOff { note, voice_id, .. } => voices.note_off(note, voice_id, v),
+                NoteEvent::Choke { note, .. } => voices.choke(note),
+                NoteEvent::PolyTuning { note, voice_id, tuning, .. } => voices.tune(note, voice_id, tuning),
+                NoteEvent::PolyPan { note, voice_id, pan, .. } => voices.pan(note, voice_id, pan),
+                // ±2 semitones, as Lemon Sampler.
+                NoteEvent::MidiPitchBend { value, .. } => voices.bend = (value * 2.0 - 1.0) * 2.0,
+                NoteEvent::MidiCC { cc: 120 | 123, .. } => voices.all_off(),
+                _ => {}
+            }
+        }
+        if at < len {
+            voices.render(&mut left[0][at..len], &mut right[0][at..len], v);
+        }
+        let last = (len as u32).saturating_sub(1);
+        for (note, voice_id) in voices.take_ended() {
+            ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
+        }
+        if voices.has_voices() {
+            self.ringing = (voices.tail(v) * ctx.transport().sample_rate) as u64;
+            return ProcessStatus::KeepAlive;
+        }
+        self.ringing = self.ringing.saturating_sub(len as u64);
+        if self.ringing > 0 { ProcessStatus::KeepAlive } else { ProcessStatus::Normal }
+    }
+}
+
+impl<I: Instrument> ClapPlugin for Player<I> {
+    const CLAP_ID: &'static str = I::CLAP_ID;
+    const CLAP_DESCRIPTION: Option<&'static str> = Some(I::ABOUT);
+    const CLAP_MANUAL_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_FEATURES: &'static [ClapFeature] = I::FEATURES;
+}
+
+impl<I: Instrument> Vst3Plugin for Player<I> {
+    const VST3_CLASS_ID: [u8; 16] = I::CLASS_ID;
+    const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Synth];
+}
+
+/// The parts of an [`Instrument`] every one writes the same way, and its place among the built-in plugins.
+macro_rules! instrument {
+    ($kind:ident, $sound:ty, $page:ident, $defs:expr, $id:literal, $class:literal, [$($feature:ident),*], $files:expr $(, $item:item)*) => {
+        pub struct $kind;
+
+        impl crate::Instrument for $kind {
+            type Sound = $sound;
+            const NAME: &'static str = $page.name;
+            const CLAP_ID: &'static str = concat!("org.lemonstudio.", $id);
+            const ABOUT: &'static str = $page.about;
+            const CLASS_ID: [u8; 16] = *$class;
+            const FEATURES: &'static [nih_plug::prelude::ClapFeature] =
+                &[nih_plug::prelude::ClapFeature::Instrument, $(nih_plug::prelude::ClapFeature::$feature,)* nih_plug::prelude::ClapFeature::Stereo];
+            const FILE_NAMES: &'static [&'static str] = $files;
+            fn defs() -> &'static [crate::def::Def] {
+                static TABLE_OF: std::sync::LazyLock<Vec<crate::def::Def>> = std::sync::LazyLock::new(|| Vec::from($defs));
+                &TABLE_OF
+            }
+            fn spec() -> &'static lemon_small_fx::Spec {
+                static SPEC_OF: std::sync::LazyLock<lemon_small_fx::Spec> = std::sync::LazyLock::new(|| {
+                    crate::def::spec(
+                        &$page,
+                        <$kind as crate::Instrument>::defs(),
+                        |k, v| crate::def::text(&<$kind as crate::Instrument>::defs()[k], v),
+                        |k, s| crate::def::parse(&<$kind as crate::Instrument>::defs()[k], s),
+                        crate::state::blank::<$kind>,
+                    )
+                });
+                &SPEC_OF
+            }
+            $($item)*
+        }
+
+        os_plugkit::linked_clap_entry!(crate::Player<$kind>);
+    };
+}
+pub(crate) use instrument;
+
+/// A built-in instrument as the host sees it.
+pub struct Entry {
+    pub name: &'static str,
+    /// The plugin names a project file has for it; the first is what a new channel stores.
+    pub file_names: &'static [&'static str],
+    /// Whether settings can be written as the file's own plugin.
+    pub layout_known: bool,
+    pub linked: &'static LinkedPlugin,
+    /// The plugin's saved state for the file's state of its plugin, and back (`None`: nothing the file's plugin
+    /// could be given).
+    pub plugin_state_from_fl: fn(&[u8]) -> Vec<u8>,
+    pub fl_from_plugin_state: fn(&[u8]) -> Option<Vec<u8>>,
+    pub spec: fn() -> &'static Spec,
+}
+
+const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
+    Entry {
+        name: I::NAME,
+        file_names: I::FILE_NAMES,
+        layout_known: I::LAYOUT_KNOWN,
+        linked,
+        plugin_state_from_fl: |fl| params::plugin_state_from_fl(I::spec(), &state::from_fl::<I>(fl)),
+        fl_from_plugin_state: |blob| state::to_fl::<I>(&params::fl_from_plugin_state(I::spec(), blob)?),
+        spec: I::spec,
+    }
+}
+
+/// Every instrument here, in the picker's order.
+pub static ALL: [Entry; 4] = [
+    entry::<kick::Kick>(&kick::LINKED_PLUGIN),
+    entry::<bass::Bass>(&bass::LINKED_PLUGIN),
+    entry::<keys::Keys>(&keys::LINKED_PLUGIN),
+    entry::<analog::Analog>(&analog::LINKED_PLUGIN),
+];
+
+/// The instrument that plays the channels of a project file's plugin `name`.
+pub fn for_file(name: &str) -> Option<&'static Entry> {
+    ALL.iter().find(|e| e.file_names.iter().any(|n| n.eq_ignore_ascii_case(name)))
+}
+
+pub fn named(name: &str) -> Option<&'static Entry> {
+    ALL.iter().find(|e| e.name == name)
+}

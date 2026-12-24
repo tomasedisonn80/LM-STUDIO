@@ -622,6 +622,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Citrus, a six-operator synthesizer (a recreation of Sytrus) with its editor: it plays every Sytrus channel of a
   project and Sytrus patches, preserving their state. It also runs as VST3 and CLAP. The harmonics editor can
   analyze a single-cycle audio file and export the operator waveform as WAV.
+- [Everyday instruments](plugins/everyday-instruments.md): Lemon Kick, Lemon Bass, Lemon Keys and Lemon Analog play the
+  FL channels of Fruit Kick, BooBass, FL Keys and SimSynth, with their settings read and written back.
 - Smith, an additive synthesizer (a recreation of Ogun) with a Pith editor: it plays every Ogun channel of a project
   and Ogun patches, keeping their state byte for byte; also a VST3 and CLAP plugin. Its timbre seeds make their own
   random patterns, so a patch built on a few surviving harmonics can sound different. A single cycle can supply the

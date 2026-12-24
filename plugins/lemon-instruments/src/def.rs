@@ -1,0 +1,377 @@
+// Copyright (C) 2026 OpenAI
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! How an instrument is described: its settings in one table, from which their value texts, their typed values, the
+//! editor's layout and the hosted parameters come.
+
+use lemon_small_fx::params::{leading_number, nearest_rising};
+use lemon_small_fx::{Card, Control, Mark, Setting, Sound as FxSound, Spec};
+pub use os_theme::design::lemon::MAIN;
+use os_ui::{Canvas, Rect};
+
+/// What a setting's number means.
+#[derive(Clone, Copy)]
+pub enum Unit {
+    /// A share of the number given.
+    Percent(i32),
+    /// The same around zero.
+    Signed(i32),
+    /// One of a few names, the range's minimum first.
+    Named(&'static [&'static str]),
+    /// As [`Unit::Named`], shown as a list of all of them.
+    Listed(&'static [&'static str]),
+    Switch,
+    /// Whole numbers.
+    Count,
+    /// Hundredths of a semitone per step times the number given (100: semitones).
+    Cents(i32),
+    /// Seconds by a law that never falls.
+    Time(fn(i32) -> f64),
+    /// Hertz by a law that never falls.
+    Hertz(fn(i32) -> f64),
+}
+
+pub struct Def {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// The caption under the knob (empty: its value).
+    pub cap: &'static str,
+    pub unit: Unit,
+    pub range: (i32, i32),
+    pub start: i32,
+}
+
+pub const fn def(id: &'static str, name: &'static str, cap: &'static str, unit: Unit, range: (i32, i32), start: i32) -> Def {
+    Def { id, name, cap, unit, range, start }
+}
+
+/// A 0 to 100 % setting in thousandths.
+pub const fn pct(id: &'static str, name: &'static str, cap: &'static str, start: i32) -> Def {
+    def(id, name, cap, Unit::Percent(1000), (0, 1000), start)
+}
+
+/// A -100 to 100 % setting in thousandths.
+pub const fn mid(id: &'static str, name: &'static str, cap: &'static str, start: i32) -> Def {
+    def(id, name, cap, Unit::Signed(1000), (-1000, 1000), start)
+}
+
+pub const fn switch(id: &'static str, name: &'static str, cap: &'static str, on: bool) -> Def {
+    def(id, name, cap, Unit::Switch, (0, 1), on as i32)
+}
+
+pub const fn time(id: &'static str, name: &'static str, cap: &'static str, start: i32) -> Def {
+    def(id, name, cap, Unit::Time(seconds), (0, 1000), start)
+}
+
+pub const fn hertz(id: &'static str, name: &'static str, cap: &'static str, start: i32) -> Def {
+    def(id, name, cap, Unit::Hertz(cutoff), (0, 1000), start)
+}
+
+pub const fn names(id: &'static str, name: &'static str, list: &'static [&'static str], start: i32) -> Def {
+    def(id, name, "", Unit::Named(list), (0, list.len() as i32 - 1), start)
+}
+
+/// An envelope time: 0 to 10 s, fine at the short end.
+pub fn seconds(v: i32) -> f64 {
+    10.0 * (f64::from(v) / 1000.0).powi(3)
+}
+
+/// A filter frequency: 20 Hz to 20 kHz, even in octaves.
+pub fn cutoff(v: i32) -> f64 {
+    20.0 * 1000f64.powf(f64::from(v) / 1000.0)
+}
+
+/// A name made for a table built in a loop. Tables are built once.
+pub fn made(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+pub fn text(d: &Def, v: i32) -> String {
+    let x = f64::from(v);
+    match d.unit {
+        Unit::Percent(full) | Unit::Signed(full) => format!("{:.1}%", x / f64::from(full) * 100.0),
+        Unit::Named(n) | Unit::Listed(n) => n[((v - d.range.0).max(0) as usize).min(n.len() - 1)].into(),
+        Unit::Switch => if v != 0 { "On" } else { "Off" }.into(),
+        Unit::Count => v.to_string(),
+        Unit::Cents(step) => format!("{:.2} semitones", x * f64::from(step) / 100.0),
+        Unit::Time(f) => {
+            let s = f(v);
+            if s < 0.99995 { format!("{:.1} ms", s * 1000.0) } else { format!("{s:.2} s") }
+        }
+        Unit::Hertz(f) => {
+            let hz = f(v);
+            if hz < 999.95 { format!("{hz:.1} Hz") } else { format!("{:.3} kHz", hz / 1000.0) }
+        }
+    }
+}
+
+pub fn parse(d: &Def, s: &str) -> Option<i32> {
+    let (lo, hi) = d.range;
+    let fit = |x: f64| x.round().clamp(f64::from(lo), f64::from(hi)) as i32;
+    let s = s.trim();
+    Some(match d.unit {
+        Unit::Percent(full) | Unit::Signed(full) => fit(leading_number(s)? / 100.0 * f64::from(full)),
+        Unit::Named(n) | Unit::Listed(n) => lo + n.iter().position(|x| x.eq_ignore_ascii_case(s))? as i32,
+        Unit::Switch => i32::from(matches!(s.to_ascii_lowercase().as_str(), "on" | "1" | "yes")),
+        Unit::Count => fit(leading_number(s)?),
+        Unit::Cents(step) => fit(leading_number(s)? * 100.0 / f64::from(step)),
+        Unit::Time(f) => {
+            let x = leading_number(s)?;
+            nearest_rising(d.range, if s.contains("ms") { x / 1000.0 } else { x }, f)
+        }
+        Unit::Hertz(f) => {
+            let x = leading_number(s)?;
+            nearest_rising(d.range, if s.to_ascii_lowercase().contains('k') { x * 1000.0 } else { x }, f)
+        }
+    })
+}
+
+/// A card of the editor: the next `count` settings of the table in `rows` rows.
+pub struct Sec {
+    pub heading: &'static str,
+    pub rows: usize,
+    pub count: usize,
+    /// Starts a new line of cards.
+    pub line: bool,
+    /// Starts a new page of this name; the cards up to the next one are on it.
+    pub tab: Option<&'static str>,
+}
+
+pub const fn sec(heading: &'static str, rows: usize, count: usize) -> Sec {
+    Sec { heading, rows, count, line: false, tab: None }
+}
+
+pub const fn line(heading: &'static str, rows: usize, count: usize) -> Sec {
+    Sec { heading, rows, count, line: true, tab: None }
+}
+
+pub const fn tab(name: &'static str, heading: &'static str, rows: usize, count: usize) -> Sec {
+    Sec { heading, rows, count, line: true, tab: Some(name) }
+}
+
+/// The parts of a description the table does not hold.
+pub struct Page {
+    pub name: &'static str,
+    /// The name's own word in the editor.
+    pub word: &'static str,
+    pub about: &'static str,
+    pub secs: &'static [Sec],
+    /// A picture of the settings, on the first line of cards.
+    pub picture: Option<fn(&mut Canvas, Rect, &[i32])>,
+    /// A line of text the instrument keeps (a folder or a file).
+    pub text: Option<Line>,
+}
+
+pub struct Line {
+    pub id: &'static str,
+    pub heading: &'static str,
+    pub show: fn(&[u8]) -> (String, String),
+    pub edit: fn(&[u8], &str) -> Vec<u8>,
+}
+
+const CELL: (f32, f32) = (54.0, 66.0);
+const SIDE: f32 = 8.0;
+const PICTURE: f32 = 170.0;
+
+enum Cell {
+    Knob(usize),
+    Choice(usize),
+    Switches(Vec<usize>),
+    List(usize),
+}
+
+impl Cell {
+    fn width(&self, defs: &[Def]) -> f32 {
+        let letters = |n: usize| 26.0 + 7.0 * n as f32;
+        match self {
+            Cell::Knob(_) => CELL.0,
+            Cell::Choice(k) => letters(list(&defs[*k]).iter().map(|n| n.len()).max().unwrap_or(0)),
+            Cell::Switches(ks) => letters(ks.iter().map(|&k| defs[k].cap.len()).max().unwrap_or(0)),
+            Cell::List(k) => columns(list(&defs[*k])) as f32 * (14.0 + 6.4 * list(&defs[*k]).iter().map(|n| n.len()).max().unwrap_or(0) as f32),
+        }
+    }
+}
+
+fn list(d: &Def) -> &'static [&'static str] {
+    match d.unit {
+        Unit::Named(n) | Unit::Listed(n) => n,
+        _ => &[],
+    }
+}
+
+/// Lists fill two rows of cells, 16 px a name.
+fn columns(names: &[&str]) -> usize {
+    names.len().div_ceil(8)
+}
+
+/// The cells of a card's settings: neighbouring switches share one, four at most.
+fn cells(defs: &[Def], from: usize, count: usize) -> Vec<Cell> {
+    let mut out: Vec<Cell> = Vec::new();
+    for k in from..from + count {
+        match defs[k].unit {
+            Unit::Switch => match out.last_mut() {
+                Some(Cell::Switches(s)) if s.len() < 4 => s.push(k),
+                _ => out.push(Cell::Switches(vec![k])),
+            },
+            Unit::Listed(_) => out.push(Cell::List(k)),
+            Unit::Named(n) if n.len() <= 4 => out.push(Cell::Choice(k)),
+            _ => out.push(Cell::Knob(k)),
+        }
+    }
+    out
+}
+
+/// The whole description. Its tables live as long as the program: an instrument's is made once.
+pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> String, parse: fn(usize, &str) -> Option<i32>, blank: fn() -> Vec<u8>) -> Spec {
+    let settings: Vec<Setting> = defs
+        .iter()
+        .map(|d| Setting {
+            id: d.id,
+            name: d.name,
+            range: d.range,
+            start: d.start,
+            magnet: (d.range.0 < 0 && d.range.1 > 0).then_some(0),
+        })
+        .collect();
+    let mut cards: Vec<Card> = Vec::new();
+    let mut controls = Vec::new();
+    let pages: Vec<&'static str> = page.secs.iter().filter_map(|s| s.tab).collect();
+    let first = if pages.is_empty() { 28.0 } else { 58.0 };
+    // Where each page's cards and controls start.
+    let mut starts = Vec::new();
+    let (mut x, mut y, mut from, mut wide, mut low) = (SIDE, first, 0, 0.0f32, 0.0f32);
+    let mut line_height = 0.0f32;
+    // The last card of every line, stretched to the widest line in the end.
+    let mut ends = Vec::new();
+    if let Some(draw) = page.picture {
+        let h = page.secs.iter().take_while(|s| !s.line || std::ptr::eq(*s, &page.secs[0])).map(|s| s.rows).max().unwrap_or(1) as f32 * CELL.1 + 12.0;
+        cards.push(Card { x0: x, x1: x + PICTURE, y0: y, y1: y + h, heading: "SHAPE" });
+        controls.push(Control::Picture { rect: Rect::new(x + 8.0, y + 8.0, PICTURE - 16.0, h - 16.0), draw });
+        line_height = h;
+        x += PICTURE + 8.0;
+    }
+    for (n, s) in page.secs.iter().enumerate() {
+        if s.line && n > 0 {
+            ends.push(cards.len() - 1);
+            (x, y) = (SIDE, y + line_height + 28.0);
+            line_height = 0.0;
+        }
+        if s.tab.is_some() {
+            if n > 0 {
+                y = first;
+            }
+            starts.push(if n > 0 { (cards.len(), controls.len()) } else { (0, 0) });
+        }
+        let cells = cells(defs, from, s.count);
+        from += s.count;
+        let cols = cells.len().div_ceil(s.rows);
+        let widths: Vec<f32> = (0..cols).map(|c| cells.iter().skip(c).step_by(cols).map(|cell| cell.width(defs)).fold(0.0, f32::max)).collect();
+        let inner: f32 = widths.iter().sum();
+        // Wide enough for its heading.
+        let w = (inner + 12.0).max(s.heading.len() as f32 * 9.0 + 16.0);
+        let h = s.rows as f32 * CELL.1 + 12.0;
+        let pad = (w - inner) / 2.0;
+        for (i, cell) in cells.iter().enumerate() {
+            let (c, r) = (i % cols, i / cols);
+            let left = x + pad + widths[..c].iter().sum::<f32>();
+            let top = y + 8.0 + r as f32 * CELL.1;
+            match cell {
+                Cell::Knob(k) => {
+                    let bipolar = defs[*k].range.0 < 0 && defs[*k].range.1 > 0;
+                    controls.push(Control::Knob { id: defs[*k].id, cx: left + widths[c] / 2.0, cy: top + 22.0, r: 17.0, caption: defs[*k].cap, bipolar });
+                }
+                Cell::Choice(k) => controls.push(Control::Choice { id: defs[*k].id, x: left + 6.0, top, names: list(&defs[*k]) }),
+                Cell::Switches(ks) => {
+                    for (n, &k) in ks.iter().enumerate() {
+                        controls.push(Control::Switch { id: defs[k].id, x: left + 6.0, y: top + 16.0 * n as f32, name: defs[k].cap });
+                    }
+                }
+                Cell::List(k) => {
+                    let rows = list(&defs[*k]).len().div_ceil(columns(list(&defs[*k])));
+                    let height = (rows as f32 * 16.0).min(s.rows as f32 * CELL.1 - 4.0);
+                    controls.push(Control::Names { id: defs[*k].id, rect: Rect::new(left + 2.0, top, widths[c] - 4.0, height), cols: columns(list(&defs[*k])), names: list(&defs[*k]) });
+                }
+            }
+        }
+        cards.push(Card { x0: x, x1: x + w, y0: y, y1: y + h, heading: s.heading });
+        x += w + 8.0;
+        wide = wide.max(x);
+        line_height = line_height.max(h);
+        low = low.max(y + line_height);
+    }
+    assert_eq!(from, defs.len(), "{}: every setting in a card", page.name);
+    ends.push(cards.len() - 1);
+    // The widest line, and room for the hint beside the wordmark.
+    let wide = wide.max(200.0 + page.word.len() as f32 * 17.0 + 200.0).ceil();
+    for e in ends {
+        cards[e].x1 = wide - SIDE;
+    }
+    y = low;
+    if let Some(t) = &page.text {
+        y += 28.0;
+        cards.push(Card { x0: SIDE, x1: wide - SIDE, y0: y, y1: y + 48.0, heading: t.heading });
+        controls.push(Control::Text { id: t.id, x0: SIDE + 8.0, y0: y + 8.0, x1: wide - SIDE - 8.0, y1: y + 28.0, show: t.show, edit: t.edit });
+        y += 48.0;
+    }
+    y += 8.0;
+    if !pages.is_empty() {
+        assert!(page.secs[0].tab.is_some() && page.text.is_none(), "{}: every card on a page", page.name);
+        let mut paged = vec![Control::Tabs { rect: Rect::new(SIDE, 8.0, wide - 2.0 * SIDE + 4.0, 22.0), names: Vec::leak(pages) }];
+        let (mut all_cards, mut all_controls) = (cards.into_iter(), controls.into_iter());
+        for (n, &(card, control)) in starts.iter().enumerate() {
+            let end = starts.get(n + 1).copied().unwrap_or((usize::MAX, usize::MAX));
+            paged.push(Control::Tab(n));
+            paged.extend(all_cards.by_ref().take(end.0 - card).map(Control::Card));
+            paged.extend(all_controls.by_ref().take(end.1 - control));
+        }
+        (cards, controls) = (Vec::new(), paged);
+    }
+    Spec {
+        name: page.name,
+        word: page.word,
+        about: page.about,
+        settings: Vec::leak(settings),
+        version: None,
+        any_version: false,
+        fields: &[],
+        tail: &[],
+        blank: Some(blank),
+        locate: None,
+        size: (wide as u32, (y + 32.0) as u32),
+        cards: Vec::leak(cards),
+        controls: Vec::leak(controls),
+        display: None,
+        mark: Mark { x: wide - SIDE, y: y + 12.0, anchor: 1.0, stacked: false },
+        hint: Some(Rect::new(SIDE, y, wide - 2.0 * SIDE, 22.0)),
+        labels: &[],
+        text,
+        parse,
+        sound: no_effect,
+        rings: false,
+    }
+}
+
+/// An instrument has voices instead of an effect's sound.
+fn no_effect(_: u32, _: &[i32]) -> Box<dyn FxSound> {
+    unreachable!("an instrument is not an effect")
+}
+
+/// Lengths in the song's time, and each in beats.
+pub const LENGTHS: [&str; 13] = ["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 bar", "2 bars"];
+const BEATS: [f32; 13] = [0.125, 1.0 / 6.0, 0.25, 0.375, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0, 8.0];
+
+/// Length `v` of [`LENGTHS`] in seconds.
+pub fn length(v: i32, tempo: f32) -> f32 {
+    BEATS[(v.max(0) as usize).min(BEATS.len() - 1)] * 60.0 / tempo
+}
+
+/// A setting of the kind of [`LENGTHS`].
+pub const fn synced(id: &'static str, name: &'static str, start: i32) -> Def {
+    names(id, name, &LENGTHS, start)
+}
+
+/// A whole number of semitones.
+pub const fn semis(id: &'static str, name: &'static str, cap: &'static str, most: i32, start: i32) -> Def {
+    def(id, name, cap, Unit::Cents(100), (-most, most), start)
+}

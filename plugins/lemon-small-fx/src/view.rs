@@ -75,6 +75,8 @@ pub enum Target {
     List(String),
     /// A pad and the settings it moves across and up.
     Pad(String, &'static str, &'static str),
+    /// A page's tab.
+    Tab(usize),
     /// The wordmark (the About menu).
     Logo,
 }
@@ -84,7 +86,7 @@ impl Target {
     pub fn id(&self) -> &str {
         match self {
             Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Button(id) | Target::File(id) | Target::List(id) | Target::Pad(id, ..) => id,
-            Target::Logo => "",
+            Target::Logo | Target::Tab(_) => "",
         }
     }
 }
@@ -103,6 +105,8 @@ pub struct ViewState {
     /// The saved state the text fields show ([`Control::Text`]).
     pub raw: Vec<u8>,
     pub text_scroll: usize,
+    /// The page shown ([`Control::Tabs`]).
+    pub tab: usize,
     /// The settings as the sound plays them, stored values outside the ranges included: the display pictures these
     /// (spec §2 Display). Empty: the parameters' values.
     pub settings: Vec<i32>,
@@ -144,7 +148,14 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             heading(&mut ui, card.x0, card.x1, card.y0 - 12.0, card.heading);
         }
     }
+    let mut page = st.tab;
     for control in spec.controls {
+        if let Control::Tab(n) = *control {
+            page = n;
+        }
+        if page != st.tab {
+            continue;
+        }
         let Some(control) = shown(spec, control, m) else { continue };
         match *control {
             Control::When { .. } => {}
@@ -158,10 +169,24 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 cells(&mut ui, id, rect, cols, range, name);
             }
             Control::Pad { id, x, y, rect, .. } => pad(&mut ui, id, x, y, rect),
+            Control::Tab(_) => {}
+            Control::Tabs { rect, names } => tabs(&mut ui, rect, names),
+            Control::Card(ref card) => {
+                lemon::plug_panel(ui.c, Rect::span(card.x0, card.x1, card.y0, card.y1));
+                heading(&mut ui, card.x0, card.x1, card.y0 - 12.0, card.heading);
+            }
+            Control::Picture { rect, draw } => {
+                lemon::plug_well(ui.c, rect, 6.0);
+                draw(ui.c, rect, &values(spec, m)[..spec.settings.len()]);
+            }
             Control::Knob { id, cx, cy, r, caption, bipolar } => knob(&mut ui, id, cx, cy, r, caption, bipolar),
             Control::Choice { id, x, top, names } => {
                 let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
                 choices(&mut ui, id, x, top, min, names);
+            }
+            Control::Names { id, rect, cols, names } => {
+                let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
+                name_list(&mut ui, id, rect, cols, min, names);
             }
             Control::Fader { id, x, top, bot, label, col, bipolar, marks } => fader(&mut ui, id, x, top, bot, label, col, bipolar, marks),
             Control::Shape { id, cx, cy } => {
@@ -320,6 +345,43 @@ fn choices(ui: &mut Ui, id: &str, x: f32, top: f32, min: i32, names: &[&str]) {
         lemon::toggle(ui.c, x + 6.0, y + 7.5, chosen == v, st);
         let ink = if chosen == v { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
         ui.c.text(LABEL, x + 17.0, (y + 7.5 - lh / 2.0).round(), ink, name);
+        ui.hit(r, target);
+    }
+}
+
+/// The pages' names in a row, the shown one lit.
+fn tabs(ui: &mut Ui, rect: Rect, names: &[&str]) {
+    let w = rect.w / names.len().max(1) as f32;
+    let lh = ui.c.line_height(LABEL);
+    for (i, name) in names.iter().enumerate() {
+        let target = Target::Tab(i);
+        let r = Rect::new(rect.x + i as f32 * w, rect.y, w - 4.0, rect.h);
+        let st = ui.state(r, &target);
+        lemon::plug_button(ui.c, r, 5.0, st);
+        let ink = if ui.st.tab == i { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
+        ui.c.text_center(LABEL, Rect::new(r.x, (r.cy() - lh / 2.0).round(), r.w, lh), ink, name);
+        ui.hit(r, target);
+    }
+}
+
+/// A list in columns, the chosen name on a raised row.
+fn name_list(ui: &mut Ui, id: &str, rect: Rect, cols: usize, min: i32, names: &[&str]) {
+    let chosen = ui.m.plain(id).round() as i32;
+    let lh = ui.c.line_height(LABEL);
+    let rows = names.len().div_ceil(cols.max(1)).max(1);
+    let (w, h) = (rect.w / cols.max(1) as f32, rect.h / rows as f32);
+    for (i, name) in names.iter().enumerate() {
+        let v = min + i as i32;
+        let target = Target::Choice(id.into(), v);
+        let r = Rect::new(rect.x + (i / rows) as f32 * w, rect.y + (i % rows) as f32 * h, w - 4.0, h - 1.0);
+        let st = ui.state(r, &target);
+        if chosen == v {
+            ui.c.fill_rrect(r, 3.0, brand::MAIN.with_alpha(40));
+        } else if st.hover {
+            ui.c.fill_rrect(r, 3.0, plug::TRACK);
+        }
+        let ink = if chosen == v { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };
+        ui.c.text_clip(LABEL, r.x + 6.0, (r.cy() - lh / 2.0).round(), r.w - 8.0, ink, name);
         ui.hit(r, target);
     }
 }
@@ -645,6 +707,10 @@ pub fn hint(spec: &Spec, t: &Target, m: &dyn Model) -> String {
     match t {
         Target::Logo => spec.name.into(),
         Target::Pad(_, x, y) => format!("{}: {}, {}: {}", name(spec, x), m.text(x), name(spec, y), m.text(y)),
+        Target::Tab(n) => spec.controls.iter().find_map(|c| match c {
+            Control::Tabs { names, .. } => names.get(*n).map(|s| (*s).into()),
+            _ => None,
+        }).unwrap_or_default(),
         Target::Graph(id) => spec.controls.iter().find_map(|c| match c {
             Control::Graph { id: i, help, .. } if i == id => Some((*help).into()),
             _ => None,

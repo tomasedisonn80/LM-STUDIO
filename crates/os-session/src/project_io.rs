@@ -63,6 +63,7 @@ pub fn store_builtin_states(ses: &mut Session) {
     crate::osc3::store(&ses.settings, ses.project.get_mut(), &ses.plugins);
     crate::citrus::store(ses.project.get_mut(), &ses.plugins);
     crate::smith::store(ses.project.get_mut(), &ses.plugins);
+    crate::instruments::store(ses.project.get_mut(), &ses.plugins);
     crate::slicer::store(ses.project.get_mut(), &ses.plugins);
     crate::drums::store(ses.project.get_mut(), &ses.plugins);
     crate::soundfont::store(ses.project.get_mut(), &ses.plugins);
@@ -441,6 +442,7 @@ pub fn host_tick(ses: &mut Session) {
         crate::osc3::sync_osc3(ses);
         crate::citrus::sync_citrus(ses);
         crate::smith::sync_smith(ses);
+        crate::instruments::sync_instruments(ses);
         crate::slicer::sync_slicer(ses);
         crate::drums::sync_drums(ses);
         crate::soundfont::sync_soundfont(ses);

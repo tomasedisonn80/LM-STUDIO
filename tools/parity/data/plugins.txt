@@ -34,8 +34,8 @@ instrument | BeepMap | BeepMap
 instrument | Speech Synthesizer | Speech Synthesizer
 instrument | Drumaxx | Drumaxx
 instrument | Drumpad | Drumpad
-instrument | DrumSynth Live | DrumSynth Live
-instrument | Fruity Kick | Fruity Kick
+instrument | DrumSynth Live | DrumSynth Live;Fruity DrumSynth Live
+instrument | Fruity Kick | Fruit Kick;Fruity Kick
 instrument | BassDrum | BassDrum
 instrument | BooBass | BooBass
 instrument | FL Keys | FL Keys

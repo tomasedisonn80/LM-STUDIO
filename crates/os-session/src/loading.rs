@@ -267,6 +267,7 @@ fn host_plugins(ses: &mut crate::session::Session, deadline: std::time::Instant,
     crate::osc3::sync_osc3(ses);
     crate::citrus::sync_citrus(ses);
     crate::smith::sync_smith(ses);
+    crate::instruments::sync_instruments(ses);
     crate::slicer::sync_slicer(ses);
     crate::drums::sync_drums(ses);
     crate::soundfont::sync_soundfont(ses);

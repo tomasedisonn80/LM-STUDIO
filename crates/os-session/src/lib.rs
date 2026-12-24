@@ -105,6 +105,7 @@ pub mod session;
 pub mod settings_file;
 pub mod slicer;
 pub mod smith;
+pub mod instruments;
 pub mod song_pos;
 pub mod stall;
 pub mod step_edit;

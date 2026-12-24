@@ -58,7 +58,7 @@ pub fn file_name(name: &str) -> &str {
         crate::slicer::LEMON_SLICER => crate::slicer::FILE_NAME,
         crate::drums::LEMON_DRUMS => crate::drums::FILE_NAME,
         crate::soundfont::LEMON_SOUNDFONT => crate::soundfont::FILE_NAME,
-        _ => name,
+        _ => crate::instruments::file_name(name).unwrap_or(name),
     }
 }
 
@@ -72,7 +72,7 @@ pub fn label(name: &str) -> &str {
         crate::drums::FILE_NAME => crate::drums::LEMON_DRUMS,
         n if crate::soundfont::is_file_name(n) => crate::soundfont::LEMON_SOUNDFONT,
         n if n.eq_ignore_ascii_case(crate::lemon_midi_out::FILE_NAME) => "Lemon MIDI Out",
-        _ => name,
+        _ => crate::instruments::label(name).unwrap_or(name),
     }
 }
 

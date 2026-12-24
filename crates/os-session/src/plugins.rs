@@ -458,6 +458,8 @@ pub fn builtin() -> Vec<Available> {
     v.extend(stock!("stock-slicer", lemon_slicer).map(|e| linked(&SLICER, e, crate::slicer::LEMON_SLICER)).unwrap_or_default());
     v.extend(stock!("stock-drum-sampler", lemon_drum_sampler).map(|e| linked(&DRUMS, e, crate::drums::LEMON_DRUMS)).unwrap_or_default());
     v.extend(stock!("stock-soundfont", lemon_soundfont).map(|e| linked(&SOUNDFONT, e, crate::soundfont::LEMON_SOUNDFONT)).unwrap_or_default());
+    static MORE: [OnceLock<Option<Arc<os_clap::Library>>>; lemon_instruments::ALL.len()] = [const { OnceLock::new() }; lemon_instruments::ALL.len()];
+    v.extend(MORE.iter().zip(&lemon_instruments::ALL).flat_map(|(lib, e)| linked(lib, e.linked, e.name)));
     v
 }
 

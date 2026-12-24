@@ -2671,6 +2671,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "lemon-instruments"
+version = "0.0.1"
+dependencies = [
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-theme",
+ "os-ui",
+ "tiny-skia",
+]
+
+[[package]]
 name = "lemon-limiter"
 version = "0.0.1"
 dependencies = [
@@ -3987,6 +3999,7 @@ dependencies = [
  "lemon-filter",
  "lemon-flanger",
  "lemon-formula-controller",
+ "lemon-instruments",
  "lemon-limiter",
  "lemon-parametric-eq-2",
  "lemon-peak-controller",
@@ -4235,6 +4248,7 @@ dependencies = [
  "lemon-filter",
  "lemon-flanger",
  "lemon-formula-controller",
+ "lemon-instruments",
  "lemon-limiter",
  "lemon-parametric-eq-2",
  "lemon-peak-controller",

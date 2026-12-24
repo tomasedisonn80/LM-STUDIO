@@ -1036,7 +1036,7 @@ fn imported_instrument(n: &os_flp::patcher::Node, available: &[crate::plugins::A
             crate::citrus::FILE_NAME => Some((crate::citrus::CITRUS, citrus::plugin_state_from_fl(raw))),
             #[cfg(feature = "stock-smith")]
             crate::smith::FILE_NAME => Some((crate::smith::SMITH, smith::plugin_state_from_fl(raw))),
-            _ => None,
+            _ => crate::instruments::imported(name, raw),
         }
     };
     let (index, state) = if let Some(i) = native().filter(|_| native_first()) {

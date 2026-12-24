@@ -3130,6 +3130,7 @@ impl App {
                 self.sync_osc3();
                 self.sync_citrus();
                 self.sync_smith();
+                self.host(os_session::instruments::sync_instruments);
                 self.sync_slicer();
                 self.sync_drums();
                 self.sync_soundfont();

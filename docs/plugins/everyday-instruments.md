@@ -1,0 +1,33 @@
+# Everyday instruments that open FL Studio's
+
+These instruments play the channels of an FL Studio project that hold the plugin beside them. All of them can also be
+added from the channel rack's plugin picker.
+
+| Instrument | Opens | Settings from FL projects |
+|---|---|---|
+| Lemon Kick | Fruit Kick | Read and written back |
+| Lemon Bass | BooBass | Read and written back |
+| Lemon Keys | FL Keys | Read and written back, the choice of piano, Rhodes or organ included |
+| Lemon Analog | SimSynth | Read and written back, but for ring modulation, whose place in the file isn't known |
+
+## What to expect
+
+- **The sounds are Lemon Studio's own.** They are computed, not sampled, and nothing of FL Studio's is included. None of
+  them has been compared with FL Studio's own sound.
+- **Settings that are read and written back** keep the file's channel under FL Studio's name. Bytes the instrument does
+  not know stay as they were.
+
+## Where this comes from
+
+The controls follow Image-Line's public manual. The order of the settings in a project file comes from the open-source
+readers [DawVert](https://github.com/SatyrDiamond/DawVert) and [PyFLP](https://github.com/demberto/PyFLP). Where neither
+gives a number (the length behind a knob, a filter's range), Lemon Studio uses its own, and the source of each instrument
+in `plugins/lemon-instruments/src` says so.
+
+## Adding an instrument
+
+An instrument is a table of settings (`def::Def`), a page that lays them out in cards (`def::Page`) and a sound
+(`voices::Sound`). The `instrument!` macro makes a plugin of them, and a line in `ALL` adds it to the app: the picker,
+project import and saving go through that list. `cargo test -p lemon-instruments` checks each one: its levels, that its
+notes end, that every setting stays finite at both ends, and that a file's state comes back unchanged.
+`LEMON_PICTURES=1` makes that test write the editors to `target/instruments`.

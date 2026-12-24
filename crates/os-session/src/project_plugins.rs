@@ -59,23 +59,30 @@ pub fn has_recreation(id: &str) -> bool {
         .iter()
         .any(|n| id.eq_ignore_ascii_case(n))
         || crate::plugins::recreation_of(id).is_some()
+        || crate::instruments::label(id).is_some()
 }
 
 /// Whether a hosted plugin is saved inside the wrapper: CLAP, VST3 and VST2 plugins from plugin files, and the built-in
-/// effects that have no file plugin of their own to be saved as (`plugins::LINKED_EFFECTS`).
+/// effects and instruments that have no file plugin of their own to be saved as (`plugins::LINKED_EFFECTS`,
+/// `instruments::is_wrapped`).
 pub fn is_wrapped(d: &Descriptor) -> bool {
     #[cfg(any(test, feature = "test-util"))]
     if WRAP_BUILTINS.with(|w| w.get()) {
         return matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2 | Format::Au);
     }
-    matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2 | Format::Au) && (!is_builtin(d) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()))
+    matches!(d.format, Format::Clap | Format::Vst3 | Format::Vst2 | Format::Au) && (!is_builtin(d) || saved_by_name(d))
+}
+
+/// A built-in plugin with no file plugin of its own to be saved as.
+fn saved_by_name(d: &Descriptor) -> bool {
+    crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()) || crate::instruments::is_wrapped(&d.name)
 }
 
 /// The project-file identity of a hosted plugin with its saved state. A built-in effect with no file plugin of its own
 /// (`plugins::LINKED_EFFECTS`) names its CLAP bundle in the per-user CLAP folder, where `bundle-plugins --install` puts
 /// it: the wrapper takes the format from the file's extension, and another host can find the bundle there.
 pub fn plugin_ref(d: &Descriptor, state: Vec<u8>) -> PluginRef {
-    let path = if is_builtin(d) && crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str()) {
+    let path = if is_builtin(d) && saved_by_name(d) {
         let file = format!("{}.clap", d.name);
         os_clap::standard_dirs().into_iter().next().map_or_else(|| file.clone().into(), |dir| dir.join(&file))
     } else {
@@ -162,7 +169,7 @@ pub(crate) fn store_hosted_for_save(proj: &mut Project, plugins: &Plugins, progr
 /// Whether the built-in effect `d` hosted under `key` plays a slot that `proj` stores as the FL effect it recreates
 /// (`plugins::FL_RECREATIONS`): the slot stays that effect, with the state `App::store_builtin_states` gave it.
 fn plays_fl_slot(proj: &Project, key: usize, d: &Descriptor) -> bool {
-    let Some((t, k)) = fx_of(key) else { return false };
+    let Some((t, k)) = fx_of(key) else { return crate::instruments::plays_channel(proj, key, d) };
     let slot = proj.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_ref());
     is_builtin(d) && slot.and_then(|s| crate::plugins::recreation_of(&s.name)) == Some(d.name.as_str())
 }

@@ -1,0 +1,25 @@
+[package]
+name = "lemon-instruments"
+description = "Lemon Studio's everyday instruments (Lemon Kick, Lemon Bass, Lemon Keys, Lemon Analog and the others): the plugin, voices, parts and editor they share"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+default = ["editor"]
+# The instruments' editor and the windows it opens in (off: instruments with no editor, as a session with no interface
+# hosts them).
+editor = ["os-plugkit/gui", "lemon-small-fx/editor"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+lemon-small-fx = { path = "../lemon-small-fx", default-features = false }
+os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
+os-ui = { path = "../../crates/os-ui" }
+os-theme = { path = "../../crates/os-theme" }
+
+[dev-dependencies]
+tiny-skia = "0.11"

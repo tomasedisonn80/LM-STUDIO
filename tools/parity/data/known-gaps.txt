@@ -13,7 +13,6 @@ instrument.transistor-bass # no counterpart
 instrument.kepler # no counterpart
 instrument.kepler-exo # no counterpart
 instrument.gms # no counterpart
-instrument.simsynth # no counterpart
 instrument.minisynth # no counterpart
 instrument.fruity-dx10 # no counterpart
 instrument.autogun # no counterpart
@@ -28,10 +27,7 @@ instrument.speech-synthesizer # no counterpart
 instrument.drumaxx # no counterpart
 instrument.drumpad # no counterpart
 instrument.drumsynth-live # no counterpart
-instrument.fruity-kick # no counterpart
 instrument.bassdrum # no counterpart
-instrument.boobass # no counterpart
-instrument.fl-keys # no counterpart
 instrument.plucked # no counterpart
 effect.fruity-stereo-shaper # no counterpart
 effect.pressure # no counterpart

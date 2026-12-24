@@ -95,6 +95,7 @@ lemon-stereo-enhancer = { path = "../../plugins/lemon-stereo-enhancer", optional
 lemon-transient-processor = { path = "../../plugins/lemon-transient-processor", optional = true, features = ["linked", "editor"] }
 lemon-chorus = { path = "../../plugins/lemon-chorus", optional = true, features = ["linked", "editor"] }
 lemon-step-gate = { path = "../../plugins/lemon-step-gate", optional = true, features = ["linked", "editor"] }
+lemon-instruments = { path = "../../plugins/lemon-instruments", features = ["editor"] }
 lemon-small-fx = { path = "../../plugins/lemon-small-fx", features = ["editor"] }
 lemon-stereo-shaper = { path = "../../plugins/lemon-stereo-shaper", optional = true, features = ["linked", "editor"] }
 lemon-filter = { path = "../../plugins/lemon-filter", optional = true, features = ["linked", "editor"] }

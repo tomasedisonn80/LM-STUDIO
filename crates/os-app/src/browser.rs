@@ -1814,7 +1814,7 @@ mod tests {
         let rows = view::rows(&app.state);
         let at = |depth: u8| rows.iter().filter(|r| r.depth == depth).map(|r| r.label.as_str()).collect::<Vec<_>>();
         assert_eq!(at(1), ["Generators", "Effects", view::INSTALLED]);
-        assert!(at(2).starts_with(&["Sampler", "Synth"]), "{:?}", at(2));
+        assert!(at(2).starts_with(&["Drum", "Sampler", "Synth"]), "{:?}", at(2));
         // The container after the categories (spec: plugins/patcher/README.md §3.3 "Shift+drop").
         assert!(rows.iter().any(|r| r.depth == 2 && r.item == view::Item::Container && r.label == crate::container::CONTAINER));
         assert!(at(3).contains(&view::BUILT_IN));

@@ -67,7 +67,7 @@ use os_ui::{Canvas, Color, Rect};
 
 use params::FxParams;
 
-/// The most settings an effect here has.
+/// The most settings an effect here, or an instrument described the same way (`lemon-instruments`), has.
 pub const MAX: usize = 256;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
@@ -93,6 +93,8 @@ pub enum Control {
     /// A radio list: one row per value from the range's minimum, 16 px apart from `top`, a toggle at `x` and the name
     /// beside it.
     Choice { id: &'static str, x: f32, top: f32, names: &'static [&'static str] },
+    /// A list of names to pick from, filled down its `cols` columns over `rect`: one per value from the range's minimum.
+    Names { id: &'static str, rect: Rect, cols: usize, names: &'static [&'static str] },
     /// A vertical fader over `top..bot` at `x`, its fill in `col` from the bottom (from the middle when `bipolar`),
     /// `label` over it and ticks at `marks` (normalised).
     Fader { id: &'static str, x: f32, top: f32, bot: f32, label: &'static str, col: Color, bipolar: bool, marks: &'static [f32] },
@@ -107,6 +109,14 @@ pub enum Control {
     Text { id: &'static str, x0: f32, y0: f32, x1: f32, y1: f32, show: fn(&[u8]) -> (String, String), edit: fn(&[u8], &str) -> Vec<u8> },
     /// A scrollable field for stored text with line editing. Its reader returns newline-separated plain text.
     TextLines { id: &'static str, rect: Rect, show: fn(&[u8]) -> String, edit: fn(&[u8], &str) -> Vec<u8> },
+    /// The names of the editor's pages, one of which shows at a time.
+    Tabs { rect: Rect, names: &'static [&'static str] },
+    /// The controls from here to the next one are on this page only.
+    Tab(usize),
+    /// A card of one page ([`Spec::cards`] are on every page).
+    Card(Card),
+    /// A picture of the settings on a page, as [`Spec::display`].
+    Picture { rect: Rect, draw: fn(&mut Canvas, Rect, &[i32]) },
     /// A graph kept in the saved state, drawn on with the mouse. `draw` gets the saved state, the settings and the
     /// pointer (as in [`Stroke`]) while it is over the graph; `edit` gives the saved state after a stroke, `None` when
     /// it changes nothing. `help` is the hint.
@@ -158,10 +168,12 @@ impl Control {
             | Control::Button { id, .. }
             | Control::File { id, .. }
             | Control::List { id, .. }
+            | Control::Names { id, .. }
             | Control::Switch { id, .. }
             | Control::Cells { id, .. }
             | Control::Pad { id, .. } => id,
             Control::When { control, .. } => control.id(),
+            Control::Tabs { .. } | Control::Tab(_) | Control::Card(_) | Control::Picture { .. } => "",
         }
     }
 

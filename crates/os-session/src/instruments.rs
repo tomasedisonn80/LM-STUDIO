@@ -1,0 +1,192 @@
+// Copyright (C) 2026 OpenAI
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! The instruments of `lemon-instruments` in Lemon Studio: compiled in, they play every channel of a project whose
+//! plugin they stand in for (started from the state the file holds) and every one added from the picker, the browser or
+//! the channel rack.
+//!
+//! One whose file plugin has a public layout saves its settings as that plugin, so the file keeps its own. For the
+//! others, a channel from a file keeps the file's bytes (a change goes after them), and a new channel is saved under the
+//! instrument's own name inside the wrapper, as Lemon Studio's effects are. See `docs/plugins/everyday-instruments.md`.
+
+#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
+use lemon_instruments::{for_file, named, Entry, ALL};
+use os_host::Descriptor;
+use os_model::{Channel, ChannelKind, Project};
+
+use crate::plugins::{Plugins, FX_KEY};
+
+/// The instrument that plays channel `ch`, when a file's plugin on it has one.
+pub fn of_channel(ch: &Channel) -> Option<&'static Entry> {
+    (ch.kind == ChannelKind::Plugin).then_some(())?;
+    for_file(ch.plugin.as_deref()?)
+}
+
+/// The instrument that plays the file's plugin `name`.
+pub fn label(name: &str) -> Option<&'static str> {
+    for_file(name).map(|e| e.name)
+}
+
+/// What a new channel of instrument `name` stores as its plugin: the file's plugin where its settings can be written as
+/// that.
+pub fn file_name(name: &str) -> Option<&'static str> {
+    named(name).filter(|e| e.layout_known).map(|e| e.file_names[0])
+}
+
+/// Whether `name` is an instrument saved in the wrapper: it has no file plugin it could be written as.
+pub fn is_wrapped(name: &str) -> bool {
+    named(name).is_some_and(|e| !e.layout_known)
+}
+
+/// Whether the plugin hosted on rack row `key` plays the file's own plugin of its channel.
+pub fn plays_channel(proj: &Project, key: usize, d: &Descriptor) -> bool {
+    key < FX_KEY && crate::project_plugins::is_builtin(d) && proj.channels.get(key).and_then(of_channel).is_some_and(|e| e.name == d.name)
+}
+
+/// The plugin state an instrument starts from for a file's plugin `name` with state `raw`.
+pub fn imported(name: &str, raw: &[u8]) -> Option<(&'static str, Vec<u8>)> {
+    for_file(name).map(|e| (e.name, (e.plugin_state_from_fl)(raw)))
+}
+
+impl Plugins {
+    /// The file's state of the instrument on rack row `row`; `None` when the row hosts something else, or the file's
+    /// plugin has no place for its settings.
+    pub fn instrument_file_state(&self, row: usize) -> Option<Vec<u8>> {
+        let h = self.hosted.get(&row)?;
+        let p = h.lock_for_state()?;
+        let entry = named(&p.desc().name).filter(|_| crate::project_plugins::is_builtin(p.desc()))?;
+        (entry.fl_from_plugin_state)(&p.save_state()?)
+    }
+}
+
+/// Before a save: every hosted instrument on a file's channel writes its settings into it.
+pub fn store(proj: &mut Project, plugins: &Plugins) {
+    for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
+        let Some(d) = plugins.descriptor(row).filter(|d| plays_channel(proj, row, d)) else { continue };
+        let _ = d;
+        if let Some(st) = plugins.instrument_file_state(row) {
+            proj.channels[row].plugin_state = Some(st);
+        }
+    }
+}
+
+/// Hosts the instrument of every channel that has one and no instance yet, started from the channel's saved state. A row
+/// waiting for the picker's own instance is left to it; a row whose instance failed is not tried again.
+pub fn sync_instruments(s: &mut crate::session::Session) {
+    // The installed originals play these channels instead (`host_native`).
+    if crate::project_plugins::native_first() {
+        return;
+    }
+    let pending = s.pending_plugin.map(|(r, _)| r);
+    let rows: Vec<(usize, &'static Entry)> = (0..s.project.channels.len())
+        .filter_map(|r| Some((r, of_channel(&s.project.channels[r])?)))
+        .filter(|&(r, _)| !s.hosted_rows.contains(&r) && !s.plugins.wrap_failed.contains(&r) && Some(r) != pending)
+        .collect();
+    if rows.is_empty() {
+        return;
+    }
+    let mut added = false;
+    for (row, entry) in rows {
+        let Some(index) = s.plugins.index_of(entry.name) else { continue };
+        if s.plugins.past_deadline() {
+            break;
+        }
+        let state = s.project.channels[row].plugin_state.as_deref().map(entry.plugin_state_from_fl);
+        match s.plugins.create_with(row, index, state.as_deref()) {
+            Ok(_) => {
+                s.hosted_rows.push(row);
+                added = true;
+            }
+            Err(e) => {
+                s.plugins.wrap_failed.push(row);
+                s.touched.views.push(crate::session::View::Message(format!("{}: {e}", entry.name)));
+            }
+        }
+    }
+    if added {
+        s.transport.set_instruments(s.plugins.instruments());
+        s.dirty = true;
+    }
+    s.touched.repaint = true;
+}
+
+/// The names of the instruments.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    ALL.iter().map(|e| e.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{project_io, session::Session, settings_file::SettingsStore};
+
+    fn session(project: Project) -> Session {
+        let mut s = Session::new(project, crate::transport::Transport::new(None), SettingsStore::memory());
+        s.plugins = Plugins::builtins();
+        s.plugins.set_rate(48000);
+        s
+    }
+
+    fn sounds(s: &Session, row: usize) -> f32 {
+        let mut p = s.plugins.hosted[&row].plugin.lock().unwrap();
+        let (mut l, mut r) = (vec![0.0f32; 4800], vec![0.0f32; 4800]);
+        p.note_on(0, 60, 0.78);
+        p.process(48000, &mut l, &mut r);
+        p.process(48000, &mut l, &mut r);
+        p.note_off(0, 60);
+        l.iter().fold(0.0, |m, v| m.max(v.abs()))
+    }
+
+    /// Every file plugin with an instrument opens, sounds, and is written back as it was: in a project file of either
+    /// format.
+    #[test]
+    fn file_channels_open_play_and_keep_their_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        for entry in &ALL {
+            for file in entry.file_names {
+                let state = if entry.layout_known {
+                    (entry.fl_from_plugin_state)(&(entry.plugin_state_from_fl)(&[])).unwrap()
+                } else {
+                    b"\x02\0\0\0some state\0\x07".to_vec()
+                };
+                assert!(crate::project_plugins::has_recreation(file), "{file}");
+                let mut s = session(crate::projects::test_project());
+                let row = crate::projects::add_plugin_channel_in(&mut s, file, "It".into(), state.clone());
+                sync_instruments(&mut s);
+                assert_eq!(s.plugins.descriptor(row).unwrap().name, entry.name);
+                assert!(sounds(&s, row) > 0.01, "{file}");
+                let snapshot = s.project.clone();
+                let path = dir.path().join("It.flp");
+                project_io::write_in(&mut s, &path, snapshot, Vec::new(), project_io::WriteKind::Project, &mut |_| {}).0.unwrap();
+                let (_, again, _) = project_io::read(&path).unwrap();
+                assert_eq!(again.channels[row].plugin.as_deref(), Some(*file));
+                assert_eq!(again.channels[row].plugin_state.as_deref(), Some(state.as_slice()), "{file}");
+            }
+        }
+    }
+
+    /// An instrument added from the picker sounds, and the saved project plays it again.
+    #[test]
+    fn new_channels_save_and_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        for entry in &ALL {
+            let mut s = session(crate::projects::test_project());
+            let row = crate::projects::add_plugin_channel(s.project.get_mut(), entry.name);
+            let index = s.plugins.index_of(entry.name).unwrap();
+            s.plugins.create_with(row, index, None).unwrap();
+            s.hosted_rows.push(row);
+            assert!(sounds(&s, row) > 0.01, "{}", entry.name);
+            let snapshot = s.project.clone();
+            let path = dir.path().join("New.flp");
+            project_io::write_in(&mut s, &path, snapshot, Vec::new(), project_io::WriteKind::Project, &mut |_| {}).0.unwrap();
+            let (_, model, _) = project_io::read(&path).unwrap();
+            assert_eq!(crate::project_plugins::plugin_title(&model.channels[row]).as_deref(), Some(entry.name));
+            let mut again = session(model);
+            crate::project_plugins::sync_wrapped(&mut again);
+            sync_instruments(&mut again);
+            assert_eq!(again.plugins.descriptor(row).map(|d| d.name).as_deref(), Some(entry.name));
+            assert!(sounds(&again, row) > 0.01, "{}", entry.name);
+        }
+    }
+}

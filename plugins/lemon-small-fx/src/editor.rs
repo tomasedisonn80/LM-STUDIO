@@ -385,6 +385,8 @@ impl Logic {
         match (&t, btn) {
             (Target::Logo, Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::About, x, y)),
             (Target::Logo, _) => {}
+            (Target::Tab(n), Btn::Left) => self.view.tab = *n,
+            (Target::Tab(_), _) => {}
             // A text field types its text in (it has no value to reset or automate).
             (Target::Text(_), Btn::Left | Btn::Right) => acts.push(Act::TypeIn(id, x, y)),
             (Target::Text(_), _) => {}
@@ -501,7 +503,7 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Button(_) | Target::Pad(..))) else { return vec![] };
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Tab(_) | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Button(_) | Target::Pad(..))) else { return vec![] };
         if let Target::TextLine(id, _) | Target::TextScroll(id) = &t {
             let end = self.last_scroll(id);
             self.view.text_scroll = self.view.text_scroll.min(end).saturating_add_signed(-notches.signum() as isize).min(end);
