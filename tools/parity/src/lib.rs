@@ -12,6 +12,7 @@
 pub mod checks;
 pub mod compare;
 pub mod lab;
+pub mod player;
 pub mod references;
 pub mod report;
 

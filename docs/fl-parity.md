@@ -44,6 +44,10 @@ Checks are in `tools/parity/src/checks`. Each needs the page of the manual that 
 without a public source is not a documented check: it needs a reference export. The clean-room rule in the
 [README](../README.md#community-and-contributing) applies.
 
+An instrument or effect is easiest to measure by itself: `tools/parity/src/player.rs` holds it, sets its controls by
+name, and plays notes or sound through it at 120 BPM without a project. `checks/instruments.rs` and
+`checks/newer_effects.rs` are full of examples.
+
 A new plugin with a counterpart in FL Studio passes its "exists" check once `project_plugins::has_recreation` knows the
 name that project files store. Its sound still needs behaviour checks and references.
 

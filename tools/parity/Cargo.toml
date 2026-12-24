@@ -9,9 +9,12 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+lemon-instruments = { path = "../../plugins/lemon-instruments" }
 os-app = { path = "../../crates/os-app" }
 os-dsp.workspace = true
 os-engine.workspace = true
 os-flp.workspace = true
+os-host.workspace = true
 os-model.workspace = true
 os-script = { path = "../../crates/os-script" }
+os-session = { path = "../../crates/os-session", default-features = false }

@@ -9,7 +9,9 @@
 mod audio_tools;
 mod coverage;
 mod effects;
+mod instruments;
 mod levels;
+mod newer_effects;
 mod sampler;
 mod timing;
 
@@ -107,6 +109,8 @@ pub fn all() -> Vec<Check> {
     checks.extend(timing::checks());
     checks.extend(sampler::checks());
     checks.extend(effects::checks());
+    checks.extend(newer_effects::checks());
+    checks.extend(instruments::checks());
     checks.extend(audio_tools::checks());
     checks
 }

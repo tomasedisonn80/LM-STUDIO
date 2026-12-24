@@ -244,8 +244,9 @@ impl Sound for Synth {
                 continue;
             }
             let half = |k: usize| c.v[at + k] as f32 / 500.0;
-            // Two octaves of coarse, a semitone of fine, two octaves from the LFO and the envelope.
-            let pitch = n.pitch + (half(COARSE) * 24.0).round() + half(FINE) + half(TO_LFO) * 24.0 * lfo + half(TO_ENV) * 24.0 * env;
+            // As SimSynth's manual has them: coarse, the LFO and the envelope reach two octaves, one to either side; fine
+            // a semitone to either side.
+            let pitch = n.pitch + (half(COARSE) * 12.0).round() + half(FINE) + half(TO_LFO) * 12.0 * lfo + half(TO_ENV) * 12.0 * env;
             let step = (key_hz(pitch) * dt).min(0.45);
             let (shape, pw, level) = (c.v[at + SHAPE], c.n(at + PW), c.n(at + LEVEL) * 0.33);
             let extra = [(true, 1.0, 1.0), (c.on(at + O1), 2.0, 0.5), (c.on(at + O2), 4.0, 0.5), (c.on(at + WARM), semitones(0.09), 0.8)];

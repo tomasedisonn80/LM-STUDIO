@@ -40,6 +40,8 @@ pub struct StereoSpread {
     ints: [i32; PARAMS],
     v: [f32; PARAMS],
     low: [[Pole; 2]; 2],
+    /// Keeps the lows out of the spread, more firmly than what the split leaves of them.
+    keep: [Pole; 2],
     lines: [Line; 6],
     spread: Glide,
     mid: Glide,
@@ -56,6 +58,7 @@ impl StereoSpread {
             ints: std::array::from_fn(|k| v[k]),
             v: [0.0; PARAMS],
             low: Default::default(),
+            keep: Default::default(),
             lines: std::array::from_fn(|_| Line::new((0.013 * r) as usize)),
             spread: g,
             mid: g,
@@ -103,7 +106,10 @@ impl Planar for StereoSpread {
             };
             let (mid_low, side_low) = (split(mid, 0), split(side, 1));
             let (mid_high, side_high) = (mid - mid_low, side - side_low);
-            let mut made = mid_high;
+            let mut made = mid;
+            for p in &mut self.keep {
+                made -= p.low(made, k);
+            }
             for (line, ms) in self.lines.iter_mut().zip(SCATTER) {
                 made = line.all_pass(made, ms / 1000.0 * self.rate, 0.6);
             }
@@ -140,9 +146,22 @@ mod tests {
         let (mut lr, mut ll, mut rr) = (0.0, 0.0, 0.0);
         l.iter().zip(&r).for_each(|(a, b)| (lr, ll, rr) = (lr + a * b, ll + a * a, rr + b * b));
         let alike = lr / (ll * rr).sqrt();
-        assert!(alike.abs() < 0.3, "{alike}");
+        // Not 0: the lows under the bypass stay in the middle.
+        assert!(alike.abs() < 0.35, "{alike}");
         assert_eq!(run(&mut with(&[(SPREAD, 0)]), &x, &x).0, x);
         assert_eq!(run(&mut with(&[(SPREAD, 10000), (ON, 0)]), &x, &x).0, x);
+    }
+
+    #[test]
+    fn lows_under_the_bypass_are_not_spread() {
+        let side = |hz: f64| {
+            let x = sine(hz, 0.5, 48000);
+            let (l, r) = run(&mut with(&[(SPREAD, 10000)]), &x, &x);
+            let s: Vec<f32> = l.iter().zip(&r).map(|(l, r)| 0.5 * (l - r)).collect();
+            level(&s[9600..], hz)
+        };
+        // Two octaves under the start of 100 Hz, against well over it.
+        assert!(side(25.0) < 0.05 && side(1000.0) > 0.3, "{} {}", side(25.0), side(1000.0));
     }
 
     #[test]

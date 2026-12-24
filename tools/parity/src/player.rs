@@ -1,0 +1,172 @@
+// Copyright (C) 2026 Lemon Studio contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! Plays one built-in plugin by itself, with its settings changed by name. This measures an instrument or an effect
+//! whose FL Studio state has no public layout: no project file could set it up.
+
+use os_engine::instrument::{Instrument, TransportInfo};
+use os_host::{Plugin, SharedPlugin};
+use os_session::instruments;
+use os_session::plugins::Plugins;
+
+use crate::compare::Audio;
+
+pub const RATE: u32 = 48000;
+/// Frames between two looks at the notes.
+const BLOCK: usize = 256;
+
+pub struct Player {
+    plugin: SharedPlugin,
+    _plugins: Plugins,
+}
+
+/// What to set a setting to.
+#[derive(Clone, Copy)]
+pub enum Value {
+    /// A place in its range, from 0 to 1.
+    At(f64),
+    /// The value it shows as this text.
+    To(&'static str),
+}
+
+/// A key held from `on` to `off` seconds.
+#[derive(Clone, Copy)]
+pub struct Press {
+    pub key: u8,
+    pub velocity: f32,
+    pub on: f64,
+    pub off: f64,
+}
+
+pub fn press(key: u8, on: f64, off: f64) -> Press {
+    Press { key, velocity: 0.78, on, off }
+}
+
+/// The song at 120 BPM, playing from its start.
+fn at_120(frame: usize) -> TransportInfo {
+    let beats = frame as f64 * 2.0 / f64::from(RATE);
+    let bar = (beats / 4.0).floor();
+    TransportInfo { playing: true, tempo: 120.0, frame: frame as u64, beats, bar_start: bar * 4.0, bar: bar as i32, numerator: 4, denominator: 4, looping: None }
+}
+
+impl Player {
+    /// The instrument that stands in for FL Studio's `name`, or the built-in one of that name.
+    pub fn instrument(name: &str) -> Result<Player, String> {
+        Player::started(instruments::label(name).unwrap_or(name), None)
+    }
+
+    /// As [`Player::instrument`], playing the sample, loop or picture at `path`.
+    pub fn with_file(name: &str, path: &str) -> Result<Player, String> {
+        let entry = lemon_instruments::for_file(name).ok_or_else(|| format!("no built-in instrument for {name}"))?;
+        Player::started(entry.name, Some((entry.with_sample)(&(entry.plugin_state_from_fl)(&[]), path)))
+    }
+
+    fn started(own: &str, state: Option<Vec<u8>>) -> Result<Player, String> {
+        let mut plugins = Plugins::builtins();
+        plugins.set_rate(RATE);
+        let index = plugins.index_of(own).ok_or_else(|| format!("no built-in instrument {own}"))?;
+        plugins.create_with(0, index, state.as_deref())?;
+        Player::hosted(plugins, 0)
+    }
+
+    /// The built-in effect `name`.
+    pub fn effect(name: &str) -> Result<Player, String> {
+        let mut plugins = Plugins::builtins();
+        plugins.set_rate(RATE);
+        let index = plugins.effect_index(name).ok_or_else(|| format!("no built-in effect {name}"))?;
+        plugins.create_effect(0, 0, index, None)?;
+        let key = *plugins.hosted.keys().next().ok_or("the effect is not hosted")?;
+        Player::hosted(plugins, key)
+    }
+
+    fn hosted(plugins: Plugins, key: usize) -> Result<Player, String> {
+        let plugin = plugins.hosted.get(&key).ok_or("the plugin is not hosted")?.plugin.clone();
+        Ok(Player { plugin, _plugins: plugins })
+    }
+
+    /// Changes settings by name. An error when there is none of that name or it has no such value: a check must not
+    /// measure something else in its place.
+    pub fn with(self, settings: &[(&str, Value)]) -> Result<Player, String> {
+        {
+            let mut p = self.plugin.lock().unwrap();
+            let infos: Vec<_> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
+            for (name, value) in settings {
+                let info = infos.iter().find(|i| i.name == *name).ok_or_else(|| format!("no setting {name:?}"))?;
+                let place = match value {
+                    Value::At(place) => *place,
+                    Value::To(text) => {
+                        let steps = (info.max - info.min).round().max(1.0) as u32;
+                        (0..=steps)
+                            .map(|i| f64::from(i) / f64::from(steps))
+                            .find(|v| p.param_text(info.id, *v).as_deref() == Some(*text))
+                            .ok_or_else(|| format!("{name:?} cannot be {text:?}"))?
+                    }
+                };
+                p.set_param(info.id, place);
+            }
+        }
+        Ok(self)
+    }
+
+    /// The text setting `name` shows at a place in its range.
+    pub fn shown(&self, name: &str, place: f64) -> Result<String, String> {
+        let p = self.plugin.lock().unwrap();
+        let info = (0..p.param_count()).filter_map(|i| p.param_info(i)).find(|i| i.name == name).ok_or_else(|| format!("no setting {name:?}"))?;
+        p.param_text(info.id, place).ok_or_else(|| format!("{name:?} shows no text"))
+    }
+
+    /// `seconds` of these notes.
+    pub fn play(&self, notes: &[Press], seconds: f64) -> Audio {
+        let mut p = self.plugin.lock().unwrap();
+        self.settle(&mut *p);
+        let at = |t: f64| (t * f64::from(RATE)) as usize / BLOCK;
+        let blocks = at(seconds);
+        let (mut left, mut right) = (vec![0.0; blocks * BLOCK], vec![0.0; blocks * BLOCK]);
+        for (b, (l, r)) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)).enumerate() {
+            for n in notes.iter().filter(|n| at(n.off) == b) {
+                p.note_off(0, n.key);
+            }
+            for n in notes.iter().filter(|n| at(n.on) == b) {
+                p.note_on(0, n.key, n.velocity);
+            }
+            p.transport(&at_120(b * BLOCK));
+            Instrument::process(&mut *p, RATE, l, r);
+        }
+        // The next notes start in silence.
+        for n in notes {
+            p.note_off(0, n.key);
+        }
+        for _ in 0..20 * RATE as usize / BLOCK {
+            let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
+            Instrument::process(&mut *p, RATE, &mut l, &mut r);
+            if l.iter().chain(&r).all(|x| x.abs() < 1e-5) {
+                break;
+            }
+        }
+        Audio { rate: RATE, left, right }
+    }
+
+    /// `seconds` of a sound (left and right by time) through the effect.
+    pub fn through(&self, seconds: f64, f: impl Fn(f64) -> (f32, f32)) -> Audio {
+        let mut p = self.plugin.lock().unwrap();
+        self.settle(&mut *p);
+        let frames = (seconds * f64::from(RATE)) as usize / BLOCK * BLOCK;
+        let (mut left, mut right): (Vec<f32>, Vec<f32>) = (0..frames).map(|i| f(i as f64 / f64::from(RATE))).unzip();
+        for (b, (l, r)) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)).enumerate() {
+            p.transport_fx(&at_120(b * BLOCK));
+            p.process_fx(RATE, l, r);
+        }
+        Audio { rate: RATE, left, right }
+    }
+
+    /// The settings take hold, and the plugin has loaded what it plays.
+    fn settle(&self, p: &mut dyn Plugin) {
+        p.set_offline(true);
+        for _ in 0..4 {
+            p.idle();
+            let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
+            if p.desc().is_instrument() { Instrument::process(p, RATE, &mut l, &mut r) } else { p.process_fx(RATE, &mut l, &mut r) }
+        }
+    }
+}

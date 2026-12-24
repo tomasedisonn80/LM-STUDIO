@@ -11,6 +11,8 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
+use os_dsp::level::PanLaw;
+
 use crate::curve::{LfoShape, GLOBAL};
 use crate::filter::SvfTables;
 use crate::fx::{Bus, Section};
@@ -76,6 +78,8 @@ pub struct Citrus {
     ranks_dirty: bool,
     /// The channel's volume and pan, part of every voice's final levels.
     channel: (f32, f32),
+    /// The project's panning law.
+    law: PanLaw,
     /// The hosted Mod A / B parameters, added to the patch knobs and per-note offsets.
     host_mod: [f32; 2],
 }
@@ -107,6 +111,7 @@ impl Citrus {
             previous: None,
             ranks_dirty: false,
             channel: (1.0, 0.0),
+            law: PanLaw::Circular,
             host_mod: [0.0; 2],
         }
     }
@@ -221,6 +226,7 @@ impl Citrus {
             counter: self.counter,
             knobs: [p.st.s[25], p.st.s[26]],
             host_mod: self.host_mod,
+            law: self.law,
         })
     }
 
@@ -323,6 +329,11 @@ impl Citrus {
                 v.set_levels(l);
             }
         }
+    }
+
+    /// Whether the project pans by the triangular law; the circular one is the default.
+    pub fn set_triangular(&mut self, triangular: bool) {
+        self.law = if triangular { PanLaw::Triangular } else { PanLaw::Circular };
     }
 
     /// The channel's volume and pan (1 and 0 until the host sends them): every voice's final levels follow, ringing
@@ -564,6 +575,28 @@ mod tests {
         note(&mut c);
         let quiet = settle(&mut c);
         assert!((quiet[0] - 0.25 * plain[0]).abs() < 1e-3, "{quiet:?}");
+    }
+
+    /// With the project's triangular panning a hard-panned channel keeps its centre level on its side; circular panning
+    /// raises it by 3 dB.
+    #[test]
+    fn the_channel_follows_the_panning_law() {
+        let at = |triangular: bool, pan: f32| {
+            let mut c = Citrus::new(48000);
+            c.set_state(default_patch());
+            c.set_triangular(triangular);
+            c.set_channel(0.5, pan);
+            note(&mut c);
+            for _ in 0..40 {
+                sides(&mut c);
+            }
+            (0..10).map(|_| sides(&mut c)).fold([0.0f32; 2], |m, s| [m[0].max(s[0]), m[1].max(s[1])])
+        };
+        let centre = at(true, 0.0);
+        assert!((centre[0] - at(false, 0.0)[0]).abs() < 1e-4, "both laws are the same in the centre");
+        let right = at(true, 1.0);
+        assert!(right[0] < 1e-6 && (right[1] - centre[1]).abs() < 1e-3, "{right:?} {centre:?}");
+        assert!((at(false, 1.0)[1] - centre[1] * std::f32::consts::SQRT_2).abs() < 1e-3);
     }
 
     /// A note's mod X / Y reach every voice of the note only, and stay through a change of the channel's levels.

@@ -520,11 +520,12 @@ impl Sound for Synth {
         let width = |amount: usize, from: usize, by: f32| {
             let deep = 0.45 * c.n(amount);
             let x = match c.v[from] {
-                0 => deep * (0.5 + 0.5 * lfo1),
-                1 => deep,
-                _ => deep * env1,
+                0 => 0.5 + deep * (0.5 + 0.5 * lfo1),
+                // By hand the slider is the width itself: a square at 50 %.
+                1 => c.n(amount),
+                _ => 0.5 + deep * env1,
             };
-            (0.5 + x + 0.45 * by).clamp(0.04, 0.96)
+            (x + 0.45 * by).clamp(0.04, 0.96)
         };
         let widths = [width(PWM1, FROM1, goal[4]), width(PWM2, FROM2, goal[5])];
         let on = [[c.on(PULSE1), c.on(SAW1)], [c.on(PULSE2), c.on(SAW2)]];

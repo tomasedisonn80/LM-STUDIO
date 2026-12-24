@@ -139,11 +139,10 @@ impl Voice {
                     mono = 0.5 * (one + two);
                 }
                 2 => {
-                    // Two pulses half a cycle apart: they cancel at the ends of the width.
+                    // Two pulses, one taken from the other: they cancel at the ends of the width, where they meet.
                     let d = step(0.0);
                     let t = p[0].step(d);
-                    let w = 0.5 * m;
-                    mono = 0.45 * (pulse(t, d, 0.5) - pulse((t + 0.5 + w).fract(), d, 0.5));
+                    mono = 0.45 * (pulse(t, d, 0.5) - pulse((t + m).fract(), d, 0.5));
                 }
                 5 => {
                     for (k, p) in p.iter_mut().enumerate() {

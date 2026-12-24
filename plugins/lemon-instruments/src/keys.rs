@@ -189,8 +189,9 @@ impl Sound for Hammered {
     fn render(&mut self, k: &mut Key, n: &Note, c: &Ctx, l: &mut [f32], r: &mut [f32]) -> bool {
         let len = l.len();
         let dt = len as f32 / c.rate;
-        // Stretch reaches its full amount an octave over C#5, and grows on.
-        let above = ((n.pitch - 73.0) / 12.0).max(0.0);
+        // Stretch starts at C#5 and grows with the square of the distance, as in the open source mda Piano by the same
+        // author; the piano's highest key gets the knob's cents.
+        let above = ((n.pitch - 60.0) / 48.0).max(0.0).powi(2);
         let cents = c.v[TUNE] as f32 / 5.0 + k.off + c.v[STRETCH] as f32 / 10.0 * above;
         let hz = n.hz() * semitones(cents / 100.0);
         let mut out = [0.0f32; STEP];
