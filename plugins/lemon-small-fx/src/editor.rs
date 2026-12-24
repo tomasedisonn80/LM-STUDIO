@@ -114,6 +114,13 @@ type LinesShow = fn(&[u8]) -> String;
 /// The title of the dialog a [`crate::Control::File`] opens, and the files it lists.
 const OPEN: &str = "Open an audio file";
 const AUDIO: [&str; 12] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a", "rx2", "rex", "rcy", "ds"];
+/// The sampled instruments a [`crate::PROGRAM_FILE`] field takes besides.
+const PROGRAMS: [&str; 3] = ["sf2", "sfz", "dwp"];
+
+fn kinds(spec: &Spec) -> Vec<&'static str> {
+    let programs = spec.controls.iter().any(|c| matches!(c, crate::Control::File { id: crate::PROGRAM_FILE, .. }));
+    if programs { [&PROGRAMS[..], &AUDIO[..]].concat() } else { AUDIO.to_vec() }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Laws (spec §4, as Lemon Delay's)
@@ -682,7 +689,7 @@ mod win32 {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{kinds, Act, Btn, Logic, Mods};
     use crate::params::FxParams;
     use crate::{Shared, Spec};
 
@@ -965,7 +972,7 @@ mod win32 {
                         os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
                     }
                     Act::Browse(id) => {
-                        if let Some(path) = file_dialog(self.hwnd) {
+                        if let Some(path) = file_dialog(self.hwnd, &kinds(self.logic.spec)) {
                             self.logic.typed(&id, &path);
                         }
                         repaint = true;
@@ -1013,12 +1020,12 @@ mod win32 {
     }
 
     /// The open dialog; `None` when cancelled or in tests that allow no modal loops.
-    fn file_dialog(owner: HWND) -> Option<String> {
+    fn file_dialog(owner: HWND, kinds: &[&str]) -> Option<String> {
         if os_plugkit::no_modal() {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let kinds = super::AUDIO.map(|e| format!("*.{e}")).join(";");
+        let kinds = kinds.iter().map(|e| format!("*.{e}")).collect::<Vec<_>>().join(";");
         let filter: Vec<u16> = format!("Audio files\0{kinds}\0All files\0*.*\0\0").encode_utf16().collect();
         let title = pw::wide(super::OPEN);
         // SAFETY: the texts and the buffer outlive the call.
@@ -1051,7 +1058,7 @@ mod gui {
     use os_theme::Palette;
     use os_ui::Canvas;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{kinds, Act, Btn, Logic, Mods};
     use crate::params::FxParams;
     use crate::{Shared, Spec};
 
@@ -1224,7 +1231,7 @@ mod gui {
                         self.link.to_host(Cmd::Automate, i as isize);
                     }
                     Act::Browse(id) => {
-                        if let Some(path) = file_dialog(&self.win) {
+                        if let Some(path) = file_dialog(&self.win, kinds(self.logic.spec)) {
                             self.logic.typed(&id, &path);
                         }
                         self.dirty = true;
@@ -1243,11 +1250,11 @@ mod gui {
     }
 
     /// The desktop's open dialog (through its portal on Linux; on macOS AppKit's).
-    fn file_dialog(win: &Window) -> Option<String> {
+    fn file_dialog(win: &Window, kinds: Vec<&'static str>) -> Option<String> {
         if os_plugkit::no_modal() {
             return None;
         }
-        let path = win.dialog(|| rfd::FileDialog::new().set_title(super::OPEN).add_filter("Audio files", &super::AUDIO).pick_file());
+        let path = win.dialog(move || rfd::FileDialog::new().set_title(super::OPEN).add_filter("Audio files", &kinds).pick_file());
         path.flatten().map(|p| p.to_string_lossy().into_owned())
     }
 }

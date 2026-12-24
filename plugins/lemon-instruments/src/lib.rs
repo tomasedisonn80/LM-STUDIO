@@ -12,6 +12,7 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod analog;
+pub mod bank;
 pub mod bass;
 pub mod deep;
 pub mod def;
@@ -26,6 +27,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 pub mod voices;
+pub mod zones;
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
@@ -329,7 +331,7 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 17] = [
+pub static ALL: [Entry; 18] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
@@ -338,6 +340,7 @@ pub static ALL: [Entry; 17] = [
     entry::<groove::Groove>(&groove::LINKED_PLUGIN),
     entry::<harmonics::Harmonics>(&harmonics::LINKED_PLUGIN),
     entry::<drums::Drums>(&drums::LINKED_PLUGIN),
+    entry::<zones::Zones>(&zones::LINKED_PLUGIN),
     entry::<deep::prism::Prism>(&deep::prism::LINKED_PLUGIN),
     entry::<deep::strings::Strings>(&deep::strings::LINKED_PLUGIN),
     entry::<deep::saw::Saw>(&deep::saw::LINKED_PLUGIN),

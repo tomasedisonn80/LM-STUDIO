@@ -2675,11 +2675,14 @@ name = "lemon-instruments"
 version = "0.0.1"
 dependencies = [
  "lemon-small-fx",
+ "lemon-soundfont",
  "nih_plug",
  "os-engine",
+ "os-library",
  "os-plugkit",
  "os-theme",
  "os-ui",
+ "tempfile",
  "tiny-skia",
 ]
 

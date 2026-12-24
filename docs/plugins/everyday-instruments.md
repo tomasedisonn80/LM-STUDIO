@@ -13,6 +13,7 @@ added from the channel rack's plugin picker.
 | Lemon Groove | GMS | Not read: plays its own starting sound |
 | Lemon Harmonics | Harmless | Not read: plays its own starting sound. The first hundred settings have the numbers of Harmless' automatable controls |
 | Lemon Drum Synth | DrumSynth Live | Not read: plays its own kit of sixteen drums, repeated along the keyboard |
+| Lemon Zones | DirectWave, DirectWave Player | Not read, but the recordings the channel names are played where they are on this computer |
 
 ## What to expect
 
@@ -27,6 +28,23 @@ added from the channel rack's plugin picker.
 
 - **Not here yet:** Harmless' custom timbres and the effect of a note's release velocity; DrumSynth Live's samples, its
   morphing between drums and its sends.
+
+## Lemon Zones and DirectWave
+
+Lemon Zones plays a folder of recordings, an SFZ file, a SoundFont or one audio file: click the field at the bottom of
+its editor, or drop a file on it.
+
+- **DirectWave programs (`.dwp`)** can't be read themselves: their layout is not public. Their recordings can, when they
+  lie in the folder with the program's name beside it, as DirectWave saves them.
+- **File names** can carry the rules DirectWave's manual gives, such as `strings_C4+KA3-F#4+V64-95+TG1+TY1.wav`: the key
+  it was recorded at, the keys and velocities it plays, and its trigger group. C5 is middle C, as in FL Studio.
+  Recordings without a key lie side by side from key 36, like a drum kit.
+- **When nothing is found**, an instrument of the starter library with a like name plays instead (a piano for a program
+  called "Grand Piano").
+- **SFZ files** give their recordings, ranges, tuning, levels, loops and round robins. Their filters, envelopes,
+  controllers and macros are not read.
+- **Not here yet:** settings for each zone, time stretching, sixteen programs at once, and recordings bundled in the
+  project itself.
 
 ## Where this comes from
 

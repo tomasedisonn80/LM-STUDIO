@@ -14,8 +14,6 @@ instrument.kepler-exo # no counterpart
 instrument.fruity-dx10 # no counterpart
 instrument.autogun # no counterpart
 instrument.wave-traveller # no counterpart
-instrument.directwave-full # no counterpart
-instrument.directwave-player # no counterpart
 instrument.slicex # no counterpart
 instrument.fruity-slicer-2 # no counterpart
 instrument.fruity-granulizer # no counterpart

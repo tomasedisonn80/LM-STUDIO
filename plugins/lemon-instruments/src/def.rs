@@ -289,7 +289,8 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         let mut spots: Vec<(usize, usize)> = Vec::new();
         let mut taken = vec![false; cols * s.rows];
         for cell in &cells {
-            let at = taken.iter().position(|t| !t).expect("a place for every setting");
+            let whole = (0..cols).find(|c| tall(cell) && (0..s.rows).all(|r| !taken[r * cols + c]));
+            let at = whole.or_else(|| taken.iter().position(|t| !t)).expect("a place for every setting");
             let (c, r) = (at % cols, at / cols);
             for row in if tall(cell) { r..s.rows } else { r..r + 1 } {
                 taken[row * cols + c] = true;
@@ -341,8 +342,9 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     let top = y + 28.0;
     let words = || {
         page.text.as_ref().map(|t| {
+            let field = if t.id == lemon_small_fx::PROGRAM_FILE { file } else { typed };
             let card = Card { x0: SIDE, x1: wide - SIDE, y0: top, y1: top + 48.0, heading: t.heading };
-            (card, Control::Text { id: t.id, x0: SIDE + 8.0, y0: top + 8.0, x1: wide - SIDE - 8.0, y1: top + 28.0, show: t.show, edit: t.edit })
+            (card, field(t, SIDE + 8.0, top + 8.0, wide - SIDE - 8.0, top + 28.0))
         })
     };
     if page.text.is_some() {
@@ -388,6 +390,14 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         sound: no_effect,
         rings: false,
     }
+}
+
+fn typed(t: &Line, x0: f32, y0: f32, x1: f32, y1: f32) -> Control {
+    Control::Text { id: t.id, x0, y0, x1, y1, show: t.show, edit: t.edit }
+}
+
+fn file(t: &Line, x0: f32, y0: f32, x1: f32, y1: f32) -> Control {
+    Control::File { id: t.id, x0, y0, x1, y1, show: t.show, edit: t.edit }
 }
 
 /// An instrument has voices instead of an effect's sound.
