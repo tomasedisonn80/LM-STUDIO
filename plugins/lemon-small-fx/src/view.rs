@@ -98,7 +98,7 @@ pub struct Hit {
 }
 
 /// The pointer and the pressed control.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Default)]
 pub struct ViewState {
     pub mouse: Option<(f32, f32)>,
     pub pressed: Option<Target>,
@@ -110,6 +110,8 @@ pub struct ViewState {
     /// The settings as the sound plays them, stored values outside the ranges included: the display pictures these
     /// (spec §2 Display). Empty: the parameters' values.
     pub settings: Vec<i32>,
+    /// What the live pictures show ([`Control::Live`]).
+    pub live: crate::live::Live,
 }
 
 struct Ui<'a> {
@@ -170,6 +172,7 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             }
             Control::Pad { id, x, y, rect, .. } => pad(&mut ui, id, x, y, rect),
             Control::Tab(_) => {}
+            Control::Label { x, y, text } => inst::caption(ui.c, ui.t, x, y, text, false),
             Control::Tabs { rect, names } => tabs(&mut ui, rect, names),
             Control::Card(ref card) => {
                 lemon::plug_panel(ui.c, Rect::span(card.x0, card.x1, card.y0, card.y1));
@@ -178,6 +181,10 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             Control::Picture { rect, draw } => {
                 lemon::plug_well(ui.c, rect, 6.0);
                 draw(ui.c, rect, &values(spec, m)[..spec.settings.len()]);
+            }
+            Control::Live { rect, draw, .. } => {
+                lemon::plug_well(ui.c, rect, 6.0);
+                draw(ui.c, rect, &values(spec, m)[..spec.settings.len()], &st.live);
             }
             Control::Knob { id, cx, cy, r, caption, bipolar } => knob(&mut ui, id, cx, cy, r, caption, bipolar),
             Control::Choice { id, x, top, names } => {
@@ -669,6 +676,53 @@ pub fn transfer(c: &mut Canvas, r: Rect, x_max: f32, y_max: f32, f: impl Fn(f32)
         })
         .collect();
     c.polyline(&pts, 1.5, brand::MAIN);
+}
+
+/// The last `frames` of a signal as its peaks.
+pub fn wave(c: &mut Canvas, r: Rect, live: &crate::live::Live, which: usize, frames: usize) {
+    let cols = (r.w - 24.0).max(2.0) as usize;
+    let mut peaks = vec![0.0f32; cols];
+    let n = frames.min(crate::live::FRAMES);
+    for (i, f) in live.last(which, n).enumerate() {
+        let p = &mut peaks[i * cols / n];
+        *p = p.max(f[0].abs().max(f[1].abs()));
+    }
+    let half = r.h / 2.0 - 5.0;
+    for (i, p) in peaks.iter().enumerate() {
+        let h = (p.min(1.0) * half).max(0.5);
+        c.fill_rect(Rect::new(r.x + 6.0 + i as f32, r.cy() - h, 1.0, 2.0 * h), plug::DIM);
+    }
+}
+
+/// The last hundredth or so of a signal as a wave.
+pub fn scope(c: &mut Canvas, r: Rect, live: &crate::live::Live, which: usize) {
+    let half = r.h / 2.0 - 6.0;
+    c.fill_rect(Rect::new(r.x + 6.0, r.cy().round(), r.w - 12.0, 1.0), plug::GRID);
+    let n = 768;
+    let pts: Vec<(f32, f32)> = live
+        .last(which, n)
+        .enumerate()
+        .map(|(i, f)| (r.x + 6.0 + (r.w - 12.0) * i as f32 / n as f32, r.cy() - half * (0.5 * (f[0] + f[1])).clamp(-1.0, 1.0)))
+        .collect();
+    if pts.len() > 1 {
+        c.polyline(&pts, 1.2, brand::MAIN);
+    }
+}
+
+/// Horizontal meters, one under the other: the name, how full it is (0 to 1) and the number at the end.
+pub fn meters(c: &mut Canvas, r: Rect, rows: &[(&str, f32, String)]) {
+    let lh = c.line_height(LABEL);
+    for (i, (name, full, text)) in rows.iter().enumerate() {
+        let y = r.y + 6.0 + 15.0 * i as f32;
+        c.text(LABEL, r.x + 8.0, (y + 5.0 - lh / 2.0).round(), plug::DIM, name);
+        let bar = Rect::span(r.x + 56.0, r.right() - 48.0, y + 1.0, y + 9.0);
+        c.fill_rrect(bar, 3.0, plug::TRACK);
+        let w = bar.w * full.clamp(0.0, 1.0);
+        if w > 1.0 {
+            c.fill_rrect(Rect::new(bar.x, bar.y, w, bar.h), 3.0, if *full >= 1.0 { plug::FAINT } else { brand::MAIN });
+        }
+        c.text(LABEL, r.right() - 42.0, (y + 5.0 - lh / 2.0).round(), brand::TEXT, text);
+    }
 }
 
 /// Two output meters side by side (L and R) for `left` and `right` as levels: a slim bar from the bottom of its slot

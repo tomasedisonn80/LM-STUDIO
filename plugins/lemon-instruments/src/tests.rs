@@ -17,6 +17,9 @@ fn starts<I: Instrument>() -> Vec<i32> {
 /// `held` seconds of a note and `after` seconds past its end; how many frames, and whether the voice ended.
 fn play<I: Instrument>(v: &[i32], key: u8, held: f32, after: f32) -> (Vec<f32>, Vec<f32>, bool) {
     let mut voices = Voices::<I>::new(RATE);
+    // As the plugin starts.
+    let bank = I::Sound::load("").map(Arc::new);
+    voices.sound.take(bank);
     let (a, b) = ((held * RATE) as usize, (after * RATE) as usize);
     let (mut l, mut r) = (vec![0.0; a + b], vec![0.0; a + b]);
     voices.note_on(key, 0.78, Some(5), v);
@@ -64,6 +67,8 @@ fn holds<I: Instrument>() {
             assert!(cx - r > 8.0 && cx + r < w - 8.0 && cy + r + 16.0 < h - 40.0, "{} {id}", I::NAME);
         }
     }
+    // Kept for all the notes below: samples are made once.
+    let _bank = I::Sound::load("");
     let v = starts::<I>();
     // A drum synth's pads are 16 keys, 44 settings each.
     let drums = I::NAME == deep::drumhead::Drumhead::NAME;
@@ -136,6 +141,8 @@ every! {
     groove_holds: groove::Groove,
     harmonics_holds: harmonics::Harmonics,
     drums_holds: drums::Drums,
+    zones_holds: zones::Zones,
+    flow_holds: flow::Flow,
     prism_holds: deep::prism::Prism,
     strings_holds: deep::strings::Strings,
     saw_holds: deep::saw::Saw,

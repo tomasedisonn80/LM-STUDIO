@@ -6,7 +6,9 @@
 //! Mixer-slot effects: Lemon Studio's own recreations, configured from a project's saved
 //! plugin state.
 
+pub mod analog_phaser;
 pub mod balance;
+pub mod bass_harmonics;
 pub mod blood_overdrive;
 pub mod chorus;
 pub mod compressor;
@@ -15,6 +17,7 @@ pub mod convolve;
 pub mod convolver;
 pub mod delay;
 pub mod delay2;
+pub mod delay_bank;
 pub mod dynamics;
 pub mod eq;
 pub mod equo;
@@ -22,16 +25,26 @@ pub mod fast_dist;
 pub mod filter;
 pub mod flanger;
 pub mod formula_ctrl;
+pub mod freq_shifter;
+mod grains;
+pub mod knob;
 pub mod limiter;
+pub mod loudness;
+pub mod loudness_meter;
 pub mod love_philter;
+pub(crate) mod masks;
 pub mod maximus;
 pub mod multiband;
+pub mod multiband_delay;
 pub mod oversample;
 pub mod panomatic;
+pub(crate) mod parts;
 pub mod parametric_eq1;
 pub mod peak_ctrl;
 pub mod phaser;
+pub mod pitch_shifter;
 pub mod planar;
+pub mod master_compressor;
 pub mod reverb;
 pub mod send;
 pub mod soft_clipper;
@@ -39,8 +52,14 @@ pub mod soundgoodizer;
 pub mod squeeze;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
+pub mod stereo_spread;
 pub mod transient_processor;
+pub mod transient_splitter;
+pub mod turntable;
+pub mod unison_flanger;
 pub mod vocoder;
+pub mod voice;
+pub mod voice_tuner;
 pub mod wave_shaper;
 
 /// An insert effect processing interleaved stereo in place.

@@ -286,15 +286,17 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         // A list taller than a row has its column to itself.
         let tall = |cell: &Cell| matches!(cell, Cell::List(k) if list(&defs[*k]).len() > 4);
         let cols = (cells.len() + cells.iter().filter(|c| tall(c)).count() * (s.rows - 1)).div_ceil(s.rows);
-        let mut spots: Vec<(usize, usize)> = Vec::new();
+        let mut spots = vec![(0, 0); cells.len()];
         let mut taken = vec![false; cols * s.rows];
-        for cell in &cells {
-            let at = taken.iter().position(|t| !t).expect("a place for every setting");
-            let (c, r) = (at % cols, at / cols);
-            for row in if tall(cell) { r..s.rows } else { r..r + 1 } {
-                taken[row * cols + c] = true;
+        // The tall ones first: they need a whole column.
+        for high in [true, false] {
+            for (cell, spot) in cells.iter().zip(&mut spots).filter(|(cell, _)| tall(cell) == high) {
+                let at = taken.iter().position(|t| !t).expect("a place for every setting");
+                *spot = (at % cols, at / cols);
+                for row in if high { 0..s.rows } else { spot.1..spot.1 + 1 } {
+                    taken[row * cols + spot.0] = true;
+                }
             }
-            spots.push((c, r));
         }
         let widths: Vec<f32> = (0..cols).map(|c| cells.iter().zip(&spots).filter(|(_, s)| s.0 == c).map(|(cell, _)| cell.width(defs)).fold(0.0, f32::max)).collect();
         let inner: f32 = widths.iter().sum();
@@ -341,8 +343,9 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     let top = y + 28.0;
     let words = || {
         page.text.as_ref().map(|t| {
+            let field = if t.id == lemon_small_fx::PROGRAM_FILE { file } else { typed };
             let card = Card { x0: SIDE, x1: wide - SIDE, y0: top, y1: top + 48.0, heading: t.heading };
-            (card, Control::Text { id: t.id, x0: SIDE + 8.0, y0: top + 8.0, x1: wide - SIDE - 8.0, y1: top + 28.0, show: t.show, edit: t.edit })
+            (card, field(t, SIDE + 8.0, top + 8.0, wide - SIDE - 8.0, top + 28.0))
         })
     };
     if page.text.is_some() {
@@ -388,6 +391,14 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         sound: no_effect,
         rings: false,
     }
+}
+
+fn typed(t: &Line, x0: f32, y0: f32, x1: f32, y1: f32) -> Control {
+    Control::Text { id: t.id, x0, y0, x1, y1, show: t.show, edit: t.edit }
+}
+
+fn file(t: &Line, x0: f32, y0: f32, x1: f32, y1: f32) -> Control {
+    Control::File { id: t.id, x0, y0, x1, y1, show: t.show, edit: t.edit }
 }
 
 /// An instrument has voices instead of an effect's sound.

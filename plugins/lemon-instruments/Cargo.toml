@@ -17,10 +17,13 @@ editor = ["os-plugkit/gui", "lemon-small-fx/editor"]
 [dependencies]
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
 lemon-small-fx = { path = "../lemon-small-fx", default-features = false }
+lemon-soundfont = { path = "../lemon-soundfont", default-features = false, features = ["linked"] }
+os-engine.workspace = true
+os-library.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
 os-ui = { path = "../../crates/os-ui" }
-os-engine = { path = "../../crates/os-engine" }
 os-theme = { path = "../../crates/os-theme" }
 
 [dev-dependencies]
+tempfile = "3"
 tiny-skia = "0.11"

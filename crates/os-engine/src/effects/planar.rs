@@ -30,6 +30,24 @@ pub trait Planar: Send {
     fn process_key(&mut self, left: &mut [f32], right: &mut [f32], _key_l: &[f32], _key_r: &[f32]) {
         self.process(left, right);
     }
+    /// Processes with a sidechain (empty without one) and several outputs beside the main one.
+    fn process_ports(&mut self, left: &mut [f32], right: &mut [f32], _key: (&[f32], &[f32]), sends: &mut [(&mut [f32], &mut [f32])]) {
+        self.process(left, right);
+        for (l, r) in sends {
+            l.fill(0.0);
+            r.fill(0.0);
+        }
+    }
+    /// The song's position in beats, while it plays.
+    fn set_beats(&mut self, _beats: Option<f64>) {}
+    /// A key pressed (its velocity, 0 to 1) or let go.
+    fn note(&mut self, _key: u8, _velocity: Option<f32>) {}
+    /// Fills in the values a controller puts out, 0 to 1, and returns how many there are.
+    fn outputs(&self, _out: &mut [f64]) -> usize {
+        0
+    }
+    /// Numbers for the editor's pictures.
+    fn show(&self, _values: &mut [f32]) {}
     /// Processes and fills a second output.
     fn process_send(&mut self, left: &mut [f32], right: &mut [f32], send_l: &mut [f32], send_r: &mut [f32]) {
         self.process(left, right);

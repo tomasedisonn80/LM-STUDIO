@@ -616,6 +616,8 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   their settings from FL projects.
   [Nine signature effects](plugins/signature-effects.md) play the FL slots of Gross Beat, Pitcher, Vintage Chorus, Hyper
   Chorus, Distructor, Effector, Transporter, LuxeVerb and Hardcore with Lemon Studio's own sound.
+  [More effects](plugins/more-effects.md) stand in for the rest of FL Studio's list, from Transmitter, PitchHiker and
+  Pressure to the utilities.
   [Lemon Vocal Harmony](plugins/lemon-vocal-harmony.md) provides monophonic key and scale correction plus pitched harmony.
 - Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts

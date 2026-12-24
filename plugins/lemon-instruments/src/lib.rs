@@ -12,10 +12,12 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod analog;
+pub mod bank;
 pub mod bass;
 pub mod deep;
 pub mod def;
 pub mod drums;
+pub mod flow;
 pub mod groove;
 pub mod harmonics;
 pub mod keys;
@@ -26,6 +28,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 pub mod voices;
+pub mod zones;
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
@@ -67,6 +70,11 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     fn write(_own: &mut Vec<u8>, _k: usize, _v: i32) {}
     /// Settings, and the text, that suit the words found in a state with no public layout.
     fn guess(_words: &[String], _v: &mut [i32], _text: &mut String) {}
+    /// What the settings say about the samples to load, beside the text: another value loads again, and
+    /// [`Sound::load`] gets it as its text when it is not 0.
+    fn choice(_v: &[i32]) -> i32 {
+        0
+    }
 }
 
 /// What the audio thread, the loader and the editor share.
@@ -85,6 +93,8 @@ pub struct Player<I: Instrument> {
     raw_seen: u64,
     /// The text the bank was asked for.
     text: String,
+    /// The choice it was asked for ([`Instrument::choice`]).
+    choice: i32,
     /// Frames of the effects' ringing left.
     ringing: u64,
     kind: PhantomData<I>,
@@ -103,6 +113,7 @@ impl<I: Instrument> Default for Player<I> {
             raw: state::blank::<I>(),
             raw_seen: u64::MAX,
             text: String::new(),
+            choice: 0,
             ringing: 0,
             kind: PhantomData,
         }
@@ -120,6 +131,11 @@ impl<I: Instrument> Player<I> {
         self.raw.clone_from(&b);
         self.raw_seen = v;
         true
+    }
+
+    /// The name of the samples to load.
+    fn wanted(&self) -> String {
+        if self.choice == 0 { self.text.clone() } else { self.choice.to_string() }
     }
 
     fn take_bank(&mut self) {
@@ -181,7 +197,8 @@ impl<I: Instrument> Plugin for Player<I> {
         let mut voices = Voices::<I>::new(config.sample_rate);
         self.text = state::text(&self.raw, I::defs().len()).to_string();
         // A restored state's samples are loaded here, where waiting is allowed.
-        voices.sound.take(I::Sound::load(&self.text).map(Arc::new));
+        self.choice = I::choice(&self.params.settings(&self.raw)[..I::defs().len()]);
+        voices.sound.take(I::Sound::load(&self.wanted()).map(Arc::new));
         self.voices = Some(voices);
         true
     }
@@ -194,12 +211,15 @@ impl<I: Instrument> Plugin for Player<I> {
     }
 
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
-        if self.read_raw() && state::text(&self.raw, I::defs().len()) != self.text {
+        let named = self.read_raw() && state::text(&self.raw, I::defs().len()) != self.text;
+        let settings = self.params.settings(&self.raw);
+        let choice = I::choice(&settings[..I::defs().len()]);
+        if named || choice != self.choice {
             self.text = state::text(&self.raw, I::defs().len()).to_string();
-            ctx.execute_background(Load(self.text.clone()));
+            self.choice = choice;
+            ctx.execute_background(Load(self.wanted()));
         }
         self.take_bank();
-        let settings = self.params.settings(&self.raw);
         let v = &settings[..I::defs().len()];
         let Some(voices) = &mut self.voices else { return ProcessStatus::Normal };
         voices.tempo = ctx.transport().tempo.unwrap_or(140.0).max(1.0) as f32;
@@ -329,7 +349,7 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 17] = [
+pub static ALL: [Entry; 19] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
@@ -338,6 +358,8 @@ pub static ALL: [Entry; 17] = [
     entry::<groove::Groove>(&groove::LINKED_PLUGIN),
     entry::<harmonics::Harmonics>(&harmonics::LINKED_PLUGIN),
     entry::<drums::Drums>(&drums::LINKED_PLUGIN),
+    entry::<zones::Zones>(&zones::LINKED_PLUGIN),
+    entry::<flow::Flow>(&flow::LINKED_PLUGIN),
     entry::<deep::prism::Prism>(&deep::prism::LINKED_PLUGIN),
     entry::<deep::strings::Strings>(&deep::strings::LINKED_PLUGIN),
     entry::<deep::saw::Saw>(&deep::saw::LINKED_PLUGIN),

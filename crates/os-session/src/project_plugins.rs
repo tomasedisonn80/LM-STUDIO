@@ -890,6 +890,20 @@ mod tests {
             true, // Lemon Relooper
             true, // Lemon Grand Reverb
             true, // Lemon Guitar Rack
+            true, // Lemon Transient Splitter
+            true, // Lemon Master Compressor
+            true, // Lemon Voice Tuner
+            true, // Lemon Loudness
+            true, // Lemon Quick Loudness
+            true, // Lemon Bass Harmonics
+            true, // Lemon Pitch Shifter
+            true, // Lemon Frequency Shifter
+            true, // Lemon Turntable
+            true, // Lemon Delay Bank
+            true, // Lemon Multiband Delay
+            true, // Lemon Analog Phaser
+            true, // Lemon Unison Flanger
+            true, // Lemon Stereo Spread
         ];
         let want: Vec<_> = FILE_MAPPED.into_iter().chain(LINKED_EFFECTS).zip(enabled)
             .filter_map(|(name, enabled)| enabled.then_some(name)).collect();

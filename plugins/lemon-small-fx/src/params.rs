@@ -136,6 +136,30 @@ pub const fn byte(n: usize) -> usize {
     usize::MAX - n
 }
 
+/// In [`Spec::fields`]: the whole byte `offset` bytes after the first int, for a state that is not all ints.
+pub const fn whole_byte(offset: usize) -> usize {
+    LOOSE_BYTE + offset
+}
+
+/// In [`Spec::fields`]: the int `offset` bytes after the first one, wherever that is.
+pub const fn loose_int(offset: usize) -> usize {
+    LOOSE_INT + offset
+}
+
+const LOOSE_INT: usize = 1 << 30;
+const LOOSE_BYTE: usize = 1 << 31;
+/// Longer than any offset.
+const LOOSE: usize = 1 << 20;
+
+/// The offset a loose field is at, and whether it is a byte.
+fn loose(i: usize) -> Option<(usize, bool)> {
+    match i {
+        _ if (LOOSE_INT..LOOSE_INT + LOOSE).contains(&i) => Some((i - LOOSE_INT, false)),
+        _ if (LOOSE_BYTE..LOOSE_BYTE + LOOSE).contains(&i) => Some((i - LOOSE_BYTE, true)),
+        _ => None,
+    }
+}
+
 /// The byte after the ints a field of [`Spec::fields`] is, if it is one.
 fn byte_of(i: usize) -> Option<usize> {
     (i > usize::MAX - 16).then(|| usize::MAX - i)
@@ -149,7 +173,7 @@ pub fn int_of(spec: &Spec, k: usize) -> usize {
 /// The ints the saved state has for its settings (after the version field): one per setting but a [`BYTE`] one, and
 /// those the description leaves out.
 pub fn ints(spec: &Spec) -> usize {
-    let stored_int = |i| i != HOST_ONLY && byte_of(i).is_none();
+    let stored_int = |i| i != HOST_ONLY && byte_of(i).is_none() && loose(i).is_none();
     let extra = spec.fields.iter().filter(|&&i| !stored_int(i)).count();
     spec.fields.iter().copied().filter(|&i| stored_int(i)).map(|i| i + 1).max().unwrap_or(0).max(spec.settings.len() - extra)
 }
@@ -187,6 +211,10 @@ pub fn setting(spec: &Spec, b: &[u8], k: usize) -> i32 {
     if i == HOST_ONLY {
         return spec.settings[k].start;
     }
+    if let Some((offset, byte)) = loose(i) {
+        let at = base(spec, b).unwrap_or(usize::MAX / 2) + offset;
+        return if byte { b.get(at).map_or(0, |x| i32::from(*x)) } else { int_at(b, at) };
+    }
     match byte_of(i) {
         Some(n) => b.get(byte_at(spec, b, n)).map_or(0, |x| i32::from(x & 1)),
         None => base(spec, b).map_or(0, |o| int_at(b, o + 4 * i)),
@@ -197,6 +225,17 @@ pub fn setting(spec: &Spec, b: &[u8], k: usize) -> i32 {
 pub fn set_setting(spec: &Spec, b: &mut [u8], k: usize, v: i32) {
     let i = int_of(spec, k);
     if i == HOST_ONLY {
+        return;
+    }
+    if let Some((offset, byte)) = loose(i) {
+        let at = base(spec, b).unwrap_or(usize::MAX / 2) + offset;
+        if byte {
+            if let Some(x) = b.get_mut(at) {
+                *x = v as u8;
+            }
+        } else if let Some(s) = b.get_mut(at..at + 4) {
+            s.copy_from_slice(&v.to_le_bytes());
+        }
         return;
     }
     match byte_of(i) {

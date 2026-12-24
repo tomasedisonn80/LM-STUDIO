@@ -114,6 +114,13 @@ type LinesShow = fn(&[u8]) -> String;
 /// The title of the dialog a [`crate::Control::File`] opens, and the files it lists.
 const OPEN: &str = "Open an audio file";
 const AUDIO: [&str; 12] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a", "rx2", "rex", "rcy", "ds"];
+/// The sampled instruments a [`crate::PROGRAM_FILE`] field takes besides.
+const PROGRAMS: [&str; 3] = ["sf2", "sfz", "dwp"];
+
+fn kinds(spec: &Spec) -> Vec<&'static str> {
+    let programs = spec.controls.iter().any(|c| matches!(c, crate::Control::File { id: crate::PROGRAM_FILE, .. }));
+    if programs { [&PROGRAMS[..], &AUDIO[..]].concat() } else { AUDIO.to_vec() }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Laws (spec §4, as Lemon Delay's)
@@ -230,6 +237,11 @@ impl Logic {
     }
 
     pub fn new(spec: &'static Spec, params: Arc<FxParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
+        if spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
+            && let Ok(mut live) = shared.live.lock()
+        {
+            live.open(shared.rate.load(Ordering::Relaxed));
+        }
         let vals = Vals::new(&*params, params.live.clone(), ctx);
         Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
     }
@@ -641,6 +653,11 @@ impl Logic {
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
             self.view.raw = self.params.raw_copy();
         }
+        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
+            && let Ok(live) = self.shared.live.lock()
+        {
+            self.view.live.clone_from(&live);
+        }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
         if self.spec.display.is_some() {
             let n = self.spec.settings.len();
@@ -672,7 +689,7 @@ mod win32 {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{kinds, Act, Btn, Logic, Mods};
     use crate::params::FxParams;
     use crate::{Shared, Spec};
 
@@ -955,7 +972,7 @@ mod win32 {
                         os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
                     }
                     Act::Browse(id) => {
-                        if let Some(path) = file_dialog(self.hwnd) {
+                        if let Some(path) = file_dialog(self.hwnd, &kinds(self.logic.spec)) {
                             self.logic.typed(&id, &path);
                         }
                         repaint = true;
@@ -1003,12 +1020,12 @@ mod win32 {
     }
 
     /// The open dialog; `None` when cancelled or in tests that allow no modal loops.
-    fn file_dialog(owner: HWND) -> Option<String> {
+    fn file_dialog(owner: HWND, kinds: &[&str]) -> Option<String> {
         if os_plugkit::no_modal() {
             return None;
         }
         let mut file = vec![0u16; 1024];
-        let kinds = super::AUDIO.map(|e| format!("*.{e}")).join(";");
+        let kinds = kinds.iter().map(|e| format!("*.{e}")).collect::<Vec<_>>().join(";");
         let filter: Vec<u16> = format!("Audio files\0{kinds}\0All files\0*.*\0\0").encode_utf16().collect();
         let title = pw::wide(super::OPEN);
         // SAFETY: the texts and the buffer outlive the call.
@@ -1041,7 +1058,7 @@ mod gui {
     use os_theme::Palette;
     use os_ui::Canvas;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{kinds, Act, Btn, Logic, Mods};
     use crate::params::FxParams;
     use crate::{Shared, Spec};
 
@@ -1214,7 +1231,7 @@ mod gui {
                         self.link.to_host(Cmd::Automate, i as isize);
                     }
                     Act::Browse(id) => {
-                        if let Some(path) = file_dialog(&self.win) {
+                        if let Some(path) = file_dialog(&self.win, kinds(self.logic.spec)) {
                             self.logic.typed(&id, &path);
                         }
                         self.dirty = true;
@@ -1233,11 +1250,11 @@ mod gui {
     }
 
     /// The desktop's open dialog (through its portal on Linux; on macOS AppKit's).
-    fn file_dialog(win: &Window) -> Option<String> {
+    fn file_dialog(win: &Window, kinds: Vec<&'static str>) -> Option<String> {
         if os_plugkit::no_modal() {
             return None;
         }
-        let path = win.dialog(|| rfd::FileDialog::new().set_title(super::OPEN).add_filter("Audio files", &super::AUDIO).pick_file());
+        let path = win.dialog(move || rfd::FileDialog::new().set_title(super::OPEN).add_filter("Audio files", &kinds).pick_file());
         path.flatten().map(|p| p.to_string_lossy().into_owned())
     }
 }
@@ -1264,14 +1281,30 @@ mod tests {
         (h.r.cx(), h.r.cy())
     }
 
+    /// How many pages an effect's editor has.
+    fn pages(spec: &Spec) -> usize {
+        spec.controls.iter().find_map(|c| if let Control::Tabs { names, .. } = c { Some(names.len()) } else { None }).unwrap_or(1)
+    }
+
     #[test]
     fn every_setting_has_a_control_and_controls_do_not_overlap() {
         for spec in SPECS {
-            let l = logic(spec);
-            let (w, h) = (spec.size.0 as f32, spec.size.1 as f32);
-            for s in spec.settings {
-                assert!(l.hits.iter().any(|h| h.t.id() == s.id), "{} {}", spec.name, s.id);
+            let mut l = logic(spec);
+            let mut seen = std::collections::BTreeSet::new();
+            for page in 0..pages(spec) {
+                l.view.tab = page;
+                paint(&mut l);
+                seen.extend(l.hits.iter().map(|h| h.t.id().to_string()));
+                one_page_is_tidy(spec, &l, page);
             }
+            for s in spec.settings {
+                assert!(seen.contains(s.id), "{} {}", spec.name, s.id);
+            }
+        }
+    }
+
+    fn one_page_is_tidy(spec: &Spec, l: &Logic, page: usize) {
+            let (w, h) = (spec.size.0 as f32, spec.size.1 as f32);
             for (i, a) in l.hits.iter().enumerate() {
                 assert!(a.r.x >= 0.0 && a.r.y >= 0.0 && a.r.x + a.r.w <= w && a.r.y + a.r.h <= h, "{} {:?}", spec.name, a.t);
                 for b in &l.hits[i + 1..] {
@@ -1281,10 +1314,19 @@ mod tests {
             }
             // Controls sit inside a card (a tile is its own); the display too. Cards, the hint well and the wordmark
             // stay apart.
-            let cards: Vec<os_ui::Rect> = spec.cards.iter().map(|k| os_ui::Rect::span(k.x0, k.x1, k.y0, k.y1)).collect();
+            let on = |k: &crate::Card| os_ui::Rect::span(k.x0, k.x1, k.y0, k.y1);
+            let mut cards: Vec<os_ui::Rect> = spec.cards.iter().map(on).collect();
+            let mut at = page;
+            for c in spec.controls {
+                match c {
+                    Control::Tab(n) => at = *n,
+                    Control::Card(k) if at == page => cards.push(on(k)),
+                    _ => {}
+                }
+            }
             let within = |r: os_ui::Rect, k: &os_ui::Rect| r.x >= k.x && r.right() <= k.right() && r.y >= k.y && r.bottom() <= k.bottom();
             for c in spec.controls {
-                if matches!(c, Control::Tile { .. }) {
+                if matches!(c, Control::Tile { .. }) || c.id().is_empty() {
                     continue;
                 }
                 for r in l.hits.iter().filter(|h| h.t.id() == c.id()).map(|h| h.r) {
@@ -1303,7 +1345,6 @@ mod tests {
                 assert!(boxes[i + 1..].iter().all(apart), "{}: {a:?} overlaps", spec.name);
                 assert!(Some(*a) == spec.hint || apart(&logo), "{}: {a:?} under the wordmark", spec.name);
             }
-        }
     }
 
     #[test]
@@ -1694,6 +1735,24 @@ mod tests {
                 l.typed("formula", "a+Sin(SongTime*Pi/4)*b*0.5");
             }
             save(&mut l, &format!("{name}_set"), 1.0);
+        }
+        // The pages laid out from their settings, with a sound to picture.
+        for spec in crate::tests::SPECS.iter().skip(settings.len() + 2) {
+            let mut l = logic(spec);
+            {
+                let mut live = l.shared.live.lock().unwrap();
+                live.open(48000);
+                let x: Vec<f32> = (0..crate::live::FRAMES).map(|i| (i as f32 * 0.03).sin() * (-((i % 5000) as f32) / 1200.0).exp()).collect();
+                live.hear(crate::live::BEFORE, &x, &x);
+                live.hear(crate::live::AFTER, &x, &x);
+                (live.playing, live.tempo, live.beats, live.seconds, live.bar) = (true, 130.0, 37.4, 17.26, 4.0);
+                let mut sound = (spec.sound)(48000, &spec.start());
+                let (mut a, mut b) = (x.clone(), x.clone());
+                sound.process(&mut a, &mut b);
+                sound.show(&mut live.values);
+            }
+            l.hint = format!("{}: {}", spec.settings[0].name, l.vals.text(spec.settings[0].id));
+            save(&mut l, &spec.name[6..].to_ascii_lowercase().replace(' ', "_"), 1.0);
         }
     }
 }
