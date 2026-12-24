@@ -19,3 +19,7 @@ rustpython-ruff_text_size = "=0.16.5"
 [build-dependencies]
 # The Python part of the standard library: `build.rs` bundles the modules that scripts can import.
 rustpython-pylib = "=0.6.0"
+
+[target.'cfg(windows)'.dependencies]
+# RustPython 0.6.0's Windows part uses this module without asking for the feature that has it.
+rustpython-host_env = { version = "=0.6.0", default-features = false, features = ["ctypes"] }
