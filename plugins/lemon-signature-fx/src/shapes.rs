@@ -1,6 +1,7 @@
 // Copyright (C) 2026 OpenAI
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! What the racks are built from: waveshapers, a filter of many kinds and speaker cabinets. The formulas are common
 //! ones or Lemon Studio's own, named after what they do; none is taken from the plugins these effects stand in for.
 

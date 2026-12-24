@@ -1,6 +1,7 @@
 // Copyright (C) 2026 OpenAI
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Lemon Relooper: two loops of what was just heard, started again by each transient. It opens Transporter's slots.
 
 use std::f32::consts::FRAC_PI_4;

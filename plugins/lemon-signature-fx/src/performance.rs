@@ -1,6 +1,7 @@
 // Copyright (C) 2026 OpenAI
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Lemon Performance FX: twelve effects, one at a time, played with a pad. It opens Effector's slots.
 
 use std::f32::consts::FRAC_PI_4;

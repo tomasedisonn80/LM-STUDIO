@@ -1,6 +1,7 @@
 // Copyright (C) 2026 OpenAI
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Lemon Guitar Rack: five pedals of eleven kinds, an eight-band equalizer and a speaker cabinet. It opens Hardcore's
 //! slots.
 

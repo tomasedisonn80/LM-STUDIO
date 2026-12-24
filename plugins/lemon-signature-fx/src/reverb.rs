@@ -1,6 +1,7 @@
 // Copyright (C) 2026 OpenAI
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Lemon Grand Reverb: a feedback delay network of sixteen lines with a pitch path, freeze and an envelope that moves
 //! the level or the decay. It opens LuxeVerb's slots.
 

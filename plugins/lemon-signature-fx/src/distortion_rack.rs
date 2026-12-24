@@ -1,6 +1,7 @@
 // Copyright (C) 2026 OpenAI
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Lemon Distortion Rack: four slots in a row, each a distortion, a filter, a chorus or a speaker cabinet. It opens
 //! Distructor's slots.
 //!
