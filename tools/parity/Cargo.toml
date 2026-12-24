@@ -1,0 +1,16 @@
+[package]
+name = "parity"
+description = "Measures how closely Lemon Studio matches FL Studio's documented behaviour and its rendered audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+os-app = { path = "../../crates/os-app" }
+os-dsp.workspace = true
+os-engine.workspace = true
+os-flp.workspace = true
+os-model.workspace = true

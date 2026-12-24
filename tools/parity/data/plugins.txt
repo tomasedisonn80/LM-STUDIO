@@ -1,0 +1,124 @@
+# The instruments and effects of FL Studio's All Plugins Edition: kind | name | the names a project file may store.
+# Source: https://www.image-line.com/fl-studio/compare-editions and the plugin pages of the online manual.
+# The stored names are the plugins' own names; ones no real project has confirmed yet may need another spelling here.
+instrument | Channel Sampler | *sampler
+instrument | 3x Osc | 3x Osc
+instrument | Sytrus | Sytrus
+instrument | Ogun | Ogun
+instrument | Fruity Slicer | Fruity Slicer
+instrument | FPC | FPC
+instrument | SoundFont Player | SoundFont Player;Fruity Soundfont Player
+instrument | FLEX | FLEX
+instrument | Harmor | Harmor
+instrument | Harmless | Harmless
+instrument | Sakura | Sakura
+instrument | Sawer | Sawer
+instrument | Toxic Biohazard | Toxic Biohazard
+instrument | Morphine | Morphine
+instrument | PoiZone | PoiZone
+instrument | Transistor Bass | Transistor Bass
+instrument | Kepler | Kepler
+instrument | Kepler Exo | Kepler Exo
+instrument | GMS | GMS
+instrument | SimSynth | SimSynth;SimSynth Live
+instrument | MiniSynth | MiniSynth
+instrument | Fruity DX10 | Fruity DX10
+instrument | Autogun | Autogun
+instrument | Wave Traveller | Wave Traveller;Wave Traveler
+instrument | DirectWave Full | DirectWave
+instrument | DirectWave Player | DirectWave Player
+instrument | Slicex | Slicex
+instrument | Fruity Slicer 2 | Fruity Slicer 2
+instrument | Fruity Granulizer | Fruity Granulizer
+instrument | BeepMap | BeepMap
+instrument | Speech Synthesizer | Speech Synthesizer
+instrument | Drumaxx | Drumaxx
+instrument | Drumpad | Drumpad
+instrument | DrumSynth Live | DrumSynth Live
+instrument | Fruity Kick | Fruity Kick
+instrument | BassDrum | BassDrum
+instrument | BooBass | BooBass
+instrument | FL Keys | FL Keys
+instrument | Plucked! | Plucked!
+effect | Fruity Parametric EQ 2 | Fruity Parametric EQ 2
+effect | Fruity Limiter | Fruity Limiter
+effect | Fruity Reeverb 2 | Fruity Reeverb 2
+effect | Fruity Delay 3 | Fruity Delay 3
+effect | Fruity Soft Clipper | Fruity Soft Clipper
+effect | Fruity Fast Dist | Fruity Fast Dist
+effect | Fruity Balance | Fruity Balance
+effect | Fruity Stereo Enhancer | Fruity Stereo Enhancer
+effect | Fruity Stereo Shaper | Fruity Stereo Shaper
+effect | Transient Processor | Transient Processor
+effect | Fruity Chorus | Fruity Chorus
+effect | Fruity Filter | Fruity Filter
+effect | Fruity Flanger | Fruity Flanger
+effect | Fruity Phaser | Fruity Phaser
+effect | Fruity Love Philter | Fruity Love Philter
+effect | Maximus | Maximus
+effect | Vocodex | Vocodex
+effect | Fruity Peak Controller | Fruity Peak Controller
+effect | Fruity Formula Controller | Fruity Formula Controller
+effect | Patcher | Patcher
+effect | Control Surface | Control Surface
+effect | Pressure | Pressure
+effect | Emphasis | Emphasis
+effect | Emphasizer | Emphasizer
+effect | Fruity Compressor | Fruity Compressor
+effect | Fruity Multiband Compressor | Fruity Multiband Compressor
+effect | Fruity Squeeze | Fruity Squeeze
+effect | Soundgoodizer | Soundgoodizer
+effect | Low Lifter | Low Lifter
+effect | Transmitter | Transmitter
+effect | PitchHiker | PitchHiker
+effect | Pitcher | Pitcher
+effect | Pitch Shifter | Pitch Shifter
+effect | Frequency Shifter | Frequency Shifter
+effect | Gross Beat | Gross Beat
+effect | Transporter | Transporter
+effect | Fruity Scratcher | Fruity Scratcher
+effect | LuxeVerb | LuxeVerb
+effect | Fruity Convolver | Fruity Convolver
+effect | Fruity Delay 2 | Fruity Delay 2
+effect | Fruity Delay Bank | Fruity Delay Bank
+effect | Multiband Delay | Multiband Delay
+effect | Vintage Chorus | Vintage Chorus
+effect | Vintage Phaser | Vintage Phaser
+effect | Hyper Chorus | Hyper Chorus
+effect | Fruity Flangus | Fruity Flangus
+effect | Fruity PanOMatic | Fruity PanOMatic
+effect | Fruity Spreader | Fruity Spreader
+effect | Distructor | Distructor
+effect | Hardcore | Hardcore
+effect | Effector | Effector
+effect | Fruity Blood Overdrive | Fruity Blood Overdrive
+effect | Fruity WaveShaper | Fruity WaveShaper
+effect | EQUO | EQUO
+effect | Fruity Parametric EQ | Fruity Parametric EQ
+effect | Frequency Splitter | Frequency Splitter
+effect | Fruity Send | Fruity Send
+effect | Fruity Vocoder | Fruity Vocoder
+effect | Fruity X-Y Controller | Fruity X-Y Controller
+effect | Fruity X-Y-Z Controller | Fruity X-Y-Z Controller
+effect | VFX Color Mapper | VFX Color Mapper
+effect | VFX Envelope | VFX Envelope
+effect | VFX Level Scaler | VFX Level Scaler
+effect | VFX Keyboard Splitter | VFX Keyboard Splitter
+effect | VFX Key Mapper | VFX Key Mapper
+effect | VFX Sequencer | VFX Sequencer
+effect | VFX Script | VFX Script
+effect | Tuner | Tuner
+effect | Fruity LSD | Fruity LSD
+effect | Fruity NoteBook | Fruity NoteBook
+effect | Fruity NoteBook 2 | Fruity NoteBook 2
+effect | Fruity HTML NoteBook | Fruity HTML NoteBook
+effect | Razer Chroma | Razer Chroma
+audio tool | Edison | Edison
+audio tool | Newtone | Newtone
+audio tool | NewTime | NewTime
+visual tool | Wave Candy | Wave Candy
+visual tool | ZGameEditor Visualizer | ZGameEditor Visualizer
+visual tool | Fruity Video Player | Fruity Video Player
+visual tool | Fruity Big Clock | Fruity Big Clock
+visual tool | Fruity dB Meter | Fruity dB Meter
+visual tool | Spectroman | Spectroman

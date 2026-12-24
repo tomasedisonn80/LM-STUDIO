@@ -1,0 +1,105 @@
+# Where Lemon Studio is known not to do what FL Studio's manual describes, by check, with what was measured.
+# A check that fails and is not here fails the build. Rewrite the list with: cargo run -p parity -- --update-gaps
+# Never add a line to get a regression through: say in the commit why the gap is accepted.
+instrument.flex # no counterpart
+instrument.harmor # no counterpart
+instrument.harmless # no counterpart
+instrument.sakura # no counterpart
+instrument.sawer # no counterpart
+instrument.toxic-biohazard # no counterpart
+instrument.morphine # no counterpart
+instrument.poizone # no counterpart
+instrument.transistor-bass # no counterpart
+instrument.kepler # no counterpart
+instrument.kepler-exo # no counterpart
+instrument.gms # no counterpart
+instrument.simsynth # no counterpart
+instrument.minisynth # no counterpart
+instrument.fruity-dx10 # no counterpart
+instrument.autogun # no counterpart
+instrument.wave-traveller # no counterpart
+instrument.directwave-full # no counterpart
+instrument.directwave-player # no counterpart
+instrument.slicex # no counterpart
+instrument.fruity-slicer-2 # no counterpart
+instrument.fruity-granulizer # no counterpart
+instrument.beepmap # no counterpart
+instrument.speech-synthesizer # no counterpart
+instrument.drumaxx # no counterpart
+instrument.drumpad # no counterpart
+instrument.drumsynth-live # no counterpart
+instrument.fruity-kick # no counterpart
+instrument.bassdrum # no counterpart
+instrument.boobass # no counterpart
+instrument.fl-keys # no counterpart
+instrument.plucked # no counterpart
+effect.fruity-stereo-shaper # no counterpart
+effect.pressure # no counterpart
+effect.emphasis # no counterpart
+effect.emphasizer # no counterpart
+effect.fruity-compressor # no counterpart
+effect.fruity-multiband-compressor # no counterpart
+effect.fruity-squeeze # no counterpart
+effect.soundgoodizer # no counterpart
+effect.low-lifter # no counterpart
+effect.transmitter # no counterpart
+effect.pitchhiker # no counterpart
+effect.pitcher # no counterpart
+effect.pitch-shifter # no counterpart
+effect.frequency-shifter # no counterpart
+effect.gross-beat # no counterpart
+effect.transporter # no counterpart
+effect.fruity-scratcher # no counterpart
+effect.luxeverb # no counterpart
+effect.fruity-convolver # no counterpart
+effect.fruity-delay-2 # no counterpart
+effect.fruity-delay-bank # no counterpart
+effect.multiband-delay # no counterpart
+effect.vintage-chorus # no counterpart
+effect.vintage-phaser # no counterpart
+effect.hyper-chorus # no counterpart
+effect.fruity-flangus # no counterpart
+effect.fruity-panomatic # no counterpart
+effect.fruity-spreader # no counterpart
+effect.distructor # no counterpart
+effect.hardcore # no counterpart
+effect.effector # no counterpart
+effect.fruity-blood-overdrive # no counterpart
+effect.fruity-waveshaper # no counterpart
+effect.equo # no counterpart
+effect.fruity-parametric-eq # no counterpart
+effect.frequency-splitter # no counterpart
+effect.fruity-send # no counterpart
+effect.fruity-vocoder # no counterpart
+effect.fruity-x-y-controller # no counterpart
+effect.fruity-x-y-z-controller # no counterpart
+effect.vfx-color-mapper # no counterpart
+effect.vfx-envelope # no counterpart
+effect.vfx-level-scaler # no counterpart
+effect.vfx-keyboard-splitter # no counterpart
+effect.vfx-key-mapper # no counterpart
+effect.vfx-sequencer # no counterpart
+effect.vfx-script # no counterpart
+effect.tuner # no counterpart
+effect.fruity-lsd # no counterpart
+effect.fruity-notebook # no counterpart
+effect.fruity-notebook-2 # no counterpart
+effect.fruity-html-notebook # no counterpart
+effect.razer-chroma # no counterpart
+tool.newtone # no counterpart
+tool.newtime # no counterpart
+visual.zgameeditor-visualizer # no counterpart
+visual.fruity-video-player # no counterpart
+visual.fruity-big-clock # no counterpart
+visual.fruity-db-meter # no counterpart
+visual.spectroman # no counterpart
+midi.functions # 22 of 376
+mixer.slots # 10 slots
+export.m4a # exports wav, flac, mp3, ogg
+hosting.au # hosts Clap, Vst3, Vst2, Native
+sounds.samples # 0 audio files in the repository
+flp.slot-25 # no slot 25
+levels.pan-triangular # -120.00 dB left, 3.01 dB right
+sequencer.eighth-meter # 0.000, 0.500, 1.000 s
+sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms
+sampler.declick-smooth-in # half way after 0.0 ms, full after 0.0 ms

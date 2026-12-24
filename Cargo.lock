@@ -3479,6 +3479,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "parity"
+version = "0.0.1"
+dependencies = [
+ "os-app",
+ "os-dsp",
+ "os-engine",
+ "os-flp",
+ "os-model",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

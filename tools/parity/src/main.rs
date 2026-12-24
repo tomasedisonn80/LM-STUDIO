@@ -1,0 +1,68 @@
+// Copyright (C) 2026 Lemon Studio contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! `cargo run -p parity -- [--references DIR] [--out DIR] [--update-gaps]`: measures how closely Lemon Studio matches
+//! FL Studio and writes `report.md` into the output folder (`target/parity`), with the project files it rendered.
+//! `docs/fl-parity.md` says how to read it and how to make references.
+//!
+//! Exit code: 0 when nothing got worse, 1 when a check outside `data/known-gaps.txt` or a reference fails, 2 when it
+//! could not run.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use parity::lab::Lab;
+use parity::{references, report};
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(e) => {
+            eprintln!("parity: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run() -> Result<bool, String> {
+    let usage = "usage: parity [--references DIR] [--out DIR] [--update-gaps]";
+    let mut folder = std::env::var_os(references::FOLDER_VARIABLE).map(PathBuf::from);
+    let mut out = PathBuf::from("target/parity");
+    let mut update = false;
+    let mut args = std::env::args_os().skip(1);
+    while let Some(a) = args.next() {
+        let mut value = || args.next().map(PathBuf::from).ok_or(usage);
+        match a.to_str() {
+            Some("--references") => folder = Some(value()?),
+            Some("--out") => out = value()?,
+            Some("--update-gaps") => update = true,
+            _ => return Err(usage.into()),
+        }
+    }
+    let lab = Lab::new(&out)?;
+    parity::own_settings(&out);
+    let cases = folder.map(|dir| references::run(&dir, &out.join("references"))).transpose()?;
+    let report = report::run(&lab, cases);
+
+    let path = out.join("report.md");
+    std::fs::write(&path, report.markdown()).map_err(|e| format!("{}: {e}", path.display()))?;
+    if update {
+        std::fs::write(report::KNOWN_GAPS_PATH, report.gaps_file()).map_err(|e| format!("{}: {e}", report::KNOWN_GAPS_PATH))?;
+    }
+    let regressions = report.regressions();
+    for r in &regressions {
+        println!("NOT AS DOCUMENTED {}: FL Studio: {}. Measured: {}", r.check.id, r.check.expected, r.measured);
+    }
+    for id in report.closed() {
+        println!("CLOSED {id}: take it out of the known gaps (--update-gaps)");
+    }
+    let wrong: Vec<_> = report.references.iter().flatten().filter(|c| !c.passes()).collect();
+    for c in &wrong {
+        println!("DIFFERS FROM FL STUDIO {}: {:?}", c.name, c.result);
+    }
+    let passed = report.rows.iter().filter(|r| r.pass).count();
+    println!("{passed} of {} documented checks pass. Report: {}", report.rows.len(), path.display());
+    Ok((update || regressions.is_empty()) && wrong.is_empty())
+}

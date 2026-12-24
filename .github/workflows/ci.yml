@@ -1,16 +1,17 @@
-# Builds and tests Lemon Studio on Windows, Linux and macOS for every push to main and every pull request, so a change
+# Builds and tests Lemon Studio on Windows, Linux and macOS for every push to main or codex-dex and every pull request, so a change
 # that breaks any platform shows up before it is merged.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex-dex]
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # codex-dex gets pushes faster than a run takes: there a run finishes, and the newest push waits for it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/codex-dex' }}
 
 env:
   CARGO_TERM_COLOR: always

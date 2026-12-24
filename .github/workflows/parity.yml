@@ -1,0 +1,56 @@
+# Measures how closely Lemon Studio matches FL Studio's documented behaviour and shows the report on the run's page. It
+# fails when a check outside tools/parity/data/known-gaps.txt fails (docs/fl-parity.md).
+name: FL Studio parity
+
+on:
+  push:
+    branches: [main, codex-dex]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A push waits for the run before it, so that a busy branch still gets results. Only the newest push waits.
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  parity:
+    name: Parity report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test the comparison
+        run: cargo test --locked -p parity --lib
+
+      - name: Measure
+        run: cargo run --locked -p parity
+
+      - name: Show the report
+        if: always()
+        run: if [ -f target/parity/report.md ]; then cat target/parity/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-report
+          path: |
+            target/parity/report.md
+            target/parity/*.flp
+            target/parity/samples
+          if-no-files-found: ignore

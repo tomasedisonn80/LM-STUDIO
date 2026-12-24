@@ -91,6 +91,7 @@ cargo run -p lemonstudio --release -- --control /tmp/lemon.sock path/to/project.
 |---|---|
 | `flp-dump` | Print a project file's event stream and verify that it round-trips |
 | `os-render` | Render a project or pattern offline to a WAV file with the engine alone (no hosted plugins, so it does not sound like the app; `--render` above does) |
+| `parity` | Measure how closely Lemon Studio matches FL Studio's documented behaviour and its exports ([fl-parity.md](fl-parity.md)) |
 | `os-play` | Play a project through the default audio output |
 | `bundle-plugins` | Build Lemon Studio's own plugins as VST3 and CLAP bundles, and optionally install them (`cargo run -p lemonstudio --release` runs it with `--install`) |
 | `bundle-app` | Build Lemon Studio as a macOS app, and optionally install it |
