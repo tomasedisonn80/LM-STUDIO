@@ -358,6 +358,8 @@ pub(crate) fn load_arp_templates(file: &FlpFile, channels: &mut [os_model::Chann
 /// `LMex` event: the playlist audio clips' own pitch, pan and reverse (Clip Properties), where an FLP's clip record
 /// has no measured place for them.
 pub const CLIP_PROPS: u8 = 221;
+/// `LMex` event: the mixer tracks' Bypass track latency compensation, where an FLP has no known place for it.
+pub const LATENCY_BYPASS: u8 = 222;
 
 /// Whether `file` is a `.lemon` file (its first chunk is `LMhd`).
 pub fn is_lemon(file: &FlpFile) -> bool {

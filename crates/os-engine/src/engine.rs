@@ -970,6 +970,8 @@ struct MixTrack {
     /// Delay audio output (the track latency menu): the direct output waits to be as late as the master's, so both
     /// play in step; off, it is heard at once (spec: flp/layouts.md flag 0x4000; audio/track-io.md §2.6).
     delay_output: bool,
+    /// Bypass track latency compensation (`os_model::BYPASS_*`): the track's sends and direct output do not wait.
+    latency_bypass: u8,
     direct_pad: pdc::Pad,
     /// Armed for disk recording: where the take is tapped and the input it records (spec: audio/track-io.md §2.5).
     rec: Option<rec::Arm>,
@@ -1219,6 +1221,7 @@ impl MixTrack {
             input: -1,
             output: -1,
             delay_output: true,
+            latency_bypass: os_model::BYPASS_NEVER,
             direct_pad: pdc::Pad::default(),
             rec: None,
             record_audio: rec::Track::default(),
@@ -1807,6 +1810,7 @@ impl Engine {
                         input: if m.monitored() { m.audio_in } else { -1 },
                         output: m.audio_out,
                         delay_output: m.delay_output,
+                        latency_bypass: m.latency_bypass,
                         rec: rec::Arm::of(m),
                         ..MixTrack::unity()
                     };

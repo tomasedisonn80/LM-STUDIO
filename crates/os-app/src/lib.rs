@@ -136,6 +136,7 @@ pub use os_session::container;
 pub mod container_ui;
 pub mod container_presets;
 pub mod mixer;
+pub mod multi_touch;
 pub use os_session::mixer_state;
 pub use os_session::osc3;
 pub mod osc3_ui;

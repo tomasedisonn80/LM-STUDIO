@@ -374,6 +374,30 @@ impl Shell {
         let at = (location.x, location.y);
         let moved = WindowEvent::CursorMoved { device_id, position: location };
         let input = |state, button| WindowEvent::MouseInput { device_id, state, button };
+        // The mixer's Multi-touch control: each finger its own fader (`os_app::multi_touch`).
+        if self.touch.is_none_or(|(held, ..)| held != finger) {
+            use os_app::multi_touch::Phase;
+            let detached = self.detached_of(id);
+            let window = match detached {
+                Some(i) => Some(self.detached[i].window.clone()),
+                None => self.window.clone(),
+            };
+            if let Some(window) = window {
+                let scale = ui_scale(&window);
+                let (x, y) = ((at.0 / scale) as f32, (at.1 / scale) as f32);
+                let phase = match phase {
+                    TouchPhase::Started => Phase::Down,
+                    TouchPhase::Moved => Phase::Move,
+                    TouchPhase::Ended | TouchPhase::Cancelled => Phase::Up,
+                };
+                let surface = detached.map(|i| self.detached[i].win);
+                if self.app.on(surface, |a| a.multi_touch(phase, finger, x, y)) {
+                    window.request_redraw();
+                    self.pending = true;
+                    return;
+                }
+            }
+        }
         match phase {
             TouchPhase::Started => {
                 if self.touch.is_some() {

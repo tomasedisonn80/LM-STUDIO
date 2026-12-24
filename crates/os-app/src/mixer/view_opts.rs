@@ -22,6 +22,12 @@ pub const LINES: Check = Check { key: "mixer_track_lines", label: "Lines between
 pub const COLORFUL: Combo =
     Combo { key: "mixer_colorful", label: "Colorful mixer", choices: &["Off", "Low", "Medium", "High"], default: 0 };
 
+/// Track inspector: the effects panel shows (its title-bar button), and which side it is on.
+pub const INSPECTOR: Check = Check { key: "mixer_inspector", label: "Track inspector", default: true };
+pub const INSPECTOR_LEFT: Check = Check { key: "mixer_inspector_left", label: "Track inspector on left side", default: false };
+/// Always show external input levels: a track with an input chosen shows its level also while it doesn't hear it.
+pub const INPUT_LEVELS: Check = Check { key: "mixer_input_levels", label: "Always show external input levels", default: false };
+
 /// A View ▸ entry (`MCmd::ViewOpt`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Opt {
@@ -29,12 +35,14 @@ pub enum Opt {
     Cables,
     Compact,
     Lines,
+    Inspector,
+    InspectorLeft,
+    InputLevels,
     /// Colorful mixer ▸ Off (0), Low, Medium, High (3).
     Colorful(u8),
 }
 
-/// The entries after Waveforms, in the manual's order (Track inspector on left side, Alternative mixer highlighting
-/// and Always show external input levels are not here yet).
+/// The entries after Waveforms, in the manual's order (Alternative mixer highlighting is not here yet).
 pub fn items() -> Vec<PItem> {
     let check = |c: &'static Check, o: Opt| {
         PItem::new(c.label, Cmd::Mixer(MCmd::ViewOpt(o))).mark(Mark::Check(crate::prefs::check(c)))
@@ -52,8 +60,10 @@ pub fn items() -> Vec<PItem> {
         check(&NAMES_TOP, Opt::NamesTop),
         check(&CABLES, Opt::Cables),
         check(&COMPACT, Opt::Compact),
+        check(&INSPECTOR_LEFT, Opt::InspectorLeft),
         PItem::sub(COLORFUL.label, colorful),
         check(&LINES, Opt::Lines),
+        check(&INPUT_LEVELS, Opt::InputLevels),
     ]
 }
 
@@ -64,6 +74,9 @@ pub fn run(o: Opt) {
         Opt::Cables => _ = crate::prefs::toggle(&CABLES),
         Opt::Compact => _ = crate::prefs::toggle(&COMPACT),
         Opt::Lines => _ = crate::prefs::toggle(&LINES),
+        Opt::Inspector => _ = crate::prefs::toggle(&INSPECTOR),
+        Opt::InspectorLeft => _ = crate::prefs::toggle(&INSPECTOR_LEFT),
+        Opt::InputLevels => _ = crate::prefs::toggle(&INPUT_LEVELS),
         Opt::Colorful(i) => crate::prefs::set_choice(&COLORFUL, usize::from(i)),
     }
 }
@@ -74,6 +87,18 @@ pub fn names_top() -> bool {
 
 pub fn cables() -> bool {
     crate::prefs::check(&CABLES)
+}
+
+pub fn inspector() -> bool {
+    crate::prefs::check(&INSPECTOR)
+}
+
+pub fn inspector_left() -> bool {
+    crate::prefs::check(&INSPECTOR_LEFT)
+}
+
+pub fn input_levels() -> bool {
+    crate::prefs::check(&INPUT_LEVELS)
 }
 
 pub fn lines() -> bool {
@@ -142,8 +167,10 @@ mod tests {
                 "Names at top",
                 "Routing cables",
                 "Compact plugin list",
+                "Track inspector on left side",
                 "Colorful mixer",
                 "Lines between tracks",
+                "Always show external input levels",
                 "Extra properties"
             ]
         );
@@ -273,5 +300,40 @@ mod tests {
         let high = top_ink(&c, column(&a)).expect("the name is drawn");
         assert!(high + 100 < low, "the name moves to the top ({high} vs {low})");
         run(Opt::NamesTop);
+    }
+
+    /// The title bar's Track inspector button takes the effects panel away and the strips take its place; on the left
+    /// side it swaps places with them. The window buttons stay where they are.
+    #[test]
+    fn the_track_inspector_hides_and_changes_sides() {
+        let Ok(mut c) = os_ui::Canvas::new(1500, 900, 1.0) else { return };
+        let mut a = app();
+        let slot = |a: &App| a.hits.iter().find(|h| matches!(h.action, Action::Mix(MHit::RecSource))).map(|h| h.rect.x);
+        let close = |a: &App| a.hits.iter().rev().find(|h| h.action == Action::CloseWin(Win::Mixer)).map(|h| h.rect.x);
+        frame(&mut a, &mut c);
+        let (panel, buttons, first) = (slot(&a).expect("shown"), close(&a), strip(&a, 1).x);
+        assert!(panel > first);
+        run(Opt::InspectorLeft);
+        frame(&mut a, &mut c);
+        assert!(slot(&a).expect("shown") < strip(&a, 1).x);
+        assert_eq!((strip(&a, 1).x, close(&a)), (first + 221.0, buttons));
+        run(Opt::InspectorLeft);
+        run(Opt::Inspector);
+        frame(&mut a, &mut c);
+        assert_eq!((slot(&a), strip(&a, 1).x, close(&a)), (None, first, buttons));
+        run(Opt::Inspector);
+    }
+
+    /// Always show external input levels: only tracks with an input they don't hear take its level.
+    #[test]
+    fn input_levels_go_to_tracks_that_do_not_hear_them() {
+        let mut a = app();
+        for (t, input, monitor) in [(1, 0, os_model::MONITOR_ARMED), (2, 0, os_model::MONITOR_ON), (3, -1, os_model::MONITOR_ARMED)] {
+            let m = crate::edit::mixer::track_mut(&mut a.state.session, t).unwrap();
+            (m.audio_in, m.monitor) = (input, monitor);
+        }
+        let mut peaks = vec![[0.1, 0.1]; 3];
+        add_input_levels(&a.state.session, &[0.5, 0.25], &mut peaks);
+        assert_eq!(peaks, vec![[0.1, 0.1], [0.5, 0.25], [0.1, 0.1]]);
     }
 }

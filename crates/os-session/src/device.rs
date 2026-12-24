@@ -391,6 +391,41 @@ impl InputBuffer {
     }
 }
 
+/// The levels of the device's inputs, for meters that show them whether or not a track hears them: how far they were
+/// read.
+#[derive(Default)]
+pub struct InputLevels {
+    opened: u64,
+    at: u64,
+}
+
+impl InputLevels {
+    /// The highest absolute sample of each input since the last call; none while no input is open.
+    pub fn take(&mut self) -> Vec<f32> {
+        self.take_from(input_ring())
+    }
+
+    fn take_from(&mut self, source: &Inputs) -> Vec<f32> {
+        let opened = source.opened.load(Ordering::Acquire);
+        let Some(input) = source.current.try_lock().ok().and_then(|c| c.clone()) else { return Vec::new() };
+        let written = input.written.load(Ordering::Acquire);
+        if opened != self.opened {
+            (self.opened, self.at) = (opened, 0);
+        }
+        // Half the ring at most: the rest may be written over while it is read.
+        let from = self.at.max(written.saturating_sub(INPUT_FRAMES as u64 / 2));
+        self.at = written;
+        let mut peaks = vec![0f32; input.channels];
+        for f in from..written {
+            let base = (f as usize % INPUT_FRAMES) * input.channels;
+            for (c, p) in peaks.iter_mut().enumerate() {
+                *p = p.max(f32::from_bits(input.samples[base + c].load(Ordering::Relaxed)).abs());
+            }
+        }
+        peaks
+    }
+}
+
 /// One stream's place in the device's inputs (`os_engine::DeviceInput`).
 pub struct InputReader {
     input: Option<Arc<InputBuffer>>,
@@ -1114,6 +1149,20 @@ mod tests {
     }
 
     /// No source: silence, as long as the device asks.
+    #[test]
+    fn input_levels_are_the_peaks_since_the_last_reading() {
+        let ring = Inputs::default();
+        let mut levels = InputLevels::default();
+        assert!(levels.take_from(&ring).is_empty(), "no input open");
+        let input = ring.open(2, 4).unwrap();
+        input.push(4, |c, f| if c == 0 { -0.5 } else { f as f32 * 0.1 });
+        let l = levels.take_from(&ring);
+        assert!((l[0] - 0.5).abs() < 1e-6 && (l[1] - 0.3).abs() < 1e-6, "{l:?}");
+        assert_eq!(levels.take_from(&ring), [0.0, 0.0], "nothing new");
+        input.push(1, |_, _| 0.2);
+        assert_eq!(levels.take_from(&ring), [0.2, 0.2]);
+    }
+
     #[test]
     fn an_empty_mix_is_silent() {
         let (mut m, _, _) = mix(4);

@@ -250,6 +250,7 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     v.push(soundfont_quality(s));
     v.push(vocoder_contour(s));
     v.push(crate::clip_reverse::event(&s.project));
+    v.push(latency_bypass(s));
     v
 }
 
@@ -261,6 +262,18 @@ pub fn saved_form_in(s: &crate::session::Session, plugins: &Plugins, looks: &Loo
         b.extend_from_slice(e.data().unwrap_or_default());
     }
     b
+}
+
+/// [`lemon::LATENCY_BYPASS`]: a u32 count, then per mixer track with a setting its number (u16) and the setting (u8, as
+/// `MixerTrack::latency_bypass`).
+fn latency_bypass(s: &crate::session::Session) -> Event {
+    let set: Vec<_> = s.project.mixer.iter().filter(|m| m.latency_bypass != os_model::BYPASS_NEVER).collect();
+    let mut b = start(set.len());
+    for m in set {
+        b.extend_from_slice(&m.index.to_le_bytes());
+        b.push(m.latency_bypass);
+    }
+    Event::new(lemon::LATENCY_BYPASS, Value::var(b))
 }
 
 /// Channel row (u16) and the packed Live/Render choices for each customized SoundFont player.
@@ -440,6 +453,15 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             let Some(text) = r.take(usize::from(len)) else { break };
             if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_names.get_mut(usize::from(k))) {
                 *v = Some(String::from_utf8_lossy(text).into_owned());
+            }
+        }
+    }
+    if let Some(d) = read(lemon::LATENCY_BYPASS) {
+        let mut r = Reader(&d[1..]);
+        for _ in 0..r.u32().unwrap_or(0) {
+            let (Some(t), Some(v)) = (r.u16(), r.u8()) else { break };
+            if let Some(m) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t) {
+                m.latency_bypass = v.min(os_model::BYPASS_LIVE);
             }
         }
     }

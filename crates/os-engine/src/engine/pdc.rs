@@ -279,6 +279,8 @@ pub(super) struct Pdc {
     /// Plugin delay compensation ▸ Automatic is unticked (`Project::pdc_off`): the plugins' delays count as none, the
     /// tracks' latency settings still apply (spec: "Automatic").
     pub manual: bool,
+    /// The pads were worked out while the song was recorded or not playing (`Engine::monitored_live`).
+    pub live: bool,
 }
 
 impl Pdc {
@@ -371,6 +373,12 @@ impl Engine {
         t == 0 || self.tracks[t].effects.iter().any(|f| f.on)
     }
 
+    /// Recording, or not playing a song: when Bypass track latency compensation ▸ When recording or not playing applies.
+    /// An export always plays.
+    fn monitored_live(&self) -> bool {
+        !self.exporting && (self.live_only || self.paused() || self.record.is_some())
+    }
+
     /// At the start of a tick, before its values arrive: when a delay changed or an insert's slots all went off
     /// (or one came on again), the pads are worked out again (spec: "When the delays change during a song").
     pub(super) fn check_delays(&mut self) {
@@ -379,6 +387,9 @@ impl Engine {
         }
         if self.pdc.first {
             return;
+        }
+        if self.pdc.live != self.monitored_live() && self.tracks.iter().any(|t| t.latency_bypass == os_model::BYPASS_LIVE) {
+            self.pdc.due = true;
         }
         // A skipped slot never reaches the after-process latency check. An editor can still update its host's
         // report. Read it before audio returns, without waiting for a plugin that is busy on another thread.
@@ -431,6 +442,8 @@ impl Engine {
     /// whose length changes starts empty. On a pass's first tick also the head of the stream to skip.
     pub(super) fn plan_delays(&mut self) {
         let n = self.tracks.len();
+        self.pdc.live = self.monitored_live();
+        let live = self.pdc.live;
         let mut ins: Vec<TrackIn> = (0..n)
             .map(|t| {
                 let m = &self.tracks[t];
@@ -461,12 +474,13 @@ impl Engine {
         for (t, m) in self.tracks.iter_mut().enumerate() {
             // What the engine plays into the track itself (sampler voices, the metronome) reports no delay.
             m.pad.set_len(l.channel_pad(t, 0));
+            let bypass = m.latency_bypass == os_model::BYPASS_ALWAYS || (live && m.latency_bypass == os_model::BYPASS_LIVE);
             for r in &mut m.routes {
-                r.pad.set_len(l.send_pad(t, r.dest));
+                r.pad.set_len(if bypass { 0 } else { l.send_pad(t, r.dest) });
             }
             // Delay audio output: a direct device output waits to be as late as the master's (spec: flp/layouts.md
             // flag 0x4000, "delay the output by the total mixer latency").
-            m.direct_pad.set_len(if t != 0 && m.output >= 0 && m.delay_output { l.direct_pad(t) } else { 0 });
+            m.direct_pad.set_len(if t != 0 && m.output >= 0 && m.delay_output && !bypass { l.direct_pad(t) } else { 0 });
             // The slots a take passes through, for Adjust position of recorded audio (`RecordTap::late`).
             m.rec_late = if m.rec.is_some_and(|a| a.point.after_slots()) { u32::try_from(ins[t].slots).unwrap_or(u32::MAX) } else { 0 };
             let mut late = l.arriving[t];
@@ -1125,6 +1139,26 @@ mod tests {
         let mut e = engine(&p, vec![(1, 0, Late::new(30)), (2, 0, Late::new(40))], false);
         e.next_tick();
         assert_eq!((e.tracks[1].rec_late, e.tracks[2].rec_late), (30, 0), "post FX takes pass the slot; with mixer does not");
+    }
+
+    /// Bypass track latency compensation: Always, the track's sends never wait for a later one; When recording or not
+    /// playing, they wait while the song plays.
+    #[test]
+    fn a_bypassed_track_does_not_wait() {
+        let pads = |bypass: u8, pause: bool| {
+            let mut p = project(&[1, 2], 3);
+            p.mixer[2].latency_bypass = bypass;
+            let mut e = engine(&p, vec![(1, 0, Late::new(100))], false);
+            e.next_tick();
+            if pause {
+                e.held = true;
+                e.check_delays();
+            }
+            e.tracks[2].routes[0].pad.len()
+        };
+        assert_eq!((pads(os_model::BYPASS_NEVER, false), pads(os_model::BYPASS_NEVER, true)), (100, 100));
+        assert_eq!((pads(os_model::BYPASS_ALWAYS, false), pads(os_model::BYPASS_ALWAYS, true)), (0, 0));
+        assert_eq!((pads(os_model::BYPASS_LIVE, false), pads(os_model::BYPASS_LIVE, true)), (100, 0));
     }
 
     #[test]

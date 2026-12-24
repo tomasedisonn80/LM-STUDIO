@@ -374,6 +374,9 @@ pub enum Command {
         /// Adjust position of recorded audio: takes also move earlier by the recording path's plugin delay.
         #[serde(default)]
         adjust_recorded: Option<bool>,
+        /// Bypass track latency compensation: 0 never, 1 always, 2 when recording or not playing.
+        #[serde(default)]
+        latency_bypass: Option<u8>,
     },
     /// The track back to a new track's settings, routed to the master; its name, colour, levels... go, its effects stay.
     ResetTrack { track: u32 },
@@ -1832,6 +1835,7 @@ impl Command {
             mute_lock: None,
             delay_output: None,
             adjust_recorded: None,
+            latency_bypass: None,
         }
     }
 
@@ -1899,7 +1903,7 @@ impl Command {
             | Command::SetMisc { channel, .. }
             | Command::SetLayer { channel, .. } => Taken::Channel(Box::new(p.channels[channel_row(p, *channel)?].clone())),
             Command::SetStartValue { target, .. } => Taken::Start(*target, crate::init::placed(s, *target)),
-            Command::SetTrack { track, name: None, color: None, volume: None, pan: None, stereo: None, enabled: Some(_), polarity: None, swap: None, effects_enabled: None, separator: None, dock: None, threaded: None, latency_in: None, latency_out: None, audio_in: None, audio_out: None, rec_source: None, monitor: None, armed: None, mute_lock: None, delay_output: None, adjust_recorded: None }
+            Command::SetTrack { track, name: None, color: None, volume: None, pan: None, stereo: None, enabled: Some(_), polarity: None, swap: None, effects_enabled: None, separator: None, dock: None, threaded: None, latency_in: None, latency_out: None, audio_in: None, audio_out: None, rec_source: None, monitor: None, armed: None, mute_lock: None, delay_output: None, adjust_recorded: None, latency_bypass: None }
             | Command::SetEq { track, .. } | Command::SetSlot { track, .. } => {
                 Taken::Track(Box::new(p.mixer[track_place_including_current(p, *track)?].clone()))
             }
@@ -2680,7 +2684,7 @@ impl Command {
                 crate::edit::mixer::delete_track_in(s, n);
                 none
             }
-            Command::SetTrack { track, name, color, volume, pan, stereo, enabled, polarity, swap, effects_enabled, separator, dock, threaded, latency_in, latency_out, audio_in, audio_out, rec_source, monitor, armed, mute_lock, delay_output, adjust_recorded } => {
+            Command::SetTrack { track, name, color, volume, pan, stereo, enabled, polarity, swap, effects_enabled, separator, dock, threaded, latency_in, latency_out, audio_in, audio_out, rec_source, monitor, armed, mute_lock, delay_output, adjust_recorded, latency_bypass } => {
                 let monitor = match monitor.as_deref() {
                     None => None,
                     Some("off") => Some(os_model::MONITOR_OFF),
@@ -2708,7 +2712,7 @@ impl Command {
                 let max = crate::typein::LATENCY_MAX_MS;
                 let latency_in = latency_in.map(|v| unit("latency_in", v, -max, max)).transpose()?;
                 let latency_out = latency_out.map(|v| unit("latency_out", v, -max, max)).transpose()?;
-                let mute_only = name.is_none() && color.is_none() && volume.is_none() && pan.is_none() && stereo.is_none() && polarity.is_none() && swap.is_none() && effects_enabled.is_none() && separator.is_none() && dock.is_none() && threaded.is_none() && latency_in.is_none() && latency_out.is_none() && audio_in.is_none() && audio_out.is_none() && rec_source.is_none() && monitor.is_none() && armed.is_none() && delay_output.is_none() && adjust_recorded.is_none();
+                let mute_only = name.is_none() && color.is_none() && volume.is_none() && pan.is_none() && stereo.is_none() && polarity.is_none() && swap.is_none() && effects_enabled.is_none() && separator.is_none() && dock.is_none() && threaded.is_none() && latency_in.is_none() && latency_out.is_none() && audio_in.is_none() && audio_out.is_none() && rec_source.is_none() && monitor.is_none() && armed.is_none() && delay_output.is_none() && adjust_recorded.is_none() && latency_bypass.is_none();
                 let place = if mute_only { track_place_including_current(&s.project, track)? } else { track_place(&s.project, track)? };
                 let m = &mut s.project.get_mut().mixer[place];
                 if let Some(n) = name {
@@ -2749,6 +2753,9 @@ impl Command {
                 }
                 if let Some(v) = adjust_recorded {
                     m.adjust_recorded = v;
+                }
+                if let Some(v) = latency_bypass {
+                    m.latency_bypass = v.min(os_model::BYPASS_LIVE);
                 }
                 if let Some(v) = dock {
                     m.dock = v;

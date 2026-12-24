@@ -1680,7 +1680,7 @@ pub struct App {
     /// Last settled `project.rev()` for `sync_containers` when no containers exist.
     pub(crate) containers_sync_rev: Option<u64>,
     /// Cached `(project_rev, want_inputs, any_monitored)` so `plugin_tick` skips scanning all 501 mixer tracks while idle.
-    io_sync_cache: Option<(u64, bool, bool)>,
+    io_sync_cache: Option<(u64, bool, bool, bool)>,
     pub remote: crate::remote::Remote,
     /// Step edit's chord being collected from the typing keyboard and MIDI notes (`crate::step_edit`).
     pub step_chord: crate::step_edit::Chord,
@@ -1695,6 +1695,10 @@ pub struct App {
     pub hint: Cow<'static, str>,
     pub mouse: (f32, f32),
     pub drag: Option<Drag>,
+    /// The fingers moving mixer controls (`crate::multi_touch`).
+    pub fingers: crate::multi_touch::Fingers,
+    /// The place in the device's inputs the mixer's input levels were read up to.
+    input_levels: crate::device::InputLevels,
     /// A held click that has not moved yet (Click-and-hold & special gesture functions, `crate::hold`).
     pub hold: Option<crate::hold::Hold>,
     /// Views easing to where the wheel sent them (General ▸ Display ▸ Smoothing, `crate::smooth`).
@@ -1995,6 +1999,8 @@ impl App {
             hint: Cow::Borrowed(""),
             mouse: (-1.0, -1.0),
             drag: None,
+            fingers: Default::default(),
+            input_levels: Default::default(),
             hold: None,
             smooth: Default::default(),
             warp: None,
@@ -3216,15 +3222,18 @@ impl App {
         // The system's input device opens with the output only while a track with an input chosen hears it or is
         // armed, so the microphone is not held (and shown in use) the rest of the time.
         let io_rev = self.state.session.project.rev();
-        let (want_in, any_mon) = match self.io_sync_cache {
-            Some((r, w, m)) if r == io_rev => (w, m),
+        let (want_in, any_mon, any_in) = match self.io_sync_cache {
+            Some((r, w, m, i)) if r == io_rev => (w, m, i),
             _ => {
                 let w = self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0 && (m.monitored() || m.armed));
                 let m = self.state.session.project.mixer.iter().any(|m| m.monitored());
-                self.io_sync_cache = Some((io_rev, w, m));
-                (w, m)
+                let i = self.state.session.project.mixer.iter().any(|m| m.audio_in >= 0);
+                self.io_sync_cache = Some((io_rev, w, m, i));
+                (w, m, i)
             }
         };
+        // Always show external input levels opens it for the meters too.
+        let want_in = want_in || (any_in && crate::mixer::view_opts::input_levels());
         crate::device::want_inputs(want_in);
         let monitoring = any_mon && crate::device::input_source().is_some();
         let listen = self.state.editor_host.editor_open() || monitoring;
@@ -4913,6 +4922,7 @@ impl App {
             || matches!(self.drag, Some(Drag::SongPosHold { .. }))
             || self.state.monitor.active()
             || self.state.mixer.meters.iter().any(|m| m.active())
+            || (self.state.shown(Win::Mixer) && crate::mixer::view_opts::input_levels() && self.io_sync_cache.is_some_and(|c| c.3))
             || self.loading()
             || self.plugin_windows_busy()
             || self.state.tapper.flash_at.is_some()
@@ -5177,7 +5187,10 @@ impl App {
             self.damage_win(Win::Tapper);
         }
         // Mixer meters (spec: ui/mixer.md §9): fall back after playback stops.
-        let peaks = self.state.session.transport.take_track_peaks();
+        let mut peaks = self.state.session.transport.take_track_peaks();
+        if crate::mixer::view_opts::input_levels() {
+            crate::mixer::add_input_levels(&self.state.session, &self.input_levels.take(), &mut peaks);
+        }
         if crate::mixer::feed_meters(&mut self.state, &peaks) && self.state.shown(Win::Mixer) {
             self.damage_live(Live::Meter);
         }

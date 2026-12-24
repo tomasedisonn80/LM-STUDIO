@@ -223,7 +223,9 @@ pub fn fader_db_text(v: f64) -> String {
 
 
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
-    let panel_w = 221.0;
+    // The track inspector: beside the strips, on either side, or away; the window's title keeps its place and buttons.
+    let inspector = mx::view_opts::inspector();
+    let panel_w = if inspector { PANEL_W } else { 0.0 };
     window_body(ui, r);
     let outer = r;
     let inner = super::float_frame(ui, s, Win::Mixer, r);
@@ -231,15 +233,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     if r.h >= 2.0 * TITLE_H {
         ui.c.set_cover(Some(Rect::new(r.x + 1.0, r.y + TITLE_H, (r.w - panel_w - 2.0).max(0.0), (r.h - TITLE_H - 1.0).max(0.0))));
     }
-    let client = super::window_frame_ex(ui, Win::Mixer, Rect::new(r.x, r.y, r.w - panel_w, r.h), "", 0.0, false, inner.is_some());
+    let client = super::window_frame_ex(ui, Win::Mixer, Rect::new(r.x, r.y, r.w - PANEL_W, r.h), "", 0.0, false, inner.is_some());
     ui.c.set_cover(None);
     title_tools(ui, s, r);
     if r.h < 2.0 * TITLE_H {
         // Collapsed to the title bar: only the slot panel's title with the window buttons.
         s.cables.borrow_mut().clear();
-        slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
+        panel_title(ui, s, Rect::new(r.right() - PANEL_W, r.y, PANEL_W, r.h));
         return;
     }
+    let whole = r;
+    // Everything but the panel, moved over when the panel is on the left.
+    let r = if inspector && mx::view_opts::inspector_left() { Rect::new(r.x + panel_w, r.y, r.w, r.h) } else { r };
     let ly = Ly::new(r);
 
     let strips = Rect::new(r.x, client.y, r.w - panel_w - 7.0, client.h);
@@ -393,7 +398,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         s.cables.borrow_mut().clear();
     }
 
-    slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
+    if inspector {
+        let x = if mx::view_opts::inspector_left() { whole.x } else { whole.right() - PANEL_W };
+        slot_panel(ui, s, Rect::new(x, whole.y, PANEL_W, whole.h));
+    }
+    panel_title(ui, s, Rect::new(whole.right() - PANEL_W, whole.y, PANEL_W, whole.h));
     resize_zones(ui, s, Win::Mixer, outer);
 }
 
@@ -461,16 +470,17 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let hov = ui.hit(ob, Action::Mix(MHit::Options), "Mixer options");
     let ink = ui.hover_ink(hov, ob, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
     chevron(ui, r.x + 11.0, y, true, ink);
-    // View buttons (multi-touch, waveforms, extra properties, track inspector). Multi-touch and the inspector are not
-    // available yet, greyed out (drawn in their colours faded into the title bar, like `Ui::veil`; a veil would show
-    // over the bar's gradient). View waveforms and Extra volume / stereo properties are Options ▸ View ▸'s switches
+    // View buttons (multi-touch, waveforms, extra properties, track inspector). One that is off is
+    // drawn in its colours faded into the title bar. View waveforms and Extra volume / stereo properties are Options ▸ View ▸'s switches
     // (§6.5), white while on. Lemon centres them and the "+" 24 px apart: its inspector sits 10 px further right, the
     // "+" and the combo 16 px.
     let bg = ui.t.window_title;
     let dim = |c: Color| c.mix(bg, f32::from(crate::app::OFF_VEIL) / 255.0);
     let b = Rect::new(r.x + 37.0 - 9.0, y - 9.0, 18.0, 18.0);
-    ui.off(b, "Multi-touch control");
-    icons::draw(ui.c, Icon::Touch, b.inset(1.0), dim(ui.t.tx(0xc4ccd0)));
+    let on = crate::prefs::check(&crate::multi_touch::MULTI_TOUCH);
+    let hov = ui.hit(b, Action::Mix(MHit::MultiTouch), "Multi-touch control");
+    let ink = ui.hover_ink(hov, b, if on { ui.t.tx(0xffffff) } else { dim(ui.t.tx(0xc4ccd0)) }, ui.t.tx(0xffffff));
+    icons::draw(ui.c, Icon::Touch, b.inset(1.0), ink);
     let b = Rect::new(r.x + 61.0 - 9.0, y - 9.0, 18.0, 18.0);
     let hov = ui.hit(b, Action::Mix(MHit::Waveforms), "View waveforms (Alt+W)");
     let on = s.mixer.waveforms;
@@ -479,7 +489,8 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let (ix, px) = if super::lemon(ui) { (10.0, 16.0) } else { (0.0, 0.0) };
     let extra = Rect::new(r.x + 76.0, y - 9.0, 16.0, 18.0);
     let hov = ui.hit(extra, Action::Mix(MHit::Extra), "View extra volume / stereo properties");
-    ui.off(Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0), "Track inspector");
+    let panel = Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0);
+    let panel_hov = ui.hit(panel, Action::Mix(MHit::Inspector), "Track inspector");
     // Bow-tie (stereo) in blue, layout square in orange, then "+" and the view combo.
     let mut g = Glyph::new();
     let cx = r.x + 85.0;
@@ -490,8 +501,10 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.glyph(ink, &g);
     let mut g = Glyph::new();
     g.frame(Rect::new(r.x + 93.0 + ix, y - 6.0, 12.0, 12.0), 1.6);
-    ui.c.glyph(dim(ui.t.h(0xf3b234)), &g);
-    ui.c.fill_rect(Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0), dim(Color::rgb(0xd03a2a)));
+    let lit = |c: Color| if mx::view_opts::inspector() { c } else { dim(c) };
+    let ink = ui.hover_ink(panel_hov, panel, lit(ui.t.h(0xf3b234)), ui.t.tx(0xffffff));
+    ui.c.glyph(ink, &g);
+    ui.c.fill_rect(Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0), lit(Color::rgb(0xd03a2a)));
     let pb = Rect::new(r.x + 109.0 + px, y - 8.0, 16.0, 16.0);
     let hov = ui.hit(pb, Action::Mix(MHit::AddAfter), "Add a new track after the selected track");
     let ink = ui.hover_ink(hov, pb, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
@@ -1085,22 +1098,32 @@ fn fader_handle(ui: &mut Ui, cx: f32, cy: f32, selected: bool, hov: bool) {
     }
 }
 
+/// The track inspector's width, and its title's.
+const PANEL_W: f32 = 221.0;
+
+/// The right end of the window's title bar: the selected track and the window buttons.
+fn panel_title(ui: &mut Ui, s: &State, r: Rect) {
+    let title = format!("Mixer - {}", mx::name(&s.session, s.selected_mixer));
+    let bar = Rect::new(r.x, r.y, r.w, 23.0);
+    ui.c.fill_rect(bar, ui.t.window_title);
+    if mx::view_opts::inspector() && !mx::view_opts::inspector_left() {
+        ui.c.fill_rect(Rect::new(r.x - 1.0, r.y, 1.0, 23.0), ui.t.s(0x1b1e20));
+    }
+    ui.c.text_clip(Font::new(17), r.x + 1.0, r.y + 2.0, r.w - 70.0, ui.t.tx(0xd4dade), &title);
+    ui.hit(bar, Action::WinDrag(Win::Mixer), "Drag to move");
+    window_buttons(ui, Win::Mixer, r.right() - 58.0, r.y, ui.t.tx(0xd4dade), ui.t.tx(0xffffff));
+}
+
 fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
-    ui.c.fill_rect(r, ui.t.s(0x2e3133));
-    ui.c.fill_rect(Rect::new(r.x - 1.0, r.y, 1.0, r.h), ui.t.s(0x1b1e20));
-    ui.hit(r, Action::Swallow, "");
+    let body = Rect::new(r.x, r.y + TITLE_H, r.w, r.h - TITLE_H);
+    ui.c.fill_rect(body, ui.t.s(0x2e3133));
+    let edge = if mx::view_opts::inspector_left() { r.right() } else { r.x - 1.0 };
+    ui.c.fill_rect(Rect::new(edge, body.y, 1.0, body.h), ui.t.s(0x1b1e20));
+    ui.hit(body, Action::Swallow, "");
     let n = s.selected_mixer;
     let track = mx::track(&s.session, n);
     let current = mx::current_track(&s.session) == Some(n);
-    let title = format!("Mixer - {}", mx::name(&s.session, n));
-    ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 23.0), t.window_title);
-    ui.c.text_clip(Font::new(17), r.x + 1.0, r.y + 2.0, r.w - 70.0, ui.t.tx(0xd4dade), &title);
-    ui.hit(Rect::new(r.x, r.y, r.w, 23.0), Action::WinDrag(Win::Mixer), "Drag to move");
-    window_buttons(ui, Win::Mixer, r.right() - 58.0, r.y, ui.t.tx(0xd4dade), ui.t.tx(0xffffff));
-    if r.h < 2.0 * TITLE_H {
-        return;
-    }
     // Squish: the slot rows and the equalizer graph shrink with the height (the knob rows under
     // the graph are dropped when they no longer fit); the top and bottom rows keep their size.
     let room = r.h - 125.0;

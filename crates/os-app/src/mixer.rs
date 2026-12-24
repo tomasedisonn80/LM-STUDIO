@@ -103,6 +103,9 @@ pub enum MHit {
     /// The title bar's View waveforms and Extra volume / stereo properties buttons (Options ▸ View ▸).
     Waveforms,
     Extra,
+    /// The title bar's Track inspector and Multi-touch control buttons.
+    Inspector,
+    MultiTouch,
     /// Effect slot `n` of the current track: name, ▸ arrow, LED.
     SlotName(u8),
     SlotArrow(u8),
@@ -241,6 +244,10 @@ pub enum MCmd {
     /// The latency menus' check: the input clock's (true) Adjust position of recorded audio, the track latency's Delay
     /// audio output; on or off.
     LatencyCheck(u16, bool, bool),
+    /// Bypass track latency compensation ▸ (`os_model::BYPASS_*`).
+    LatencyBypass(u16, u8),
+    /// Plugin delay compensation ▸ Reset manual latency on all tracks.
+    LatencyResetAll,
     /// The track menu's Group entries (spec: ui/mixer.md §6.1 "Group, Layout and CPU entries"): Separator on or off for
     /// the target tracks, Create group... (its name box, then `create_group`), Auto color group, Select ▸ Group.
     Separator(u16),
@@ -637,6 +644,14 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             view_waveforms(s);
             None
         }
+        MHit::Inspector => {
+            view_opts::run(view_opts::Opt::Inspector);
+            None
+        }
+        MHit::MultiTouch => {
+            crate::prefs::toggle(&crate::multi_touch::MULTI_TOUCH);
+            None
+        }
         MHit::Extra => {
             s.mixer.extra = !s.mixer.extra;
             None
@@ -815,6 +830,38 @@ pub fn set_latency_check(s: &mut State, t: u16, input: bool, on: bool) {
     }
     let what = if input { "Adjust position of recorded audio" } else { "Delay audio output" };
     s.message = Some(format!("{} - {what}: {}", name(&s.session, t), if on { "on" } else { "off" }));
+}
+
+/// Bypass track latency compensation ▸ for track `t`: one undo step, "Track latency".
+pub fn set_latency_bypass(s: &mut State, t: u16, v: u8) {
+    track_ids(s);
+    if track(&s.session, t).is_none_or(|m| m.latency_bypass == v) {
+        return;
+    }
+    let c = set_track!(s, t, latency_bypass: v);
+    if let Some(e) = c.and_then(|c| apply(s, LATENCY, vec![c])) {
+        s.message = Some(e);
+        return;
+    }
+    let what = BYPASS_CHOICES.get(usize::from(v)).copied().unwrap_or_default();
+    s.message = Some(format!("{} - Bypass track latency compensation: {what}", name(&s.session, t)));
+}
+
+/// Bypass track latency compensation's choices, by `MixerTrack::latency_bypass`.
+const BYPASS_CHOICES: [&str; 3] = ["Never", "Always", "When recording or not playing"];
+
+/// Plugin delay compensation ▸ Reset manual latency on all tracks: every input and track latency goes to none, one
+/// undo step.
+pub fn reset_all_latency(s: &mut State) {
+    track_ids(s);
+    let set: Vec<u16> = s.session.project.mixer.iter().filter(|m| m.latency_in != 0.0 || m.latency_out != 0.0).map(|m| m.index).collect();
+    let commands: Vec<Command> = set.iter().filter_map(|&t| set_track!(s, t, latency_in: 0.0, latency_out: 0.0)).collect();
+    if commands.is_empty() {
+        s.message = Some("No track has a manual latency".into());
+        return;
+    }
+    let n = commands.len();
+    s.message = Some(apply(s, LATENCY, commands).unwrap_or_else(|| format!("Manual latency reset on {n} track{}", if n == 1 { "" } else { "s" })));
 }
 
 /// The undo step of a latency setting.
@@ -1512,7 +1559,10 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Add Control Surface", Cmd::Mixer(MCmd::AddControlSurface)),
         PItem::sub("Disk recording", vec![PItem::new("Auto-create audio clips", Cmd::Mixer(MCmd::AutoClips)).mark(Mark::Check(crate::prefs::check(&crate::prefs::AUTO_AUDIO_CLIPS)))]),
         PItem::sub("Disk recording", crate::disk_rec_menu::items(s)),
-        PItem::sub("Plugin delay compensation", vec![PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.session.project.pdc_off))]),
+        PItem::sub("Plugin delay compensation", vec![
+            PItem::new("Reset manual latency on all tracks", Cmd::Mixer(MCmd::LatencyResetAll)),
+            PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.session.project.pdc_off)),
+        ]),
         // The current track's own controls (Lemon Studio's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
         PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))),
         PItem::sub(
@@ -1995,6 +2045,14 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             crate::typein_ui::open(s, crate::typein::Target::Latency(t, input, u), at);
             None
         }
+        MCmd::LatencyBypass(t, v) => {
+            set_latency_bypass(s, t, v);
+            None
+        }
+        MCmd::LatencyResetAll => {
+            reset_all_latency(s);
+            None
+        }
         MCmd::LatencyCheck(t, input, on) => {
             set_latency_check(s, t, input, on);
             None
@@ -2378,6 +2436,22 @@ pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
     moving
 }
 
+/// Always show external input levels: `levels`, the device's inputs' peaks, onto the meters of the tracks that have one
+/// of them chosen but don't hear it (one that does shows it already, after its slots).
+pub fn add_input_levels(s: &crate::session::Session, levels: &[f32], peaks: &mut Vec<[f32; 2]>) {
+    if levels.is_empty() {
+        return;
+    }
+    for m in s.project.mixer.iter().filter(|m| !m.monitored()) {
+        let Some((l, r)) = os_engine::engine::input_channels(m.audio_in, levels.len()) else { continue };
+        let i = usize::from(m.index);
+        if peaks.len() <= i {
+            peaks.resize(i + 1, [0.0; 2]);
+        }
+        peaks[i] = [peaks[i][0].max(levels[l]), peaks[i][1].max(levels[r])];
+    }
+}
+
 impl App {
     /// Mixer slot work on the UI thread (`plugin_tick`): create / open / close / drop hosted effect instances.
     pub fn mixer_tick(&mut self) {
@@ -2650,9 +2724,9 @@ pub fn input_items(s: &crate::session::Session, t: u16, marked: bool) -> Option<
 
 /// The input clock's (`input`) or the track latency combo's menu (spec: audio/track-io.md §1.1, §2.6): Reset, Set in
 /// ms / samples / beats, and the checks Adjust position of recorded audio (input) and Delay audio output (greyed on the
-/// master, which has no direct output of its own). Set from ▸ and Bypass track latency compensation stay greyed at FL's
-/// defaults: Lemon shows no track's measured plugin delay to set from, and the bypass needs engine states and a saved
-/// place that are not established.
+/// master, which has no direct output of its own). Bypass track latency compensation ▸ lets the track's
+/// audio out at once (`MixerTrack::latency_bypass`). Set from ▸ stays greyed: Lemon shows no track's measured plugin
+/// delay to set from.
 pub fn latency_menu(s: &crate::session::Session, t: u16, input: bool, x: f32, y: f32) -> Popup {
     use crate::typein::LatUnit;
     let now = track(s, t).map_or(0.0, |m| if input { m.latency_in } else { m.latency_out });
@@ -2677,10 +2751,12 @@ pub fn latency_menu(s: &crate::session::Session, t: u16, input: bool, x: f32, y:
             PItem::sep(),
             if t == 0 { delay.off() } else { delay },
             PItem::head("Bypass track latency compensation"),
-            PItem::not_yet("Never").mark(Mark::Radio(true)),
-            PItem::not_yet("Always").mark(Mark::Radio(false)),
-            PItem::not_yet("When recording or not playing").mark(Mark::Radio(false)),
         ]);
+        let now = track(s, t).map_or(0, |m| m.latency_bypass);
+        items.extend(BYPASS_CHOICES.iter().zip(0u8..).map(|(l, v)| {
+            let it = PItem::new(*l, Cmd::Mixer(MCmd::LatencyBypass(t, v))).mark(Mark::Radio(now == v));
+            if t == 0 { it.off() } else { it }
+        }));
     }
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -3144,7 +3220,7 @@ mod tests {
         assert_eq!(out[1], ("Reset".to_string(), false), "nothing to reset");
         assert!(out[2..5].iter().all(|(_, on)| *on));
         assert!(out.iter().any(|(l, on)| l == "Delay audio output" && *on));
-        assert!(out.iter().any(|(l, on)| l == "Never" && !on), "the bypass stays greyed");
+        assert!(out.iter().any(|(l, on)| l == "Never" && *on), "the bypass");
         let input = labels(&latency_menu(&a.state.session, 2, true, 0.0, 0.0));
         assert_eq!(input[0].0, "Input latency: (none)");
         assert_eq!(input.last().unwrap().0, "Adjust position of recorded audio");
@@ -4083,6 +4159,23 @@ mod tests {
         assert!(menus::works(TOOLS_MENU, items[i]));
         a.menu_item(TOOLS_MENU, i);
         assert!(!smart(&a, 0) && !smart(&a, 1), "TOOLS: all on, so all off");
+    }
+
+    /// Bypass track latency compensation ▸ and Reset manual latency on all tracks: an undo step each, and the bypass is in
+    /// a saved `.lemon` file.
+    #[test]
+    fn latency_bypass_and_reset() {
+        let mut a = app();
+        run(&mut a, MCmd::LatencyBypass(2, os_model::BYPASS_LIVE));
+        assert_eq!(track(&a.state.session, 2).unwrap().latency_bypass, os_model::BYPASS_LIVE);
+        let marks: Vec<_> = latency_menu(&a.state.session, 2, false, 0.0, 0.0).items.iter().rev().take(3).map(|i| i.mark.clone()).collect();
+        assert_eq!(marks, [Mark::Radio(true), Mark::Radio(false), Mark::Radio(false)]);
+        set_latency(&mut a.state, 1, true, 5.0);
+        set_latency(&mut a.state, 2, false, 7.0);
+        run(&mut a, MCmd::LatencyResetAll);
+        assert!(a.state.session.project.mixer.iter().all(|m| m.latency() == (0.0, 0.0)));
+        crate::history::undo_in(&mut a.state.session);
+        assert_eq!((track(&a.state.session, 1).unwrap().latency_in, track(&a.state.session, 2).unwrap().latency_out), (5.0, 7.0));
     }
 
     /// Options ▸ Plugin delay compensation ▸ Automatic (spec: audio/delay-compensation.md "Automatic"): ticked on a new

@@ -1693,6 +1693,10 @@ pub struct MixerTrack {
     /// The input latency menu's Adjust position of recorded audio (event 236 flag 0x8000 clear; on by default): a take
     /// is also moved earlier by the delay of the plugins on its recording path (spec: audio/track-io.md §2.5, §2.6).
     pub adjust_recorded: bool,
+    /// The track latency menu's Bypass track latency compensation: when the track's audio leaves at once instead of
+    /// waiting for later tracks (`BYPASS_NEVER`, `BYPASS_ALWAYS`, `BYPASS_LIVE`). An FLP has no known place for it: a
+    /// `.lemon` file keeps it in an event of its own.
+    pub latency_bypass: u8,
     /// The track's icon (event 95) as the file numbers it; `None` = no icon (spec: flp/events/mixer.md "Track blocks",
     /// flp/engine-events.md "The mixer"). It stays with its track; Lemon Studio does not draw it.
     pub icon: Option<u16>,
@@ -1754,6 +1758,7 @@ impl PartialEq for MixerTrack {
             latency_in,
             delay_output,
             adjust_recorded,
+            latency_bypass,
             icon,
             audio_in,
             audio_out,
@@ -1792,6 +1797,7 @@ impl PartialEq for MixerTrack {
             && *latency_in == o.latency_in
             && *delay_output == o.delay_output
             && *adjust_recorded == o.adjust_recorded
+            && *latency_bypass == o.latency_bypass
             && *icon == o.icon
             && *audio_in == o.audio_in
             && *audio_out == o.audio_out
@@ -1825,6 +1831,11 @@ pub const EQ_DEFAULT: [[i32; 3]; 3] = [[0, 5777, 17500], [0, 33145, 17500], [0, 
 
 /// The range a track's latency setting takes, in ms, either sign (spec: audio/delay-compensation.md "Settings").
 pub const LATENCY_MAX_MS: f64 = 1000.0;
+
+/// Bypass track latency compensation ▸ Never, Always, When recording or not playing (`MixerTrack::latency_bypass`).
+pub const BYPASS_NEVER: u8 = 0;
+pub const BYPASS_ALWAYS: u8 = 1;
+pub const BYPASS_LIVE: u8 = 2;
 
 impl MixerTrack {
     /// The output and input latency settings in their range: a file can hold any value (an infinite one, a NaN), and
@@ -1875,6 +1886,7 @@ impl MixerTrack {
             latency_in: 0.0,
             delay_output: true,
             adjust_recorded: true,
+            latency_bypass: BYPASS_NEVER,
             icon: None,
             audio_in: -1,
             audio_out: if index == 0 { 0 } else { -1 },
