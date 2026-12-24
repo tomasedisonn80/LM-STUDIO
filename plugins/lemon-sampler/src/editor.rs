@@ -2908,7 +2908,7 @@ mod gui {
             if save {
                 d.set_title("Save sample as").add_filter("WAV files", &["wav"]).save_file()
             } else {
-                d.set_title("Open sample").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"]).pick_file()
+                d.set_title("Open sample").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a", "rx2", "rex", "rcy", "ds"]).pick_file()
             }
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())

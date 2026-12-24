@@ -138,7 +138,7 @@ impl Index {
 /// Whether the browser takes a file for audio, by its extension (spec §6 table).
 pub fn is_audio_file(name: &str) -> bool {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "wav" | "mp3" | "ogg" | "flac" | "aif" | "aiff" | "m4a")
+    matches!(ext.as_str(), "wav" | "mp3" | "ogg" | "flac" | "aif" | "aiff" | "m4a" | "rx2" | "rex" | "rcy" | "ds")
 }
 
 /// How a disk entry is labelled in the tree (spec §6): audio files and presets without their extension, other files

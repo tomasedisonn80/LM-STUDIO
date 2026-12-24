@@ -1077,7 +1077,8 @@ pub fn load_shared(path: &Path) -> Result<Arc<Sample>, SampleError> {
     Ok(s)
 }
 
-/// Decodes a WAV (PCM or Vorbis-in-WAV) / FLAC / Ogg Vorbis / WavPack / MP3 / AIFF / M4A (AAC or ALAC) file.
+/// Decodes a WAV (PCM or Vorbis-in-WAV) / FLAC / Ogg Vorbis / WavPack / MP3 / AIFF / M4A (AAC or ALAC) file, a sliced
+/// loop (`crate::rex`), or a DrumSynth preset (`crate::drumsynth`).
 pub fn load(path: &Path) -> Result<Sample, SampleError> {
     load_inner(path, DecodeLimit::Unbounded)
 }
@@ -1437,6 +1438,13 @@ fn load_inner(path: &Path, limit: DecodeLimit) -> Result<Sample, SampleError> {
         return decode(audio.to_vec(), Some("wv"), limit).map_err(decode_err);
     }
     let ext = path.extension().and_then(|e| e.to_str());
+    if let Some(s) = crate::rex::decode(&bytes) {
+        return s.map_err(decode_err);
+    }
+    if ext.is_some_and(|e| e.eq_ignore_ascii_case("ds")) {
+        let text = String::from_utf8_lossy(&bytes);
+        return crate::drumsynth::render(&text).unwrap_or_else(|| Err("not a DrumSynth preset".into())).map_err(decode_err);
+    }
     decode(bytes, ext, limit).map_err(decode_err)
 }
 
@@ -1508,6 +1516,10 @@ fn header_length(path: &Path) -> Option<(u64, u32)> {
     let format = probe().probe(&hint, mss, FormatOptions::default(), MetadataOptions::default()).ok()?;
     let track = format.default_track(TrackType::Audio)?;
     let rate = track.codec_params.as_ref()?.audio()?.sample_rate.filter(|&r| r > 0)?;
+    // An old sliced loop's length is its loop's (`crate::rex`).
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("rex") || e.eq_ignore_ascii_case("rcy")) {
+        return None;
+    }
     if let Some(moov) = moov {
         return Some((mp4_trim(&moov, rate)?.1? as u64, rate));
     }

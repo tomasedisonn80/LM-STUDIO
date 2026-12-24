@@ -290,7 +290,7 @@ pub fn add_path(app: &mut App, path: PathBuf) -> bool {
 pub fn browse(app: &mut App) {
     stop(app);
     app.file_dialog(crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Add sample zone", "audio", Then::MapSample)
-        .filter("Audio", &["wav", "flac", "aif", "aiff", "ogg", "mp3", "m4a", "wv"]));
+        .filter("Audio", &["wav", "flac", "aif", "aiff", "ogg", "mp3", "m4a", "wv", "rx2", "rex", "rcy", "ds"]));
 }
 
 pub fn stop(app: &mut App) {

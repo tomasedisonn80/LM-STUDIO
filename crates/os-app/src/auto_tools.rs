@@ -84,7 +84,7 @@ pub fn run(app: &mut App, tool: Tool, channel: u16) -> Option<String> {
         Tool::AllSmooth => return put(&mut app.state, channel, all_smooth(p)),
         Tool::Analyze => {
             let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Analyze audio file", "audio", Then::AnalyzeAudio(channel))
-                .filter("Audio", &["wav", "flac", "mp3", "ogg", "aif", "aiff", "m4a", "wv"]);
+                .filter("Audio", &["wav", "flac", "mp3", "ogg", "aif", "aiff", "m4a", "wv", "rx2", "rex", "rcy", "ds"]);
             app.file_dialog(dlg);
             return None;
         }

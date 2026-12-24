@@ -588,7 +588,8 @@ impl Logic {
                 m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(id.clone()));
             }
             MenuReq::Slicing => {
-                let has_cues = self.deck().loaded_path().to_lowercase().ends_with(".wav");
+                let path = self.deck().loaded_path().to_lowercase();
+                let has_cues = [".wav", ".rx2", ".rex", ".rcy"].iter().any(|e| path.ends_with(e));
                 m.head("Slicing", Cmd::None);
                 m.add(MenuItem::item("Use sample built-in slicing").enabled(has_cues), Cmd::Slice(Slicing::BuiltIn));
                 m.sep(Cmd::None);
@@ -1654,7 +1655,7 @@ mod gui {
             if let Some((title, name)) = save_as {
                 dialog.set_title(title).set_file_name(name).add_filter("WAV files", &["wav"]).save_file()
             } else {
-                dialog.set_title("Loop to slice").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"]).pick_file()
+                dialog.set_title("Loop to slice").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a", "rx2", "rex", "rcy", "ds"]).pick_file()
             }
         }).flatten()
     }

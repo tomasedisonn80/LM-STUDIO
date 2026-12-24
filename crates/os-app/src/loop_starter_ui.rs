@@ -200,7 +200,7 @@ pub fn choose_audio(app: &mut App) {
     stop(app);
     let dir = app.state.session.path.as_deref().and_then(Path::parent);
     let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Add local sound", "audio", Then::LoopStarterSample)
-        .filter("Audio", &["wav", "flac", "mp3", "ogg", "aif", "aiff", "m4a", "wv"])
+        .filter("Audio", &["wav", "flac", "mp3", "ogg", "aif", "aiff", "m4a", "wv", "rx2", "rex", "rcy", "ds"])
         .start(dir);
     app.file_dialog(dlg);
 }

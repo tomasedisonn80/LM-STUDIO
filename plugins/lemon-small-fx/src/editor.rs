@@ -113,7 +113,7 @@ type LinesShow = fn(&[u8]) -> String;
 
 /// The title of the dialog a [`crate::Control::File`] opens, and the files it lists.
 const OPEN: &str = "Open an audio file";
-const AUDIO: [&str; 8] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"];
+const AUDIO: [&str; 12] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a", "rx2", "rex", "rcy", "ds"];
 
 // ---------------------------------------------------------------------------------------------------------------
 // Laws (spec §4, as Lemon Delay's)

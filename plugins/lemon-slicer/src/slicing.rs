@@ -25,9 +25,14 @@ fn u32_at(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
-/// Reads the chunks of a RIFF WAVE file (nothing for other files).
+/// Reads the chunks of a RIFF WAVE file, or the slices and tempo of a REX loop (nothing for other files).
 pub fn wav_info(b: &[u8]) -> WavInfo {
     let mut info = WavInfo::default();
+    if let Some(i) = os_engine::rex::info(b) {
+        info.bpm = i.bpm.map(|t| t as f32);
+        info.cues = i.slices.into_iter().map(|s| (s, String::new())).collect();
+        return info;
+    }
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
         return info;
     }

@@ -4329,7 +4329,7 @@ mod gui {
             let d = rfd::FileDialog::new();
             match save {
                 Some(name) => d.set_title("Save sample as").set_file_name(name).add_filter("WAV files", &["wav"]).save_file(),
-                None => d.set_title("Load sample").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a"]).pick_file(),
+                None => d.set_title("Load sample").add_filter("Audio files", &["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4a", "rx2", "rex", "rcy", "ds"]).pick_file(),
             }
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())

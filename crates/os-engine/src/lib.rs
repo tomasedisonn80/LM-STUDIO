@@ -19,6 +19,7 @@
 pub mod chain;
 pub mod channel_notes;
 pub mod clock;
+pub mod drumsynth;
 pub mod effects;
 pub mod engine;
 pub mod envelope;
@@ -28,6 +29,7 @@ pub mod laws;
 pub mod metronome;
 pub mod mmap;
 pub mod parallel;
+pub mod rex;
 pub mod sample;
 pub mod voices;
 pub mod wav;
