@@ -190,7 +190,7 @@ const MARKER: u8 = 12;
 const NO_RANGE: u8 = 8;
 
 impl Row {
-    fn plain(pos: u32, len: u32, key: u16) -> Row {
+    pub(crate) fn plain(pos: u32, len: u32, key: u16) -> Row {
         Row { pos, len, key, colour: 0, slide: false, fine: 120, rel: 64, pan: 64, vel: 100, mod_x: 128, mod_y: 128 }
     }
 

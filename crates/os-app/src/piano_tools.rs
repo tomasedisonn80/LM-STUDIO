@@ -283,6 +283,7 @@ pub fn tools_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Limit...", Dialog(Tool::Limit)).key("Alt+K"),
         item("Flip...", Dialog(Tool::Flip)).key("Alt+Y"),
         item("Randomize...", Dialog(Tool::Randomize)).key("Alt+R"),
+        PItem::new("Riff machine...", Cmd::RiffMachine).key("Alt+E"),
         item("Generate riff...", Dialog(Tool::Riff)),
         item("Chord progression...", Dialog(Tool::Chords)),
         item("Scale levels...", Dialog(Tool::Levels)).key("Alt+X"),
@@ -436,6 +437,10 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if alt && !ctrl && is(c, "x") => NCmd::Dialog(crate::piano_dlg::Tool::Levels),
         Key::Character(c) if alt && !ctrl && is(c, "o") => NCmd::Dialog(crate::piano_dlg::Tool::Lfo),
         Key::Character(c) if alt && !ctrl && is(c, "r") => NCmd::Dialog(crate::piano_dlg::Tool::Randomize),
+        Key::Character(c) if alt && !ctrl && !shift && is(c, "e") => {
+            crate::riff_machine::open(app);
+            return true;
+        }
         Key::Character(c) if alt && ctrl && !shift && is(c, "v") => NCmd::EditableGhosts,
         Key::Character(c) if alt && !ctrl && is(c, "v") => NCmd::Ghosts,
         Key::Character(c) if alt && !ctrl && !shift && is(c, "b") => NCmd::Highlights,

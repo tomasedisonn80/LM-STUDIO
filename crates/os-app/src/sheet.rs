@@ -167,6 +167,8 @@ pub enum Purpose {
     Automation(crate::auto_tools::Work),
     /// The piano roll's note colours (`crate::note_palette`).
     NotePalette,
+    /// The Riff machine (`crate::riff_machine`).
+    Riff(Box<crate::riff_machine::Place>),
 }
 
 /// What the preview box shows: the curve as it was and as it will be, over 0..=1 both ways.
@@ -186,6 +188,8 @@ pub struct Sheet {
     pub accept: &'static str,
     /// Shows Random, which draws every value of the page anew.
     pub random: bool,
+    /// More buttons at the bottom: label and hint.
+    pub extras: &'static [(&'static str, &'static str)],
     /// The row whose list is open; the row whose text takes the keys.
     pub open: Option<usize>,
     pub focus: Option<usize>,
@@ -204,12 +208,14 @@ pub enum SHit {
     Cell(usize, usize),
     Reset,
     Random,
+    /// One of the sheet's own buttons.
+    Extra(usize),
 }
 
 impl Sheet {
     pub fn new(title: &'static str, purpose: Purpose, pages: Vec<Page>) -> Sheet {
         let rng = 0x9e37_79b9_7f4a_7c15;
-        Sheet { title, pages, page: 0, purpose, preview: None, accept: "Accept", random: false, open: None, focus: None, rng }
+        Sheet { title, pages, page: 0, purpose, preview: None, accept: "Accept", random: false, extras: &[], open: None, focus: None, rng }
     }
 
     /// A sheet of one page.
@@ -349,6 +355,10 @@ impl App {
             }
             SHit::Reset => s.reset(),
             SHit::Random => s.randomize(),
+            SHit::Extra(i) => match s.purpose {
+                Purpose::Riff(_) => crate::riff_machine::extra(s, i),
+                Purpose::Automation(_) | Purpose::NotePalette => {}
+            },
             SHit::Item(i) => {
                 let page = s.page;
                 if let Some(Row { kind: Kind::Choice { v, items }, .. }) = was_open.and_then(|r| s.pages[page].rows.get_mut(r)) {
@@ -463,12 +473,19 @@ impl App {
         match s.purpose {
             Purpose::Automation(_) => s.preview = crate::auto_tools::preview(s),
             Purpose::NotePalette => {}
+            Purpose::Riff(_) => {
+                let f = s.clone();
+                if let Purpose::Riff(place) = &f.purpose {
+                    crate::riff_machine::preview(&mut self.state, &f, place);
+                }
+            }
         }
     }
 
     /// The sheet closed, by Accept or not.
     pub fn sheet_closed(&mut self, s: Sheet, accept: bool) {
         match &s.purpose {
+            Purpose::Riff(place) => crate::riff_machine::close(&mut self.state, &s, place, accept),
             Purpose::NotePalette => {
                 if accept {
                     crate::note_palette::accept(self, &s);

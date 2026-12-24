@@ -791,7 +791,7 @@ fn riff_notes(s: &mut State, step: Option<&'static str>) -> bool {
 }
 
 /// Accepts generated notes where there is no pattern yet: the pattern and its notes are one undo step.
-fn in_new_pattern(s: &mut State, name: &'static str, number: u16, ch: u16, notes: &[Note]) -> bool {
+pub(crate) fn in_new_pattern(s: &mut State, name: &'static str, number: u16, ch: u16, notes: &[Note]) -> bool {
     use crate::control::command::{Command, NoteIn};
     let Some(channel) = s.session.project.channels.iter().find(|c| c.index == ch) else { return false };
     let notes = notes.iter().map(|note| NoteIn::of(note, channel.id.0)).collect();

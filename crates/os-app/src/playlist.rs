@@ -671,6 +671,7 @@ pub enum Cmd {
     /// The piano roll's notes to (true) or from the MIDI clipboard, and as sheet music.
     MidiClipboard(bool),
     ScoreSheet,
+    RiffMachine,
     NotePalette(crate::note_palette::Do),
     /// The Arpeggiate dialog's menus (spec: ui/piano-arpeggiate.md §1).
     Arp(crate::arpeggiate::ACmd),
@@ -4762,6 +4763,10 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             if copy { app.copy_to_midi_clipboard() } else { app.paste_from_midi_clipboard() }
             return app.state.message.take();
         }
+        Cmd::RiffMachine => {
+            crate::riff_machine::open(app);
+            return None;
+        }
         Cmd::ScoreSheet => {
             app.export_score_sheet();
             return None;
@@ -5663,7 +5668,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Genre(_) => None,
         Cmd::Theme(_) => None,
         Cmd::Template(_) | Cmd::NewTemplate(_) => None,
-        Cmd::Arp(_) | Cmd::MidiImport(_) | Cmd::MidiExport(_) | Cmd::MidiClipboard(_) | Cmd::ScoreSheet | Cmd::NotePalette(_) | Cmd::OpenRecent(_) | Cmd::Web(_) => None,
+        Cmd::Arp(_) | Cmd::MidiImport(_) | Cmd::MidiExport(_) | Cmd::MidiClipboard(_) | Cmd::ScoreSheet | Cmd::RiffMachine | Cmd::NotePalette(_) | Cmd::OpenRecent(_) | Cmd::Web(_) => None,
         Cmd::FlamPreset(_) => None,
         Cmd::Limit(_) => None,
         Cmd::Claw(_) => None,

@@ -258,6 +258,7 @@ pub mod randomize;
 pub mod chop;
 pub mod clip_chop;
 pub mod score_sheet;
+pub mod riff_machine;
 pub mod midi_clipboard;
 pub mod note_palette;
 pub mod clip_handles;

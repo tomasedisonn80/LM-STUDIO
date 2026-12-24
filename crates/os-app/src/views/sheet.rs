@@ -112,6 +112,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Sheet) {
     if f.random {
         foot.push(("Random", DHit::Sheet(SHit::Random), false, "Draw every value of this page anew"));
     }
+    foot.extend(f.extras.iter().enumerate().map(|(i, &(label, hint))| (label, DHit::Sheet(SHit::Extra(i)), false, hint)));
     foot.push((f.accept, DHit::Accept, true, "Enter"));
     for (label, h, main, hint) in foot {
         let bw = (ui.c.text_width(font, label) + 28.0).max(BTN_W).round();
