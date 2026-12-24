@@ -1,0 +1,651 @@
+# Copyright (C) 2026 tomasedisonn80
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+"""The constants of FL Studio's MIDI controller scripting, by the names and with the values its manual documents."""
+
+MaxInt = 0x7fffffff
+
+GPN_GetCurrentPreset = -1
+
+FromMIDI_Max = 0x40000000
+FromMIDI_Half = 0x20000000
+
+EKRes = 0.041666666666666664
+
+TrackNum_Master = 0
+
+SM_Pat = 0
+SM_Song = 1
+
+MiddleNote_Default = 60
+
+FineTune_Default = 0
+
+DotVol_Default = 100
+DotPan_Default = 64
+DotVol_Max = 128
+DotNote_Default = 60
+
+ChannelDefaultVolume = 0.78125
+
+TackDefaultVolume = 0.8
+
+MIDI_NOTEON = 144
+MIDI_NOTEOFF = 128
+MIDI_KEYAFTERTOUCH = 160
+MIDI_CONTROLCHANGE = 176
+MIDI_PROGRAMCHANGE = 192
+MIDI_CHANAFTERTOUCH = 208
+MIDI_PITCHBEND = 224
+MIDI_SYSTEMMESSAGE = 240
+MIDI_BEGINSYSEX = 240
+MIDI_MTCQUARTERFRAME = 241
+MIDI_SONGPOSPTR = 242
+MIDI_SONGSELECT = 243
+MIDI_ENDSYSEX = 247
+MIDI_TIMINGCLOCK = 248
+MIDI_START = 250
+MIDI_CONTINUE = 251
+MIDI_STOP = 252
+MIDI_ACTIVESENSING = 254
+MIDI_SYSTEMRESET = 255
+
+PME_LiveInput = 1
+PME_System = 2
+PME_System_Safe = 4
+PME_PreviewNote = 8
+PME_FromHost = 16
+PME_FromMIDI = 32
+PME_FromScript = 64
+
+CR_HighlightChannels = 1
+CR_ScrollToView = 2
+CR_HighlightChannelMute = 4
+CR_HighlightChannelPanVol = 8
+CR_HighlightChannelTrack = 16
+CR_HighlightChannelName = 32
+CR_HighlightChannelSelect = 64
+
+MI_ScrollToView = 2
+
+TLC_MuteOthers = 1
+TLC_Fill = 2
+TLC_Queue = 4
+TLC_Release = 32
+TLC_NoPlayCheck = 64
+TLC_NoHardwareUpdate = 0x40000000
+TLC_SecondPass = 0x80000000
+TLC_ColumnMode = 128
+TLC_WeakColumnMode = 256
+TLC_TriggerCheckColumnMode = 512
+TLC_TrackSnap = 0
+TLC_GlobalSnap = 8
+TLC_NoSnap = 16
+TLC_SubNum_Normal = 0
+TLC_SubNum_ClipPos = 0x10000
+TLC_SubNum_GroupNum = 0x20000
+TLC_SubNum_Read = 0x30000
+TLC_SubNum_Leave = 0x40000
+
+PM_Stopped = 0
+PM_Playing = 1
+PM_Precount = 2
+
+HW_Dirty_Mixer_Sel = 1
+HW_Dirty_Mixer_Display = 2
+HW_Dirty_Mixer_Controls = 4
+HW_Dirty_RemoteLinks = 16
+HW_Dirty_FocusedWindow = 32
+HW_Dirty_Performance = 64
+HW_Dirty_LEDs = 256
+HW_Dirty_RemoteLinkValues = 512
+HW_Dirty_Patterns = 1024
+HW_Dirty_Tracks = 2048
+HW_Dirty_ControlValues = 4096
+HW_Dirty_Colors = 8192
+HW_Dirty_Names = 16384
+HW_Dirty_ChannelRackGroup = 32768
+HW_ChannelEvent = 0x10000
+HW_Dirty_Undo = 0x20000
+HW_Dirty_ChannelRack = 0x40000
+HW_Dirty_GraphEditor = 0x80000
+
+SONGLENGTH_MS = 0
+SONGLENGTH_S = 1
+SONGLENGTH_ABSTICKS = 2
+SONGLENGTH_BARS = 3
+SONGLENGTH_STEPS = 4
+SONGLENGTH_TICKS = 5
+
+Event_CantInterpolate = 1
+Event_Float = 2
+Event_Centered = 4
+
+REC_ItemRange = 0x10000
+REC_TrackRange = 16
+REC_EnvRange = 256
+REC_PluginBase = 32768
+REC_PluginRange = 32768
+REC_ItemMask = 65535
+REC_MaxChan = 4096
+REC_MaxPat = 4096
+REC_GlobalChan = 4095
+REC_GlobalPlugTrack = 127
+REC_GlobalPlug = 255
+REC_MixerMask = 0x3fffff
+REC_Chan_First = 0
+REC_Chan_Last = 0xfffffff
+REC_Global_First = 0x40000000
+REC_Global_Last = 0x40010000
+REC_Chan_Vol = 0
+REC_Chan_Pan = 1
+REC_Chan_FCut = 2
+REC_Chan_FRes = 3
+REC_Chan_Pitch = 4
+REC_Chan_FType = 5
+REC_Chan_PortaTime = 6
+REC_Chan_Mute = 7
+REC_Chan_FXTrack = 8
+REC_Chan_GateTime = 9
+REC_Chan_Crossfade = 10
+REC_Chan_TimeOfs = 11
+REC_Chan_SwingMix = 12
+REC_Chan_SmpOfs = 13
+REC_Chan_StretchTime = 14
+REC_Chan_OfsPan = 16
+REC_Chan_OfsVol = 17
+REC_Chan_OfsPitch = 18
+REC_Chan_OfsFCut = 19
+REC_Chan_OfsFRes = 20
+REC_Chan_TS404_First = 256
+REC_Chan_TS404_FCut = 274
+REC_Chan_TS404_FRes = 275
+REC_Chan_TS404_Env_First = 287
+REC_Chan_TS404_Env_Last = 291
+REC_Chan_TS404_Last = 511
+REC_Chan_TS404_Valid_First = 259
+REC_Chan_TS404_Valid_Last = 293
+REC_TS404Delay_First = 0x40000100
+REC_TS404Delay_Feed = 0x40000100
+REC_TS404Delay_Pan = 0x40000101
+REC_TS404Delay_Vol = 0x40000102
+REC_TS404Delay_Time = 0x40000103
+REC_Chan_Delay_First = 512
+REC_Chan_Delay_Last = 767
+REC_Chan_Delay_Time = 516
+REC_Chan_Arp_First = 768
+REC_Chan_Arp_Last = 1023
+REC_Chan_Arp_Chord = 770
+REC_Chan_Arp_Time = 771
+REC_Chan_Arp_Gate = 772
+REC_Chan_Arp_Repeat = 773
+REC_Chan_Misc = 1024
+REC_Chan_Track_First = 1280
+REC_Chan_Track_PLast = 1282
+REC_Chan_Track_Last = 1535
+REC_Chan_AC_First = 1536
+REC_Chan_AC_Last = 1791
+REC_Chan_Env_First = 4096
+REC_Chan_Env_LFO_First = 4105
+REC_Chan_Env_MA = 4104
+REC_Chan_Env_LFOA = 4107
+REC_Chan_Env_Hole = 4109
+REC_Chan_Env_PLast = 4112
+REC_Chan_Env_Last = 6143
+REC_Chan_Note_First = 16384
+REC_Chan_Note_Num = 32
+REC_Chan_Note_Last = 16416
+REC_Chan_NoteOn = 16384
+REC_Chan_NoteMask = 0xfffffff0
+REC_Chan_NoteSlideMask = 8
+REC_Chan_NoteSlide = 16392
+REC_Chan_NoteSlideTo = 16392
+REC_Chan_NoteSlideOfs = 16393
+REC_Chan_NoteOff = 16416
+REC_Chan_PianoRoll = 16384
+REC_Chan_Clip = 20480
+REC_Chan_Plugin_First = 32768
+REC_Chan_Plugin_Last = 65535
+REC_MainVol = 0x40000000
+REC_MainShuffle = 0x40000001
+REC_MainPitch = 0x40000002
+REC_MainFRes = 0x40000003
+REC_MainFCut = 0x40000004
+REC_Tempo = 0x40000005
+REC_Playlist_First = 0x50000000
+REC_Playlist_Last = 0x6fffffff
+REC_Pat_First = 0x50000000
+REC_Pat_Last = 0x5fffffff
+REC_Pat_Clip = 0x50005000
+REC_PLClip_First = 0
+REC_PLClip_Last = 0x5fffffff
+REC_Playlist_Old = 0x50000000
+REC_Pat_Block = 0x60000000
+REC_Playlist = 0x50000000
+REC_PLTrack_First = 0x60000000
+REC_PLTrack_Last = 0x6fffffff
+REC_Reserved = 0x80000000
+REC_Special = -1
+REC_StartStop = -1
+REC_SongPosition = -2
+REC_SongLength = -3
+REC_LastTweakedFirst = -32
+REC_LastTweakedLast = -31
+REC_Proj_First = -257
+REC_UpdateValue = 1
+REC_GetValue = 2
+REC_ShowHint = 4
+REC_UpdatePlugLabel = 16
+REC_UpdateControl = 32
+REC_FromMIDI = 64
+REC_Store = 128
+REC_SetChanged = 256
+REC_SetTouched = 512
+REC_Init = 1024
+REC_NoLink = 2048
+REC_InternalCtrl = 4096
+REC_PlugReserved = 8192
+REC_Smoothed = 16384
+REC_NoLastTweaked = 32768
+REC_NoSaveUndo = 0x10000
+REC_InitStore = 1152
+REC_Control = 1957
+REC_MIDIController = 2021
+REC_Controller = 1957
+REC_SetAll = 929
+REC_Visual = 50
+REC_FromMixThread = 1
+REC_PlugCallback = 1920
+REC_FromInternalCtrl = 4161
+REC_AnyInternalCtrl = 20480
+REC_InvalidID = 0x7fffffff
+REC_None = 0x7fffffff
+REC_SomeGeneric = 0x7ffffffe
+REC_WrapperModWheel = 0xfff9001
+REC_WrapperAfterTouch = 0xfff9080
+REC_Mixer_Vol = 0x20001fc0
+REC_Mixer_Pan = 0x20001fc1
+REC_Mixer_SS = 0x20001fc2
+REC_Mixer_EQ_Gain = 0x20001fd0
+REC_Mixer_EQ_Freq = 0x20001fd8
+REC_Mixer_EQ_Q = 0x20001fe0
+REC_Mixer_EQ_Type = 0x20001fe8
+
+FPT_Jog = 0
+FPT_Jog2 = 1
+FPT_Strip = 2
+FPT_StripJog = 3
+FPT_StripHold = 4
+FPT_Previous = 5
+FPT_Next = 6
+FPT_PreviousNext = 7
+FPT_MoveJog = 8
+FPT_Play = 10
+FPT_Stop = 11
+FPT_Record = 12
+FPT_Rewind = 13
+FPT_FastForward = 14
+FPT_Loop = 15
+FPT_Mute = 16
+FPT_Mode = 17
+FPT_Undo = 20
+FPT_UndoUp = 21
+FPT_UndoJog = 22
+FPT_Punch = 30
+FPT_PunchIn = 31
+FPT_PunchOut = 32
+FPT_AddMarker = 33
+FPT_AddAltMarker = 34
+FPT_MarkerJumpJog = 35
+FPT_MarkerSelJog = 36
+FPT_Up = 40
+FPT_Down = 41
+FPT_Left = 42
+FPT_Right = 43
+FPT_HZoomJog = 44
+FPT_VZoomJog = 45
+FPT_Snap = 48
+FPT_SnapMode = 49
+FPT_Cut = 50
+FPT_Copy = 51
+FPT_Paste = 52
+FPT_Insert = 53
+FPT_Delete = 54
+FPT_NextWindow = 58
+FPT_WindowJog = 59
+FPT_F1 = 60
+FPT_F2 = 61
+FPT_F3 = 62
+FPT_F4 = 63
+FPT_F5 = 64
+FPT_F6 = 65
+FPT_F7 = 66
+FPT_F8 = 67
+FPT_F9 = 68
+FPT_F10 = 69
+FPT_F11 = 70
+FPT_F12 = 71
+FPT_Enter = 80
+FPT_Escape = 81
+FPT_Yes = 82
+FPT_No = 83
+FPT_Menu = 90
+FPT_ItemMenu = 91
+FPT_Save = 92
+FPT_SaveNew = 93
+FPT_PatternJog = 100
+FPT_TrackJog = 101
+FPT_ChannelJog = 102
+FPT_TempoJog = 105
+FPT_TapTempo = 106
+FPT_NudgeMinus = 107
+FPT_NudgePlus = 108
+FPT_Metronome = 110
+FPT_WaitForInput = 111
+FPT_Overdub = 112
+FPT_LoopRecord = 113
+FPT_StepEdit = 114
+FPT_CountDown = 115
+FPT_NextMixerWindow = 120
+FPT_MixerWindowJog = 121
+FPT_ShuffleJog = 122
+FPT_ArrangementJog = 123
+
+GT_Cannot = -1
+GT_None = 0
+GT_Plugin = 1
+GT_Form = 2
+GT_Menu = 4
+GT_Global = 8
+GT_All = 15
+GT_Delayed = 5
+
+PIM_None = 0
+PIM_AlwaysPickup = 1
+PIM_FollowGlobal = 2
+
+widMixer = 0
+widChannelRack = 1
+widPlaylist = 2
+widPianoRoll = 3
+widBrowser = 4
+widPluginEffect = 6
+widPluginGenerator = 7
+widPlugin = 5
+widPluginPicker = 8
+
+curfxScrollToMakeVisible = 1
+curfxNoDeselectAll = 4
+curfxMinimalLatencyUpdate = 8
+curfxCancelSmoothing = 2
+
+fxSoloModeWithSourceTracks = 1
+fxSoloModeWithDestTracks = 2
+fxSoloModeIgnorePrevious = 4
+fxSoloSetOff = 0
+fxSoloSetOn = 1
+fxSoloToggle = 2
+fxSoloGetValue = 3
+
+PEAK_L = 0
+PEAK_R = 1
+PEAK_LR = 2
+PEAK_LR_INV = 3
+PEAK_L_INV = 0
+PEAK_R_INV = 1
+
+ROUTE_ToThis = 0
+ROUTE_StartingFromThis = 1
+
+HARMONICSCALE_MAJOR = 0
+HARMONICSCALE_HARMONICMINOR = 1
+HARMONICSCALE_MELODICMINOR = 2
+HARMONICSCALE_WHOLETONE = 3
+HARMONICSCALE_DIMINISHED = 4
+HARMONICSCALE_MAJORPENTATONIC = 5
+HARMONICSCALE_MINORPENTATONIC = 6
+HARMONICSCALE_JAPINSEN = 7
+HARMONICSCALE_MAJORBEBOP = 8
+HARMONICSCALE_DOMINANTBEBOP = 9
+HARMONICSCALE_BLUES = 10
+HARMONICSCALE_ARABIC = 11
+HARMONICSCALE_ENIGMATIC = 12
+HARMONICSCALE_NEAPOLITAN = 13
+HARMONICSCALE_NEAPOLITANMINOR = 14
+HARMONICSCALE_HUNGARIANMINOR = 15
+HARMONICSCALE_DORIAN = 16
+HARMONICSCALE_PHRYGIAN = 17
+HARMONICSCALE_LYDIAN = 18
+HARMONICSCALE_MIXOLYDIAN = 19
+HARMONICSCALE_AEOLIAN = 20
+HARMONICSCALE_LOCRIAN = 21
+HARMONICSCALE_CHROMATIC = 22
+HARMONICSCALE_LAST = 22
+
+FFNEP_FindFirst = 0
+FFNEP_DontPromptName = 2
+
+pPitch = 0
+pVelocity = 1
+pRelease = 2
+pFinePitch = 3
+pPan = 4
+pModX = 5
+pModY = 6
+pShift = 7
+pRepeat = 8
+
+CT_Sampler = 0
+CT_Hybrid = 1
+CT_TS404 = 1
+CT_GenPlug = 2
+CT_Layer = 3
+CT_AudioClip = 4
+CT_AutoClip = 5
+
+EE_EE = 0
+EE_PR = 1
+EE_PL = 2
+
+Snap_Default = -2
+Snap_Line = 0
+Snap_Cell = 1
+Snap_None = 3
+Snap_SixthStep = 4
+Snap_FourthStep = 5
+Snap_ThirdStep = 6
+Snap_HalfStep = 7
+Snap_Step = 8
+Snap_SixthBeat = 9
+Snap_FourthBeat = 10
+Snap_ThirdBeat = 11
+Snap_HalfBeat = 12
+Snap_Beat = 13
+Snap_SixthBar = 14
+Snap_FourthBar = 15
+Snap_ThirdBar = 16
+Snap_HalfBar = 17
+Snap_Bar = 14
+Snap_Events = 16
+Snap_Markers = 17
+Snap_ForceCell = 256
+Snap_AltNone = 512
+Snap_FlagsMask = 255
+
+TN_Master = 0
+TN_FirstIns = 1
+TN_LastIns = 2
+TN_Sel = 3
+
+UF_None = 0
+UF_EE = 1
+UF_PR = 2
+UF_PL = 4
+UF_EEPR = 3
+UF_Knob = 32
+UF_SS = 2
+UF_AudioRec = 256
+UF_AutoClip = 512
+UF_PRMarker = 1024
+UF_PLMarker = 2048
+UF_Plugin = 4096
+UF_SSLooping = 8192
+UF_KNOB = 32
+UF_Reset = 0x10000
+
+CC_Normal = 0
+CC_Special = 128
+CC_PitchBend = 255
+CC_KeyAfterTouch = 254
+CC_ChanAfterTouch = 253
+CC_Note = 256
+CC_Free = 384
+CC_PLTrack = 384
+
+ST_Int = 0
+ST_Beat = 1
+ST_PGB = 2
+
+LB_Status_Default = 0
+LB_Status_Simple = 1
+LB_Status_Simplest = 2
+LB_Status_Filled = 1
+LB_Status_Scheduled = 2
+LB_Status_Playing = 4
+
+ssLoopOff = 0
+ssLoopNextStep = -1
+ssLoopNextBeat = -2
+ssLoopNextBar = -3
+
+GC_BackgroundColor = 0
+GC_Semitone = 1
+
+VER_Major = 0
+VER_Minor = 1
+VER_Release = 2
+VER_Build = 3
+VER_VersionAndEdition = 4
+VER_FullVersionAndEdition = 5
+VER_ArchAndBuild = 6
+
+FPN_Param = 0
+FPN_ParamValue = 1
+FPN_Semitone = 2
+FPN_Patch = 3
+FPN_VoiceLevel = 4
+FPN_VoiceLevelHint = 5
+FPN_Preset = 6
+FPN_OutCtrl = 7
+FPN_VoiceColor = 8
+FPN_OutVoice = 9
+
+PL_Start = 0
+PL_LoadOk = 100
+PL_LoadError = 101
+
+CE_New = 0
+CE_Delete = 1
+CE_Replace = 2
+CE_Rename = 3
+CE_Select = 4
+
+LiveLoop_Stay = 0
+LiveLoop_OneShot = 1
+LiveLoop_MarchWrap = 2
+LiveLoop_MarchStay = 3
+LiveLoop_MarchStop = 4
+LiveLoop_Random = 5
+LiveLoop_ExRandom = 6
+LiveTrig_Retrigger = 0
+LiveTrig_Hold = 1
+LiveTrig_HMotion = 2
+LiveTrig_Latch = 3
+LiveSnap_Off = 0
+LiveSnap_Fourth = 1
+LiveSnap_Half = 2
+LiveSnap_One = 3
+LiveSnap_Two = 4
+LiveSnap_Four = 5
+LiveSnap_Auto = 6
+
+EETool_Pencil = 0
+
+EETool_Brush = 1
+
+EETool_Del = 2
+
+EETool_IP = 3
+
+EETool_Sel = 4
+
+EETool_Zoom = 5
+
+EETool_Cut = 6
+
+EETool_Play = 7
+
+EETool_Slip = 8
+
+EETool_Mute = 9
+
+EETool_Step = 10
+
+SS_Stop = 0
+SS_StartStep = 1
+SS_Start = 2
+
+II_Absolute = 0
+II_Increment = 1
+II_Switch = 2
+
+PAD_Count = 0
+PAD_Semitone = 1
+PAD_Color = 2
+PAD_Empty = 3
+PAD_Muted = 4
+
+SBN_FLP = 1
+SBN_ZIP = 2
+SBN_FLM = 3
+SBN_FST = 4
+SBN_DS = 5
+SBN_SS = 6
+SBN_WAV = 7
+SBN_XI = 8
+SBN_FPR = 9
+SBN_FSC = 10
+SBN_SF2 = 11
+SBN_Speech = 12
+SBN_MP3 = 13
+SBN_OGG = 14
+SBN_FLAC = 15
+SBN_OSM = 16
+SBN_REX = 17
+SBN_DWP = 18
+SBN_FNV = 19
+SBN_FXB = 20
+SBN_AIFF = 21
+SBN_TXT = 22
+SBN_BMP = 23
+SBN_WV = 24
+SBN_TS = 25
+SBN_RBS = 26
+SBN_MID = 27
+SBN_FLEXPack = 28
+SBN_NEWS = 29
+SBN_SHOP = 30
+SBN_LIB = 31
+SBN_LIBOWNED = 32
+SBN_NOTIFICATION = 33
+SBN_DOWNLOAD = 34
+SBN_M4A = 35
+SBN_INSTR = 36
+SBN_REDIRECT = 37
+
+
+
+def EncodeRemoteControlID(PortNum, ChanNum, CCNum):
+    """The control id of a controller on a port and channel, for `device.findEventID`."""
+    return CCNum + (ChanNum << 16) + ((PortNum + 1) << 22)

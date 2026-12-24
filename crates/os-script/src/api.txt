@@ -1,0 +1,395 @@
+transport.start() -> None
+transport.stop() -> None
+transport.isPlaying() -> bool
+transport.record() -> None
+transport.isRecording() -> bool
+transport.getLoopMode() -> int
+transport.setLoopMode() -> None
+transport.globalTransport(command, value, pmeflags=PME_System, flags=GT_All) -> int
+transport.getSongPos(mode=-1) -> float | int
+transport.setSongPos(position, mode=-1) -> None
+transport.getSongLength(mode) -> int
+transport.getSongPosHint() -> str
+transport.markerJumpJog(value, flags=GT_All) -> None
+transport.markerSelJog(value, flags=GT_All) -> None
+transport.getHWBeatLEDState() -> int
+transport.rewind(startStop, flags=GT_All) -> None
+transport.fastForward(startStop, flags=GT_All) -> None
+transport.continuousMove(speed, startStop) -> None
+transport.continuousMovePos(speed, startStop) -> None
+transport.setPlaybackSpeed(speedMultiplier) -> None
+mixer.getTrackPluginId(index, plugIndex) -> int
+mixer.isTrackPluginValid(index, plugIndex) -> bool
+mixer.getEventValue(index, value=MaxInt, smoothTarget=1) -> int
+mixer.remoteFindEventValue(index, flags=0) -> float
+mixer.getEventIDName(index, shortname=0) -> str
+mixer.getEventIDValueString(index, value) -> str
+mixer.getAutoSmoothEventValue(index, locked=1) -> int
+mixer.automateEvent(index, value, flags, speed=0, isIncrement=0, res=EKRes) -> int
+mixer.getTrackInfo(trackType) -> int
+mixer.trackCount() -> int
+mixer.getSongStepPos() -> int
+mixer.getCurrentTempo(asInt=0) -> float | int
+mixer.getRecPPS() -> int
+mixer.getSongTickPos(mode=ST_Int) -> float | int
+mixer.getLastPeakVol(section) -> float
+mixer.focusEditor(index, plugIndex) -> None
+mixer.getActiveEffectIndex() -> tuple | None
+mixer.trackNumber() -> int
+mixer.setTrackNumber(index, flags=-1) -> None
+mixer.isTrackSelected(index) -> bool
+mixer.selectTrack(index) -> None
+mixer.selectAll() -> None
+mixer.deselectAll() -> None
+mixer.setActiveTrack(index) -> None
+mixer.getTrackName(index, maxLen=-1) -> str
+mixer.setTrackName(index, name) -> None
+mixer.getTrackColor(index) -> int
+mixer.setTrackColor(index, color) -> None
+mixer.getSlotColor(index, slot) -> int
+mixer.setSlotColor(index, slot, color) -> None
+mixer.isTrackArmed(index) -> bool
+mixer.armTrack(index) -> None
+mixer.isTrackSolo(index) -> bool
+mixer.soloTrack(index, value=-1, mode=-1) -> None
+mixer.isTrackEnabled(index) -> bool
+mixer.isTrackAutomationEnabled(index, plugIndex) -> bool
+mixer.enableTrack(index) -> None
+mixer.isTrackMuted(index) -> bool
+mixer.muteTrack(index, value=-1) -> None
+mixer.isTrackMuteLock(index) -> bool
+mixer.getTrackVolume(index, mode=0) -> float
+mixer.setTrackVolume(index, volume, pickupMode=PIM_None) -> None
+mixer.getTrackPan(index) -> float
+mixer.setTrackPan(index, pan, pickupMode=PIM_None) -> None
+mixer.getTrackStereoSep(index) -> float
+mixer.setTrackStereoSep(index, sep, pickupMode=PIM_None) -> None
+mixer.setRouteTo(index, destIndex, value, updateUI=False) -> None
+mixer.setRouteToLevel(index, destIndex, level) -> None
+mixer.getRouteToLevel(index, destIndex) -> float
+mixer.getRouteSendActive(index, destIndex) -> bool
+mixer.afterRoutingChanged() -> None
+mixer.getTrackPeaks(index, mode) -> float
+mixer.getTrackRecordingFileName(index) -> str
+mixer.linkTrackToChannel(mode) -> None
+mixer.getTrackDockSide(index) -> int
+mixer.isTrackSlotsEnabled(index) -> bool
+mixer.enableTrackSlots(index, value=-1) -> int
+mixer.isTrackRevPolarity(index) -> bool
+mixer.revTrackPolarity(index, value=-1) -> int
+mixer.isTrackSwapChannels(index) -> bool
+mixer.swapTrackChannels(index, value=-1) -> int
+mixer.linkChannelToTrack(channel, track, select=False) -> None
+mixer.getEqBandCount() -> int
+mixer.getEqGain(index, band, mode=0) -> float
+mixer.setEqGain(index, band, value) -> None
+mixer.getEqFrequency(index, band, mode=0) -> float
+mixer.setEqFrequency(index, band, value) -> None
+mixer.getEqBandwidth(index, band) -> float
+mixer.setEqBandwidth(index, band, value) -> None
+mixer.getTrackCount() -> int
+mixer.getSlotCount(index) -> int
+mixer.getPluginMixLevel(index, plugIndex) -> float
+mixer.setPluginMixLevel(index, plugIndex, value, pickupMode=PIM_None) -> None
+mixer.getPluginMuteState(index, plugIndex) -> int
+mixer.setPluginMuteState(index, plugIndex, value=-1) -> None
+mixer.setCurrentTempo(tempo, asInt=0) -> None
+mixer.getInputCount() -> int
+mixer.getInputName(input) -> str
+mixer.getTrackInput(index) -> int
+mixer.setTrackInput(index, input) -> None
+channels.getGridBit(index, position, useGlobalIndex=False) -> bool
+channels.getGridBitWithLoop(index, position, useGlobalIndex=False) -> bool
+channels.setGridBit(index, position, value, useGlobalIndex=False) -> None
+channels.isGridBitAssigned(index, useGlobalIndex=False) -> bool
+channels.getStepParam(step, param, offset, startPos, padsStride=16, useGlobalIndex=False) -> int
+channels.getCurrentStepParam(index, step, param, useGlobalIndex=False) -> int
+channels.setStepParameterByIndex(index, patNum, step, param, value, useGlobalIndex=False) -> None
+channels.updateGraphEditor() -> None
+channels.closeGraphEditor(index=0) -> None
+channels.selectedChannel(canBeNone=False, offset=0, indexGlobal=False) -> int
+channels.channelNumber(canBeNone=False, offset=0) -> int
+channels.channelCount(globalCount=False) -> int
+channels.getChannelName(index, useGlobalIndex=False) -> str
+channels.setChannelName(index, name, useGlobalIndex=False) -> None
+channels.getChannelColor(index, useGlobalIndex=False) -> int
+channels.setChannelColor(index, color, useGlobalIndex=False) -> None
+channels.isChannelMuted(index, useGlobalIndex=False) -> bool
+channels.muteChannel(index, value=-1, useGlobalIndex=False) -> None
+channels.isChannelSolo(index, useGlobalIndex=False) -> bool
+channels.soloChannel(index, value=-1, useGlobalIndex=False) -> None
+channels.getChannelVolume(index, useDb=0, useGlobalIndex=False) -> float
+channels.setChannelVolume(index, volume, pickupMode=PIM_None, useGlobalIndex=False) -> None
+channels.getChannelPan(index, useGlobalIndex=False) -> float
+channels.setChannelPan(index, pan, pickupMode=PIM_None, useGlobalIndex=False) -> None
+channels.getChannelPitch(index, mode=0, useGlobalIndex=False) -> float | int
+channels.setChannelPitch(index, value, pitchUnit=0, pickupMode=PIM_None, useGlobalIndex=False) -> None
+channels.getChannelType(index, useGlobalIndex=False) -> int
+channels.isChannelSelected(index, useGlobalIndex=False) -> bool
+channels.selectOneChannel(index, useGlobalIndex=False) -> None
+channels.selectChannel(index, value=-1, useGlobalIndex=False) -> None
+channels.selectAll() -> None
+channels.deselectAll() -> None
+channels.getChannelMidiInPort(index, useGlobalIndex=False) -> int
+channels.getChannelIndex(index) -> int
+channels.getTargetFxTrack(index, useGlobalIndex=False) -> int
+channels.setTargetFxTrack(channelIndex, mixerIndex, useGlobalIndex=False) -> None
+channels.getRecEventId(index, useGlobalIndex=False) -> int
+channels.incEventValue(eventId, step, res=EKRes) -> int
+channels.processRECEvent(eventId, value, flags) -> int
+channels.isHighLighted() -> bool
+channels.showGraphEditor(temporary, param, step, index, useGlobalIndex=False) -> None
+channels.isGraphEditorVisible() -> bool
+channels.showEditor(index, value=-1, useGlobalIndex=False) -> None
+channels.focusEditor(index, useGlobalIndex=False) -> None
+channels.showCSForm(index, state=1, useGlobalIndex=False) -> None
+channels.getActivityLevel(index, useGlobalIndex=False) -> float
+channels.midiNoteOn(indexGlobal, note, velocity, channel=-1) -> None
+channels.quickQuantize(index, startOnly=1, useGlobalIndex=False) -> None
+channels.getShuffle() -> float
+channels.setShuffle(value) -> None
+channels.setNoteFeedback(index, value=1, useGlobalIndex=False) -> None
+channels.getPlayingNotes(index, useGlobalIndex=False) -> tuple
+channels.rerollLoopStarterLoop(index, useGlobalIndex=True) -> None
+patterns.getActivePatternGroup() -> int
+patterns.getPatternGroupCount() -> int
+patterns.getPatternGroupName(index) -> str
+patterns.getPatternsInGroup(index) -> tuple
+patterns.patternNumber() -> int
+patterns.patternCount() -> int
+patterns.patternMax() -> int
+patterns.getPatternName(index) -> str
+patterns.setPatternName(index, name) -> None
+patterns.getPatternColor(index) -> int
+patterns.setPatternColor(index, color) -> None
+patterns.getPatternLength(index) -> int
+patterns.jumpToPattern(index) -> None
+patterns.findFirstNextEmptyPat(flags, x=-1, y=-1) -> None
+patterns.isPatternSelected(index) -> bool
+patterns.selectPattern(index, value=-1, preview=False) -> None
+patterns.selectAll() -> None
+patterns.deselectAll() -> None
+patterns.burnLoop(index, storeUndo=1, updateUi=1) -> None
+patterns.isPatternDefault(index) -> bool
+patterns.clonePattern(index=-1, destIndex=-1) -> None
+patterns.getChannelLoopStyle(pattern, channel) -> int
+patterns.setChannelLoop(channel, loopPoint) -> str
+patterns.getBlockSetStatus(left, top, right, bottom) -> int
+patterns.ensureValidNoteRecord(index, playNow=0) -> None
+patterns.clearPattern(index=-1) -> None
+patterns.movePattern(direction=1) -> None
+patterns.setPatternLength(index, length) -> None
+patterns.incrementPatternLength(index, offset) -> None
+patterns.duplicatePatternData(index) -> None
+playlist.getDisplayZone() -> int
+playlist.lockDisplayZone(index, value) -> None
+playlist.liveDisplayZone(left, top, right, bottom, duration=0) -> None
+playlist.getLiveLoopMode(index) -> int
+playlist.getLiveTriggerMode(index) -> int
+playlist.getLivePosSnap(index) -> int
+playlist.getLiveTrigSnap(index) -> int
+playlist.getLiveStatus(index, mode=LB_Status_Default) -> int
+playlist.getLiveBlockStatus(index, blockNum, mode=LB_Status_Default) -> int
+playlist.getLiveBlockColor(index, blockNum) -> int
+playlist.triggerLiveClip(index, blockNum, flags, velocity=-1) -> None
+playlist.refreshLiveClips(index=-1, value=0) -> None
+playlist.incLivePosSnap(index, value) -> None
+playlist.incLiveTrigSnap(index, value) -> None
+playlist.incLiveLoopMode(index, value) -> None
+playlist.incLiveTrigMode(index, value) -> None
+playlist.getVisTimeBar() -> int
+playlist.getVisTimeStep() -> int
+playlist.getVisTimeTick() -> int
+playlist.getPerformanceModeState() -> bool
+playlist.getSongStartTickPos() -> int
+playlist.liveBlockNumToTime(index) -> int
+playlist.liveTimeToBlockNum(time) -> int
+playlist.scrollTo(a, b, c, d) -> None
+playlist.trackCount() -> int
+playlist.getTrackName(index) -> str
+playlist.setTrackName(index, name) -> None
+playlist.getTrackColor(index) -> int
+playlist.setTrackColor(index, color) -> None
+playlist.isTrackMuted(index) -> bool
+playlist.muteTrack(index, value=-1, inGroup=0) -> None
+playlist.isTrackMuteLock(index) -> bool
+playlist.muteTrackLock(index) -> None
+playlist.isTrackSolo(index) -> bool
+playlist.soloTrack(index, value=-1, inGroup=0) -> None
+playlist.isTrackSelected(index) -> bool
+playlist.selectTrack(index) -> None
+playlist.selectAll() -> None
+playlist.deselectAll() -> None
+playlist.getTrackActivityLevel(index) -> float
+playlist.getTrackActivityLevelVis(index) -> float
+playlist.selectTool(index) -> None
+arrangement.currentTime(snap) -> int
+arrangement.currentTimeHint(mode, time, setRecPPB=0, isLength=0) -> str
+arrangement.jumpToMarker(delta, select) -> None
+arrangement.getMarkerName(index) -> str
+arrangement.addAutoTimeMarker(time, name) -> None
+arrangement.selectionStart() -> int
+arrangement.selectionEnd() -> int
+arrangement.liveSelection(time, stop) -> None
+arrangement.liveSelectionStart() -> int
+ui.navigateBrowser(direction, shiftHeld=0) -> str
+ui.navigateBrowserMenu(direction, shiftHeld=0) -> str
+ui.navigateBrowserTabs(direction) -> str
+ui.previewBrowserMenuItem() -> None
+ui.selectBrowserMenuItem() -> None
+ui.getFocusedNodeCaption() -> str
+ui.getFocusedNodeFileType() -> int
+ui.isBrowserAutoHide() -> bool
+ui.setBrowserAutoHide(autoHide) -> None
+ui.toggleBrowserNode(value=-1) -> None
+ui.cut() -> int
+ui.copy() -> int
+ui.paste() -> int
+ui.insert() -> int
+ui.delete() -> int
+ui.enter() -> int
+ui.escape() -> int
+ui.yes() -> int
+ui.no() -> int
+ui.up(value=1) -> int
+ui.down(value=1) -> int
+ui.left(value=1) -> int
+ui.right(value=1) -> int
+ui.getVisible(index) -> bool
+ui.showWindow(index) -> None
+ui.hideWindow(index) -> None
+ui.getFocused(index) -> bool
+ui.setFocused(index) -> None
+ui.getFocusedFormCaption() -> str
+ui.getFocusedFormID() -> int
+ui.getFocusedPluginName() -> str
+ui.scrollWindow(index, value, directionFlag=0) -> None
+ui.nextWindow() -> int
+ui.selectWindow(shift) -> int
+ui.closeAllMenu() -> None
+ui.jog(value) -> int
+ui.jog2(value) -> int
+ui.strip(value) -> int
+ui.stripJog(value) -> int
+ui.stripHold(value) -> int
+ui.previous() -> int
+ui.next() -> int
+ui.moveJog(value) -> int
+ui.horZoom(value) -> int
+ui.verZoom(value) -> int
+ui.isInPopupMenu() -> bool
+ui.closeActivePopupMenu() -> None
+ui.isClosing() -> bool
+ui.isMetronomeEnabled() -> bool
+ui.isStartOnInputEnabled() -> bool
+ui.isPrecountEnabled() -> bool
+ui.isLoopRecEnabled() -> bool
+ui.getSnapMode() -> int
+ui.snapMode(value) -> int
+ui.setSnapMode(value) -> None
+ui.snapOnOff() -> int
+ui.getTimeDispMin() -> bool
+ui.setTimeDispMin() -> None
+ui.getHintMsg() -> str
+ui.setHintMsg(msg) -> None
+ui.showNotification(notificationId) -> None
+ui.getHintValue(value, max) -> str
+ui.getProgTitle() -> str
+ui.getVersion(mode=VER_VersionAndEdition) -> str | int
+ui.getStepEditMode() -> bool
+ui.setStepEditMode(newValue) -> None
+ui.launchAudioEditor(reuse, filename, index, preset, presetGUID) -> int
+ui.openEventEditor(eventId, mode, newWindow=False) -> int
+ui.crDisplayRect(left, top, right, bottom, duration, flags=0) -> None
+ui.miDisplayRect(start, end, duration, flags=0) -> None
+ui.miDisplayDockRect(start, length, dock_side, time) -> None
+ui.showPicker(mode, category=-1) -> None
+device.dispatch(ctrlIndex, message, sysex=None) -> None
+device.dispatchReceiverCount() -> int
+device.dispatchGetReceiverPortNumber(ctrlIndex) -> int
+device.isAssigned() -> bool
+device.isMidiOutAssigned() -> bool
+device.getPortNumber() -> int
+device.getName() -> str
+device.midiOutMsg(message, channel=-1, data1=-1, data2=-1) -> None
+device.midiOutNewMsg(slotIndex, message) -> None
+device.midiOutSysex(message) -> None
+device.sendMsgGeneric(id, message, lastMsg, offset=0) -> str
+device.directFeedback(eventData) -> None
+device.repeatMidiEvent(eventData, delay=300, rate=300) -> None
+device.stopRepeatMidiEvent() -> None
+device.setMasterSync(value) -> None
+device.getMasterSync() -> bool
+device.getDeviceID() -> bytes
+device.processMIDICC(eventData) -> None
+device.forwardMIDICC(message, forwardTo=1) -> None
+device.findEventID(controlId, flags=0) -> int
+device.getLinkedValue(eventID) -> float
+device.getLinkedValueString(eventID) -> str
+device.getLinkedParamName(eventID) -> str
+device.getLinkedInfo(eventID) -> int
+device.linkToLastTweaked(controlIndex, channel, globalLink=0, eventId=REC_None) -> int
+device.getLinkedChannel(eventId) -> int
+device.getIdleElapsed() -> float
+device.createRefreshThread() -> None
+device.destroyRefreshThread() -> None
+device.fullRefresh() -> None
+device.isDoubleClick(index) -> bool
+device.setHasMeters() -> None
+device.baseTrackSelect(index, step) -> None
+device.hardwareRefreshMixerTrack(index) -> None
+plugins.isValid(index, slotIndex=-1, useGlobalIndex=False) -> bool
+plugins.getPluginName(index, slotIndex=-1, userName=False, useGlobalIndex=False) -> str
+plugins.getParamCount(index, slotIndex=-1, useGlobalIndex=False) -> int
+plugins.getParamName(paramIndex, index, slotIndex=-1, useGlobalIndex=False) -> str
+plugins.getParamValue(paramIndex, index, slotIndex=-1, useGlobalIndex=False) -> float
+plugins.setParamValue(value, paramIndex, index, slotIndex=-1, pickupMode=PIM_None, useGlobalIndex=False) -> None
+plugins.getParamValueString(paramIndex, index, slotIndex=-1, useGlobalIndex=False) -> str
+plugins.getColor(index, slotIndex=-1, flag=GC_BackgroundColor, paramIndex=0, useGlobalIndex=False) -> int
+plugins.getName(index, slotIndex=-1, flag=FPN_Param, paramIndex=0, useGlobalIndex=False) -> str
+plugins.getPadInfo(index, slotIndex=-1, paramOption=0, paramIndex=-1, useGlobalIndex=False) -> int
+plugins.getPresetCount(index, slotIndex=-1, useGlobalIndex=False) -> int
+plugins.nextPreset(index, slotIndex=-1, useGlobalIndex=False) -> None
+plugins.prevPreset(index, slotIndex=-1, useGlobalIndex=False) -> None
+general.saveUndo(undoName, flags, updateHistory=1) -> None
+general.undo() -> int
+general.undoUp() -> int
+general.undoDown() -> int
+general.undoUpDown(offset) -> int
+general.restoreUndo() -> int
+general.restoreUndoLevel(level) -> int
+general.getUndoLevelHint() -> str
+general.getUndoHistoryPos() -> int
+general.getUndoHistoryCount() -> int
+general.getUndoHistoryLast() -> int
+general.setUndoHistoryPos(index) -> None
+general.setUndoHistoryCount(value) -> None
+general.setUndoHistoryLast(index) -> None
+general.getRecPPB() -> int
+general.getRecPPQ() -> int
+general.getUseMetronome() -> bool
+general.getPrecount() -> int
+general.getChangedFlag() -> int
+general.getVersion() -> int
+general.processRECEvent(eventId, value, flags) -> int
+general.dumpScoreLog(time, silent=False) -> None
+general.clearLog() -> None
+general.safeToEdit() -> bool
+general.setRecPPQ(ppq) -> None
+general.setNumerator(numerator) -> None
+general.setDenominator(denominator) -> None
+general.getProjectTitle() -> str
+general.getProjectAuthor() -> str
+general.getProjectGenre() -> str
+launchMapPages.init(deviceName, width, height) -> None
+launchMapPages.createOverlayMap(offColor, onColor, width, height) -> None
+launchMapPages.length() -> int
+launchMapPages.updateMap(index) -> None
+launchMapPages.getMapItemColor(index, itemIndex) -> int
+launchMapPages.getMapCount(index) -> int
+launchMapPages.getMapItemChannel(index, itemIndex) -> int
+launchMapPages.getMapItemAftertouch(index, itemIndex) -> int
+launchMapPages.processMapItem(eventData, index, itemIndex, velocity) -> None
+launchMapPages.releaseMapItem(eventData, index) -> None
+launchMapPages.checkMapForHiddenItem() -> None
+launchMapPages.setMapItemTarget(index, itemIndex, target) -> int

@@ -1,0 +1,21 @@
+[package]
+name = "os-script"
+description = "Lemon Studio: the embedded Python that controller scripts run in, one interpreter for each device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Python in Rust: no Python installation is needed, and a script has no access to files, processes or the network.
+rustpython-vm = { version = "=0.6.0", default-features = false, features = ["compiler", "threading", "gc"] }
+rustpython-stdlib = { version = "=0.6.0", default-features = false, features = ["compiler", "threading"] }
+# RustPython 0.6.0 is written for these parser crates; a newer patch of them does not compile with it.
+rustpython-ruff_python_ast = "=0.16.5"
+rustpython-ruff_python_parser = "=0.16.5"
+rustpython-ruff_python_trivia = "=0.16.5"
+rustpython-ruff_source_file = "=0.16.5"
+rustpython-ruff_text_size = "=0.16.5"
+
+[build-dependencies]
+# The Python part of the standard library: `build.rs` bundles the modules that scripts can import.
+rustpython-pylib = "=0.6.0"

@@ -114,6 +114,7 @@ Lemon Studio is a Cargo workspace of focused crates:
 | [`os-session`](../crates/os-session) | The session, with no window: the project, transport, devices, MIDI, plugins, recording, loading and saving, history, settings, the control server |
 | [`os-app`](../crates/os-app) | The interface: editors, views, menus and dialogs, drawn with `os-ui` on `os-session` (which it re-exports under the module names it had); no window system |
 | [`lemonstudio`](../crates/lemonstudio) | The program: its windows (winit), the plugin editors' frame windows, detached windows, the startup splash and the macOS menu bar |
+| [`os-script`](../crates/os-script) | The built-in Python that MIDI controller scripts run in, one interpreter per device, and the list of functions they can call |
 | [`os-host`](../crates/os-host) | Format-neutral plugin hosting layer (CLAP, VST3, VST2) |
 | [`os-clap`](../crates/os-clap) | CLAP plugin host |
 | [`os-vst3`](../crates/os-vst3) | VST3 plugin host |
@@ -173,6 +174,7 @@ others' work (`crates/os-vst2/src/abi.rs`, `crates/os-ui/src/tabler.rs`) name it
 | [ASIO SDK](https://www.steinberg.net/asiosdk) by Steinberg Media Technologies GmbH (host files) | ASIO output on Windows | [GPLv3](../crates/os-app/asiosdk/LICENSE.txt) (its GPL option); a Windows build with it is GPLv3 |
 | [Cantarell](https://gitlab.gnome.org/GNOME/cantarell-fonts), built into the sctk-adwaita crate | Window title bars on Wayland (Linux) | SIL Open Font License 1.1 |
 | [LAME](https://lame.sourceforge.io) 4.0, built by the mp3lame-sys crate | MP3 export | LGPL version 2 or later |
+| [RustPython](https://github.com/RustPython/RustPython), with parts of the Python standard library | The built-in Python of controller scripts | MIT; the library PSF-2.0 |
 | Rust crates listed in `Cargo.lock` | Various | Their respective licenses |
 
 Their copyright notices and licence texts are collected in [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt), which
