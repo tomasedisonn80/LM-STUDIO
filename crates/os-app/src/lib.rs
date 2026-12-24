@@ -140,6 +140,7 @@ pub use os_session::citrus;
 pub mod citrus_ui;
 pub use os_session::smith;
 pub mod smith_ui;
+pub mod chord_gen;
 pub mod chord_tool;
 pub mod note_properties;
 pub mod note_batch;

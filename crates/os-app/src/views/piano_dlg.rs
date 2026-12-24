@@ -24,7 +24,7 @@ use crate::piano_dlg::{self as dlg, Act, KB_W, KEY_W, Knob, Tool};
 use crate::views::piano::{TOP_KEY, is_black, key_name};
 
 /// Each dialog's size, by `Tool::index`; Limit's with both sections open.
-const SIZES: [(f32, f32); Tool::COUNT] = [(198.0, 241.0), (162.0, 160.0), (172.0, 277.0), (432.0, 295.0), (172.0, 245.0), (212.0, 323.0), (281.0, 309.0), (281.0, 296.0), (281.0, 439.0), (382.0, 266.0), (250.0, 145.0), (290.0, 306.0), (430.0, 260.0)];
+const SIZES: [(f32, f32); Tool::COUNT] = [(198.0, 241.0), (162.0, 160.0), (172.0, 277.0), (432.0, 295.0), (172.0, 245.0), (212.0, 323.0), (281.0, 309.0), (281.0, 296.0), (281.0, 439.0), (382.0, 266.0), (250.0, 145.0), (290.0, 306.0), (430.0, 260.0), (472.0, 418.0)];
 
 /// The panel heights under Limit's two section headers (piano-limit.md §1): a collapsed section's comes off the window.
 const PANELS: [f32; 2] = [67.0, 110.0];
@@ -105,6 +105,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         Tool::Properties => properties(ui, s, x0, y0),
         Tool::Articulate => articulate(ui, s, x0, y0),
         Tool::Riff => riff(ui, s, x0, y0),
+        Tool::Chords => chords(ui, s, x0, y0),
         Tool::Script => {
             script(ui, s, win);
             return;
@@ -233,6 +234,63 @@ fn riff(ui: &mut Ui, s: &State, x: f32, y: f32) {
         "Adds notes at the cursor or selection start"
     };
     label(ui, Font::new(13), x + 16.0, y + 260.0, -1, t.text_dim, placement);
+}
+
+fn chords(ui: &mut Ui, s: &State, x: f32, y: f32) {
+    use crate::chord_gen::{Do, Field};
+    let (f, small) = (Font::new(14), Font::new(13));
+    let t = ui.t;
+    let set = &s.piano_dlg.chords;
+    let button = |ui: &mut Ui, r: Rect, a: Do, name: &str, hint: &str| {
+        let hover = ui.hit(r, Action::PianoDlg(Act::Chord(a)), hint.to_owned());
+        super::button_face(ui, r, if hover { Look::Hover } else { Look::Off });
+        label(ui, f, r.cx(), r.cy(), 0, if hover { t.tx(0xffffff) } else { t.text }, name);
+    };
+    // The chords, eight in a row; the dot is the lock.
+    for (i, slot) in set.slots.iter().enumerate() {
+        let r = Rect::new(x + 14.0 + (i % 8) as f32 * 56.0, y + 36.0 + (i / 8) as f32 * 36.0, 52.0, 32.0);
+        let hover = ui.hit(r, Action::PianoDlg(Act::Chord(Do::Pick(i as u8))), "Pick this chord to change it");
+        super::button_face(ui, r, if i == set.picked { Look::On } else if hover { Look::Hover } else { Look::Off });
+        ui.c.push_clip(r.inset(2.0));
+        let name = slot.name();
+        let font = ui.c.fit_font(f, &name, r.w - 6.0);
+        label(ui, font, r.cx(), r.y + 11.0, 0, t.text, &name);
+        ui.c.pop_clip();
+        let dot = Rect::new(r.cx() - 7.0, r.bottom() - 14.0, 14.0, 13.0);
+        let over = ui.hit(dot, Action::PianoDlg(Act::Chord(Do::Lock(i as u8))), "Lock: Generate and Rework leave this chord alone");
+        led(ui, dot.cx(), dot.cy(), slot.locked, over, false);
+    }
+    // The picked chord.
+    let row = y + 114.0;
+    for (i, (name, down, up, hint)) in [
+        ("Chord", Do::Other(false), Do::Other(true), "Another chord that fits here, the best fit first"),
+        ("Inversion", Do::Invert(false), Do::Invert(true), "Which of the chord's notes is lowest"),
+        ("Octave", Do::Transpose(false), Do::Transpose(true), "This chord an octave down or up"),
+    ].into_iter().enumerate() {
+        let left = x + 14.0 + i as f32 * 104.0;
+        button(ui, Rect::new(left, row, 18.0, 20.0), down, "‹", hint);
+        label(ui, small, left + 49.0, row + 10.0, 0, t.text, name);
+        button(ui, Rect::new(left + 80.0, row, 18.0, 20.0), up, "›", hint);
+    }
+    button(ui, Rect::new(x + 326.0, row, 66.0, 20.0), Do::Passing, "Passing", "Add a short chord that leads into the next one");
+    button(ui, Rect::new(x + 396.0, row, 62.0, 20.0), Do::Remove, "Remove", "Take this chord out");
+    for (i, field) in Field::ALL.into_iter().enumerate() {
+        let (left, top) = (x + 14.0 + (i % 2) as f32 * 224.0, y + 144.0 + (i / 2) as f32 * 25.0);
+        label(ui, small, left, top + 10.0, -1, t.text, field.name());
+        let r = Rect::new(left + 80.0, top, 138.0, 20.0);
+        button(ui, Rect::new(r.x, top, 18.0, 20.0), Do::Step(field, false), "‹", field.hint());
+        label(ui, small, r.cx(), top + 10.0, 0, t.text, &set.text(field));
+        button(ui, Rect::new(r.right() - 18.0, top, 18.0, 20.0), Do::Step(field, true), "›", field.hint());
+    }
+    for (i, (a, name, hint)) in [
+        (Do::Generate, "Generate", "New chords wherever none is locked"),
+        (Do::Rework, "Rework", "Change some of the chords that aren't locked"),
+        (Do::StartOver, "Start over", "Unlock everything and begin again in this key"),
+        (Do::Analyze, "Analyze", "Read the chords from the notes in the piano roll"),
+        (Do::Type, "Type...", "Type chords by name or Roman numeral"),
+    ].into_iter().enumerate() {
+        button(ui, Rect::new(x + 14.0 + i as f32 * 89.6, y + 332.0, 85.0, 26.0), a, name, hint);
+    }
 }
 
 fn properties(ui: &mut Ui, s: &State, x: f32, y: f32) {

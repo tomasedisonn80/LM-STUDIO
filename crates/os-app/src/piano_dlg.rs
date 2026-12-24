@@ -36,11 +36,12 @@ pub enum Tool {
     Articulate,
     Riff,
     Script,
+    Chords,
 }
 
 impl Tool {
     /// How many there are (`Ui::pos`).
-    pub const COUNT: usize = 13;
+    pub const COUNT: usize = 14;
 
     pub fn title(self) -> &'static str {
         match self {
@@ -57,6 +58,7 @@ impl Tool {
             Tool::Articulate => "Piano roll - articulate",
             Tool::Riff => "Piano roll - riff generator",
             Tool::Script => "Piano Roll script",
+            Tool::Chords => "Piano roll - chord progression",
         }
     }
 
@@ -86,6 +88,7 @@ impl Tool {
             Tool::Articulate => "Piano roll articulate",
             Tool::Riff => "Piano roll generate riff",
             Tool::Script => "Run piano roll script",
+            Tool::Chords => "Chord progression",
         }
     }
 
@@ -104,6 +107,7 @@ impl Tool {
             Tool::Articulate => "articulated notes",
             Tool::Riff => "generated riff",
             Tool::Script => "applied script",
+            Tool::Chords => "wrote the chords",
         }
     }
 
@@ -225,6 +229,7 @@ pub enum Act {
     RiffBars,
     RiffOctave,
     RiffSeed(bool),
+    Chord(crate::chord_gen::Do),
     Reset,
     Accept,
 }
@@ -267,6 +272,7 @@ pub struct Ui {
     pub script: Option<crate::piano_script::Form>,
     pub articulation: crate::piano_phrasing::Articulation,
     pub riff: Riff,
+    pub chords: crate::chord_gen::Settings,
     riff_place: Option<RiffPlace>,
     /// Limit's collapsed sections (`Act::Collapse`); a view setting, kept as it is.
     pub collapsed: [bool; 2],
@@ -285,6 +291,7 @@ pub struct Ui {
     kept_rand: randomize::Settings,
     kept_articulation: crate::piano_phrasing::Articulation,
     kept_riff: Riff,
+    kept_chords: crate::chord_gen::Settings,
     /// The Control lane Scale levels was last accepted on (its Center follows a new lane).
     kept_lane: Option<Lane>,
     /// Scale levels or LFO opened from the event editor's Tools: it works on the editor's control (event-editor.md §4).
@@ -545,6 +552,7 @@ pub fn open(s: &mut State, tool: Tool) {
         // The seeds go on from where they are (piano-randomize.md §2).
         Tool::Randomize => d.rand = randomize::Settings { pattern_seed: d.rand.pattern_seed, levels_seed: d.rand.levels_seed, ..d.kept_rand },
         Tool::Properties | Tool::Script => return,
+        Tool::Chords => d.chords = d.kept_chords.clone(),
         Tool::Articulate => d.articulation = d.kept_articulation,
         Tool::Riff => {
             d.riff = d.kept_riff;
@@ -666,6 +674,7 @@ fn run(s: &mut State, step: Option<&'static str>) -> bool {
     match d.tool {
         Tool::Properties | Tool::Script => false,
         Tool::Riff => riff_notes(s, step),
+        Tool::Chords => chord_notes(s, step),
         Tool::Articulate => {
             let set = d.articulation;
             let unit = u32::from((s.session.project.ppq / 4).max(1));
@@ -766,21 +775,7 @@ fn riff_notes(s: &mut State, step: Option<&'static str>) -> bool {
         return false;
     }
     if let Some(name) = step && s.session.project.pattern(place.pattern).is_none() {
-        use crate::control::command::{Command, NoteIn};
-        let Some(channel) = s.session.project.channels.iter().find(|c| c.index == place.channel) else { return false };
-        let notes = notes.iter().map(|note| NoteIn::of(note, channel.id.0)).collect();
-        let add = Command::AddPattern { name: None, color: None, number: Some(place.pattern) };
-        let result = crate::control_ui::command_then(s, name, vec![add], |s, _| {
-            let pattern = s.session.project.pattern(place.pattern).expect("created").id.0;
-            vec![Command::AddNotes { pattern, notes }]
-        });
-        if let Err(error) = result {
-            s.message = Some(error);
-            return false;
-        }
-        let count = piano::notes(&s.session).len();
-        s.piano.select(place.pattern, place.channel, (0..count).collect());
-        return true;
+        return in_new_pattern(s, name, place.pattern, place.channel, &notes);
     }
     if let Some(name) = step {
         piano::snapshot_as(&mut s.session, name);
@@ -793,6 +788,88 @@ fn riff_notes(s: &mut State, step: Option<&'static str>) -> bool {
     piano::finish_edit(s);
     s.session.dirty = true;
     true
+}
+
+/// Accepts generated notes where there is no pattern yet: the pattern and its notes are one undo step.
+fn in_new_pattern(s: &mut State, name: &'static str, number: u16, ch: u16, notes: &[Note]) -> bool {
+    use crate::control::command::{Command, NoteIn};
+    let Some(channel) = s.session.project.channels.iter().find(|c| c.index == ch) else { return false };
+    let notes = notes.iter().map(|note| NoteIn::of(note, channel.id.0)).collect();
+    let add = Command::AddPattern { name: None, color: None, number: Some(number) };
+    let result = crate::control_ui::command_then(s, name, vec![add], |s, _| {
+        let pattern = s.session.project.pattern(number).expect("created").id.0;
+        vec![Command::AddNotes { pattern, notes }]
+    });
+    if let Err(error) = result {
+        s.message = Some(error);
+        return false;
+    }
+    let count = piano::notes(&s.session).len();
+    s.piano.select(number, ch, (0..count).collect());
+    return true;
+}
+
+/// Where the progression starts: the time selection, or the chord length the targets start in.
+fn chords_from(s: &State, targets: &[Note]) -> u32 {
+    let span = u32::from(s.piano_dlg.chords.length) * u32::from(s.session.project.ppq.max(4));
+    s.piano.range.map_or_else(|| targets.iter().map(|n| n.position).min().unwrap_or(0) / span * span, |r| r.0)
+}
+
+fn chord_notes(s: &mut State, step: Option<&'static str>) -> bool {
+    let Some(ch) = piano::channel(s) else { return false };
+    let (number, ppq) = (s.pattern(), u32::from(s.session.project.ppq.max(4)));
+    let mine: Vec<Note> = piano::notes(&s.session).iter().filter(|n| n.channel == ch).copied().collect();
+    let at = if s.piano_dlg.chords.place == crate::chord_gen::Place::Append && s.piano.range.is_none() {
+        let bar = s.session.project.bar_ticks().max(1);
+        mine.iter().map(|n| n.position + n.length.max(1)).max().map_or(0, |e| e.div_ceil(bar) * bar)
+    } else {
+        chords_from(s, &base_targets(s))
+    };
+    let (kept, mut new) = s.piano_dlg.chords.arrange(&mine, ch, at, ppq);
+    for n in &mut new {
+        n.group = s.piano.colour;
+    }
+    if new.is_empty() {
+        return false;
+    }
+    if let Some(name) = step {
+        if s.session.project.pattern(number).is_none() {
+            return in_new_pattern(s, name, number, ch, &new);
+        }
+        piano::snapshot_as(&mut s.session, name);
+    }
+    let p = piano::pattern_mut(&mut s.session);
+    p.notes.retain(|n| n.channel != ch);
+    p.notes.extend(kept);
+    let start = p.notes.len();
+    p.notes.extend(new);
+    let end = p.notes.len();
+    s.piano.select(number, ch, (start..end).collect());
+    piano::finish_edit(s);
+    s.session.dirty = true;
+    true
+}
+
+/// A control of the Chord progression tool (Type is the window's: it opens a text box).
+fn chord_act(s: &mut State, a: crate::chord_gen::Do) {
+    use crate::chord_gen::{Do, Place};
+    if a == Do::Analyze {
+        let mut notes = base_targets(s);
+        if let Some((from, to)) = s.piano.range {
+            notes.retain(|n| n.position < to && n.position + n.length.max(1) > from);
+        }
+        notes.retain(|n| !n.muted() && !n.slide());
+        let ppq = u32::from(s.session.project.ppq.max(4));
+        if !s.piano_dlg.chords.analyze(&notes, ppq) {
+            s.message = Some("Chord progression: no notes to read".into());
+            return;
+        }
+        // The chords read are the notes there: writing them after those would double them.
+        s.piano_dlg.chords.place = Place::Replace;
+    } else if !s.piano_dlg.chords.act(a) {
+        return;
+    }
+    preview(s);
 }
 
 /// Randomize (piano-randomize.md §3, §4): with Pattern on every note of the channel gives way to new ones over the
@@ -958,6 +1035,7 @@ pub fn accept(s: &mut State) -> String {
         Tool::Properties | Tool::Script => {}
         Tool::Articulate => d.kept_articulation = d.articulation,
         Tool::Riff => d.kept_riff = d.riff,
+        Tool::Chords => d.kept_chords = d.chords.clone(),
     }
     let step = if on_events { crate::events::EDIT } else { tool.step() };
     if run(s, Some(step)) {
@@ -1049,7 +1127,9 @@ pub fn act(s: &mut State, a: Act) {
             Tool::Properties | Tool::Script => return,
             Tool::Articulate => d.articulation = Default::default(),
             Tool::Riff => d.riff = Riff::default(),
+            Tool::Chords => d.chords = Default::default(),
         },
+        Act::Chord(a) => return chord_act(s, a),
         Act::RandPattern => d.rand.pattern = !d.rand.pattern,
         Act::GateToOnset => d.articulation.to_onset = !d.articulation.to_onset,
         Act::GateOnlySelection => d.articulation.selected_onsets = !d.articulation.selected_onsets,

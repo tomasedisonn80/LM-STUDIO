@@ -269,6 +269,7 @@ pub fn tools_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Flip...", Dialog(Tool::Flip)).key("Alt+Y"),
         item("Randomize...", Dialog(Tool::Randomize)).key("Alt+R"),
         item("Generate riff...", Dialog(Tool::Riff)),
+        item("Chord progression...", Dialog(Tool::Chords)),
         item("Scale levels...", Dialog(Tool::Levels)).key("Alt+X"),
         item("LFO...", Dialog(Tool::Lfo)).key("Alt+O"),
         PItem::head("View"),

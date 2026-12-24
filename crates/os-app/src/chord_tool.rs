@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! TOOLS > Chord progression tool... (Lemon Studio's design; spec: ui/piano-tools.md §4 "Lemon Studio"): a typed
-//! progression written into the current pattern on the selected channel, one chord a bar. The original's tool
-//! generates progressions with a model of its own; only its deterministic part, typed progressions, is done here.
+//! TOOLS > Chord progression tool... (Lemon Studio's design; spec: ui/piano-tools.md §4 "Lemon Studio"): typed
+//! progressions. With the tool's window open they become its chords (`crate::chord_gen`); without it they are written
+//! into the current pattern on the selected channel, one chord a bar.
 //!
 //! A progression is chords separated by spaces, commas or `|`, with an optional key first (`A:` or `F#m:`; C major
 //! without one):
@@ -96,6 +96,10 @@ fn quality(mut t: &str, minor: bool) -> Option<Vec<u8>> {
         "" => {}
         "7" if fifth == 6 && third == 3 => v.push(9),
         "7" => v.push(10),
+        "7b5" => {
+            v[2] = 6;
+            v.push(10);
+        }
         "maj7" | "M7" => v.push(11),
         "6" => v.push(9),
         "9" => v.extend([10, 14]),
@@ -187,10 +191,15 @@ pub fn write(s: &mut State, text: &str) -> String {
         Ok(_) => return "Chord progression: type chords, as C G Am F or I V vi IV".into(),
         Err(w) => return format!("Chord progression: \"{w}\" is not a chord"),
     };
-    let Some(ch) = crate::piano::channel(s) else { return "Chord progression: no instrument to write to".into() };
     if let Ok(mut l) = LAST.lock() {
         *l = text.trim().to_string();
     }
+    if s.shown(crate::app::Win::PianoDlg) && s.piano_dlg.tool == crate::piano_dlg::Tool::Chords {
+        s.piano_dlg.chords.typed(&chords);
+        crate::piano_dlg::preview(s);
+        return format!("Chord progression: {} chords", s.piano_dlg.chords.slots.len());
+    }
+    let Some(ch) = crate::piano::channel(s) else { return "Chord progression: no instrument to write to".into() };
     let bar = s.session.project.bar_ticks();
     let end = crate::edit::notes::notes(&s.session).iter().filter(|n| n.channel == ch).map(|n| n.position + n.length.max(1)).max();
     let at = end.map_or(0, |e| e.div_ceil(bar) * bar);

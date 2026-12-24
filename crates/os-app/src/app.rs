@@ -4362,6 +4362,13 @@ impl App {
                 crate::playlist::start_edit(s, crate::playlist::EditTarget::ScriptNumber(field), at);
                 if let Some(edit) = s.playlist.edit.as_mut() { edit.sel = true; }
             }
+            Act::Chord(crate::chord_gen::Do::Type) => {
+                let at = self.mouse;
+                crate::playlist::start_edit(s, crate::playlist::EditTarget::Chords, at);
+                if let Some(e) = s.playlist.edit.as_mut() {
+                    e.sel = true;
+                }
+            }
             Act::Accept => {
                 s.message = Some(dlg::accept(s));
                 s.hide(Win::PianoDlg);
@@ -11600,11 +11607,8 @@ impl App {
             MenuCmd::ControlBuilder => crate::control_surface_ui::builder(&mut self.state, self.mouse),
             // spec: ui/piano-tools.md §4 "Lemon Studio"
             MenuCmd::Chords => {
-                let at = self.mouse;
-                crate::playlist::start_edit(&mut self.state, crate::playlist::EditTarget::Chords, at);
-                if let Some(e) = self.state.playlist.edit.as_mut() {
-                    e.sel = true;
-                }
+                self.state.raise(Win::PianoRoll);
+                self.open_piano_tool(crate::piano_dlg::Tool::Chords);
             }
             // spec: ui/playlist.md "Locking tracks to their clips"
             MenuCmd::LockClips(on) => {
@@ -20808,6 +20812,60 @@ mod tests {
         assert_eq!(draft(&app), first);
         app.undo_key(false);
         assert_eq!(piano::notes(&app.state.session), [original]);
+    }
+
+    /// The Chord progression tool by its controls: previewed, changed, accepted as one undo step, read back.
+    /// `OS_CHORDS_SHOT=<file.png>` saves a picture.
+    #[test]
+    fn chord_progression_tool_previews_accepts_and_reads_back() {
+        use crate::chord_gen::{Do, Field, Place, Slot};
+        use crate::piano_dlg::{Act, Tool as Dialog};
+        let (mut app, mut c) = piano_with_note(100);
+        let original = piano::notes(&app.state.session).to_vec();
+        app.open_piano_tool(Dialog::Chords);
+        frame(&mut app, &mut c, None);
+        let press = |app: &mut App, c: &mut Canvas, a: Do| {
+            let r = hit_rect(app, &Action::PianoDlg(Act::Chord(a)));
+            click(app, c, r);
+            frame(app, c, None);
+        };
+        let names = |app: &App| app.state.piano_dlg.chords.slots.iter().map(Slot::name).collect::<Vec<_>>();
+        assert!(piano::notes(&app.state.session).len() > original.len(), "previewed at once");
+        let first = names(&app);
+        press(&mut app, &mut c, Do::Lock(1));
+        for _ in 0..4 {
+            press(&mut app, &mut c, Do::Generate);
+        }
+        assert_eq!(names(&app)[1], first[1]);
+        for _ in 0..5 {
+            press(&mut app, &mut c, Do::Step(Field::Count, true));
+        }
+        press(&mut app, &mut c, Do::Pick(2));
+        press(&mut app, &mut c, Do::Passing);
+        press(&mut app, &mut c, Do::Invert(true));
+        if let Some(out) = std::env::var_os("OS_CHORDS_SHOT") {
+            c.pixmap.save_png(std::path::Path::new(&out)).unwrap();
+        }
+        app.act(Action::CloseWin(Win::PianoDlg));
+        assert_eq!(piano::notes(&app.state.session), original, "closing takes it back");
+        app.open_piano_tool(Dialog::Chords);
+        // Typed text goes into the open window.
+        assert_eq!(crate::chord_tool::write(&mut app.state, "D A Bm G"), "Chord progression: 4 chords");
+        app.act(Action::PianoDlg(Act::Accept));
+        let written = piano::notes(&app.state.session).to_vec();
+        assert!(written.starts_with(&original) && written.len() > original.len() + 12);
+        app.undo_key(false);
+        assert_eq!(piano::notes(&app.state.session), original, "one undo step");
+        app.undo_key(true);
+        // Analyze reads the selected chords, and the same place is written again.
+        let n = original.len();
+        let ch = piano::channel(&app.state).unwrap();
+        app.state.piano.select(app.state.pattern(), ch, (n..written.len()).collect());
+        app.open_piano_tool(Dialog::Chords);
+        app.act(Action::PianoDlg(Act::Chord(Do::Generate)));
+        app.act(Action::PianoDlg(Act::Chord(Do::Analyze)));
+        let d = &app.state.piano_dlg.chords;
+        assert_eq!((names(&app), d.root, d.minor, d.place), (vec!["D".into(), "A".into(), "Bm".into(), "G".into()], 2, false, Place::Replace));
     }
 
     #[test]
