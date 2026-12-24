@@ -206,6 +206,8 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 - CLAP and VST3 effects get a sidechain input too: pick it in the slot menu's Sidechain input submenu, which lists
   the tracks routed into the track. The choice is saved where FL saves it, and projects saved by FL play their
   plugins' sidechain and input choices as FL plays them
+- CLAP and VST3 effects in the mixer can hear a virtual MIDI port: the slot menu's MIDI input port submenu, 0 to 255 or
+  None. The notes of Lemon MIDI Out channels on that port reach the effect.
 - The mixer track menu's Insert multiple... (type how many tracks to insert), Gradient color... (over the selected
   tracks) and File ▸ Render to wave file... (the Export form for the selected tracks, writing each track's output to
   its own file)
