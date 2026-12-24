@@ -29,6 +29,8 @@ fn has_counterpart(name: &str) -> bool {
     name == "*sampler"
         || name == os_flp::patcher::PATCHER
         || name == "Control Surface"
+        // The engine plays these slots itself (`os_engine::effects`).
+        || name == "Fruity Stereo Shaper"
         || project_plugins::has_recreation(name)
 }
 
@@ -140,10 +142,11 @@ fn reopened(project: &os_model::Project) -> Result<os_model::Project, String> {
     os_flp::project::load(&file).map_err(|e| e.to_string())
 }
 
-/// A line of `plugins.txt`: kind | name | stored names.
+/// A line of `plugins.txt`: kind | name | stored names | the Lemon plugin like it, where projects do not open with it.
 fn plugin(line: &'static str) -> Check {
     let mut parts = line.split('|').map(str::trim);
     let (kind, name, files) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let like = parts.next();
     let (area, prefix) = match kind {
         "instrument" => ("Instruments", "instrument"),
         "effect" if matches!(name, "Patcher" | "Control Surface") => ("Patcher and Control Surface", "effect"),
@@ -160,7 +163,12 @@ fn plugin(line: &'static str) -> Check {
         source: "https://www.image-line.com/fl-studio/compare-editions".into(),
         measure: Box::new(move |_| {
             let pass = files.split(';').any(has_counterpart);
-            Ok(Outcome { pass, measured: if pass { "has a Lemon counterpart" } else { "no counterpart" }.into() })
+            let measured = match like {
+                _ if pass => "has a Lemon counterpart".into(),
+                Some(like) => format!("{like} does this, but a project's own slot does not open with it"),
+                None => "no counterpart".into(),
+            };
+            Ok(Outcome { pass, measured })
         }),
     }
 }

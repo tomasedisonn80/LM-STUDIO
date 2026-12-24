@@ -1,43 +1,34 @@
 # Where Lemon Studio is known not to do what FL Studio's manual describes, by check, with what was measured.
 # A check that fails and is not here fails the build. Rewrite the list with: cargo run -p parity -- --update-gaps
 # Never add a line to get a regression through: say in the commit why the gap is accepted.
-effect.fruity-stereo-shaper # no counterpart
-effect.pressure # no counterpart
-effect.emphasis # no counterpart
-effect.emphasizer # no counterpart
-effect.fruity-squeeze # no counterpart
-effect.low-lifter # no counterpart
-effect.transmitter # no counterpart
-effect.pitchhiker # no counterpart
-effect.pitch-shifter # no counterpart
-effect.fruity-scratcher # no counterpart
-effect.fruity-convolver # no counterpart
-effect.multiband-delay # no counterpart
-effect.fruity-spreader # no counterpart
-effect.equo # no counterpart
-effect.frequency-splitter # no counterpart
-effect.fruity-x-y-controller # no counterpart
-effect.fruity-x-y-z-controller # no counterpart
-effect.vfx-color-mapper # no counterpart
-effect.vfx-envelope # no counterpart
-effect.vfx-level-scaler # no counterpart
-effect.vfx-keyboard-splitter # no counterpart
-effect.vfx-key-mapper # no counterpart
-effect.vfx-sequencer # no counterpart
-effect.vfx-script # no counterpart
-effect.tuner # no counterpart
+effect.pressure # Lemon Master Compressor does this, but a project's own slot does not open with it
+effect.emphasis # Lemon Loudness does this, but a project's own slot does not open with it
+effect.emphasizer # Lemon Quick Loudness does this, but a project's own slot does not open with it
+effect.fruity-squeeze # Lemon Squeeze does this, but a project's own slot does not open with it
+effect.low-lifter # Lemon Bass Harmonics does this, but a project's own slot does not open with it
+effect.transmitter # Lemon Transient Splitter does this, but a project's own slot does not open with it
+effect.pitchhiker # Lemon Voice Tuner does this, but a project's own slot does not open with it
+effect.pitch-shifter # Lemon Pitch Shifter does this, but a project's own slot does not open with it
+effect.fruity-scratcher # Lemon Turntable does this, but a project's own slot does not open with it
+effect.fruity-convolver # Lemon Convolver does this, but a project's own slot does not open with it
+effect.multiband-delay # Lemon Multiband Delay does this, but a project's own slot does not open with it
+effect.equo # Lemon Morph EQ does this, but a project's own slot does not open with it
+effect.frequency-splitter # Lemon Band Splitter does this, but a project's own slot does not open with it
+effect.fruity-x-y-controller # Lemon XY Controller does this, but a project's own slot does not open with it
+effect.fruity-x-y-z-controller # Lemon XYZ Controller does this, but a project's own slot does not open with it
+effect.vfx-color-mapper # Lemon Color Mapper does this, but a project's own slot does not open with it
+effect.vfx-envelope # Lemon Note Envelope does this, but a project's own slot does not open with it
+effect.vfx-level-scaler # Lemon Level Scaler does this, but a project's own slot does not open with it
+effect.vfx-keyboard-splitter # Lemon Keyboard Splitter does this, but a project's own slot does not open with it
+effect.vfx-key-mapper # Lemon Key Mapper does this, but a project's own slot does not open with it
+effect.vfx-sequencer # Lemon Note Sequencer does this, but a project's own slot does not open with it
+effect.vfx-script # Lemon Note Script does this, but a project's own slot does not open with it
 effect.fruity-lsd # no counterpart
-effect.fruity-notebook # no counterpart
-effect.fruity-notebook-2 # no counterpart
-effect.fruity-html-notebook # no counterpart
-effect.razer-chroma # no counterpart
-tool.newtone # no counterpart
-tool.newtime # no counterpart
-visual.zgameeditor-visualizer # no counterpart
+tool.newtone # Tesla does this, but a project's own slot does not open with it
+tool.newtime # Tesla does this, but a project's own slot does not open with it
+visual.zgameeditor-visualizer # Lemon Visualizer does this, but a project's own slot does not open with it
 visual.fruity-video-player # no counterpart
-visual.fruity-big-clock # no counterpart
-visual.fruity-db-meter # no counterpart
-visual.spectroman # no counterpart
+visual.fruity-db-meter # Lemon Level Meter does this, but a project's own slot does not open with it
 sequencer.eighth-meter # 0.000, 0.500, 1.000 s
 sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms
 sampler.declick-smooth-in # half way after 0.0 ms, full after 0.0 ms
