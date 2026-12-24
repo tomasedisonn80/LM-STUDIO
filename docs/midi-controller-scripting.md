@@ -79,15 +79,25 @@ def OnRefresh(flags):
 
 ## Differences from FL Studio
 
-You can call every function in the manual. Some stand for things that Lemon Studio does not have. They accept their arguments and do nothing, or return a neutral value:
+You can call every function in the manual. These accept their arguments and do nothing, because Lemon Studio has nothing they could act on:
 
-- `ui.showNotification`, `ui.miDisplayRect`, `ui.miDisplayDockRect`
+- `ui.showNotification`, which shows FL Studio's own news
 - `launchMapPages.*`
-- `device.createRefreshThread`, `device.destroyRefreshThread`, `device.baseTrackSelect`
-- `playlist.selectAll`, `playlist.deselectAll`, `playlist.isTrackMuteLock`, `playlist.muteTrackLock`
-- `patterns.selectAll`, `patterns.deselectAll`, `patterns.ensureValidNoteRecord`
-- `transport.setPlaybackSpeed`, `plugins.getPadInfo`
-- `general.saveUndo` (each edit is its own undo step), `general.setUndoHistoryCount`, `general.dumpScoreLog`, `general.clearLog`
-- `channels.setNoteFeedback`, and `channels.rerollLoopStarterLoop`, which raises an error
+- `device.baseTrackSelect`
+- `general.saveUndo`: each edit is its own undo step already
+- `channels.rerollLoopStarterLoop`, which raises an error
+
+These work, with a difference or a choice of ours where the manual says little:
+
+- `transport.setPlaybackSpeed` takes 0.25 to 4. The speed goes back to 1 when the script stops, and exports ignore it.
+- `playlist.muteTrackLock` is also in the track's menu as **Lock mute state**. A solo of another track leaves a locked track as it is.
+- `playlist.selectTrack` and `patterns.selectPattern` can select several. Clicking another track or pattern selects only that one.
+- `channels.getPlayingNotes` answers only after `channels.setNoteFeedback`, with pairs of a note and its velocity. It covers playback and the notes you hold on a keyboard, but not notes that a script plays with `channels.midiNoteOn` while the song is stopped.
+- `general.dumpScoreLog` counts in seconds and adds the notes to those in the pattern.
+- `general.setUndoHistoryCount` drops the oldest steps. The most steps there can be stays your setting.
+- `patterns.ensureValidNoteRecord` makes the pattern if it does not exist. With `playNow` it also plays it.
+- `device.createRefreshThread` sends the script a full `OnRefresh`, and `device.destroyRefreshThread` cancels one that has not started.
+- `plugins.getPadInfo` knows the pads of the Lemon Drum Sampler. Every other plugin answers that it has none.
+- `ui.miDisplayRect` and `ui.miDisplayDockRect` draw a frame in the mixer. `ui.crDisplayRect` and `playlist.liveDisplayZone` keep their time but draw nothing.
 
 The manual does not give the exact numbers or timing of some functions. Those follow its description, and have not been compared with FL Studio itself.

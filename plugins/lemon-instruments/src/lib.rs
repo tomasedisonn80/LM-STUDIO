@@ -79,6 +79,9 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     /// The text the instrument keeps is the path of the sample a project file has for the channel.
     const FILE_SAMPLE: bool = false;
 
+    /// A picture of the sound to edit on every page.
+    const WAVE: Option<def::Wave> = None;
+
     /// Settings, and the text, that suit the words found in a state with no public layout.
     fn guess(_words: &[String], _v: &mut [i32], _text: &mut String) {}
     /// What the settings say about the samples to load, beside the text: another value loads again, and
@@ -87,6 +90,9 @@ pub trait Instrument: 'static + Send + Sync + Sized {
         0
     }
 }
+
+/// The voice id of the keys the editor plays: the host knows nothing of them.
+const PREVIEW: i32 = i32::MIN;
 
 /// What the audio thread, the loader and the editor share.
 struct Shared<I: Instrument> {
@@ -246,6 +252,14 @@ impl<I: Instrument> Plugin for Player<I> {
         if let Some(b) = ctx.transport().pos_beats() {
             voices.beat = b;
         }
+        if let Ok(mut previews) = self.editor.previews.try_lock() {
+            for (key, velocity) in previews.drain(..) {
+                match velocity {
+                    Some(x) => voices.note_on(key, x, Some(PREVIEW), v),
+                    None => voices.note_off(key, Some(PREVIEW), v),
+                }
+            }
+        }
         let len = buffer.samples();
         let out = buffer.as_slice();
         for ch in out.iter_mut() {
@@ -278,7 +292,7 @@ impl<I: Instrument> Plugin for Player<I> {
             voices.render(&mut left[0][at..len], &mut right[0][at..len], v);
         }
         let last = (len as u32).saturating_sub(1);
-        for (note, voice_id) in voices.take_ended() {
+        for (note, voice_id) in voices.take_ended().filter(|e| e.1 != Some(PREVIEW)) {
             ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
         }
         if voices.has_voices() {
@@ -329,6 +343,7 @@ macro_rules! instrument {
                         |k, v| crate::def::text(&<$kind as crate::Instrument>::defs()[k], v),
                         |k, s| crate::def::parse(&<$kind as crate::Instrument>::defs()[k], s),
                         crate::state::blank::<$kind>,
+                        <$kind as crate::Instrument>::WAVE,
                     )
                 });
                 &SPEC_OF
@@ -364,7 +379,7 @@ pub struct Entry {
 }
 
 fn sample<I: Instrument>(blob: &[u8]) -> String {
-    params::fl_from_plugin_state(I::spec(), blob).map(|b| state::text(&b, I::defs().len()).to_string()).unwrap_or_default()
+    params::fl_from_plugin_state(I::spec(), blob).map(|b| state::text(&b, I::defs().len()).lines().next().unwrap_or_default().to_string()).unwrap_or_default()
 }
 
 fn with_sample<I: Instrument>(blob: &[u8], path: &str) -> Vec<u8> {

@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn bands_are_drawn_locked_and_filled_in_between_banks() {
         let mut v = os_engine::effects::knob::starts(&KNOBS);
-        let mut s = Stroke { from: (0.01, 1.0), to: (0.99, 1.0), first: true, right: false, held: 0 };
+        let mut s = Stroke { from: (0.01, 1.0), to: (0.99, 1.0), first: true, right: false, held: 0, ..Default::default() };
         // On to off to locked, then drawn over.
         let click = |raw: &[u8]| switched(raw, &v, &mut Stroke { to: (0.01, 0.5), ..s }).unwrap();
         let mut raw = click(&click(&dsp::default_state()));

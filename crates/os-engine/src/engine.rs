@@ -57,6 +57,9 @@ pub enum PlayMode {
     Pattern(u16),
 }
 
+/// The playback speeds there are (`Engine::set_speed`), from a quarter to four times.
+pub const SPEEDS: std::ops::RangeInclusive<f32> = 0.25..=4.0;
+
 /// How much a nudge of the Tempo tapper speeds playback up or slows it down (spec: ui/tempo-tapper.md §6: about 2 %).
 const NUDGE: f64 = 0.02;
 
@@ -1376,7 +1379,7 @@ pub struct Engine {
     controls: Vec<CtlEvent>,
     next_ctl: usize,
     /// Notes started and not yet released: (channel, key, release tick; `u64::MAX` = a live note).
-    sounding: Vec<(usize, u16, u64)>,
+    sounding: Vec<(usize, u16, u64, u8)>,
     voices: Vec<Voice>,
     /// The tick clock of the current pass, the next tick to render and its first sample.
     clock: Clock,
@@ -1419,6 +1422,10 @@ pub struct Engine {
     /// The tempo menu's Half speed (`set_half_speed`), and whether the clock runs at half speed now.
     half: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     halved: bool,
+    /// Playback speed (`set_speed`): how many times as fast as the tempo the clock runs, as `f32` bits, and the one it
+    /// runs at now.
+    speed: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+    sped: f64,
     /// The arrangement's time markers (song mode with clips; spec: audio/transport.md "Time markers in SONG mode").
     marks: marks::Marks,
     /// The next tick was arrived at by a start or a jump: markers on it do not act.
@@ -2059,6 +2066,8 @@ impl Engine {
             nudged: 0,
             half: None,
             halved: false,
+            speed: None,
+            sped: 1.0,
             run_on: None,
             marks,
             landed: true,
@@ -2194,6 +2203,12 @@ impl Engine {
     /// the next tick on; the tempo itself stays. An export never runs at half speed.
     pub fn set_half_speed(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         self.half = Some(flag);
+    }
+
+    /// Controller scripts' playback speed (`transport.setPlaybackSpeed`): playback runs at `speed` (`f32` bits; 1 is
+    /// normal, `SPEEDS`) times the tempo from the next tick on; the tempo itself stays. An export runs at 1.
+    pub fn set_speed(&mut self, speed: std::sync::Arc<std::sync::atomic::AtomicU32>) {
+        self.speed = Some(speed);
     }
 
     /// Ticks of the count-in left to render (0: none, or over).
@@ -2628,7 +2643,7 @@ impl Engine {
         self.inst_keys.clear();
         self.rack_live_hosted.clear();
         let channels = &self.channels;
-        self.sounding.retain(|&(c, _, _)| channels.get(c).is_none_or(|ch| ch.instrument.0.is_none()));
+        self.sounding.retain(|&(c, ..)| channels.get(c).is_none_or(|ch| ch.instrument.0.is_none()));
         for v in &mut self.note_voices {
             *v = notes::Voices::default();
         }
@@ -2699,8 +2714,8 @@ impl Engine {
             event.levels.channel = midi;
             event.colour = input_channel;
             self.inst_live.push(event);
-            if !self.sounding.contains(&(channel, key, u64::MAX)) {
-                self.sounding.push((channel, key, u64::MAX));
+            if !self.sounding.iter().any(|s| (s.0, s.1, s.2) == (channel, key, u64::MAX)) {
+                self.sounding.push((channel, key, u64::MAX, velocity));
             }
             return;
         }
@@ -2708,7 +2723,7 @@ impl Engine {
             return;
         }
         self.start_live_sample(channel, note, false, None);
-        self.sounding.push((channel, key, u64::MAX));
+        self.sounding.push((channel, key, u64::MAX, velocity));
     }
 
     fn start_live_sample(&mut self, channel: usize, note: os_model::Note, processed: bool, via: Option<Via>) {
@@ -2782,7 +2797,7 @@ impl Engine {
                 }
             }
         }
-        self.sounding.retain(|&(c, k, end)| !(c == channel && k == key && end == u64::MAX));
+        self.sounding.retain(|&(c, k, end, _)| !(c == channel && k == key && end == u64::MAX));
     }
 
     fn live_key_channel(&self, channel: usize, midi: u8) -> u8 {
@@ -2847,10 +2862,10 @@ impl Engine {
         self.tempo * f64::from(self.steps) / 4.0
     }
 
-    /// The tempo the clock runs the ticks at: `tick_tempo` with the nudge and Half speed.
+    /// The tempo the clock runs the ticks at: `tick_tempo` with the nudge, Half speed and the playback speed.
     fn clock_tempo(&self) -> f64 {
         let half = if self.halved { 0.5 } else { 1.0 };
-        self.tick_tempo() * (1.0 + NUDGE * f64::from(self.nudged)) * half
+        self.tick_tempo() * (1.0 + NUDGE * f64::from(self.nudged)) * half * self.sped
     }
 
     /// The song's end in ticks.
@@ -2901,7 +2916,7 @@ impl Engine {
     /// from where their sample has got to. Notes before it are not triggered, except, with "Play truncated notes on
     /// transport" on (`set_truncated_on_transport`), those still going at it: they start afresh on it.
     pub fn seek_tick(&mut self, tick: u64) {
-        let start_tempo = self.tempo_start.filter(|_| self.nudged == 0 && !self.halved);
+        let start_tempo = self.tempo_start.filter(|_| self.nudged == 0 && !self.halved && self.sped == 1.0);
         if start_tempo.is_none() {
             self.clock = Clock::at_tick(self.rate, self.ppq, self.tick_tempo(), tick);
         }
@@ -3512,7 +3527,12 @@ impl Engine {
 
     /// Notes playing at the current position, as (channel index, key).
     pub fn sounding(&self) -> impl Iterator<Item = (usize, u16)> + '_ {
-        self.sounding.iter().map(|&(c, k, _)| (c, k))
+        self.sounding.iter().map(|s| (s.0, s.1))
+    }
+
+    /// `sounding` with each note's velocity (0 to 128).
+    pub fn sounding_velocities(&self) -> impl Iterator<Item = (usize, u16, u8)> + '_ {
+        self.sounding.iter().map(|&(c, k, _, v)| (c, k, v))
     }
 
     /// Applies every automation clip that covers the tick starting now to its target: the curve's value one tick ahead,
@@ -4238,9 +4258,12 @@ impl Engine {
         // A nudge pressed or let go changes the ticks after this one, as a tempo change does.
         let nudge = self.nudge.as_ref().filter(|_| !self.exporting).map_or(0, |n| n.load(std::sync::atomic::Ordering::Relaxed).signum());
         let halved = self.half.as_ref().filter(|_| !self.exporting).is_some_and(|h| h.load(std::sync::atomic::Ordering::Relaxed));
-        if nudge != self.nudged || halved != self.halved {
+        let speed = self.speed.as_ref().filter(|_| !self.exporting).map_or(1.0, |s| f32::from_bits(s.load(std::sync::atomic::Ordering::Relaxed)));
+        let speed = if speed.is_finite() { f64::from(speed.clamp(*SPEEDS.start(), *SPEEDS.end())) } else { 1.0 };
+        if nudge != self.nudged || halved != self.halved || speed != self.sped {
             self.nudged = nudge;
             self.halved = halved;
+            self.sped = speed;
             self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
         }
         self.frame = start + len as u64;
@@ -4436,7 +4459,7 @@ impl Engine {
                 }));
             }
         }
-        self.sounding.retain(|&(_, _, end)| end == u64::MAX || (end > tick && !song_end));
+        self.sounding.retain(|&(_, _, end, _)| end == u64::MAX || (end > tick && !song_end));
     }
 
     /// A looping playback's pass is over: the steps (notes of length 0, which have no end of their own) that hosted
@@ -4567,7 +4590,7 @@ impl Engine {
         if t.cut.is_none() && (!ch.enabled || !channel_notes::key_in_range(&ch.misc, t.key)) {
             return;
         }
-        self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
+        self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step), t.velocity));
         if self.channels[t.channel].plugin {
             if self.channels[t.channel].instrument.0.is_some() {
                 self.channels[t.channel].via = t.via;
@@ -4705,7 +4728,7 @@ impl Engine {
         if cuts.0 > 0 {
             self.inst_events.push(notes::Event::cut(t.channel, 0, cuts.0));
         }
-        self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
+        self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step), t.velocity));
         let adds = self.channels[t.channel].layer_adds();
         for (child, gain) in picked {
             let Some(ch) = self.channels.get(child).filter(|ch| ch.enabled && ch.layer.is_none()) else { continue };
@@ -4773,7 +4796,7 @@ impl Engine {
         notes::apply(&self.inst_events, &self.note_rules, &mut self.note_voices, n as u32, &mut self.inst_notes);
         let held = !self.inst_offs.is_empty()
             || self.rack_live.active()
-            || self.sounding.iter().any(|&(c, _, end)| end == u64::MAX && self.channels.get(c).is_some_and(|ch| ch.instrument.0.is_some()));
+            || self.sounding.iter().any(|&(c, _, end, _)| end == u64::MAX && self.channels.get(c).is_some_and(|ch| ch.instrument.0.is_some()));
         if held || !self.inst_events.is_empty() {
             self.inst_tail = u64::from(self.rate) * INSTRUMENT_TAIL_SECONDS;
         } else {
@@ -5100,7 +5123,7 @@ impl Engine {
                 s.2 = shift(s.2);
             }
         }
-        self.sounding.retain(|&(_, _, end)| end > 0);
+        self.sounding.retain(|&(_, _, end, _)| end > 0);
         // Delay compensation keeps its pads; values still waiting for late audio are dropped, and the slot switches put
         // back may have switched an insert's slots all off or one on again.
         self.pdc.waiting.clear();
@@ -13674,6 +13697,21 @@ mod tests {
         e.exporting = true;
         assert!(!e.tap_muted());
         flag.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn the_playback_speed_multiplies_the_tempo_but_not_of_an_export() {
+        use std::sync::atomic::AtomicU32;
+        let mut p = project(vec![Note { length: 96, ..Note::step(0, 1904) }], vec![]);
+        p.channels[0].enabled = false;
+        // Four seconds at 130 BPM, PPQ 96: 832 ticks.
+        for (speed, exporting, ticks) in [(1.0f32, false, 832.0), (1.5, false, 1248.0), (0.25, false, 208.0), (0.01, false, 208.0), (f32::NAN, false, 832.0), (1.5, true, 832.0)] {
+            let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+            e.set_speed(std::sync::Arc::new(AtomicU32::new(speed.to_bits())));
+            e.exporting = exporting;
+            e.process(&mut vec![0.0; 2 * 48000 * 4]);
+            assert!((e.tick_position() - ticks).abs() < 2.0, "{speed}: {}", e.tick_position());
+        }
     }
 
     // spec: ui/tempo-menu.md "Half speed"

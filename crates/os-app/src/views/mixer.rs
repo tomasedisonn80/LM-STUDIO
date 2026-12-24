@@ -773,6 +773,11 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
         ui.c.stroke_rrect(Rect::new(meter.x - 0.5, meter.y - 1.5, meter.w + 1.0, meter.h + 3.0), if lemon { lk::r_btn(t) } else { 1.0 }, 1.0, t.accent.with_alpha(150));
     }
 
+    if s.mixer.framed.contains(&n) {
+        // What a controller reaches (`ui.miDisplayRect`).
+        ui.c.stroke_rrect(Rect::new(left + 1.0, head_y0 + 1.0, strip_w(s) - 2.0, bottom - head_y0 - 2.0), 2.0, 2.0, ui.t.tx(0xe0584a));
+    }
+
     // The overview leaves a horizontal title above its slots.
     let name_c = track
         .and_then(|m| m.color)

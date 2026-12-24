@@ -3,6 +3,9 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Lemon Morph EQ: a 31-band graphic equalizer that morphs between banks. The sound is `os_engine::effects::equo`.
+//!
+//! Analyze makes the curve that levels what was heard while it was held. EQUO's manual says that its curve opposes the
+//! averaged spectrum and leaves the bands up to 40 Hz alone; that it goes by the power in each band is a guess.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -14,6 +17,7 @@ use os_ui::{Canvas, Rect};
 
 use crate::params::{db_text, leading_number, parse_db};
 use crate::planar::{drawn_to, fit, kind, knob, middle, name_of, named, own, parse_percent, percent, setting};
+use crate::live::Heard;
 use crate::{view, Card, Control, Mark, Setting, Sound, Spec, Stroke};
 
 pub const NAME: &str = "Lemon Morph EQ";
@@ -54,25 +58,32 @@ pub const SPEC: &Spec = &Spec {
     tail: &[],
     blank: Some(dsp::default_state),
     locate: None,
-    size: (692, 416),
+    size: (692, 432),
     cards: &[
-        Card { x0: 8.0, x1: 576.0, y0: 28.0, y1: 264.0, heading: "BANDS" },
+        Card { x0: 8.0, x1: 576.0, y0: 28.0, y1: 280.0, heading: "BANDS" },
         Card { x0: 584.0, x1: 684.0, y0: 28.0, y1: 190.0, heading: "BANK" },
-        Card { x0: 584.0, x1: 684.0, y0: 214.0, y1: 370.0, heading: "CURVE" },
-        Card { x0: 8.0, x1: 280.0, y0: 292.0, y1: 370.0, heading: "MORPH" },
-        Card { x0: 288.0, x1: 576.0, y0: 292.0, y1: 370.0, heading: "OUTPUT" },
+        Card { x0: 584.0, x1: 684.0, y0: 214.0, y1: 386.0, heading: "CURVE" },
+        Card { x0: 8.0, x1: 280.0, y0: 308.0, y1: 386.0, heading: "MORPH" },
+        Card { x0: 288.0, x1: 576.0, y0: 308.0, y1: 386.0, heading: "OUTPUT" },
     ],
     controls: &[
         Control::Graph {
+            id: "switches",
+            rect: Rect::new(16.0, 34.0, 552.0, 14.0),
+            help: "Click a band to turn it off, to lock it, and back on",
+            draw: switches,
+            edit: switched,
+        },
+        Control::Graph {
             id: "bands",
-            rect: Rect::new(16.0, 36.0, 552.0, 192.0),
+            rect: Rect::new(16.0, 52.0, 552.0, 192.0),
             help: "Draw the bands' levels, sides or sends; right-click resets a band",
             draw,
             edit,
         },
         Control::Button {
             id: "flat",
-            rect: Rect::new(16.0, 234.0, 72.0, 22.0),
+            rect: Rect::new(16.0, 250.0, 72.0, 22.0),
             caption: "FLAT",
             help: "Reset the curve shown",
             on: |_| false,
@@ -80,7 +91,7 @@ pub const SPEC: &Spec = &Spec {
         },
         Control::Button {
             id: "random",
-            rect: Rect::new(94.0, 234.0, 72.0, 22.0),
+            rect: Rect::new(94.0, 250.0, 72.0, 22.0),
             caption: "RANDOM",
             help: "A random curve",
             on: |_| false,
@@ -91,28 +102,35 @@ pub const SPEC: &Spec = &Spec {
         },
         Control::Button {
             id: "between",
-            rect: Rect::new(172.0, 234.0, 132.0, 22.0),
+            rect: Rect::new(172.0, 250.0, 132.0, 22.0),
             caption: "INTERPOLATE 1 TO 8",
             help: "Make banks 2 to 7 the steps from bank 1 to bank 8",
             on: |_| false,
             act: |raw, v| Some(between(raw, v[dsp::SHOW] as usize)),
         },
+        Control::Listen {
+            id: "analyze",
+            rect: Rect::new(310.0, 250.0, 84.0, 22.0),
+            caption: "ANALYZE",
+            help: "Hold while the song plays, then let go: the bank shown levels out what was heard (Mix turns it over)",
+            act: levelled,
+        },
         Control::Choice { id: "bank", x: 602.0, top: 38.0, names: &BANKS },
         Control::Choice { id: "show", x: 602.0, top: 226.0, names: &SHOWN },
         Control::Choice { id: "tool", x: 602.0, top: 300.0, names: &TOOLS },
-        middle("shift", 44.0, 322.0, "SHIFT"),
-        middle("mix", 110.0, 322.0, "MIX"),
-        knob("morph", 176.0, 322.0, "MORPH"),
-        knob("smooth", 242.0, 322.0, "SMOOTH"),
-        knob("width", 322.0, 322.0, "WIDTH"),
-        knob("volume", 382.0, 322.0, "VOL"),
-        Control::Choice { id: "send_only", x: 420.0, top: 298.0, names: &OUTPUT },
-        Control::Choice { id: "add", x: 502.0, top: 298.0, names: &ADDED },
-        Control::Choice { id: "oversample", x: 420.0, top: 334.0, names: &OVER },
+        middle("shift", 44.0, 338.0, "SHIFT"),
+        middle("mix", 110.0, 338.0, "MIX"),
+        knob("morph", 176.0, 338.0, "MORPH"),
+        knob("smooth", 242.0, 338.0, "SMOOTH"),
+        knob("width", 322.0, 338.0, "WIDTH"),
+        knob("volume", 382.0, 338.0, "VOL"),
+        Control::Choice { id: "send_only", x: 420.0, top: 314.0, names: &OUTPUT },
+        Control::Choice { id: "add", x: 502.0, top: 314.0, names: &ADDED },
+        Control::Choice { id: "oversample", x: 420.0, top: 350.0, names: &OVER },
     ],
     display: None,
-    mark: Mark { x: 684.0, y: 395.0, anchor: 1.0, stacked: false },
-    hint: Some(Rect::new(8.0, 384.0, 676.0, 22.0)),
+    mark: Mark { x: 684.0, y: 411.0, anchor: 1.0, stacked: false },
+    hint: Some(Rect::new(8.0, 400.0, 676.0, 22.0)),
     labels: &[],
     text,
     parse,
@@ -174,7 +192,13 @@ fn start(kind: usize) -> i16 {
 fn changed(raw: &[u8], v: &[i32], f: impl FnOnce(usize, &mut [i16; BANDS])) -> Option<Vec<u8>> {
     let mut c = Curves::of(raw);
     let kind = v[dsp::SHOW] as usize;
-    f(kind, c.0.get_mut(v[dsp::BANK] as usize)?.get_mut(kind)?);
+    let curve = c.0.get_mut(v[dsp::BANK] as usize)?.get_mut(kind)?;
+    let was = *curve;
+    f(kind, curve);
+    // A locked band keeps its value.
+    for (k, was) in was.into_iter().enumerate().filter(|&(k, _)| c.1[kind][k] == dsp::LOCKED) {
+        curve[k] = was;
+    }
     Some(c.written(raw))
 }
 
@@ -203,6 +227,55 @@ fn between(raw: &[u8], kind: usize) -> Vec<u8> {
     c.written(raw)
 }
 
+/// The curve that brings every band heard to their average level, in the volume of the bank shown.
+fn levelled(raw: &[u8], v: &[i32], heard: &Heard) -> Option<Vec<u8>> {
+    // Half a band to either side.
+    let power: [f64; BANDS] = std::array::from_fn(|k| heard.between(dsp::band_hz(k as f32 - 0.5), dsp::band_hz(k as f32 + 0.5)));
+    // Up to 40 Hz nothing is changed, nor where there is next to no sound: more than 60 dB under the loudest band.
+    let most = power.iter().copied().fold(0.0, f64::max);
+    let counts = |k: usize| dsp::band_hz(k as f32) > 41.0 && power[k] > most * 1e-6 && power[k] > 1e-14;
+    let db = |k: usize| 10.0 * power[k].log10() as f32;
+    let n = (0..BANDS).filter(|&k| counts(k)).count();
+    if n == 0 {
+        return None;
+    }
+    let mean = (0..BANDS).filter(|&k| counts(k)).map(db).sum::<f32>() / n as f32;
+    let mut on_volume = v.to_vec();
+    on_volume[dsp::SHOW] = dsp::LEVEL as i32;
+    changed(raw, &on_volume, |_, c| {
+        for (k, c) in c.iter_mut().enumerate() {
+            *c = if counts(k) { (dsp::place_of(mean - db(k)) * FULL as f32).round() as i16 } else { 0 };
+        }
+    })
+}
+
+fn switches(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], _: Option<(f32, f32)>) {
+    for (k, on) in Curves::of(raw).1[v[dsp::SHOW] as usize].into_iter().enumerate() {
+        let ink = match on {
+            dsp::OFF => plug::TRACK,
+            dsp::LOCKED => plug::DIM,
+            _ => os_theme::design::lemon::MAIN,
+        };
+        let (x0, x1) = (view::graph_xy(r, (k as f32 / BANDS as f32, 0.0)).0, view::graph_xy(r, ((k + 1) as f32 / BANDS as f32, 0.0)).0);
+        c.fill_rrect(Rect::span(x0 + 2.0, x1 - 2.0, r.y + 3.0, r.bottom() - 3.0), 2.0, ink);
+    }
+}
+
+fn switched(raw: &[u8], v: &[i32], s: &mut Stroke) -> Option<Vec<u8>> {
+    if !s.first {
+        return None;
+    }
+    let mut c = Curves::of(raw);
+    let on = &mut c.1[v[dsp::SHOW] as usize][band(s.to.0)];
+    // On, off, locked, on.
+    *on = match *on {
+        dsp::ON => dsp::OFF,
+        dsp::OFF => dsp::LOCKED,
+        _ => dsp::ON,
+    };
+    Some(c.written(raw))
+}
+
 /// The height of a band's value in the graph, and back.
 fn height(v: i16) -> f32 {
     0.5 + f32::from(v) / (2 * FULL) as f32
@@ -225,7 +298,7 @@ fn draw(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], mouse: Option<(f32, f32)
         let x = (k as f32 + 0.5) / BANDS as f32;
         let (px, a) = view::graph_xy(r, (x, from));
         let b = view::graph_xy(r, (x, height(value))).1;
-        let col = if over == Some(k) { lemon } else { lemon.with_alpha(190) };
+        let col = if curves.1[kind][k] == dsp::OFF { plug::TRACK } else if over == Some(k) { lemon } else { lemon.with_alpha(190) };
         c.fill_rect(Rect::span(px - half, px + half, a.min(b) - 1.0, a.max(b) + 1.0), col);
     }
     if bank > 0 {
@@ -280,7 +353,7 @@ mod tests {
     fn stroke(tool: i32, right: bool, path: &[(f32, f32)]) -> [i16; BANDS] {
         let mut v = dsp::DEFAULTS;
         v[dsp::TOOL] = tool;
-        let mut s = Stroke { from: path[0], to: path[0], first: true, right, held: usize::MAX };
+        let mut s = Stroke { from: path[0], to: path[0], first: true, right, held: usize::MAX, ..Default::default() };
         let mut raw = dsp::default_state();
         for &p in path {
             s.to = p;
@@ -309,5 +382,34 @@ mod tests {
         let c = Curves::of(&between(&c.written(&dsp::default_state()), dsp::LEVEL));
         assert!(c.0[2][dsp::LEVEL] == [100; BANDS] && c.0[7][dsp::LEVEL] == [600; BANDS] && c.0[0][dsp::LEVEL] == [0; BANDS]);
         assert!(random(1) != random(2) && random(1).iter().all(|v| v.abs() <= 800));
+    }
+
+    #[test]
+    fn analyze_levels_what_was_heard_and_leaves_locked_bands() {
+        // Pink noise's power is the same in every band; here the bands above 1 kHz have 12 dB more.
+        let bin = 48000.0 / 8192.0;
+        let power = (0..4096).map(|i| if i == 0 { 0.0 } else { 1.0 / f64::from(i) * if f64::from(i) * bin > 1000.0 { 16.0 } else { 1.0 } }).collect();
+        let heard = Heard { power, looks: 1, rate: 48000.0, ..Default::default() };
+        let mut c = Curves::default();
+        c.1[dsp::LEVEL][25] = dsp::LOCKED;
+        let mut v = dsp::DEFAULTS;
+        (v[dsp::SHOW], v[dsp::BANK]) = (dsp::PAN as i32, 3);
+        let c = Curves::of(&levelled(&c.written(&dsp::default_state()), &v, &heard).unwrap());
+        let of = c.0[3][dsp::LEVEL];
+        assert!(of[..4].iter().all(|&v| v == 0) && of[25] == 0 && c.0[3][dsp::PAN] == [0; BANDS], "{of:?}");
+        // What a band above and one below get makes up for the 12 dB.
+        let db = |k: usize| 20.0 * dsp::gain(f32::from(of[k]) / FULL as f32).log10();
+        assert!((db(10) - db(24) - 12.0).abs() < 0.5 && db(10) > 0.0 && db(24) < 0.0, "{of:?}");
+        assert!(levelled(&dsp::default_state(), &v, &Heard { power: vec![0.0; 4096], looks: 1, rate: 48000.0, ..Default::default() }).is_none());
+    }
+
+    #[test]
+    fn a_bands_switch_goes_round() {
+        let v = dsp::DEFAULTS;
+        let mut raw = dsp::default_state();
+        for want in [dsp::OFF, dsp::LOCKED, dsp::ON] {
+            raw = switched(&raw, &v, &mut Stroke { to: (0.01, 0.5), first: true, ..Default::default() }).unwrap();
+            assert_eq!(Curves::of(&raw).1[dsp::LEVEL][0], want);
+        }
     }
 }

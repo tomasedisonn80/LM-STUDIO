@@ -386,8 +386,26 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             app.midi_script.highlight = (ms > 0).then(|| Instant::now() + Duration::from_millis(ms));
             NOTHING
         }
-        // Lemon Studio draws no frame around what a controller reaches.
-        "miDisplayRect" | "miDisplayDockRect" => NOTHING,
+        "miDisplayRect" => {
+            const CURRENT: i64 = 501;
+            let last = i64::from(crate::edit::mixer::inserts(&s.session));
+            let track = |v: i64| if v == CURRENT { i64::from(s.selected_mixer) } else { v };
+            let (from, to) = (track(a.int(0)?).max(0), track(a.int(1)?).min(last));
+            let tracks = (from..=to).map(|t| t as u16).collect();
+            frame(app, tracks, a.int(2)?)
+        }
+        "miDisplayDockRect" => {
+            // Tracks by their place in the left (0) or right (1) dock.
+            let docks = crate::views::mixer::docks(s);
+            let part = match a.int(2)? {
+                0 => &docks.parts[0],
+                1 => &docks.parts[2],
+                _ => return Err("The dock must be 0 (left) or 1 (right)".into()),
+            };
+            let (start, count) = (a.int(0)?.max(0) as usize, a.int(1)?.max(0) as usize);
+            let tracks = part.iter().skip(start).take(count).map(|p| p.0).collect();
+            frame(app, tracks, a.int(3)?)
+        }
         "showPicker" => {
             if a.int(0)? == 0 {
                 show(app, PICKER, true)
@@ -399,6 +417,16 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
         }
         _ => unknown(),
     }
+}
+
+/// A frame around mixer tracks `tracks` for `ms` milliseconds, two seconds at most.
+fn frame(app: &mut App, tracks: std::collections::BTreeSet<u16>, ms: i64) -> Answer {
+    let ms = ms.clamp(0, 2000) as u64;
+    let on = ms > 0 && !tracks.is_empty();
+    app.midi_script.frame = on.then(|| Instant::now() + Duration::from_millis(ms));
+    app.state.mixer.framed = if on { tracks } else { Default::default() };
+    app.invalidate();
+    NOTHING
 }
 
 /// The piano roll of a channel's notes (its id and `midi.REC_Chan_PianoRoll`), or the event editor of a control.

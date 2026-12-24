@@ -453,7 +453,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             let mut gap_rects = [Rect::default(); 64];
             let mut n_gaps = 0usize;
             for &row in visible {
-                if n_bg == bg_rows.len() || s.playlist.track == row || g.rows.strip(row) {
+                if n_bg == bg_rows.len() || crate::playlist::track_selected(s, row) || g.rows.strip(row) {
                     continue;
                 }
                 let (y, h) = (g.y_of(row), g.rows.height(row));
@@ -2304,7 +2304,7 @@ fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, skip_bg: boo
         // A member takes its group track's colour, so the block reads as one.
         let colored = pl::track_info(&s.session, leader.unwrap_or(row)).and_then(|i| i.color).map(rgb);
         let base = colored.unwrap_or(t.track_header);
-        let base = if s.playlist.track == row { base.shade(0.1) } else { base };
+        let base = if crate::playlist::track_selected(s, row) { base.shade(0.1) } else { base };
         let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
         let lemon = super::lemon(ui);
         let (top, bottom) = if lemon { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };

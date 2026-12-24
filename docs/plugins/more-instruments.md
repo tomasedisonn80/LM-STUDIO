@@ -49,11 +49,22 @@ Click the line at the bottom of the window to change it, or drop a file on the w
 
 A project keeps the path of a file, not the file.
 
+## Moving slices in Lemon Loop Cutter
+
+The **Slices** picture shows the loop with a marker where each slice starts.
+
+- Drag a marker to move it.
+- Ctrl-click or double-click to add a marker. Right-click a marker to remove it.
+- Click a slice to hear it.
+- Turn the wheel to zoom, and drag the bar below the picture to move along the loop.
+
+Your markers belong to the slicing you chose. Choose another slicing and Lemon Loop Cutter finds the slices again.
+
 ## What is missing
 
 | Instrument | Missing |
 |---|---|
-| Lemon Loop Cutter | Moving slices by hand, the picture of the loop, and sending slices to the piano roll. Lemon Slicer has all three. Slices after the 32nd share the last pad's settings |
+| Lemon Loop Cutter | Sending slices to the piano roll, which Lemon Slicer does. Slices after the 32nd share the last pad's settings |
 | Lemon Traveler | A patch for every key: the twelve keys of an octave have one each, repeated in every octave, with nine points at even distances |
 | Lemon Image Synth | Copying and pasting pictures, and showing the picture |
 | Lemon Speech | Languages other than English, and the commands inside a text |

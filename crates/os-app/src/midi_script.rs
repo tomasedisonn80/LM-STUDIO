@@ -67,6 +67,8 @@ pub(crate) struct Scripts {
     moving: Option<(f64, Instant)>,
     /// Until when the channel rack's `ui.crDisplayRect` stands.
     highlight: Option<Instant>,
+    /// Until when the mixer's frame stands (`ui.miDisplayRect`; its tracks are `MixerUi::framed`).
+    frame: Option<Instant>,
     /// The display zone (`playlist.liveDisplayZone`): left, top, right, bottom and until when.
     zone: Option<([i64; 4], Option<Instant>)>,
     /// What the scripts sent: input device and message.
@@ -103,6 +105,11 @@ struct Device {
     repeat: Option<Repeat>,
     /// `pickupMode`: for each control (its event id) the last value the hardware sent, and the value it set.
     pickup: HashMap<u32, (f64, Option<f64>)>,
+    /// `channels.setNoteFeedback`: for each channel (its index) whose notes the script follows, the keys that were
+    /// playing already and have not ended since.
+    feedback: HashMap<u16, Vec<u16>>,
+    /// It set the playback speed, which ends with it.
+    speed: bool,
     /// The device's answer to the identity request.
     id: Vec<u8>,
 }
@@ -125,6 +132,9 @@ enum Job {
 impl Drop for Device {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Relaxed);
+        if self.speed {
+            crate::transport::speed_flag().store(1.0f32.to_bits(), Ordering::Relaxed);
+        }
     }
 }
 
@@ -149,7 +159,8 @@ impl Device {
         Ok(Device {
             input: input.into(), kind, script, callbacks: None, running: Some((Job::Load, now)), queue: VecDeque::new(), port,
             opened: now, cancelled: Arc::default(), fresh: true, idle_at: now, refresh: 0, meters: false,
-            slots: HashMap::new(), clicked: None, repeat: None, pickup: HashMap::new(), id: Vec::new(),
+            slots: HashMap::new(), clicked: None, repeat: None, pickup: HashMap::new(),
+            feedback: HashMap::new(), speed: false, id: Vec::new(),
         })
     }
 
@@ -206,6 +217,7 @@ impl Scripts {
     /// Whether a script is at work or wants its regular callbacks, so that ticks must keep coming.
     pub(crate) fn busy(&self) -> bool {
         self.moving.is_some()
+            || self.frame.is_some()
             || self.devices.iter().filter_map(|s| s.device.as_ref()).any(|d| {
                 d.fresh || d.running.is_some() || !d.queue.is_empty() || d.refresh != 0 || d.repeat.is_some() || d.defines("OnIdle")
             })
@@ -393,6 +405,11 @@ pub(crate) fn observe(app: &mut App, evs: Vec<Ev>) -> Vec<Ev> {
 /// On every tick: the scripts that should run do, and get what happened since.
 pub(crate) fn tick(app: &mut App) {
     sync(app);
+    if app.midi_script.frame.is_some_and(|t| t <= Instant::now()) {
+        app.midi_script.frame = None;
+        app.state.mixer.framed.clear();
+        app.invalidate();
+    }
     let sysex = app.state.session.midi.poll_sysex();
     if app.midi_script.devices.is_empty() || app.loading() {
         return;

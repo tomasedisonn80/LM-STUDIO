@@ -596,6 +596,9 @@ pub enum Command {
         queue: Option<bool>,
         #[serde(default)]
         tolerant: Option<bool>,
+        /// Mute lock: a solo of another track leaves this one's state alone.
+        #[serde(default)]
+        locked: Option<bool>,
         /// The source Draw and Paint place on the track: a pattern by number or a clip channel by id; `{}` none.
         #[serde(default)]
         clip_lock: Option<LockIn>,
@@ -1804,6 +1807,7 @@ impl Command {
             position_sync: None,
             queue: None,
             tolerant: None,
+            locked: None,
             clip_lock: None,
             link: None,
         }
@@ -3413,7 +3417,7 @@ impl Command {
                 s.touched.clips = true;
                 none
             }
-            Command::SetPlaylistTrack { track, name, color, enabled, grouped, height, motion, press, trigger_sync, position_sync, queue, tolerant, clip_lock, link } => {
+            Command::SetPlaylistTrack { track, name, color, enabled, grouped, height, motion, press, trigger_sync, position_sync, queue, tolerant, locked, clip_lock, link } => {
                 if height.is_some_and(|h| h != 0 && !(PlaylistTrack::HEIGHT_MIN..=PlaylistTrack::HEIGHT_MAX).contains(&h)) {
                     return Err(format!("track height is 0 or {}..={}", PlaylistTrack::HEIGHT_MIN, PlaylistTrack::HEIGHT_MAX));
                 }
@@ -3471,6 +3475,9 @@ impl Command {
                 }
                 if let Some(v) = tolerant {
                     p.tolerant = v;
+                }
+                if let Some(v) = locked {
+                    t.locked = v;
                 }
                 if let Some(l) = lock {
                     t.clip_lock = l;

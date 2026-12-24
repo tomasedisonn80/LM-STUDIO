@@ -115,17 +115,27 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             app.invalidate();
             NOTHING
         }
-        // The picker has one pattern selected, the current one.
-        "isPatternSelected" => is(number(a.int(0)?)? == s.pattern()),
+        "isPatternSelected" => is(ui::is_selected(s, number(a.int(0)?)?)),
         "selectPattern" => {
             let n = number(a.int(0)?)?;
-            if a.switch(1, n == s.pattern())? {
+            let mut all = ui::selected(s);
+            if a.switch(1, all.contains(&n))? {
+                all.insert(n);
+                // The one selected last is the current pattern.
                 ui::select(&mut app.state, n);
-                app.invalidate();
+            } else {
+                all.remove(&n);
             }
+            app.state.pat_ui.picked = Some((app.state.pattern(), all));
+            app.invalidate();
             NOTHING
         }
-        "selectAll" | "deselectAll" => NOTHING,
+        "selectAll" | "deselectAll" => {
+            let all = if f == "selectAll" { ui::filtered_patterns(s).into_iter().collect() } else { Default::default() };
+            app.state.pat_ui.picked = Some((s.pattern(), all));
+            app.invalidate();
+            NOTHING
+        }
         "burnLoop" => {
             let r = super::channels::row(s, a.int(0)?, false)?;
             super::channels::burn_loop(app, r)
@@ -163,7 +173,21 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             is(super::playlist::block_status(s, left, top, right, bottom))
         }
         "ensureValidNoteRecord" => {
-            number(a.int(0)?)?;
+            // The pattern is there to take notes; `playNow` starts it.
+            let (n, play) = (number(a.int(0)?)?, a.on(1));
+            if get(s, n).is_none() {
+                edit(app, "Add pattern", vec![Command::AddPattern { name: None, color: None, number: Some(n) }])?;
+            }
+            if play {
+                ui::select(&mut app.state, n);
+                if app.state.song_mode() {
+                    app.act(crate::app::Action::PatSong(false));
+                }
+                if !app.state.session.transport.playing() {
+                    app.act(crate::app::Action::Play);
+                }
+                app.invalidate();
+            }
             NOTHING
         }
         "clearPattern" => {

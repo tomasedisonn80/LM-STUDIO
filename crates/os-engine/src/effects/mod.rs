@@ -17,6 +17,7 @@ pub mod compressor;
 pub mod control_surface;
 pub mod convolve;
 pub mod convolver;
+pub mod impulse_edit;
 pub mod delay;
 pub mod delay2;
 pub mod delay_bank;

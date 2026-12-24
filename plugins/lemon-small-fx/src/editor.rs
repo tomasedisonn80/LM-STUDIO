@@ -210,6 +210,12 @@ pub struct Logic {
     /// The stroke on a graph, with the graph's id and place.
     stroke: Option<(String, os_ui::Rect, crate::Stroke)>,
     pad: Option<HeldPad>,
+    /// The button held to listen, and what was heard since.
+    listening: Option<(String, crate::live::Heard)>,
+    /// The graph moved along: its place, whether by its bar, and the pointer's last place across.
+    panning: Option<(os_ui::Rect, bool, f32)>,
+    /// The key the editor plays.
+    playing: Option<u8>,
     /// Hint text.
     pub hint: String,
     copied: Option<f32>,
@@ -237,37 +243,75 @@ impl Logic {
     }
 
     pub fn new(spec: &'static Spec, params: Arc<FxParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
-        if spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
+        if spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. } | crate::Control::Listen { .. }))
             && let Ok(mut live) = shared.live.lock()
         {
             live.open(shared.rate.load(Ordering::Relaxed));
         }
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
+        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, listening: None, panning: None, playing: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
     }
 
     pub fn dragging(&self) -> bool {
-        self.drag.is_some() || self.stroke.is_some() || self.pad.is_some()
+        self.drag.is_some() || self.stroke.is_some() || self.pad.is_some() || self.listening.is_some() || self.panning.is_some()
     }
 
     /// The pointer moves on a graph with a button down (or is just pressed): the graph's description edits the state.
     fn draw_on(&mut self, x: f32, y: f32) {
         let Some((id, rect, mut stroke)) = self.stroke.clone() else { return };
         let edit = self.spec.controls.iter().find_map(|c| match *c {
-            crate::Control::Graph { id: i, edit, .. } if i == id => Some(edit),
+            crate::Control::Graph { id: i, edit, .. } => (i == id).then_some((edit, false)),
+            crate::Control::Wave { id: i, edit, .. } => (i == id).then_some((edit, true)),
             _ => None,
         });
-        stroke.to = view::graph_at(rect, x, y);
+        let along = edit.is_some_and(|(_, along)| along);
+        let window = if along { view::window(&self.view) } else { (0.0, 1.0) };
+        stroke.to = view::wave_at(rect, window, x, y);
+        let m = 2.0 * view::GRAPH_MARGIN;
+        stroke.near = (5.0 / (rect.w - m) * (window.1 - window.0), 5.0 / (rect.h - m));
         if stroke.first {
             stroke.from = stroke.to;
         }
         let raw = self.params.raw_copy();
         let values = self.params.settings(&raw);
-        if let Some(edited) = edit.and_then(|f| f(&raw, &values[..self.spec.settings.len()], &mut stroke)) {
+        if let Some(edited) = edit.and_then(|(f, _)| f(&raw, &values[..self.spec.settings.len()], &mut stroke)) {
             self.raw().set_raw(edited);
+        }
+        if stroke.first && stroke.play.is_some() {
+            self.play(stroke.play);
         }
         (stroke.first, stroke.from) = (false, stroke.to);
         self.stroke = Some((id, rect, stroke));
+    }
+
+    /// Plays a key of the instrument until the next call.
+    fn play(&mut self, key: Option<u8>) {
+        let last = std::mem::replace(&mut self.playing, key);
+        if let Ok(mut q) = self.shared.previews.lock() {
+            q.extend(last.map(|k| (k, None)));
+            q.extend(key.map(|k| (k, Some(0.8))));
+        }
+    }
+
+    /// Lets go of the button held to listen: its description edits the state by what was heard.
+    fn heard(&mut self, id: &str, heard: &crate::live::Heard) {
+        let act = self.spec.controls.iter().find_map(|c| match *c {
+            crate::Control::Listen { id: i, act, .. } if i == id => Some(act),
+            _ => None,
+        });
+        let raw = self.params.raw_copy();
+        let values = self.params.settings(&raw);
+        match act.filter(|_| heard.looks > 0).and_then(|f| f(&raw, &values[..self.spec.settings.len()], heard)) {
+            Some(edited) => self.raw().set_raw(edited),
+            None => self.hint = "Nothing was heard: hold the button while the sound plays".into(),
+        }
+    }
+
+    /// Moves the part of the sound in view, which keeps its length.
+    fn pan(&mut self, by: f32) {
+        let (a, b) = view::window(&self.view);
+        let by = by.clamp(-a, 1.0 - b);
+        self.view.window = (a + by, b + by);
     }
 
     /// A click on a button: its description edits the state.
@@ -395,7 +439,7 @@ impl Logic {
         vec![Act::Repaint, Act::Lock]
     }
 
-    pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
+    pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
         let Some((t, rect)) = self.hit(x, y) else { return vec![] };
         let id = t.id().to_string();
@@ -420,8 +464,26 @@ impl Logic {
                 self.view.text_scroll = (pos * self.last_scroll(&id) as f32).round() as usize;
             }
             (Target::TextLine(..) | Target::TextScroll(_), _) => {}
-            (Target::Graph(_), Btn::Left | Btn::Right) => {
-                let stroke = crate::Stroke { from: (0.0, 0.0), to: (0.0, 0.0), first: true, right: btn == Btn::Right, held: usize::MAX };
+            (Target::Listen(_), Btn::Left) => {
+                if let Ok(live) = self.shared.live.lock() {
+                    self.listening = Some((id, crate::live::Heard::from(&live)));
+                }
+                self.view.pressed = Some(t.clone());
+            }
+            (Target::Listen(_), _) => {}
+            (Target::Wave(_), Btn::Middle) | (Target::WaveBar(_), Btn::Left | Btn::Middle) => {
+                let bar = matches!(t, Target::WaveBar(_));
+                let (a, b) = view::window(&self.view);
+                let at = (x - rect.x) / rect.w;
+                if bar && !(a..=b).contains(&at) {
+                    self.pan(at - 0.5 * (a + b));
+                }
+                self.panning = Some((rect, bar, x));
+                self.view.pressed = Some(t.clone());
+            }
+            (Target::WaveBar(_), _) => {}
+            (Target::Graph(_) | Target::Wave(_), Btn::Left | Btn::Right) => {
+                let stroke = crate::Stroke { from: (0.0, 0.0), to: (0.0, 0.0), first: true, right: btn == Btn::Right, held: usize::MAX, add: m.ctrl || dbl, ..Default::default() };
                 self.stroke = Some((id, rect, stroke));
                 self.view.pressed = Some(t.clone());
                 self.draw_on(x, y);
@@ -483,6 +545,18 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
+        if self.playing.is_some() {
+            self.play(None);
+        }
+        if let Some((id, heard)) = self.listening.take() {
+            self.view.pressed = None;
+            self.heard(&id, &heard);
+            return vec![Act::Repaint];
+        }
+        if self.panning.take().is_some() {
+            self.view.pressed = None;
+            return vec![Act::Repaint];
+        }
         if let Some((across, up, _, off)) = self.pad.take() {
             self.vals.end(across);
             self.vals.end(up);
@@ -506,6 +580,12 @@ impl Logic {
         self.view.mouse = Some((x, y));
         self.draw_on(x, y);
         self.move_pad(x, y);
+        if let Some((rect, bar, last)) = self.panning {
+            let (a, b) = view::window(&self.view);
+            let by = if bar { (x - last) / rect.w } else { (last - x) / (rect.w - 2.0 * view::GRAPH_MARGIN) * (b - a) };
+            self.pan(by);
+            self.panning = Some((rect, bar, x));
+        }
         if !self.dragging() {
             let t = self.hit(x, y).map(|h| h.0);
             self.hint = self.hint_for(t.as_ref());
@@ -521,7 +601,16 @@ impl Logic {
 
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps).
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Tab(_) | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Button(_) | Target::Pad(..))) else { return vec![] };
+        if let Some((Target::Wave(_) | Target::WaveBar(_), rect)) = self.hit(x, y) {
+            // The place under the pointer stays there.
+            let (a, b) = view::window(&self.view);
+            let share = view::graph_at(rect, x, y).0;
+            let long = ((b - a) * 0.8f32.powf(notches)).clamp(0.002, 1.0);
+            let from = (a + share * (b - a - long)).clamp(0.0, 1.0 - long);
+            self.view.window = (from, from + long);
+            return vec![Act::Repaint];
+        }
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Tab(_) | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Listen(_) | Target::Button(_) | Target::Pad(..))) else { return vec![] };
         if let Target::TextLine(id, _) | Target::TextScroll(id) = &t {
             let end = self.last_scroll(id);
             self.view.text_scroll = self.view.text_scroll.min(end).saturating_add_signed(-notches.signum() as isize).min(end);
@@ -656,7 +745,7 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
-        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
+        if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Wave { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
             self.view.raw = self.params.shown_state();
         }
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Live { .. }))
@@ -665,6 +754,12 @@ impl Logic {
             self.view.live.clone_from(&live);
             drop(live);
             self.view.live.raw = self.params.shown_state();
+        }
+        if let Some((_, heard)) = &mut self.listening
+            && let Ok(live) = self.shared.live.lock()
+        {
+            let live = live.clone();
+            heard.listen(&live);
         }
         // The display pictures the settings as they play, stored values outside the ranges included (spec §2 Display).
         if self.spec.display.is_some() {

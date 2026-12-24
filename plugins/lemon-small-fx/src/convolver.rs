@@ -8,12 +8,13 @@ use std::path::Path;
 
 use nih_plug::prelude::*;
 use os_engine::effects::convolver::{self as dsp, Convolver, FULL, POINTS};
+use os_engine::effects::impulse_edit::{PAN, VOLUME, WIDTH};
 use os_ui::kit::lemon::plug;
 use os_ui::{Canvas, Rect};
 
 use crate::params::{leading_number, nearest_rising};
 use crate::planar::{drawn_to, fit, kind, knob, middle, name_of, named, own, parse_percent, percent, setting};
-use crate::{view, Card, Control, Mark, Setting, Sound, Spec, Stroke};
+use crate::{impulse_editor, view, Card, Control, Mark, Setting, Sound, Spec, Stroke};
 
 pub const NAME: &str = "Lemon Convolver";
 const SWITCH: [&str; 2] = ["Off", "On"];
@@ -58,12 +59,11 @@ pub const SPEC: &Spec = &Spec {
     tail: &[],
     blank: Some(dsp::default_state),
     locate: None,
-    size: (612, 442),
+    size: (612, 472),
     cards: &[
         Card { x0: 8.0, x1: 280.0, y0: 28.0, y1: 106.0, heading: "LEVELS" },
         Card { x0: 288.0, x1: 604.0, y0: 28.0, y1: 106.0, heading: "IMPULSE" },
         Card { x0: 8.0, x1: 604.0, y0: 130.0, y1: 208.0, heading: "SOURCE" },
-        Card { x0: 8.0, x1: 604.0, y0: 232.0, y1: 396.0, heading: "EQUALIZER" },
     ],
     controls: &[
         knob("dry", 42.0, 58.0, "DRY"),
@@ -80,17 +80,85 @@ pub const SPEC: &Spec = &Spec {
         built_in!("hall", 396.0, "HALL", "A concert hall", HALL),
         built_in!("plate", 464.0, "PLATE", "A plate reverb", PLATE),
         built_in!("equalizer", 532.0, "EQ ONLY", "The equalizer alone, linear in phase: turn Dry down", EQUALIZER),
+        Control::Tabs { rect: Rect::new(8.0, 216.0, 596.0, 22.0), names: &["IMPULSE EDITOR", "EQUALIZER"] },
+        Control::Tab(0),
+        Control::Card(Card { x0: 8.0, x1: 604.0, y0: 262.0, y1: 426.0, heading: "IMPULSE EDITOR" }),
+        Control::Wave {
+            id: "waveform",
+            rect: Rect::new(16.0, 270.0, 500.0, 148.0),
+            help: "Drag the flags, points and bends; right-click adds or removes a point; the wheel zooms",
+            draw: impulse_editor::draw,
+            edit: impulse_editor::edit,
+        },
+        Control::Button {
+            id: "volume",
+            rect: Rect::new(524.0, 270.0, 72.0, 19.0),
+            caption: "VOLUME",
+            help: "Show the volume's envelope: the middle changes nothing, the top is twice as loud",
+            on: |raw| impulse_editor::shows(raw, VOLUME),
+            act: |raw, _| impulse_editor::show(raw, VOLUME),
+        },
+        Control::Button {
+            id: "pan",
+            rect: Rect::new(524.0, 291.5, 72.0, 19.0),
+            caption: "PAN",
+            help: "Show the envelope between the sides: right at the top, left at the bottom",
+            on: |raw| impulse_editor::shows(raw, PAN),
+            act: |raw, _| impulse_editor::show(raw, PAN),
+        },
+        Control::Button {
+            id: "separation",
+            rect: Rect::new(524.0, 313.0, 72.0, 19.0),
+            caption: "SEPARATION",
+            help: "Show the envelope of the stereo separation: one channel at the bottom, only what differs at the top",
+            on: |raw| impulse_editor::shows(raw, WIDTH),
+            act: |raw, _| impulse_editor::show(raw, WIDTH),
+        },
+        Control::Button {
+            id: "fade_in",
+            rect: Rect::new(524.0, 334.5, 72.0, 19.0),
+            caption: "FADE IN",
+            help: "Fade in over the first quarter of the part played",
+            on: |_| false,
+            act: |raw, _| impulse_editor::fade(raw, true),
+        },
+        Control::Button {
+            id: "fade_out",
+            rect: Rect::new(524.0, 356.0, 72.0, 19.0),
+            caption: "FADE OUT",
+            help: "Fade out over the last quarter of the part played",
+            on: |_| false,
+            act: |raw, _| impulse_editor::fade(raw, false),
+        },
+        Control::Button {
+            id: "trim",
+            rect: Rect::new(524.0, 377.5, 72.0, 19.0),
+            caption: "TRIM",
+            help: "Leave out the silence at both ends",
+            on: |_| false,
+            act: |raw, _| impulse_editor::trim(raw),
+        },
+        Control::Button {
+            id: "reset",
+            rect: Rect::new(524.0, 399.0, 72.0, 19.0),
+            caption: "RESET",
+            help: "Clear the envelope shown; again, all edits",
+            on: |_| false,
+            act: |raw, _| impulse_editor::reset(raw),
+        },
+        Control::Tab(1),
+        Control::Card(Card { x0: 8.0, x1: 604.0, y0: 262.0, y1: 426.0, heading: "EQUALIZER" }),
         Control::Graph {
             id: "curve",
-            rect: Rect::new(16.0, 240.0, 500.0, 148.0),
+            rect: Rect::new(16.0, 270.0, 500.0, 148.0),
             help: "Draw the impulse's equalizer: +12 dB at the top, silence at the bottom; right-click levels it",
             draw,
             edit,
         },
-        knob("eq", 560.0, 268.0, "EQ"),
+        knob("eq", 560.0, 298.0, "EQ"),
         Control::Button {
             id: "smooth",
-            rect: Rect::new(524.0, 336.0, 72.0, 22.0),
+            rect: Rect::new(524.0, 366.0, 72.0, 22.0),
             caption: "SMOOTH",
             help: "Smooth the curve",
             on: |_| false,
@@ -98,7 +166,7 @@ pub const SPEC: &Spec = &Spec {
         },
         Control::Button {
             id: "flat",
-            rect: Rect::new(524.0, 364.0, 72.0, 22.0),
+            rect: Rect::new(524.0, 394.0, 72.0, 22.0),
             caption: "FLAT",
             help: "Level the curve",
             on: |_| false,
@@ -106,8 +174,8 @@ pub const SPEC: &Spec = &Spec {
         },
     ],
     display: None,
-    mark: Mark { x: 604.0, y: 421.0, anchor: 1.0, stacked: false },
-    hint: Some(Rect::new(8.0, 410.0, 596.0, 22.0)),
+    mark: Mark { x: 604.0, y: 451.0, anchor: 1.0, stacked: false },
+    hint: Some(Rect::new(8.0, 440.0, 596.0, 22.0)),
     labels: &[],
     text,
     parse,
@@ -217,7 +285,7 @@ mod tests {
     #[test]
     fn the_curve_is_drawn_levelled_and_smoothed() {
         let raw = dsp::default_state();
-        let mut s = Stroke { from: (0.0, 1.0), to: (1.0, 0.0), first: false, right: false, held: 0 };
+        let mut s = Stroke { from: (0.0, 1.0), to: (1.0, 0.0), first: false, right: false, held: 0, ..Default::default() };
         let drawn = dsp::curve_of(&edit(&raw, &[], &mut s).unwrap());
         assert!(drawn[0] == 1000 && drawn[63] == 0 && drawn.windows(2).all(|w| w[0] > w[1]));
         s.right = true;

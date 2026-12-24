@@ -980,7 +980,7 @@ mod tests {
             raw = dice(&raw, &v).unwrap();
             assert!(read(&raw).iter().zip(SPAN).all(|(l, n)| l.iter().all(|x| usize::from(*x) < n)));
         }
-        let mut s = Stroke { from: (0.0, 1.0), to: (0.99, 1.0), first: true, right: false, held: 0 };
+        let mut s = Stroke { from: (0.0, 1.0), to: (0.99, 1.0), first: true, right: false, held: 0, ..Default::default() };
         let raw = edit::<NOTE>(&raw, &v, &mut s).unwrap();
         assert_eq!(read(&raw)[NOTE][..16], [FIXED; 16]);
         assert_ne!(read(&raw)[NOTE][16..], [FIXED; 48]);

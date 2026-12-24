@@ -952,7 +952,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                     } else if on {
                         ui.c.fill_rect(rr, ui.t.s(0x03080c));
                     }
-                    let col = if *n == s.pattern() { t.glyph } else { t.menu_pop_text };
+                    let col = if crate::patterns::is_selected(s, *n) { t.glyph } else { t.menu_pop_text };
                     let dx = if on { 22.0 } else { 20.0 };
                     ui.c.text_clip(font, rr.x + dx, rr.y + 2.0 + dy, rr.w - dx - 4.0, col, name);
                     y += row;

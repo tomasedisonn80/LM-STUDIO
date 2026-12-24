@@ -139,6 +139,26 @@ impl App {
             }
             None => false,
         };
+        self.put_log(new, replace)
+    }
+
+    /// Dumps the last `within` of the score log into the current pattern, with the notes it has: what a controller
+    /// script's `general.dumpScoreLog` does. The message for the user, but not that there was nothing when `silent`.
+    pub(crate) fn dump_log(&mut self, within: std::time::Duration, silent: bool) -> Option<String> {
+        let s = &mut self.state;
+        let tps = crate::score_log_ui::ticks_per_second(s);
+        let channels: Vec<u16> = s.session.project.channels.iter().map(|c| c.index).collect();
+        let mut new = s.session.rec.log.notes_within(within, std::time::Instant::now(), tps);
+        new.retain(|n| channels.contains(&n.channel));
+        if new.is_empty() {
+            return (!silent).then(|| "The score log has no notes from that time".into());
+        }
+        self.put_log(new, false)
+    }
+
+    fn put_log(&mut self, new: Vec<os_model::Note>, replace: bool) -> Option<String> {
+        let s = &mut self.state;
+        let pattern = s.pattern();
         let n = new.len();
         // The pattern (made when it is not there yet), then its notes: the kept ones and the log's after them.
         use crate::control::command::{Command, NoteIn};

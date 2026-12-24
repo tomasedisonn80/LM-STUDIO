@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Answer, App, Args, NOTHING, is, unknown};
+use super::{Answer, App, Args, Device, NOTHING, is, unknown};
 use crate::app::{Action, State, Win};
 use crate::keys::{Key, NamedKey};
 use crate::record::Opt;
@@ -18,7 +18,7 @@ const CANNOT: i64 = -1;
 /// How fast `rewind` and `fastForward` go, in beats per second.
 const WIND: f64 = 16.0;
 
-pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
+pub(super) fn call(app: &mut App, d: &mut Device, f: &str, a: Args<'_>) -> Answer {
     let s = &app.state;
     match f {
         "start" => act(app, Action::Play),
@@ -76,9 +76,15 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             let beats = s.tempo() / 60.0;
             wind(app, a.float(0)? * beats, a.on(1))
         }
-        // Playback has one speed.
         "setPlaybackSpeed" => {
-            a.float(0)?;
+            // Times the tempo, a quarter to four; it ends with the script.
+            let speed = a.float(0)? as f32;
+            if !speed.is_finite() || speed <= 0.0 {
+                return Err("The speed must be more than 0".into());
+            }
+            let speeds = os_engine::engine::SPEEDS;
+            crate::transport::speed_flag().store(speed.clamp(*speeds.start(), *speeds.end()).to_bits(), std::sync::atomic::Ordering::Relaxed);
+            d.speed = true;
             NOTHING
         }
         _ => unknown(),

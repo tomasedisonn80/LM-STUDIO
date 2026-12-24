@@ -257,6 +257,8 @@ const fn moved(control: Control, dx: f32, dy: f32) -> Control {
         Control::Choice { id, x, top, names } => Control::Choice { id, x: x + dx, top: top + dy, names },
         Control::TextLines { id, rect, show, edit } => Control::TextLines { id, rect: shifted(rect, dx, dy), show, edit },
         Control::Graph { id, rect, help, draw, edit } => Control::Graph { id, rect: shifted(rect, dx, dy), help, draw, edit },
+        Control::Wave { id, rect, help, draw, edit } => Control::Wave { id, rect: shifted(rect, dx, dy), help, draw, edit },
+        Control::Listen { id, rect, caption, help, act } => Control::Listen { id, rect: shifted(rect, dx, dy), caption, help, act },
         Control::Button { id, rect, caption, help, on, act } => Control::Button { id, rect: shifted(rect, dx, dy), caption, help, on, act },
         Control::Live { id, rect, draw } => Control::Live { id, rect: shifted(rect, dx, dy), draw },
         Control::Text { id, x0, y0, x1, y1, show, edit } => Control::Text { id, x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy, show, edit },

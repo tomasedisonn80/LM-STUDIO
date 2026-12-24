@@ -125,7 +125,7 @@ pub(super) fn call(app: &mut App, d: &mut Device, name: &str, args: &[Value]) ->
     let a = Args(args);
     let (module, function) = name.split_once('.').unwrap_or((name, ""));
     match module {
-        "transport" => transport::call(app, function, a),
+        "transport" => transport::call(app, d, function, a),
         "mixer" => mixer::call(app, d, function, a),
         "channels" => channels::call(app, d, function, a),
         "patterns" => patterns::call(app, function, a),

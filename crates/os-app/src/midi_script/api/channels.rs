@@ -284,15 +284,34 @@ pub(super) fn call(app: &mut App, d: &mut Device, f: &str, a: Args<'_>) -> Answe
             let n = s.pattern().max(1);
             put_notes(app, n, r, notes)
         }
-        // The notes playing are always known.
-        "setNoteFeedback" => NOTHING,
+        "setNoteFeedback" => {
+            if a.on(1) {
+                let already = playing(s, r).into_iter().map(|n| n.0).collect();
+                d.feedback.entry(index).or_insert(already);
+            } else {
+                d.feedback.remove(&index);
+            }
+            NOTHING
+        }
         "getPlayingNotes" => {
-            let keys = s.session.transport.sounding().iter().filter(|n| usize::from(n.0) == r).map(|n| Value::from(n.1)).collect();
-            Ok(Value::Tuple(keys))
+            // Pairs of a note and its velocity, of the notes that started since the script asked for them.
+            let Some(already) = d.feedback.get_mut(&index) else { return Ok(Value::Tuple(Vec::new())) };
+            let now = playing(s, r);
+            already.retain(|k| now.contains_key(k));
+            let new = now.into_iter().filter(|n| !already.contains(&n.0));
+            Ok(Value::Tuple(new.map(|(k, v)| Value::Tuple(vec![k.into(), i32::from(v).into()])).collect()))
         }
         "rerollLoopStarterLoop" => Err("The channel is not a Loop Starter channel".into()),
         _ => unknown(),
     }
+}
+
+/// The keys sounding on row `r`, by playback or held on a keyboard, with their velocities (0 to 128).
+fn playing(s: &State, r: usize) -> std::collections::BTreeMap<u16, u8> {
+    let index = s.session.project.channels[r].index;
+    let held = s.session.rec.log.held().filter(|n| n.0 == index).map(|n| (n.1, n.2));
+    let played = s.session.transport.sounding_velocities().into_iter().filter(|n| usize::from(n.0) == r).map(|n| (n.1, n.2));
+    held.chain(played).collect()
 }
 
 /// The semitones either side of the pitch knob's middle.

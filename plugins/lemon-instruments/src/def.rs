@@ -189,6 +189,18 @@ pub const FILE: &str = "file";
 /// The [`Line`] of this name is a number with buttons beside it.
 pub const NUMBER: &str = "number";
 
+/// The sound an instrument plays, pictured on every page to be edited there ([`Control::Wave`]).
+pub struct Wave {
+    pub id: &'static str,
+    pub heading: &'static str,
+    pub help: &'static str,
+    pub draw: lemon_small_fx::WaveDraw,
+    pub edit: lemon_small_fx::GraphEdit,
+}
+
+/// The height of a [`Wave`]'s card.
+const WAVE: f32 = 132.0;
+
 pub struct Line {
     pub id: &'static str,
     pub heading: &'static str,
@@ -249,7 +261,7 @@ fn cells(defs: &[Def], from: usize, count: usize) -> Vec<Cell> {
 }
 
 /// The whole description. Its tables live as long as the program: an instrument's is made once.
-pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> String, parse: fn(usize, &str) -> Option<i32>, blank: fn() -> Vec<u8>) -> Spec {
+pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> String, parse: fn(usize, &str) -> Option<i32>, blank: fn() -> Vec<u8>, wave: Option<Wave>) -> Spec {
     let settings: Vec<Setting> = defs
         .iter()
         .map(|d| Setting {
@@ -348,7 +360,18 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         cards[e].x1 = wide - SIDE;
     }
     y = low;
-    // The line of text stands on every page.
+    // The sound and the line of text stand on every page.
+    let sound = y + 28.0;
+    if wave.is_some() {
+        y = sound + WAVE;
+    }
+    let pictured = || {
+        wave.as_ref().map(|w| {
+            let card = Card { x0: SIDE, x1: wide - SIDE, y0: sound, y1: sound + WAVE, heading: w.heading };
+            let rect = Rect::new(SIDE + 8.0, sound + 8.0, wide - 2.0 * SIDE - 16.0, WAVE - 14.0);
+            (card, Control::Wave { id: w.id, rect, help: w.help, draw: w.draw, edit: w.edit })
+        })
+    };
     let top = y + 28.0;
     let words = || {
         page.text.as_ref().map(|t| {
@@ -381,12 +404,19 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
             paged.push(Control::Tab(n));
             paged.extend(all_cards.by_ref().take(end.0 - card).map(Control::Card));
             paged.extend(all_controls.by_ref().take(end.1 - control));
+            paged.extend(pictured().into_iter().flat_map(|(card, wave)| [Control::Card(card), wave]));
             paged.extend(words().into_iter().flat_map(|(card, line)| std::iter::once(Control::Card(card)).chain(line)));
         }
         (cards, controls) = (Vec::new(), paged);
-    } else if let Some((card, line)) = words() {
-        cards.push(card);
-        controls.extend(line);
+    } else {
+        if let Some((card, wave)) = pictured() {
+            cards.push(card);
+            controls.push(wave);
+        }
+        if let Some((card, line)) = words() {
+            cards.push(card);
+            controls.extend(line);
+        }
     }
     Spec {
         name: page.name,

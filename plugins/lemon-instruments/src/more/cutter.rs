@@ -6,12 +6,20 @@
 //!
 //! It plays the channels of FL's Fruity Slicer 2, whose manual page its controls follow. The first 32 slices have a pad
 //! each; those after them share the last pad's settings. The saved state's layout is not public: a file's bytes are kept
-//! and its sample is found by its name. Slices are the file's own markers, detected or even; they are not moved by hand.
+//! and its sample is found by its name. Slices are the file's own markers, detected or even, until one is moved, added or
+//! removed in the editor: then they are kept, in frames of the file, on a line after its path. They go with the choice of
+//! slicing they were made from, so that another choice slices anew.
 
 use std::sync::{Arc, LazyLock};
 
+use lemon_small_fx::waves::{Got, Peaks, Store};
+use lemon_small_fx::{view, Stroke};
+use os_ui::kit::lemon::plug;
+use os_ui::{Canvas, Font, Rect};
+
 use super::tape::{self, Tape};
 use crate::deep::sides;
+use crate::state;
 use crate::def::{def, line, made, names, sec, switch, tab, Def, Page, Sec, Unit};
 use crate::instrument;
 use crate::parts::{semitones, Svf, Tuned};
@@ -117,6 +125,64 @@ const PAGE: Page = Page {
     text: Some(tape::file_line::<COUNT>()),
 };
 
+/// A loop, and its picture.
+pub struct Sample {
+    tape: Tape,
+    peaks: Peaks,
+}
+
+impl Sample {
+    fn new(tape: Tape) -> Sample {
+        Sample { peaks: Peaks::new(&tape.l, &tape.r), tape }
+    }
+}
+
+/// The loops that play or are pictured. The one of its own has no name.
+static SAMPLES: Store<Sample> = Store::new(|path| {
+    let tape = if path.is_empty() { tape::loop_of_drums() } else { Tape::read(path)? };
+    Some(Sample::new(tape))
+});
+
+/// Slices moved by hand: the choice of slicing they were made from, and their starts in frames.
+#[derive(Clone, Debug, PartialEq)]
+struct Own {
+    slicing: i32,
+    starts: Vec<u32>,
+}
+
+/// The most slices: one for every key.
+const MOST: usize = 128;
+
+/// The line's first word.
+const WORD: &str = "slices";
+
+impl Own {
+    /// The path and the slices in an instrument's text.
+    fn read(text: &str) -> (&str, Option<Own>) {
+        let (path, rest) = text.split_once('\n').unwrap_or((text, ""));
+        let own = || {
+            let mut words = rest.strip_prefix(WORD)?.split_whitespace().map(|w| w.parse::<u32>().ok());
+            let slicing = words.next()?? as i32;
+            let mut starts = words.take(MOST).collect::<Option<Vec<_>>>()?;
+            starts.sort_unstable();
+            starts.dedup();
+            (!starts.is_empty()).then_some(Own { slicing, starts })
+        };
+        (path.trim(), own())
+    }
+
+    fn text(&self, path: &str) -> String {
+        let starts: String = self.starts.iter().map(|x| format!(" {x}")).collect();
+        format!("{path}\n{WORD} {}{starts}", self.slicing)
+    }
+}
+
+/// What the loader hands to the sound: a loop, and the slices moved by hand.
+pub struct Bank {
+    sample: Arc<Sample>,
+    own: Option<Own>,
+}
+
 /// The slices' starts, or how many there are when they are even.
 enum Cuts<'a> {
     At(&'a [u32]),
@@ -124,7 +190,10 @@ enum Cuts<'a> {
 }
 
 impl Cuts<'_> {
-    fn of(t: &Tape, how: i32, beats: f32) -> Cuts<'_> {
+    fn of<'a>(t: &'a Tape, own: Option<&'a Own>, how: i32, beats: f32) -> Cuts<'a> {
+        if let Some(own) = own.filter(|o| o.slicing == how) {
+            return Cuts::At(&own.starts);
+        }
         let even = |per: f32| Cuts::Even(((beats * per).round() as usize).clamp(1, 512));
         match how {
             0 if !t.marks.is_empty() => Cuts::At(&t.marks),
@@ -139,12 +208,16 @@ impl Cuts<'_> {
             _ => Cuts::Even(1),
         }
     }
+    fn starts(&self, len: usize) -> Vec<u32> {
+        (0..MOST).map_while(|k| self.slice(k, len)).map(|(a, _)| a.round() as u32).collect()
+    }
+
     /// Where slice `k` is, in frames.
     fn slice(&self, k: usize, len: usize) -> Option<(f64, f64)> {
         match self {
             Cuts::At(x) => {
-                let end = x.get(k + 1).map_or(len as f64, |&x| f64::from(x));
-                x.get(k).map(|&x| (f64::from(x), end))
+                let end = x.get(k + 1).map_or(len as f64, |&x| f64::from(x).min(len as f64));
+                x.get(k).map(|&x| (f64::from(x).min(end), end))
             }
             Cuts::Even(n) => (k < *n).then(|| (k as f64 * len as f64 / *n as f64, (k + 1) as f64 * len as f64 / *n as f64)),
         }
@@ -152,8 +225,9 @@ impl Cuts<'_> {
 }
 
 pub struct Cutter {
-    tape: Option<Arc<Tape>>,
-    own: Arc<Tape>,
+    bank: Option<Arc<Bank>>,
+    /// What plays without one.
+    plain: Arc<Sample>,
 }
 
 /// One of two windows a stretched slice is read through.
@@ -186,18 +260,23 @@ fn pad(slice: usize) -> usize {
 }
 
 impl Cutter {
+    fn tape(&self) -> &Tape {
+        &self.bank.as_ref().map_or(&self.plain, |b| &b.sample).tape
+    }
+
     /// The loop's beats: from the tempo given, or the file's.
-    fn beats(t: &Tape, c: &Ctx) -> f32 {
-        match c.v[BPM] {
+    fn beats(t: &Tape, bpm: i32) -> f32 {
+        match bpm {
             0 => t.beats,
             bpm => t.len() as f32 / t.rate * bpm as f32 / 600.0,
         }
     }
 
     fn voice(&self, n: &Note, c: &Ctx) -> Voice {
-        let t = self.tape.as_ref().unwrap_or(&self.own);
+        let t = self.tape();
+        let own = self.bank.as_ref().and_then(|b| b.own.as_ref());
         let slice = if c.on(CHROMATIC) { Some(c.v[PAD] as usize - 1) } else { usize::try_from(i32::from(n.key) - c.v[KEY]).ok() };
-        let cuts = Cuts::of(t, c.v[CUT], Self::beats(t, c));
+        let cuts = Cuts::of(t, own, c.v[CUT], Self::beats(t, c.v[BPM]));
         let (from, to) = slice.and_then(|k| cuts.slice(k, t.len())).unwrap_or((0.0, 0.0));
         let slice = slice.unwrap_or(0);
         let to = if c.on(pad(slice) + TO_END) && to > from { t.len() as f64 } else { to };
@@ -217,17 +296,18 @@ impl Cutter {
 
 impl Sound for Cutter {
     type Voice = Voice;
-    type Bank = Tape;
+    type Bank = Bank;
 
     fn new(_rate: f32) -> Cutter {
         LazyLock::force(&TABLE);
-        Cutter { tape: None, own: Arc::new(tape::loop_of_drums()) }
+        Cutter { bank: None, plain: SAMPLES.wait("").expect("the loop made here") }
     }
-    fn load(text: &str) -> Option<Tape> {
-        Tape::read(text)
+    fn load(text: &str) -> Option<Bank> {
+        let (path, own) = Own::read(text);
+        Some(Bank { sample: SAMPLES.wait(path)?, own })
     }
-    fn take(&mut self, bank: Option<Arc<Tape>>) -> Option<Arc<Tape>> {
-        std::mem::replace(&mut self.tape, bank)
+    fn take(&mut self, bank: Option<Arc<Bank>>) -> Option<Arc<Bank>> {
+        std::mem::replace(&mut self.bank, bank)
     }
 
     fn mode(&self, c: &Ctx) -> Mode {
@@ -243,7 +323,7 @@ impl Sound for Cutter {
     }
 
     fn render(&mut self, v: &mut Voice, n: &Note, c: &Ctx, l: &mut [f32], r: &mut [f32]) -> bool {
-        let t = self.tape.as_ref().unwrap_or(&self.own);
+        let t = &self.bank.as_ref().map_or(&self.plain, |b| &b.sample).tape;
         let p = &c.v[pad(v.slice)..][..EACH];
         let len = v.to - v.from;
         if len <= 0.0 {
@@ -257,7 +337,7 @@ impl Sound for Cutter {
         let stretched = c.v[STRETCH] == 2;
         // Stretched, the loop lasts as many of the song's beats as it has.
         let speed = if stretched {
-            t.len() as f64 / f64::from(c.rate) / (f64::from(Self::beats(t, c)) * 60.0 / f64::from(c.tempo))
+            t.len() as f64 / f64::from(c.rate) / (f64::from(Self::beats(t, c.v[BPM])) * 60.0 / f64::from(c.tempo))
         } else {
             pitch
         };
@@ -316,12 +396,133 @@ impl Sound for Cutter {
     }
 }
 
+/// The slices the editor shows: their starts as shares of the loop.
+struct Shown {
+    path: String,
+    sample: Arc<Sample>,
+    starts: Vec<u32>,
+}
+
+impl Shown {
+    fn of(raw: &[u8], v: &[i32]) -> Result<Shown, &'static str> {
+        let (path, own) = Own::read(state::text(raw, COUNT));
+        let sample = match SAMPLES.get(path) {
+            Got::Here(s) => s,
+            Got::Loading => return Err("Loading..."),
+            Got::Missing => return Err("This file cannot be read"),
+        };
+        let t = &sample.tape;
+        let starts = Cuts::of(t, own.as_ref(), v[CUT], Cutter::beats(t, v[BPM])).starts(t.len());
+        Ok(Shown { path: path.into(), starts, sample })
+    }
+
+    fn place(&self, k: usize) -> f32 {
+        self.starts.get(k).map_or(1.0, |&x| x as f32 / self.sample.tape.len() as f32)
+    }
+
+    /// The slice at a place.
+    fn at(&self, x: f32) -> Option<usize> {
+        (0..self.starts.len()).rev().find(|&k| self.place(k) <= x)
+    }
+
+    /// The marker within `near` of a place.
+    fn marker(&self, x: f32, near: f32) -> Option<usize> {
+        let far = |k: usize| (self.place(k) - x).abs();
+        (0..self.starts.len()).min_by(|&a, &b| far(a).total_cmp(&far(b))).filter(|&k| far(k) <= near)
+    }
+}
+
+fn draw(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], window: (f32, f32), mouse: Option<(f32, f32)>) {
+    const FONT: Font = Font::new(10).bold();
+    let lh = c.line_height(FONT);
+    let s = match Shown::of(raw, v) {
+        Ok(s) => s,
+        Err(say) => return c.text_center(FONT, Rect::new(r.x, (r.cy() - lh / 2.0).round(), r.w, lh), plug::DIM, os_ui::lang::t(say)),
+    };
+    let lemon = os_theme::design::lemon::MAIN;
+    let over = mouse.and_then(|(x, _)| s.at(x));
+    // Slices are light and dark by turns, the one under the pointer lemon.
+    let col = |x: f32| match s.at(x) {
+        k if k.is_some() && k == over => lemon,
+        Some(k) if k % 2 == 0 => plug::DIM,
+        Some(_) => plug::FAINT,
+        None => plug::TRACK,
+    };
+    view::waveform(c, r, window, col, |a, b| s.sample.peaks.between(a, b));
+    let mut free = f32::MIN;
+    for k in 0..s.starts.len() {
+        let Some(x) = view::wave_x(r, window, s.place(k)) else { continue };
+        c.fill_rect(Rect::new(x.round(), r.y + 3.0, 1.0, r.h - 6.0), lemon.with_alpha(150));
+        c.fill_rect(Rect::new(x.round(), r.y + 3.0, 5.0, 6.0), lemon);
+        // Its number, where there is room for it.
+        let name = (k + 1).to_string();
+        if x > free {
+            c.text(FONT, x + 8.0, r.y + 2.0, os_theme::design::lemon::TEXT, &name);
+            free = x + 12.0 + c.text_width(FONT, &name);
+        }
+    }
+}
+
+/// The state with this text as it is, a line without a path included.
+fn kept(raw: &[u8], text: String) -> Vec<u8> {
+    state::Block::read(raw, COUNT).map_or_else(|| raw.to_vec(), |b| state::Block { text, ..b }.to_bytes())
+}
+
+/// Left moves a marker, or adds one with Ctrl or a double click; right takes one away. Elsewhere either plays the slice.
+fn edit(raw: &[u8], v: &[i32], stroke: &mut Stroke) -> Option<Vec<u8>> {
+    let mut s = Shown::of(raw, v).ok()?;
+    let len = s.sample.tape.len();
+    let frame = |x: f32| (f64::from(x) * len as f64).round() as u32;
+    let x = stroke.to.0;
+    if stroke.first {
+        stroke.held = s.marker(x, stroke.near.0).unwrap_or(usize::MAX);
+        match stroke.held {
+            usize::MAX if stroke.add && s.starts.len() < MOST => {
+                let k = s.starts.partition_point(|&a| a < frame(x));
+                s.starts.insert(k, frame(x).min(len as u32 - 1));
+                stroke.held = k;
+            }
+            usize::MAX => {
+                let key = s.at(x).map(|k| v[KEY] + k as i32).filter(|k| *k < 128 && v[CHROMATIC] == 0);
+                stroke.play = key.map(|k| k as u8);
+                return None;
+            }
+            // The last one stays.
+            k if stroke.right => {
+                stroke.held = usize::MAX;
+                if s.starts.len() == 1 {
+                    return None;
+                }
+                s.starts.remove(k);
+            }
+            // Pressed, not yet moved.
+            _ => return None,
+        }
+    } else {
+        let k = stroke.held;
+        // Between its neighbours, a millisecond from either.
+        let room = (s.sample.tape.rate / 1000.0) as u32;
+        let low = if k == 0 { 0 } else { s.starts.get(k.checked_sub(1)?)? + room };
+        let high = s.starts.get(k + 1).map_or(len as u32, |&x| x).saturating_sub(room);
+        *s.starts.get_mut(k)? = frame(x).min(high).max(low);
+    }
+    let own = Own { slicing: v[CUT], starts: s.starts };
+    Some(kept(raw, own.text(&s.path)))
+}
+
 fn defs() -> Vec<Def> {
     TABLE.iter().map(|d| Def { ..*d }).collect()
 }
 
 instrument!(LoopCutter, Cutter, PAGE, defs(), "lemon-loop-cutter", b"LemonStudioCuttr", [Sampler], &["Fruity Slicer 2"],
     const FILE_SAMPLE: bool = true;,
+    const WAVE: Option<crate::def::Wave> = Some(crate::def::Wave {
+        id: "slices",
+        heading: "SLICES",
+        help: "Drag a marker; Ctrl-click adds one, right-click removes it; click a slice to hear it; the wheel zooms",
+        draw,
+        edit,
+    });,
     fn guess(words: &[String], _v: &mut [i32], text: &mut String) {
         *text = super::tape::sound_file(words);
     }
@@ -388,5 +589,66 @@ mod tests {
         assert!((seconds - 4.8).abs() < 0.02, "{seconds}");
         // A key past the last slice is silent.
         assert_eq!(check::play::<LoopCutter>(&[], "", &[(90, 1.0, 0.0, 0.2)], 0.3, 0.0).peak(), 0.0);
+    }
+
+    fn stroke(raw: &[u8], v: &[i32], right: bool, add: bool, path: &[f32]) -> (Vec<u8>, Option<u8>) {
+        let mut s = Stroke { first: true, right, add, near: (0.01, 0.05), held: usize::MAX, ..Default::default() };
+        let mut raw = raw.to_vec();
+        for &x in path {
+            s.to = (x, 0.5);
+            raw = edit(&raw, v, &mut s).unwrap_or(raw);
+            s.first = false;
+        }
+        (raw, s.play)
+    }
+
+    #[test]
+    fn slices_are_moved_added_and_removed_by_hand() {
+        // Made now, so that the editor does not find it loading.
+        let len = SAMPLES.wait("").unwrap().tape.len() as f32;
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        let blank = state::blank::<LoopCutter>();
+        let starts = |raw: &[u8], v: &[i32]| Shown::of(raw, v).unwrap().starts.iter().map(|&x| x as f32 / len).collect::<Vec<_>>();
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        assert_eq!(starts(&blank, &v).len(), 16);
+        // A press on a marker or beside one changes nothing; beside one the slice is heard.
+        assert_eq!(stroke(&blank, &v, false, false, &[0.125]), (blank.clone(), None));
+        assert_eq!(stroke(&blank, &v, false, false, &[0.16, 0.3]), (blank.clone(), Some(62)));
+        // The third marker moves, and stops before the fourth.
+        let (moved, _) = stroke(&blank, &v, false, false, &[0.125, 0.14, 0.15]);
+        assert!(near(starts(&moved, &v)[2], 0.15) && starts(&moved, &v).len() == 16);
+        let far = starts(&stroke(&blank, &v, false, false, &[0.125, 0.9]).0, &v);
+        assert!(far[2] < far[3] && near(far[2], 0.1875), "{far:?}");
+        let (added, _) = stroke(&moved, &v, false, true, &[0.4]);
+        assert!(starts(&added, &v).len() == 17 && near(starts(&added, &v)[7], 0.4));
+        let (fewer, _) = stroke(&added, &v, true, false, &[0.15]);
+        assert!(starts(&fewer, &v).len() == 16 && starts(&fewer, &v).iter().all(|x| !near(*x, 0.15)));
+        // They play: the third slice from where its marker is now.
+        let sample = SAMPLES.wait("").unwrap();
+        let mut c = Cutter::new(44100.0);
+        c.take(Cutter::load(state::text(&moved, COUNT)).map(Arc::new));
+        let ctx = Ctx { v: &v, rate: 44100.0, tempo: 120.0, time: 0.0, wheel: 0.0, pitch: 0.0 };
+        let own = c.bank.as_ref().unwrap().own.as_ref();
+        let (from, to) = Cuts::of(&sample.tape, own, 0, Cutter::beats(&sample.tape, ctx.v[BPM])).slice(2, sample.tape.len()).unwrap();
+        assert!(near(from as f32 / len, 0.15) && near(to as f32 / len, 0.1875));
+        // Another choice of slicing starts anew, and coming back brings them back.
+        v[CUT] = 8;
+        assert_eq!(starts(&moved, &v).len(), 8);
+        v[CUT] = 0;
+        assert!(near(starts(&moved, &v)[2], 0.15));
+    }
+
+    #[test]
+    fn the_file_keeps_its_name_beside_the_slices() {
+        let own = Own { slicing: 2, starts: vec![0, 500, 900] };
+        let text = own.text("/a b/loop.wav");
+        assert_eq!(Own::read(&text), ("/a b/loop.wav", Some(own.clone())));
+        assert_eq!(Own::read("/a b/loop.wav"), ("/a b/loop.wav", None));
+        assert_eq!(Own::read("x.wav\nslices 1 a b").1, None);
+        let raw = state::with_text(&state::blank::<LoopCutter>(), COUNT, &own.text("loop.wav"));
+        assert_eq!(tape::shown::<COUNT>(&raw).0, "loop.wav");
+        // Without a file, the slices are of the loop made here.
+        let raw = kept(&raw, own.text(""));
+        assert_eq!(Own::read(state::text(&raw, COUNT)), ("", Some(own)));
     }
 }

@@ -88,6 +88,51 @@ impl Live {
     }
 }
 
+/// The average spectrum of a stretch of sound: the power at each of its evenly spaced frequencies.
+#[derive(Clone, Debug, Default)]
+pub struct Heard {
+    pub power: Vec<f64>,
+    /// How many looks the average is of.
+    pub looks: u32,
+    pub rate: f32,
+    /// The frames that had gone by at the last look.
+    pub(crate) seen: u64,
+}
+
+impl Heard {
+    /// Frames in a look.
+    const LOOK: usize = 8192;
+
+    /// Starts now: what was heard before does not count.
+    pub fn from(live: &Live) -> Heard {
+        Heard { power: vec![0.0; Self::LOOK / 2], looks: 0, rate: live.rate, seen: live.heard[BEFORE] }
+    }
+
+    /// Takes in what came since the last look, once there is half a look of it.
+    pub fn listen(&mut self, live: &Live) {
+        let new = live.heard[BEFORE].saturating_sub(self.seen);
+        if new < if self.looks == 0 { Self::LOOK } else { Self::LOOK / 2 } as u64 || live.rate <= 0.0 {
+            return;
+        }
+        (self.seen, self.rate) = (live.heard[BEFORE], live.rate);
+        let of = |side: usize| os_engine::effects::spectrum::levels(&live.last(BEFORE, Self::LOOK).map(|f| f[side]).collect::<Vec<_>>());
+        for (p, (l, r)) in self.power.iter_mut().zip(of(0).into_iter().zip(of(1))) {
+            *p += f64::from(l).powi(2) + f64::from(r).powi(2);
+        }
+        self.looks += 1;
+    }
+
+    /// The power between two frequencies: the bins' in it, those at its ends by their share.
+    pub fn between(&self, from: f32, to: f32) -> f64 {
+        let bin = f64::from(self.rate) / (2 * self.power.len()) as f64;
+        let (a, b) = (f64::from(from) / bin + 0.5, f64::from(to) / bin + 0.5);
+        let sum: f64 = (a as usize..=b as usize)
+            .filter_map(|k| Some(self.power.get(k)? * (b.min(k as f64 + 1.0) - a.max(k as f64)).max(0.0)))
+            .sum();
+        sum / f64::from(self.looks.max(1))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,5 +149,25 @@ mod tests {
         assert_eq!(end, x[x.len() - 3..]);
         assert_eq!(live.peaks(AFTER, 5), [(FRAMES + 9) as f32; 2]);
         assert_eq!(live.peaks(BEFORE, 5), [0.0; 2]);
+    }
+    #[test]
+    fn it_averages_what_comes_after_the_start() {
+        let mut live = Live::default();
+        live.open(48000);
+        let sine = |hz: f64, n: usize| -> Vec<f32> { (0..n).map(|i| (std::f64::consts::TAU * hz * i as f64 / 48000.0).sin() as f32).collect() };
+        let old = sine(5000.0, 9000);
+        live.hear(BEFORE, &old, &old);
+        let mut h = Heard::from(&live);
+        h.listen(&live);
+        assert_eq!(h.looks, 0);
+        for part in sine(1000.0, 48000).chunks(512) {
+            live.hear(BEFORE, part, part);
+            h.listen(&live);
+        }
+        assert!(h.looks >= 9, "{}", h.looks);
+        assert!(h.between(900.0, 1100.0) > 1.0 && h.between(4000.0, 6000.0) < 1e-6);
+        // Parts add up to the whole.
+        let parts = h.between(900.0, 1001.0) + h.between(1001.0, 1100.0);
+        assert!((parts / h.between(900.0, 1100.0) - 1.0).abs() < 1e-9);
     }
 }

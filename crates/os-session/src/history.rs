@@ -302,7 +302,11 @@ impl History {
     }
 
     fn trim(&mut self, st: &crate::settings_file::SettingsStore) {
-        let max = usize::from(st.number(&prefs::MAX_UNDO_LEVELS));
+        self.keep(usize::from(st.number(&prefs::MAX_UNDO_LEVELS)));
+    }
+
+    /// Keeps `max` steps at most: the oldest go first, undone steps last.
+    pub fn keep(&mut self, max: usize) {
         while self.steps.len() > max && self.done > 0 {
             self.steps.remove(0);
             self.done -= 1;

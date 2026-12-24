@@ -55,6 +55,30 @@ fn presets(s: &State, key: usize) -> Vec<crate::presets::Preset> {
     s.session.plugins.descriptor(key).map(|d| crate::presets::list(&s.session.settings, &d.name)).unwrap_or_default()
 }
 
+/// What `getPadInfo` tells of a drum pad (`midi.PAD_*`).
+struct Pad {
+    key: i64,
+    color: i64,
+    empty: bool,
+    muted: bool,
+}
+
+/// The pads of the plugin with key `key`: those of the Lemon Drum Sampler, the one with pads.
+#[cfg(feature = "stock-drum-sampler")]
+fn pads(s: &State, key: usize) -> Vec<Pad> {
+    use lemon_drum_sampler::state::{SW_MUTE, State as Drums};
+    let all = s.session.plugins.drums_file_state(key).and_then(|b| Drums::parse(&b)).map(|d| d.pads()).unwrap_or_default();
+    all.into_iter().map(|p| {
+        let [r, g, b, _] = p.color.to_le_bytes();
+        Pad { key: p.key.into(), color: color(Some(os_model::Rgb { r, g, b })), empty: p.sounding().next().is_none(), muted: p.switches & SW_MUTE != 0 }
+    }).collect()
+}
+
+#[cfg(not(feature = "stock-drum-sampler"))]
+fn pads(_: &State, _: usize) -> Vec<Pad> {
+    Vec::new()
+}
+
 pub(super) fn call(app: &mut App, d: &mut Device, f: &str, a: Args<'_>) -> Answer {
     let s = &app.state;
     let (at, global) = places(f);
@@ -97,8 +121,21 @@ pub(super) fn call(app: &mut App, d: &mut Device, f: &str, a: Args<'_>) -> Answe
             // The voices' names and outputs are not known.
             _ => is(""),
         },
-        // No plugin tells its pads.
-        "getPadInfo" => is(if a.int(2)? == 0 { 0 } else { -1 }),
+        "getPadInfo" => {
+            let pads = pads(s, key);
+            let option = a.int(2)?;
+            if option == 0 {
+                return is(pads.len());
+            }
+            let Some(p) = usize::try_from(a.int(3)?).ok().and_then(|i| pads.get(i)) else { return is(-1) };
+            is(match option {
+                1 => p.key,
+                2 => p.color,
+                3 => i64::from(p.empty),
+                4 => i64::from(p.muted),
+                _ => return Err("Unknown pad option".into()),
+            })
+        }
         "getPresetCount" => is(presets(s, key).len()),
         "nextPreset" | "prevPreset" => {
             let by = if f == "nextPreset" { 1 } else { -1 };

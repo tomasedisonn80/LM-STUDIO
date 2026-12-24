@@ -114,6 +114,9 @@ pub struct PatternUi {
     pub remember: bool,
     pub recent: Vec<String>,
     pub group_filter: PatternFilter,
+    /// The patterns a controller script selected in the picker (`patterns.selectPattern`), for as long as the current
+    /// pattern is the one named here: `is_selected`.
+    pub picked: Option<(u16, std::collections::BTreeSet<u16>)>,
     /// Where the PATTERNS menu opens (`None` = under its menu-bar title).
     pub menu_at: Option<(f32, f32)>,
 }
@@ -232,8 +235,25 @@ pub fn box_at_mouse(mouse: (f32, f32)) -> (f32, f32) {
 /// Pattern `n` picked in the pattern selector (its menu, a drag or the wheel): it becomes the current pattern and the
 /// playlist's clip source, so Draw and Paint place it, as FL does (issue #94).
 pub fn select(s: &mut State, n: u16) {
+    s.pat_ui.picked = None;
     s.set_pattern(n);
     s.playlist.source = Some(ClipSource::Pattern(n));
+}
+
+/// The patterns selected: the current one, unless a controller script selected others or none since.
+pub fn selected(s: &State) -> std::collections::BTreeSet<u16> {
+    match &s.pat_ui.picked {
+        Some((at, all)) if *at == s.pattern() => all.clone(),
+        _ => [s.pattern()].into(),
+    }
+}
+
+/// Whether pattern `n` is selected (`selected`).
+pub fn is_selected(s: &State, n: u16) -> bool {
+    match &s.pat_ui.picked {
+        Some((at, all)) if *at == s.pattern() => all.contains(&n),
+        _ => n == s.pattern(),
+    }
 }
 
 /// Box position for "+" (§4).

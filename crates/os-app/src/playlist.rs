@@ -577,6 +577,7 @@ pub enum Cmd {
     TrackSolo(u16),
     /// Group the track with the one above it, or take it out of its group (§6a).
     TrackGroup(u16),
+    TrackMuteLock(u16),
     /// Track mode ▸ (§6c): unassigned, an audio track, an instrument track.
     TrackMode(u16, crate::track_links::Mode),
     /// Arrangements (§12): show arrangement `n`, add an empty one, clone / rename / delete the current one, copy
@@ -979,6 +980,9 @@ pub struct PlaylistState {
     pub sel: Vec<usize>,
     /// Selected track (Ctrl+Up / Down, header click).
     pub track: u16,
+    /// The tracks a controller script selected (`playlist.selectTrack`), for as long as `track` is the one named here:
+    /// `tracks_selected`.
+    pub picked: Option<(u16, std::collections::BTreeSet<u16>)>,
     /// The ▸ menu's Quantize song jumps (§7a): a move of the song position while the song plays waits for the next
     /// beat (1), bar (2), 2, 4 or 8 bars (3 to 5); 0 = Off. Kept for the session only (Lemon Studio's choice).
     pub jump_quantize: u8,
@@ -1098,6 +1102,7 @@ impl Default for PlaylistState {
             pick_rows: [PICK_ROW; 3],
             sel: Vec::new(),
             track: 0,
+            picked: None,
             jump_quantize: 0,
             key_root: 0,
             key_scale: -2,
@@ -1870,6 +1875,22 @@ pub fn delete_track(s: &mut State, t: u16) {
     s.session.dirty = true;
 }
 
+/// The tracks selected: the current one, unless a controller script selected others or none since.
+pub fn tracks_selected(s: &State) -> std::collections::BTreeSet<u16> {
+    match &s.playlist.picked {
+        Some((at, all)) if *at == s.playlist.track => all.clone(),
+        _ => [s.playlist.track].into(),
+    }
+}
+
+/// Whether track `t` is selected (`tracks_selected`).
+pub fn track_selected(s: &State, t: u16) -> bool {
+    match &s.playlist.picked {
+        Some((at, all)) if *at == s.playlist.track => all.contains(&t),
+        _ => s.playlist.track == t,
+    }
+}
+
 /// Track LED: mute / unmute only this track. During a solo the other tracks stay as they are and the solo is over (its
 /// saved states are forgotten), with "Restore previous state after solo" on or off, as in the channel rack and the
 /// mixer: unmuting a second track after a solo leaves both on.
@@ -1897,7 +1918,8 @@ pub fn toggle_solo(s: &mut State, t: u16) {
             return put_tracks_on(s, states);
         }
     }
-    let on = (0..states.len()).map(|k| k == usize::from(t)).collect();
+    let locks = tracks_locked(s);
+    let on = states.iter().enumerate().map(|(k, &v)| k == usize::from(t) || locks[k] && v).collect();
     s.playlist.solo = Some((t, states));
     put_tracks_on(s, on);
 }
@@ -1905,8 +1927,23 @@ pub fn toggle_solo(s: &mut State, t: u16) {
 /// Whether the last solo still holds: its track alone on, in a playlist of as many tracks as when it started.
 fn solo_in_effect(s: &mut State) -> bool {
     let Some((t, states)) = s.playlist.solo.clone() else { return false };
-    let on = tracks_on(s);
-    on.len() == states.len() && on.iter().enumerate().all(|(k, &v)| v == (k == usize::from(t)))
+    let (on, locks) = (tracks_on(s), tracks_locked(s));
+    on.len() == states.len() && on.iter().enumerate().all(|(k, &v)| if k == usize::from(t) { v } else { !v || locks[k] })
+}
+
+/// Which tracks have the mute lock.
+fn tracks_locked(s: &State) -> Vec<bool> {
+    s.session.project.arrangement().map_or_else(|| vec![false; usize::from(TRACKS)], |a| a.tracks.iter().map(|t| t.locked).collect())
+}
+
+/// Track menu ▸ Lock mute state: a solo of another track leaves track `t` as it is.
+pub fn toggle_mute_lock(s: &mut State, t: u16) -> Option<String> {
+    let on = !track_info(&s.session, t).is_some_and(|x| x.locked);
+    let mut c = track_cmd(t);
+    if let Command::SetPlaylistTrack { locked, .. } = &mut c {
+        *locked = Some(on);
+    }
+    arr_apply(s, ARRANGER_EDIT, vec![c])
 }
 
 /// Unsolo: every track on, or, with "Restore previous state after solo" on, the states from before the solo (spec:
@@ -2930,6 +2967,7 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::sep(),
         PItem::new("Mute", Cmd::TrackMute(t)).mark(Mark::Check(!on)),
         PItem::new("Solo", Cmd::TrackSolo(t)).mark(Mark::Check(s.playlist.solo.as_ref().is_some_and(|x| x.0 == t))),
+        PItem::new("Lock mute state", Cmd::TrackMuteLock(t)).mark(Mark::Check(track_info(&s.session, t).is_some_and(|x| x.locked))),
         PItem::new("Mute all clips", Cmd::TrackMuteClips(t, true)),
         PItem::new("Unmute all clips", Cmd::TrackMuteClips(t, false)),
         PItem::sep(),
@@ -4313,6 +4351,7 @@ pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
     let now = crate::anim::now();
     let double = s.playlist.last_header.is_some_and(|(lt, when)| lt == t && now.duration_since(when).as_millis() < 450);
     s.playlist.track = t;
+    s.playlist.picked = None;
     s.playlist.last_header = Some((t, now));
     if double {
         start_edit(s, EditTarget::TrackName(t), at);
@@ -5507,6 +5546,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             arr_apply(s, ARRANGER_EDIT, vec![c])
         }
         Cmd::TrackGroup(_) => None,
+        Cmd::TrackMuteLock(t) => toggle_mute_lock(s, t),
         Cmd::TrackMode(t, m) => crate::track_links_ui::set_mode(s, t, m),
         Cmd::GroupCollapse(t) => {
             toggle_collapse(&mut s.session, t);

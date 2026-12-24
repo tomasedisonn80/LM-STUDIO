@@ -49,6 +49,11 @@ impl Log {
         }
     }
 
+    /// The notes held down now: channel, key and velocity.
+    pub fn held(&self) -> impl Iterator<Item = (u16, u16, u8)> + '_ {
+        self.notes.iter().filter(|n| n.up.is_none()).map(|n| (n.channel, n.key, n.velocity))
+    }
+
     pub fn clear(&mut self) {
         self.notes.clear();
     }
@@ -56,7 +61,11 @@ impl Log {
     /// The notes that went down in the last `minutes` before `now`, as pattern notes: the first at tick 0, the rest at
     /// their time after it at `ticks_per_second`, as long as they were held (one still held: until now).
     pub fn notes(&self, minutes: u32, now: Instant, ticks_per_second: f64) -> Vec<Note> {
-        let since = Duration::from_secs(u64::from(minutes) * 60);
+        self.notes_within(Duration::from_secs(u64::from(minutes) * 60), now, ticks_per_second)
+    }
+
+    /// `notes` for the last `since`.
+    pub fn notes_within(&self, since: Duration, now: Instant, ticks_per_second: f64) -> Vec<Note> {
         let recent: Vec<&Logged> = self.notes.iter().filter(|n| now.saturating_duration_since(n.down) <= since).collect();
         let Some(first) = recent.iter().map(|n| n.down).min() else { return Vec::new() };
         let ticks = |d: Duration| (d.as_secs_f64() * ticks_per_second).round() as u32;

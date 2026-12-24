@@ -195,8 +195,8 @@ pub struct Shared {
     peak_l: AtomicU32,
     peak_r: AtomicU32,
     error: Mutex<Option<String>>,
-    /// Notes playing now, as (channel index, key); written by the audio callback.
-    sounding: Mutex<Vec<(u16, u16)>>,
+    /// Notes playing now, as (channel index, key, velocity); written by the audio callback.
+    sounding: Mutex<Vec<(u16, u16, u8)>>,
     /// The last samples that left the stream that plays, for the toolbar monitor and meter.
     tap: Mutex<Tap>,
     #[cfg(test)]
@@ -377,6 +377,22 @@ pub fn half_flag() -> std::sync::Arc<std::sync::atomic::AtomicBool> {
     {
         static FLAG: std::sync::OnceLock<Arc<AtomicBool>> = std::sync::OnceLock::new();
         FLAG.get_or_init(|| Arc::new(AtomicBool::new(false))).clone()
+    }
+}
+
+/// How many times as fast as the tempo every playback engine runs (`Engine::set_speed`), as `f32` bits: what a
+/// controller script set, for as long as it runs. One per test thread under tests.
+pub fn speed_flag() -> std::sync::Arc<std::sync::atomic::AtomicU32> {
+    use std::sync::{atomic::AtomicU32, Arc};
+    #[cfg(any(test, feature = "test-util"))]
+    {
+        thread_local!(static TEST: Arc<AtomicU32> = Arc::new(AtomicU32::new(1.0f32.to_bits())));
+        TEST.with(Arc::clone)
+    }
+    #[cfg(not(any(test, feature = "test-util")))]
+    {
+        static FLAG: std::sync::OnceLock<Arc<AtomicU32>> = std::sync::OnceLock::new();
+        FLAG.get_or_init(|| Arc::new(AtomicU32::new(1.0f32.to_bits()))).clone()
     }
 }
 
@@ -1558,6 +1574,11 @@ impl Transport {
 
     /// Notes playing now (pattern or song playback, not previews), as (channel index, key).
     pub fn sounding(&self) -> Vec<(u16, u16)> {
+        self.shared.sounding.lock().map(|v| v.iter().map(|n| (n.0, n.1)).collect()).unwrap_or_default()
+    }
+
+    /// `sounding` with each note's velocity (0 to 128).
+    pub fn sounding_velocities(&self) -> Vec<(u16, u16, u8)> {
         self.shared.sounding.lock().map(|v| v.clone()).unwrap_or_default()
     }
 
@@ -2027,7 +2048,7 @@ impl Feeder {
             if let Ok(mut v) = self.shared.sounding.lock() {
                 v.clear();
                 if !e.paused() {
-                    v.extend(e.sounding().map(|(c, k)| (c as u16, k)));
+                    v.extend(e.sounding_velocities().map(|(c, k, vel)| (c as u16, k, vel)));
                 }
             }
         }
@@ -2521,6 +2542,7 @@ impl Audio {
             e.set_nudge(nudge_flag());
             e.set_tap_mute(tap_mute_flag());
             e.set_half_speed(half_flag());
+            e.set_speed(speed_flag());
             e.set_record_tap(self.shared.track_tap(rate));
             if let Some(gate) = self.shared.gate.lock().ok().and_then(|g| *g) {
                 e.set_load_gate(gate);

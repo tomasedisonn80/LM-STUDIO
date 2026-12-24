@@ -418,3 +418,116 @@ fn a_device_is_offered_its_script() {
     assert_eq!(library::for_device("nanoKONTROL2 SLIDER/KNOB").unwrap().name, "Korg nanoKONTROL2");
     assert!(library::for_device("Some piano").is_none());
 }
+
+/// `python`, for code that prints one line.
+#[track_caller]
+fn answer(app: &mut App, code: &str) -> String {
+    let out = python(app, code);
+    assert_eq!(out.len(), 2, "{out:?}");
+    out[0].split_once(": ").map_or(out[0].clone(), |l| l.1.into())
+}
+
+#[test]
+fn several_tracks_and_patterns_are_selected_at_once() {
+    let mut app = rig();
+    let code = "playlist.deselectAll()\nplaylist.selectTrack(3)\nplaylist.selectTrack(5)\nplaylist.selectTrack(7)\nplaylist.selectTrack(3)\n\
+        print([t for t in range(1, 10) if playlist.isTrackSelected(t)])";
+    assert!(answer(&mut app, code).ends_with("[5, 7]"));
+    assert_eq!(app.state.playlist.track, 6, "the last one selected is the current one");
+    assert!(answer(&mut app, "playlist.selectAll()\nprint(all(playlist.isTrackSelected(t) for t in range(1, playlist.trackCount() + 1)))").ends_with("True"));
+    // Another track made the current one is the only one selected.
+    app.state.playlist.track = 1;
+    assert!(answer(&mut app, "print([t for t in range(1, 10) if playlist.isTrackSelected(t)])").ends_with("[2]"));
+
+    let code = "for n in (1, 2, 3):\n    patterns.setPatternName(n, 'P%d' % n)\npatterns.deselectAll()\npatterns.selectPattern(2, 1)\npatterns.selectPattern(3)\n\
+        patterns.selectPattern(2, 0)\nprint([n for n in range(1, 6) if patterns.isPatternSelected(n)], patterns.patternNumber())";
+    assert!(answer(&mut app, code).ends_with("[3] 3"));
+    assert!(answer(&mut app, "patterns.jumpToPattern(1)\nprint([n for n in range(1, 6) if patterns.isPatternSelected(n)])").ends_with("[1]"));
+}
+
+#[test]
+fn a_mute_locked_track_stays_as_it_is_in_a_solo() {
+    let mut app = rig();
+    let code = "playlist.muteTrackLock(2)\nplaylist.muteTrack(4, 1)\nplaylist.muteTrackLock(4)\nplaylist.soloTrack(3, 1)\n\
+        print([playlist.isTrackMuted(t) for t in (1, 2, 3, 4)], playlist.isTrackMuteLock(2), playlist.isTrackMuteLock(1), playlist.isTrackSolo(3))";
+    let out = answer(&mut app, code).replace("True", "1").replace("False", "0");
+    assert!(out.ends_with("[1, 0, 0, 1] 1 0 1"), "{out}");
+    let code = "playlist.soloTrack(3, 0)\nplaylist.muteTrackLock(2)\nprint([playlist.isTrackMuted(t) for t in (1, 2, 3, 4)], playlist.isTrackMuteLock(2))";
+    let out = answer(&mut app, code).replace("True", "1").replace("False", "0");
+    assert!(out.ends_with("[0, 0, 0, 1] 0"), "{out}");
+}
+
+#[test]
+fn the_playback_speed_ends_with_its_script() {
+    let mut app = rig();
+    let speed = || f32::from_bits(crate::transport::speed_flag().load(Ordering::Relaxed));
+    python(&mut app, "transport.setPlaybackSpeed(1.5)");
+    assert_eq!(speed(), 1.5);
+    python(&mut app, "transport.setPlaybackSpeed(9)");
+    assert_eq!(speed(), 4.0);
+    choose(&mut app, "Pads", "");
+    tick(&mut app);
+    assert_eq!(speed(), 1.0);
+}
+
+#[test]
+fn the_score_log_goes_into_the_pattern_and_held_notes_are_told() {
+    let mut app = rig();
+    let channel = app.state.session.project.channels[0].index;
+    let key = crate::step_edit_ui::typing;
+    let now = Instant::now();
+    let log = &mut app.state.session.rec.log;
+    log.down(key(crate::keys::KeyCode::KeyZ), 60, 100, channel, now);
+    let code = "a = channels.getPlayingNotes(0)\nchannels.setNoteFeedback(0)\nprint(a, channels.getPlayingNotes(0))";
+    assert!(answer(&mut app, code).ends_with("() ()"), "what played before is not told");
+    // The script of `python` is a new one each time: this one follows the notes from its start.
+    let file = File::new("import channels\ndef OnInit():\n    channels.setNoteFeedback(0)\ndef OnNoteOn(event):\n    event.handled = True\n    print('notes', channels.getPlayingNotes(0))\n");
+    app.state.session.rec.log.up(key(crate::keys::KeyCode::KeyZ), Instant::now());
+    load(&mut app, "Pads", &file.key());
+    app.state.session.rec.log.down(key(crate::keys::KeyCode::KeyX), 64, 90, channel, Instant::now());
+    app.state.session.rec.log.down(key(crate::keys::KeyCode::KeyC), 62, 80, channel, Instant::now());
+    play(&mut app, "Pads", [0x90, 1, 1]);
+    assert!(printed(&app, "notes ((62, 80), (64, 90))"), "{:?}", lines(&app));
+
+    python(&mut app, "general.dumpScoreLog(60, True)");
+    let n = app.state.pattern();
+    let keys = |app: &App| app.state.session.project.pattern(n).map_or(Vec::new(), |p| p.notes.iter().map(|n| n.key).collect::<Vec<_>>());
+    let mut dumped = keys(&app);
+    dumped.sort_unstable();
+    assert_eq!(dumped, [60, 62, 64]);
+    app.state.message = None;
+    python(&mut app, "general.clearLog()\ngeneral.dumpScoreLog(60, True)");
+    assert_eq!(keys(&app).len(), 3);
+}
+
+#[test]
+fn the_undo_history_is_cut_to_its_newest_steps() {
+    let mut app = rig();
+    let code = "for n in (1, 2, 3, 4):\n    patterns.setPatternName(n, 'P%d' % n)\ngeneral.setUndoHistoryCount(2)\nprint(general.getUndoHistoryCount())";
+    assert!(answer(&mut app, code).ends_with('2'));
+    python(&mut app, "general.undoUp()\ngeneral.undoUp()\ngeneral.undoUp()");
+    let name = |n| crate::edit::patterns::name_of(&app.state.session, n);
+    assert_eq!((name(2).as_str(), name(3).as_str() == "P3"), ("P2", false));
+}
+
+#[test]
+fn a_frame_stands_around_mixer_tracks_for_its_time() {
+    let mut app = rig();
+    python(&mut app, "ui.miDisplayRect(2, 4, 2000)");
+    assert_eq!(app.state.mixer.framed.iter().copied().collect::<Vec<_>>(), [2, 3, 4]);
+    assert!(app.midi_script.busy());
+    python(&mut app, "ui.miDisplayRect(501, 501, 30)");
+    assert_eq!(app.state.mixer.framed.iter().copied().collect::<Vec<_>>(), [app.state.selected_mixer]);
+    wait(&mut app, |app| app.state.mixer.framed.is_empty());
+    python(&mut app, "ui.miDisplayDockRect(0, 1, 1, 0)");
+    assert!(app.state.mixer.framed.is_empty());
+}
+
+#[test]
+fn a_pattern_is_made_ready_for_notes() {
+    let mut app = rig();
+    assert!(app.state.session.project.pattern(9).is_none());
+    python(&mut app, "patterns.ensureValidNoteRecord(9)");
+    assert!(app.state.session.project.pattern(9).is_some());
+    assert!(!app.state.session.transport.playing());
+}

@@ -42,8 +42,13 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
         "getUndoLevelHint" => is(format!("{}/{}", history.done(), history.len())),
         "getUndoHistoryPos" | "getUndoHistoryLast" => is(history.len() - history.done() + 1),
         "getUndoHistoryCount" => is(history.len()),
-        // The history's length is a setting of the user's.
-        "setUndoHistoryCount" => NOTHING,
+        "setUndoHistoryCount" => {
+            // The newest steps stay. How many there can be is a setting of the user's.
+            let keep = usize::try_from(a.int(0)?).map_err(|_| "The count must be 0 or more")?;
+            app.state.session.history.keep(keep);
+            app.invalidate();
+            NOTHING
+        }
         "getRecPPB" => is(session.project.bar_ticks()),
         "getRecPPQ" => is(session.project.ppq),
         "getUseMetronome" => is(crate::metronome::on()),
@@ -51,7 +56,16 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
         "getChangedFlag" => is(i32::from(session.dirty)),
         "getVersion" => is(API_VERSION),
         "processRECEvent" => events::process(app, a),
-        "dumpScoreLog" | "clearLog" => NOTHING,
+        "dumpScoreLog" => {
+            let within = std::time::Duration::from_secs(a.int(0)?.clamp(0, 86_400) as u64);
+            let message = app.dump_log(within, a.on(1));
+            said(app, message);
+            NOTHING
+        }
+        "clearLog" => {
+            app.state.session.rec.log.clear();
+            NOTHING
+        }
         "safeToEdit" => is(!app.modal_open() && app.drag.is_none()),
         "setRecPPQ" => {
             let ppq = u16::try_from(a.int(0)?).map_err(|_| "Not a timebase")?;

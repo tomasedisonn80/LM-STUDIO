@@ -204,7 +204,7 @@ mod tests {
     use super::*;
 
     fn stroke(raw: &[u8], right: bool, path: &[(f32, f32)]) -> Vec<u8> {
-        let mut s = Stroke { from: path[0], to: path[0], first: true, right, held: usize::MAX };
+        let mut s = Stroke { from: path[0], to: path[0], first: true, right, held: usize::MAX, ..Default::default() };
         let mut raw = raw.to_vec();
         for &p in path {
             s.to = p;

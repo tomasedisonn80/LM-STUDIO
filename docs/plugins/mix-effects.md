@@ -24,8 +24,8 @@ effect in its place and set it by hand.
 | Effect | Like | What is missing |
 |---|---|---|
 | Lemon Squeeze | Fruity Squeeze | |
-| Lemon Convolver | Fruity Convolver | The impulse editor with its envelopes, and recording an impulse. |
-| Lemon Morph EQ | EQUO | **Analyze**, and turning off or locking a single band. |
+| Lemon Convolver | Fruity Convolver | Recording an impulse. |
+| Lemon Morph EQ | EQUO | |
 
 ## Where this comes from
 
@@ -53,6 +53,15 @@ Click the field under **Source** to open an audio file, or right-click it to typ
 Windows and macOS you can also drop a file on the window. **Room**, **Hall** and **Plate** are made by Lemon Studio. A
 project keeps the file's path, not its sound. Impulses are cut after 20 seconds.
 
+**Impulse editor** shows the impulse's waveform. The edits belong to the project, and the audio file stays as it is.
+
+- Drag the flags at the ends to choose the part that plays, or click **Trim** to leave out the silence at both ends.
+- Choose the volume, pan or stereo separation envelope. Right-click to add or remove a point, drag a point to move it,
+  and drag a line between two points to bend it.
+- **Fade in** and **Fade out** draw the envelope's ends for you. **Reset** clears the envelope, and a second click clears
+  every edit.
+- Turn the wheel to zoom.
+
 **EQ only** turns the drawn curve into a linear-phase equalizer. It adds 2048 samples of delay, which the mixer
 compensates. Turn **Dry** down to 0% to hear the equalizer alone.
 
@@ -61,6 +70,12 @@ compensates. Turn **Dry** down to 0% to hear the equalizer alone.
 1. Choose bank **1**, and draw a curve. Do the same in bank **8**.
 2. Click **Interpolate 1 to 8** to fill the banks between them, or draw those too.
 3. Turn or automate **Morph**. The thin line shows what plays.
+
+To level a sound, hold **Analyze** while the song plays and let go. The bank shown becomes the opposite of what was heard,
+and a negative **Mix** turns it over. How strongly FL Studio's Analyze corrects isn't public, so the amount is our guess.
+
+Click the switch under a band to turn the band off, click again to lock it, and once more to turn it back on. A locked
+band keeps its level when you draw, reset, randomize or analyze.
 
 The **Master** bank is applied on top and does not morph. **Send** draws how much of each band goes to the effect's
 second output.

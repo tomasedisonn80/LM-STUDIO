@@ -37,6 +37,7 @@ pub mod filter;
 pub mod flanger;
 pub mod formula_controller;
 pub mod freq_shifter;
+mod impulse_editor;
 pub mod keyboard_lights;
 pub mod level_meter;
 pub mod live;
@@ -80,6 +81,7 @@ pub mod view;
 pub mod transient_splitter;
 pub mod visualizer;
 pub mod vocoder;
+pub mod waves;
 pub mod vocal_harmony;
 mod vocal_harmony_dsp;
 pub mod voice_tuner;
@@ -159,6 +161,11 @@ pub enum Control {
     /// pointer (as in [`Stroke`]) while it is over the graph; `edit` gives the saved state after a stroke, `None` when
     /// it changes nothing. `help` is the hint.
     Graph { id: &'static str, rect: Rect, help: &'static str, draw: GraphDraw, edit: GraphEdit },
+    /// A graph along a sound, as [`Control::Graph`], which the wheel zooms and the middle button or the bar at its bottom
+    /// moves along. Positions across it run over the whole sound; `draw` also gets the part in view.
+    Wave { id: &'static str, rect: Rect, help: &'static str, draw: WaveDraw, edit: GraphEdit },
+    /// A button to hold while the sound plays: let go, `act` gives the saved state for what was heard before the effect.
+    Listen { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, act: fn(&[u8], &[i32], &live::Heard) -> Option<Vec<u8>> },
     /// A button that changes the saved state, and the settings with those in it: `act` gives the new one, `on` says whether it is lit. `help` is the hint.
     Button { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, on: fn(&[u8]) -> bool, act: fn(&[u8], &[i32]) -> Option<Vec<u8>> },
     /// A picture of the sound while it plays (a meter, a spectrum, a clock), from what the audio thread leaves in
@@ -184,10 +191,12 @@ pub enum Control {
 pub type SlotShow = fn(&[u8], i32) -> Option<(String, String)>;
 pub type LiveDraw = fn(&mut Canvas, Rect, &[i32], &Live);
 pub type GraphDraw = fn(&mut Canvas, Rect, &[u8], &[i32], Option<(f32, f32)>);
+/// As [`GraphDraw`], with the part of the sound in view before the pointer.
+pub type WaveDraw = fn(&mut Canvas, Rect, &[u8], &[i32], (f32, f32), Option<(f32, f32)>);
 pub type GraphEdit = fn(&[u8], &[i32], &mut Stroke) -> Option<Vec<u8>>;
 
 /// The mouse over a [`Control::Graph`], button down: positions run from (0, 0) at the bottom left to (1, 1).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stroke {
     /// Where the last event was, and where this one is.
     pub from: (f32, f32),
@@ -197,6 +206,12 @@ pub struct Stroke {
     pub right: bool,
     /// What the stroke holds: the graph's own number, kept from event to event.
     pub held: usize,
+    /// The press adds something: Ctrl was down, or it was the second of a double click.
+    pub add: bool,
+    /// Five pixels across and up: how near to a thing the pointer takes hold of it.
+    pub near: (f32, f32),
+    /// A key to hear until the button is let go, for an instrument.
+    pub play: Option<u8>,
 }
 
 impl Control {
@@ -210,6 +225,8 @@ impl Control {
             | Control::Text { id, .. }
             | Control::TextLines { id, .. }
             | Control::Graph { id, .. }
+            | Control::Wave { id, .. }
+            | Control::Listen { id, .. }
             | Control::Button { id, .. }
             | Control::Live { id, .. }
             | Control::File { id, .. }
@@ -393,11 +410,13 @@ pub struct Shared {
     pub editor_open: AtomicBool,
     /// What the open editor pictures of the sound. The audio thread only tries this lock.
     pub live: Mutex<Live>,
+    /// Keys the editor plays and lets go of (`None`), for an instrument. The audio thread only tries this lock.
+    pub previews: Mutex<Vec<(u8, Option<f32>)>>,
 }
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false), live: Mutex::default() }
+        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false), live: Mutex::default(), previews: Mutex::default() }
     }
 }
 

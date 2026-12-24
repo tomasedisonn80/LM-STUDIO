@@ -148,8 +148,12 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             return NOTHING;
         }
         "trackCount" => return is(crate::playlist::TRACKS),
-        // The playlist has one track selected.
-        "selectAll" | "deselectAll" => return NOTHING,
+        "selectAll" | "deselectAll" => {
+            let all = if f == "selectAll" { (0..crate::playlist::TRACKS).collect() } else { Default::default() };
+            app.state.playlist.picked = Some((s.playlist.track, all));
+            app.invalidate();
+            return NOTHING;
+        }
         "selectTool" => {
             let tool = usize::try_from(a.int(0)?).ok().and_then(|i| PlTool::ALL.get(i)).ok_or_else(out_of_range)?;
             app.state.playlist.tool = *tool;
@@ -216,9 +220,11 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             }
             NOTHING
         }
-        // Playlist tracks have no mute lock.
-        "isTrackMuteLock" => is(false),
-        "muteTrackLock" => NOTHING,
+        "isTrackMuteLock" => is(info.is_some_and(|i| i.locked)),
+        "muteTrackLock" => {
+            let locked = !info.is_some_and(|i| i.locked);
+            track!(app, t, "Lock mute state", locked: locked)
+        }
         "isTrackSolo" => is(solo(s, t)),
         "soloTrack" => {
             let now = solo(s, t);
@@ -228,9 +234,14 @@ pub(super) fn call(app: &mut App, f: &str, a: Args<'_>) -> Answer {
             }
             NOTHING
         }
-        "isTrackSelected" => is(s.playlist.track == t),
+        "isTrackSelected" => is(crate::playlist::track_selected(s, t)),
         "selectTrack" => {
-            app.state.playlist.track = t;
+            let mut all = crate::playlist::tracks_selected(s);
+            if !all.remove(&t) {
+                all.insert(t);
+                app.state.playlist.track = t;
+            }
+            app.state.playlist.picked = Some((app.state.playlist.track, all));
             app.invalidate();
             NOTHING
         }

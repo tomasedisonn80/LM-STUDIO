@@ -237,8 +237,15 @@ pub(super) fn call(app: &mut App, d: &mut Device, f: &str, a: Args<'_>) -> Answe
             _ => None,
         }).map_or(-1, |r| r as i64)),
         "getIdleElapsed" => is(d.idle_at.elapsed().as_secs_f64()),
-        // Refreshes already come from the program's own clock.
-        "createRefreshThread" | "destroyRefreshThread" => NOTHING,
+        // A refresh of everything that the script does not wait for, and its end.
+        "createRefreshThread" => {
+            d.refresh = watch::ALL;
+            NOTHING
+        }
+        "destroyRefreshThread" => {
+            d.refresh = 0;
+            NOTHING
+        }
         "fullRefresh" => {
             d.slots.clear();
             d.refresh = watch::ALL;

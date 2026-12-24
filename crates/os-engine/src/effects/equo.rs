@@ -46,21 +46,27 @@ pub const SEND: usize = 2;
 const KINDS: usize = 3;
 /// Bytes before the curves: the version and the settings.
 const HEAD: usize = 4 * (1 + PARAMS);
-pub const STATE_LEN: usize = HEAD + 2 * BANKS * KINDS * BANDS;
+const SWITCHES: usize = HEAD + 2 * BANKS * KINDS * BANDS;
+pub const STATE_LEN: usize = SWITCHES + KINDS * BANDS;
+
+/// What a band's switch says: it does nothing, it works, or it works and drawing leaves it alone.
+pub const OFF: u8 = 0;
+pub const ON: u8 = 1;
+pub const LOCKED: u8 = 2;
 
 /// The middle of a band: 20 Hz to 20 kHz.
 pub fn band_hz(k: f32) -> f32 {
     20.0 * 1000f32.powf(k / (BANDS - 1) as f32)
 }
 
-/// The curves of all banks, each value from -1000 to 1000.
+/// The curves of all banks, each value from -1000 to 1000, and the switches of the bands of each kind of curve.
 #[derive(Clone, PartialEq)]
-pub struct Curves(pub [[[i16; BANDS]; KINDS]; BANKS]);
+pub struct Curves(pub [[[i16; BANDS]; KINDS]; BANKS], pub [[u8; BANDS]; KINDS]);
 
 impl Default for Curves {
     /// Level and side in the middle, the second output's levels full.
     fn default() -> Self {
-        Curves([[[0; BANDS], [0; BANDS], [FULL as i16; BANDS]]; BANKS])
+        Curves([[[0; BANDS], [0; BANDS], [FULL as i16; BANDS]]; BANKS], [[ON; BANDS]; KINDS])
     }
 }
 
@@ -68,9 +74,12 @@ impl Curves {
     /// Those of a saved state; a short one's missing values are the start's.
     pub fn of(raw: &[u8]) -> Curves {
         let mut c = Curves::default();
-        let stored = raw.get(HEAD..).unwrap_or(&[]).chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]));
+        let stored = raw.get(HEAD..raw.len().min(SWITCHES)).unwrap_or(&[]).chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]));
         for (to, v) in c.0.iter_mut().flatten().flatten().zip(stored) {
             *to = v.clamp(-FULL as i16, FULL as i16);
+        }
+        for (to, v) in c.1.iter_mut().flatten().zip(raw.get(SWITCHES..).unwrap_or(&[])) {
+            *to = (*v).min(LOCKED);
         }
         c
     }
@@ -80,6 +89,7 @@ impl Curves {
         let mut out = raw.to_vec();
         out.resize(HEAD, 0);
         out.extend(self.0.iter().flatten().flatten().flat_map(|v| v.to_le_bytes()));
+        out.extend(self.1.iter().flatten());
         out
     }
 
@@ -113,6 +123,11 @@ pub fn gain(x: f32) -> f32 {
     if x >= 0.0 { 10f32.powf(x * 0.9) } else { (1.0 + x.max(-1.0)).powi(2) }
 }
 
+/// The curve's value for a gain in dB, within what it reaches.
+pub fn place_of(db: f32) -> f32 {
+    if db >= 0.0 { (db / 18.0).min(1.0) } else { 10f32.powf(db / 40.0) - 1.0 }
+}
+
 /// The gains of each band, one side after the other: the main output's, then the second output's.
 type Gains = [[f32; 2]; 2];
 
@@ -122,9 +137,10 @@ fn gains_of(c: &Curves, v: &[i32; PARAMS]) -> [Gains; BANDS] {
     let [level, pan, send] = [LEVEL, PAN, SEND].map(|kind| c.shape(kind, v[MORPH], v[SHIFT]));
     std::array::from_fn(|k| {
         let master = |kind: usize| f32::from(c.0[0][kind][k]) / FULL as f32;
-        let g = gain(level[k] * mix) * gain(master(LEVEL));
-        let p = (pan[k] * mix + master(PAN)).clamp(-1.0, 1.0);
-        let s = 0.25 * (send[k] + 1.0) * (master(SEND) + 1.0);
+        let works = |kind: usize| c.1[kind][k] != OFF;
+        let g = if works(LEVEL) { gain(level[k] * mix) * gain(master(LEVEL)) } else { 1.0 };
+        let p = if works(PAN) { (pan[k] * mix + master(PAN)).clamp(-1.0, 1.0) } else { 0.0 };
+        let s = if works(SEND) { 0.25 * (send[k] + 1.0) * (master(SEND) + 1.0) } else { 1.0 };
         let sides = [g * (1.0 - p).min(1.0), g * (1.0 + p).min(1.0)];
         [sides, sides.map(|x| x * s)]
     })
@@ -377,7 +393,12 @@ mod tests {
         let mut c = Curves::default();
         c.0[8][SEND][30] = -321;
         assert!(Curves::of(&c.written(&default_state())) == c);
+        c.1[PAN][3] = LOCKED;
+        let raw = c.written(&default_state());
+        assert!(Curves::of(&raw) == c && raw.len() == STATE_LEN);
         assert!(Curves::of(&[]) == Curves::default());
+        // A state from before the switches has them all on.
+        assert!(Curves::of(&default_state()[..SWITCHES]) == Curves::default());
     }
 
     #[test]
@@ -406,6 +427,14 @@ mod tests {
         assert!(at(&[(MORPH, 100)], 1000.0).abs() < 0.01 && (5.0..10.0).contains(&at(&[(MORPH, 50)], 1000.0)));
         let silent = |changes: &[(usize, i32)]| steady(&mut with(changes, |c| c.0[0][LEVEL] = [-1000; BANDS]), 1000.0, 0.5);
         assert!(silent(&[]) < 0.01 && (silent(&[(ADD, 1)]) - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_band_turned_off_does_nothing() {
+        for (switch, heard) in [(OFF, 0.5), (LOCKED, 0.0), (ON, 0.0)] {
+            let mut e = with(&[], |c| (c.0[1][LEVEL], c.1[LEVEL]) = ([-1000; BANDS], [switch; BANDS]));
+            assert!((steady(&mut e, 1000.0, 0.5) - heard).abs() < 0.01, "{switch}");
+        }
     }
 
     #[test]

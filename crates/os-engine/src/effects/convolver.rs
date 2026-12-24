@@ -11,6 +11,7 @@
 
 use super::convolve::{Convolver as Engine, Fading, Kernel};
 use super::eq::fft::Fft;
+use super::impulse_edit::Edits;
 use super::planar::{at, Glide, Planar};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -73,10 +74,26 @@ pub fn with_curve(raw: &[u8], curve: &[i16; POINTS]) -> Vec<u8> {
 
 /// The impulse's file, or one of the names above.
 pub fn impulse_of(raw: &[u8]) -> String {
-    raw.get(PATH..).map_or(HALL.into(), |b| String::from_utf8_lossy(b).into_owned())
+    raw.get(PATH..).map_or(HALL.into(), |b| String::from_utf8_lossy(b.split(|&c| c == 0).next().unwrap_or(b)).into_owned())
 }
 
-/// `raw` with another impulse.
+/// What the impulse editor does to it: after its name and a zero byte.
+pub fn edits_of(raw: &[u8]) -> Edits {
+    let name = raw.get(PATH..).unwrap_or(&[]);
+    name.iter().position(|&c| c == 0).map_or_else(Edits::default, |end| Edits::read(&name[end + 1..]))
+}
+
+/// `raw` with other edits.
+pub fn with_edits(raw: &[u8], edits: &Edits) -> Vec<u8> {
+    let mut out = with_impulse(raw, &impulse_of(raw));
+    if *edits != Edits::default() {
+        out.push(0);
+        out.extend(edits.to_bytes());
+    }
+    out
+}
+
+/// `raw` with another impulse, as it is.
 pub fn with_impulse(raw: &[u8], name: &str) -> Vec<u8> {
     let mut out = if raw.len() < PATH { default_state() } else { raw.to_vec() };
     out.truncate(PATH);
@@ -106,6 +123,7 @@ struct Recipe {
     reverse: bool,
     eq: i32,
     curve: [i16; POINTS],
+    edits: Edits,
 }
 
 /// A kernel ready to play.
@@ -117,7 +135,7 @@ struct Made {
     latency: usize,
 }
 
-type Pair = [Vec<f32>; 2];
+pub type Pair = [Vec<f32>; 2];
 
 impl Recipe {
     fn made(&self) -> Made {
@@ -146,7 +164,8 @@ impl Recipe {
     }
 
     fn shaped(&self) -> Pair {
-        let mut x = self.impulse();
+        let (x, total) = self.impulse();
+        let mut x = self.edits.applied(x, total, self.rate);
         if self.reverse {
             x.iter_mut().for_each(|c| c.reverse());
         }
@@ -168,11 +187,13 @@ impl Recipe {
         x
     }
 
-    /// The impulse at the rate it plays at, stretched.
-    fn impulse(&self) -> Pair {
+    /// The impulse at the rate it plays at, stretched, and how many frames it would have without a limit.
+    fn impulse(&self) -> (Pair, usize) {
         let ratio = stretch(self.stretch);
         let decay = |seconds: f64, before: f64, bright: f32| {
-            decaying(f64::from(self.rate), seconds * ratio, before * ratio, bright / ratio as f32)
+            let x = decaying(f64::from(self.rate), seconds * ratio, before * ratio, bright / ratio as f32);
+            let n = x[0].len();
+            (x, n)
         };
         match self.impulse.as_str() {
             ROOM => decay(0.45, 0.004, 7000.0),
@@ -184,7 +205,7 @@ impl Recipe {
                 let (l, r): (Vec<f32>, Vec<f32>) = (0..s.frames()).map(|i| s.frame(i)).unzip();
                 let by = f64::from(self.rate) / f64::from(s.rate.max(1)) * ratio;
                 let most = (LONGEST * f64::from(self.rate)) as usize;
-                [resampled(&l, by, most), resampled(&r, by, most)]
+                ([resampled(&l, by, most), resampled(&r, by, most)], (l.len() as f64 * by).ceil() as usize)
             }
         }
     }
@@ -230,6 +251,27 @@ impl Recipe {
         // Its end fades out.
         (0..TAPS).map(|i| (re[i] / n as f64 * (4.0 * (TAPS - i) as f64 / TAPS as f64).min(1.0)) as f32).collect()
     }
+}
+
+/// An impulse as the editor pictures it, neither stretched nor edited, and its rate.
+pub fn picture(impulse: &str) -> Option<(Pair, u32)> {
+    let rate = match impulse {
+        "" | EQUALIZER => return None,
+        ROOM | HALL | PLATE => 48000,
+        path => crate::sample::load_bounded(Path::new(path), (LONGEST * 192_000.0) as usize).ok()?.rate.max(1),
+    };
+    let r = Recipe {
+        rate,
+        impulse: impulse.into(),
+        stretch: 0,
+        self_convolve: false,
+        normalize: false,
+        reverse: false,
+        eq: 0,
+        curve: [500; POINTS],
+        edits: Edits::default(),
+    };
+    Some((r.impulse().0, rate)).filter(|(x, _)| !x[0].is_empty())
 }
 
 /// Noise that dies away (60 dB in `seconds`), the higher the faster.
@@ -348,6 +390,7 @@ pub struct Convolver {
     v: [i32; PARAMS],
     impulse: String,
     curve: [i16; POINTS],
+    edits: Edits,
     /// The recipe last asked for.
     asked: Option<Recipe>,
     worker: Option<Worker>,
@@ -376,6 +419,7 @@ impl Convolver {
             v: std::array::from_fn(|k| v[k]),
             impulse: String::new(),
             curve: [500; POINTS],
+            edits: Edits::default(),
             asked: None,
             worker: None,
             fading: Fading::new(rate),
@@ -405,6 +449,7 @@ impl Convolver {
             reverse: v[REVERSE] != 0,
             eq: v[EQ],
             curve: self.curve,
+            edits: self.edits.clone(),
         }
     }
 
@@ -475,7 +520,7 @@ impl Planar for Convolver {
         }
     }
     fn set_state(&mut self, raw: &[u8]) {
-        (self.impulse, self.curve) = (impulse_of(raw), curve_of(raw));
+        (self.impulse, self.curve, self.edits) = (impulse_of(raw), curve_of(raw), edits_of(raw));
         self.ask();
     }
     fn set_sample_rate(&mut self, rate: u32) {
@@ -623,6 +668,18 @@ mod tests {
         assert!(near(l[100], 0.25) && near(r[100], 0.25));
         let (l, _) = click(&mut with(&[&wet[..], &[(IN_SEPARATION, -1000)]].concat(), name, FLAT), 1000);
         assert!(l.iter().all(|&v| near(v, 0.0)));
+        // The part from its first click on, half as loud on the way; another file is as it is.
+        let mut edits = Edits { from: 0.25, ..Default::default() };
+        edits.envelopes[0] = vec![super::super::impulse_edit::Point { x: 0.0, y: 0.25, bend: 0.0 }];
+        let mut v = DEFAULTS;
+        wet.iter().for_each(|&(k, x)| v[k] = x);
+        let raw = with_edits(&with_impulse(&default_state(), name), &edits);
+        assert!(edits_of(&raw) == edits && impulse_of(&raw) == name);
+        assert!(edits_of(&with_impulse(&raw, HALL)) == Edits::default() && with_edits(&raw, &Edits::default()) == with_impulse(&raw, name));
+        let mut c = Convolver::new(RATE, &v);
+        c.set_state(&raw);
+        let (l, r) = click(&mut c, 1000);
+        assert!(near(l[0], 0.25) && near(r[10], 0.125), "{} {}", l[0], r[10]);
         std::fs::remove_file(path).unwrap();
     }
 

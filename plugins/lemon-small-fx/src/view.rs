@@ -67,6 +67,11 @@ pub enum Target {
     TextScroll(String),
     /// A graph drawn on with the mouse.
     Graph(String),
+    /// A graph along a sound, and its bar, which moves it along.
+    Wave(String),
+    WaveBar(String),
+    /// A button held while the sound plays.
+    Listen(String),
     /// A button that changes the saved state.
     Button(String),
     /// A file's field (a click opens the file dialog).
@@ -85,7 +90,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Button(id) | Target::File(id) | Target::List(id) | Target::Pad(id, ..) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Wave(id) | Target::WaveBar(id) | Target::Listen(id) | Target::Button(id) | Target::File(id) | Target::List(id) | Target::Pad(id, ..) => id,
             Target::Logo | Target::Tab(_) => "",
         }
     }
@@ -105,6 +110,8 @@ pub struct ViewState {
     /// The saved state the text fields show ([`Control::Text`]).
     pub raw: Vec<u8>,
     pub text_scroll: usize,
+    /// The part of the sound in view in the graphs along one ([`Control::Wave`]); the whole when it is empty.
+    pub window: (f32, f32),
     /// The page shown ([`Control::Tabs`]).
     pub tab: usize,
     /// The settings as the sound plays them, stored values outside the ranges included: the display pictures these
@@ -228,6 +235,32 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 ui.c.text_center(f, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
                 ui.hit(rect, target);
             }
+            Control::Listen { id, rect, caption, .. } => {
+                let target = Target::Listen(id.into());
+                let state = State { on: st.pressed.as_ref() == Some(&target), ..ui.state(rect, &target) };
+                let ink = lemon::plug_button(ui.c, rect, 5.0, state);
+                let lh = ui.c.line_height(LABEL);
+                let (f, caption) = translated(ui.c, caption, rect.w - 6.0);
+                ui.c.text_center(f, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
+                ui.hit(rect, target);
+            }
+            Control::Wave { id, rect, draw, .. } => {
+                let (rect, bar) = wave_parts(rect);
+                lemon::plug_well(ui.c, rect, 6.0);
+                let target = Target::Wave(id.into());
+                let held = st.pressed.as_ref() == Some(&target);
+                let mouse = st.mouse.filter(|&(x, y)| held || (st.pressed.is_none() && rect.contains(x, y)));
+                let n = spec.settings.len();
+                let window = window(st);
+                draw(ui.c, rect, &st.raw, &values(spec, m)[..n], window, mouse.map(|(x, y)| wave_at(rect, window, x, y)));
+                ui.hit(rect, target);
+                let target = Target::WaveBar(id.into());
+                ui.c.fill_rrect(bar, 3.0, plug::TRACK);
+                let state = ui.state(bar, &target);
+                let ink = if state.hover || state.pressed { brand::MAIN } else { plug::DIM };
+                ui.c.fill_rrect(Rect::new(bar.x + window.0 * bar.w, bar.y, ((window.1 - window.0) * bar.w).max(6.0).min(bar.w * (1.0 - window.0)), bar.h), 3.0, ink);
+                ui.hit(bar, target);
+            }
             Control::TextLines { id, rect, show, .. } => {
                 let text = show(&st.raw);
                 text_lines(&mut ui, id, rect, &text);
@@ -290,6 +323,40 @@ pub fn graph_at(r: Rect, x: f32, y: f32) -> (f32, f32) {
 pub fn graph_xy(r: Rect, (x, y): (f32, f32)) -> (f32, f32) {
     let m = GRAPH_MARGIN;
     (r.x + m + x * (r.w - 2.0 * m), r.bottom() - m - y * (r.h - 2.0 * m))
+}
+
+/// The part of the sound in view.
+pub fn window(st: &ViewState) -> (f32, f32) {
+    if st.window.1 > st.window.0 { st.window } else { (0.0, 1.0) }
+}
+
+/// A sound's graph, and the bar under it.
+pub fn wave_parts(r: Rect) -> (Rect, Rect) {
+    (Rect::new(r.x, r.y, r.w, r.h - 12.0), Rect::new(r.x + GRAPH_MARGIN, r.bottom() - 7.0, r.w - 2.0 * GRAPH_MARGIN, 7.0))
+}
+
+/// The position in the whole sound under the pointer, and its height.
+pub fn wave_at(r: Rect, window: (f32, f32), x: f32, y: f32) -> (f32, f32) {
+    let (x, y) = graph_at(r, x, y);
+    (window.0 + x * (window.1 - window.0), y)
+}
+
+/// Where a position in the whole sound is in the editor: `None` when it is out of view.
+pub fn wave_x(r: Rect, window: (f32, f32), x: f32) -> Option<f32> {
+    let x = (x - window.0) / (window.1 - window.0);
+    (0.0..=1.0).contains(&x).then(|| graph_xy(r, (x, 0.0)).0)
+}
+
+/// A sound as the highest and lowest it gets in every pixel's width. `peaks` gives them for a stretch of the whole.
+pub fn waveform(c: &mut Canvas, r: Rect, window: (f32, f32), col: impl Fn(f32) -> Color, peaks: impl Fn(f32, f32) -> (f32, f32)) {
+    let cols = (r.w - 2.0 * GRAPH_MARGIN).max(1.0) as usize;
+    let place = |i: usize| window.0 + (window.1 - window.0) * i as f32 / cols as f32;
+    for i in 0..cols {
+        let (low, high) = peaks(place(i), place(i + 1));
+        let y = |v: f32| graph_xy(r, (0.0, 0.5 + 0.5 * v.clamp(-1.0, 1.0))).1;
+        let (top, bottom) = (y(high), y(low));
+        c.fill_rect(Rect::new(r.x + GRAPH_MARGIN + i as f32, top.min(bottom - 1.0), 1.0, (bottom - top).max(1.0)), col(place(i)));
+    }
 }
 
 /// A line of values over a graph or a display from its left to its right, 0 at the bottom and 1 at the top.
@@ -810,6 +877,11 @@ pub fn hint(spec: &Spec, t: &Target, m: &dyn Model) -> String {
         }).unwrap_or_default(),
         Target::Graph(id) => spec.controls.iter().find_map(|c| match c {
             Control::Graph { id: i, help, .. } if i == id => Some((*help).into()),
+            _ => None,
+        }).unwrap_or_default(),
+        Target::WaveBar(_) => "Drag to move along the sound; the wheel zooms".into(),
+        Target::Wave(id) | Target::Listen(id) => spec.controls.iter().find_map(|c| match c {
+            Control::Wave { id: i, help, .. } | Control::Listen { id: i, help, .. } if i == id => Some((*help).into()),
             _ => None,
         }).unwrap_or_default(),
         Target::Button(id) => spec.controls.iter().find_map(|c| match c {

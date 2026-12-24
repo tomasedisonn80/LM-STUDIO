@@ -349,6 +349,8 @@ pub const WIDE_ALT: u8 = 6;
 pub struct MixerUi {
     /// Selected tracks besides the current one (Ctrl+click, §2).
     pub sel: Vec<u16>,
+    /// The tracks in the frame a controller script shows (`ui.miDisplayRect`).
+    pub framed: std::collections::BTreeSet<u16>,
     pub layout: u8,
     pub current_source: u16,
     /// Meter state per track (`meters::Meter`), fed by `feed_meters`.
@@ -435,7 +437,7 @@ pub const WAVE_LEN: usize = 600;
 
 impl Default for MixerUi {
     fn default() -> Self {
-        MixerUi { sel: Vec::new(), layout: saved_layout(), current_source: 0, meters: Vec::new(),
+        MixerUi { sel: Vec::new(), framed: Default::default(), layout: saved_layout(), current_source: 0, meters: Vec::new(),
             meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, slot_top: 0, strip_slot_top: 0, waveforms: false, waves: Vec::new(), extra: true,
             faders: FaderGroup::default(), move_grab: None, submix: None }
     }

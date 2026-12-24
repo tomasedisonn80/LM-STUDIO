@@ -438,7 +438,7 @@ mod tests {
 
     #[test]
     fn a_drawn_curve_is_kept() {
-        let mut s = Stroke { from: (0.0, 1.0), to: (1.0, 1.0), first: true, right: false, held: 0 };
+        let mut s = Stroke { from: (0.0, 1.0), to: (1.0, 1.0), first: true, right: false, held: 0, ..Default::default() };
         let mut v = SPEC.start();
         (v[0], v[1], v[2]) = (3, 2, 1);
         let raw = edit(&blank(), &v, &mut s).unwrap();

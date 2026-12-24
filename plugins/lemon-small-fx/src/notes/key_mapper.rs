@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn clicks_add_remove_and_replace() {
         let raw = crate::params::default_state(SPEC);
-        let mut s = Stroke { from: (0.99, 0.99), to: (0.99, 0.99), first: true, right: false, held: 0 };
+        let mut s = Stroke { from: (0.99, 0.99), to: (0.99, 0.99), first: true, right: false, held: 0, ..Default::default() };
         let raw = edit(&raw, &[], &mut s).unwrap();
         assert_eq!(read(&raw)[0], 1 << 12 | 1 << 35);
         s.right = true;
