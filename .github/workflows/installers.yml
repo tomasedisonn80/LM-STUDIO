@@ -124,12 +124,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          if [ "$RUNNER_ARCH" = ARM64 ]; then
-            rustup target add x86_64-apple-darwin
-            cargo build --release --locked -p lemonstudio --target x86_64-apple-darwin
-            export LEMON_INTEL_PROGRAM=target/x86_64-apple-darwin/release/lemonstudio
-          fi
-          cargo run --release --locked -p bundle-app
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          LEMON_UNIVERSAL=1 cargo run --release --locked -p bundle-app
           mkdir -p dist
           bash tools/package/dmg.sh "target/bundled/Lemon Studio.app" dist/LemonStudio.dmg
 
@@ -137,15 +133,13 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          arch=x86_64
           plugins=()
           if [ "$RUNNER_ARCH" = ARM64 ]; then
-            arch=arm64
             cargo build --release --locked -p lemon-soft-clipper --lib --target x86_64-apple-darwin
             cp target/x86_64-apple-darwin/release/liblemon_soft_clipper.dylib "$RUNNER_TEMP/Intel Clipper.clap"
             plugins=("$RUNNER_TEMP/Intel Clipper.clap")
           fi
-          SHOTS="$PWD/dist/pictures" bash tools/package/macos/test.sh dist/LemonStudio.dmg "$arch" ${plugins[@]+"${plugins[@]}"}
+          SHOTS="$PWD/dist/pictures" bash tools/package/macos/test.sh dist/LemonStudio.dmg universal ${plugins[@]+"${plugins[@]}"}
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -43,6 +43,26 @@ pub fn user_file(name: &str) -> Option<PathBuf> {
     user_dir().map(|d| d.join(name))
 }
 
+/// Lemon Studio's folder for what can be fetched again (downloads): the system's local one, which is not carried to the
+/// user's other computers or backed up. `OPENSTUDIO_USER_DIR` moves it too.
+///
+/// - Windows: `%LOCALAPPDATA%\\Lemon Studio`
+/// - macOS: `~/Library/Caches/Lemon Studio`
+/// - Linux and other Unix: `$XDG_CACHE_HOME/Lemon Studio`, else `~/.cache/Lemon Studio`
+pub fn cache_dir() -> Option<PathBuf> {
+    if let Some(d) = var("OPENSTUDIO_USER_DIR") {
+        return Some(d);
+    }
+    let dir = if cfg!(windows) {
+        var("LOCALAPPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library").join("Caches"))
+    } else {
+        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|h| h.join(".cache")))
+    };
+    dir.map(|d| d.join(APP))
+}
+
 /// A set, absolute environment variable (empty and relative values are ignored, as XDG asks).
 fn var(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute())

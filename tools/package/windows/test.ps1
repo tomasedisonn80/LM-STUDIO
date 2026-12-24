@@ -48,9 +48,17 @@ function Shot($name) {
         $i.Save((Join-Path (Resolve-Path $Shots) "$name.png"))
     } catch { Write-Host "no picture of ${name}: $_" }
 }
+# Its entries in Add and Remove Programs, which lists all of these places. Windows Installer picks the place: the
+# user's own, or the machine's where the installer runs with an administrator's full rights, as it does on CI.
 function Uninstall-Entry {
-    Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
-        Where-Object { $_.PSObject.Properties["DisplayName"] -and $_.DisplayName -eq "Lemon Studio" }
+    foreach ($root in "HKCU:\Software", "HKLM:\Software", "HKLM:\Software\WOW6432Node") {
+        foreach ($k in Get-ChildItem "$root\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue) {
+            if ($k.GetValue("DisplayName") -eq "Lemon Studio" -and $k.GetValue("SystemComponent") -ne 1) {
+                Write-Host "      listed in $($k.Name), version $($k.GetValue('DisplayVersion'))"
+                $k.Name
+            }
+        }
+    }
 }
 
 $Msi = (Resolve-Path $Msi).Path
@@ -123,6 +131,7 @@ Write-Host "== Uninstalled, after .flp files were given to Lemon Studio in its s
 Put "Software\Classes\LemonStudio.Project" "Previous" "Other.flp.1"
 Put "Software\Classes\.flp" "" "LemonStudio.Project"
 Msiexec "uninstalled" @("/x", "`"$Newer`"")
+Check "Add and Remove Programs lists it no more" (@(Uninstall-Entry).Count -eq 0)
 Check "the program's folder is gone" (-not (Test-Path $folder))
 Check "the Start menu shortcut is gone" (-not (Test-Path $start))
 Check "the plugins are gone" (@(Get-ChildItem $clap, $vst3 -ErrorAction SilentlyContinue).Count -eq 0)
@@ -138,6 +147,7 @@ Msiexec "updated" @("/i", "`"$Newer`"")
 Check "no plugins" (@(Get-ChildItem $clap, $vst3 -ErrorAction SilentlyContinue).Count -eq 0)
 Check "no desktop shortcut" (-not (Test-Path $desktop))
 Msiexec "uninstalled" @("/x", "`"$Newer`"")
+Check "Add and Remove Programs lists it no more" (@(Uninstall-Entry).Count -eq 0)
 Check "the program's folder is gone" (-not (Test-Path $folder))
 
 if ($script:fails) { Write-Host "$script:fails failed"; exit 1 }

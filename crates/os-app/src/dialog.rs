@@ -203,6 +203,10 @@ pub enum Then {
     Update(crate::update::Found),
     /// Linux: the offer to put the AppImage into the applications menu (`crate::desktop_entry`).
     MenuEntry,
+    /// macOS and Linux: the offer to install the plugins for other DAWs (`crate::other_daws`).
+    OtherDaws,
+    /// macOS: the offer to move the app to the Applications folder (`crate::mac_install`).
+    MoveApp,
     /// Merge automation clips' links question for these clips (`crate::playlist_merge::links_chosen`): Keep the first
     /// clip's links (Yes), Merge all links (No), Delete all links (Ok) or Cancel.
     MergeAutomation(Vec<usize>),

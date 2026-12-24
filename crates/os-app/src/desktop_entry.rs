@@ -172,12 +172,13 @@ impl crate::app::App {
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
         crate::settings_file::write(ASKED_KEY, "1");
         if answer != Answer::Yes {
-            return;
+            return self.offer_other_daws();
         }
         match add_to_menu() {
             Ok(p) => self.state.message = Some(os_lang::tr!("{} is in your applications menu, and its file is now {}", crate::version::NAME, p.display())),
-            Err(e) => self.show_msg(Msg::new(Kind::Error, "Applications menu", spans(&[&e]), &[Answer::Ok], Then::Nothing)),
+            Err(e) => return self.show_msg(Msg::new(Kind::Error, "Applications menu", spans(&[&e]), &[Answer::Ok], Then::Nothing)),
         }
+        self.offer_other_daws();
     }
 }
 

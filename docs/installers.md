@@ -18,13 +18,18 @@ Linux launchers from being lost.
 | Linux | `LemonStudio.AppImage` | The updater replaces the AppImage |
 | macOS | `LemonStudio.dmg`, dragged to Applications | The updater replaces `Lemon Studio.app` (from the release's zip) |
 
+A codex-dex beta is Lemon Studio itself, with the same name, folders and installers, but without an updater: the next
+beta or release is installed over it by hand.
+
 A nightly is a separate program with its own name everywhere: `LemonStudioNightly.msi`,
 `LemonStudioNightly.AppImage`, `LemonStudioNightly.dmg`, installed beside Lemon Studio rather than over it. The two can
 be installed at the same time: each has its own folder, shortcuts, taskbar identity, install record and update
 downloads, and installing, updating or uninstalling one never touches the other's. The only thing they share is the
 plugins for other DAWs (below).
 
-Nothing is signed by a paid certificate on any platform (decided 2026-11-29). Windows shows SmartScreen's warning, and
+Nothing is signed by a paid certificate on any platform (decided 2026-11-29). The release workflow signs the programs and
+installers, and has Apple notarize them, as soon as the repository has the certificates
+([releasing.md](releasing.md#signing-the-programs)). Until then Windows shows SmartScreen's warning, and
 macOS needs Open Anyway once. Updates the program installs itself don't ask again on either platform: the updater
 downloads them itself, so they carry no downloaded-from-the-internet mark.
 
@@ -59,7 +64,7 @@ agree on where the plugins are.
    later without moving it.
 3. **Where it was installed is recorded**, and nothing assumes the default. Windows:
    `HKEY_CURRENT_USER\Software\Lemon Studio\Install\<Stable|Nightly>`, with `Path` (the folder), `Installer` (`msi`,
-   or `exe` when the setup `.exe` ran it), `Layout` (1, the layout described here), and what was chosen:
+   or `exe` when the setup `.exe` ran it), `Layout` (1, the layout described here), `Product` (the entry in Add and Remove Programs), and what was chosen:
    `StartShortcut`, `DesktopShortcut` and `Plugins` (1 each when it was made or installed). Where the plugins went is in
    `HKEY_CURRENT_USER\Software\Lemon Studio\Install\Plugins` (`VST3` and `CLAP`, the folders), shared by both
    channels. A later version that has to change the layout reads `Layout` and moves what it must, but never the program
@@ -77,6 +82,7 @@ agree on where the plugins are.
    | Install record component | `{45717EBC-EEA2-4522-A673-470FB499D70C}` | `{88F97A45-6B9E-48DF-A2DD-D9030BADDAFA}` |
    | Start menu shortcut component | `{6A57A2BE-D051-4916-AFB6-DF7DC1B939FA}` | `{4087233F-A4BF-4211-ADB7-9B59CB1ABAC0}` |
    | Desktop shortcut component | `{95FB165E-97DE-4C70-92F9-8DFE15DBE1FE}` | `{992ED4D7-31CE-498F-AFA5-85D8B314781E}` |
+   | Project files component | `{6EDE8F8C-B10B-4A23-9879-C193714928CC}` | none |
    | Plugins record component | `{AE8980C5-63FD-432B-A8B6-77CB26CAE1DD}` | `{816E19F3-B57C-4BAF-960A-2D4377D9F8F8}` |
    | Taskbar identity (AppUserModelID) | `LemonStudio.LemonStudio` | `LemonStudio.LemonStudioNightly` |
 
@@ -132,6 +138,19 @@ about which plugins it takes on:
   shortcut is what unpins it.
 - Only uninstalling removes the shortcuts.
 - Updates never run an installer at all.
+
+### Project files
+
+`.lemon` files open with Lemon Studio, and `.flp` files offer it under Open with. What opens `.flp` files stays as it was:
+giving them to Lemon Studio is a check in its settings (General ▸ System), which writes the same file type. Uninstalling
+gives them back to the program that had them, by running `LemonStudio.exe --forget-files` first. A nightly leaves project
+files alone.
+
+### What a clean Windows doesn't have
+
+Microsoft's Visual C++ runtime is not part of Windows. The program, the 32-bit plugin bridge it carries, its updater and
+the plugins have it built in ([.cargo/config.toml](../.cargo/config.toml)), so the installer needs no other one. The
+installer's test looks for its DLLs' names.
 
 ### Versions
 
@@ -201,17 +220,25 @@ between them, and under them the steps to open it the first time:
 2. Open it. macOS says it can't check it: choose Done.
 3. Open **System Settings ▸ Privacy & Security** and choose **Open Anyway** next to Lemon Studio.
 
-The window also has `How to open Lemon Studio.txt`, which has the same steps and the Terminal command that does the same
+The window also has `How to open.txt`, which has the same steps and the Terminal command that does the same
 (`xattr -dr com.apple.quarantine "/Applications/Lemon Studio.app"`), to copy. Right-clicking and choosing Open no longer
 gets past this on macOS 15 and later.
 
+The app runs on Apple silicon and on Intel, so there is one `.dmg` for every Mac (a codex-dex beta has one for each).
+On Apple silicon its Intel half also runs plugins built for Intel Macs only. Finder opens `.lemon` files with it, and
+offers it for `.flp` files.
+
+An app notarized by Apple opens without the steps above, and its `.dmg` leaves them out.
+
 The `.dmg` is made by [tools/package/dmg.sh](../tools/package/dmg.sh) with `hdiutil` and Finder's own window settings,
 so it needs nothing installed beyond macOS. The plugins are not in the `.dmg`: macOS installs work by dragging, and
-copying plugins into the plugin folders is a second step; Lemon Studio offers it at first start instead (below).
+copying plugins into the plugin folders is a second step; Lemon Studio offers it at first start instead (below). When it
+is opened from the `.dmg` or from Downloads, where macOS lets no app update itself, it offers to move itself to
+Applications.
 
 The updater keeps downloading the release's zip, not the `.dmg`: the `.dmg` is only for the first install.
 
-Not yet tried on a Mac (the script was written on Windows); the first nightly's `.dmg` is where to check it:
+To look at in the pictures the installers' test takes:
 
 - **Finder draws the icons' names itself**, in its own colour: black in light mode, white in dark. No setting changes
   that, so on the dark background the names may be hard to read in light mode. If they are, the wells under the icons
@@ -225,41 +252,36 @@ signature, so it may ask for the microphone again after each update. Signing wit
 
 ## Linux
 
-Lemon Studio is only an AppImage. It updates itself already (`$APPIMAGE` is what the updater replaces). On first start
-it offers, once:
+Lemon Studio is only an AppImage. It updates itself already (`$APPIMAGE` is what the updater replaces). It carries the
+bridge that runs 32-bit plugins, which needs the distribution's 32-bit C and C++ libraries, as those plugins do. On first
+start it offers, once:
 
 - **to add itself to the applications menu**: it moves the AppImage to `~/Applications` (keeping its name) and writes
-  its desktop entry and icon to `~/.local/share`. It doesn't offer when the AppImage is already in `~/Applications`, or
+  its desktop entry, icon and project file types to `~/.local/share`. It doesn't offer when the AppImage is already in `~/Applications`, or
   when AppImageLauncher or Gear Lever look after it.
 - **to install the VST3 and CLAP plugins for other DAWs** into `~/.vst3` and `~/.clap`.
 
-Updates replace the file at the same path, so the desktop entry, and any pin to it, never changes.
+Updates replace the file at the same path, so the desktop entry, and any pin to it, never changes. `--add-to-menu` and
+`--remove-from-menu` on the command line do the first without asking and undo it. To uninstall, remove it from the menu
+and delete the AppImage.
 
 ## The updater, and what installing changes for it
 
 Done already: the updater checks the signed manifest, downloads this platform's file, checks its size and SHA-256,
 replaces the program in place and starts it again ([releasing.md](releasing.md)).
 
-To do, before the first nightly goes out, because copies already out there keep the updater they were built with:
+And, so that copies already out there can follow later changes:
 
-- [ ] **A format number in the manifest.** An updater that meets a newer format says to download the update by hand
-  instead of misreading it.
-- [ ] **More than one release key.** Every copy trusts the keys built into it. With a second, offline key built in, a
-  lost or leaked key can be replaced without stranding every installed copy.
-- [ ] **Downloads in the local cache folders** above, not in the roaming `%APPDATA%` (Windows) or `~/.config`.
-- [ ] **The Windows taskbar identity** (the AppUserModelID above) set by the program at start.
-- [ ] **Add/Remove Programs shows the updated version.** After an update on Windows, the updater sets `DisplayVersion`
-  on the install's uninstall entry: the `.msi`'s, or the setup `.exe`'s when that is what installed it, found by their
-  upgrade codes.
-- [ ] **The plugins are updated with the program.** When the install record (Windows), or a note in the user folder
-  (macOS, Linux), says the plugins were installed, the update replaces them too, from the release's plugin zip, which
-  the manifest then lists with its size and SHA-256.
-
-To do with the installers:
-
-- [ ] Linux: the first-start offers above.
-- [ ] macOS: offer to move `Lemon Studio.app` to Applications when it is opened from the `.dmg` or from Downloads,
-  rather than only saying it can't update itself from there; and the plugins offer.
+- **A format number in the manifest.** An updater that meets a newer format says to download the update by hand instead of
+  misreading it.
+- **More than one release key.** Every copy trusts the keys built into it. A second one, kept offline, can replace a lost
+  or leaked key without stranding every installed copy.
+- **Downloads in the local cache folders** above, not in the roaming `%APPDATA%` (Windows) or `~/.config`.
+- **Add and Remove Programs shows the updated version**: the updater sets `DisplayVersion` on the entry the install record
+  names.
+- **The plugins for other DAWs are updated with the program**, from the release's plugin zip, which the manifest lists,
+  where the install record (Windows) or the settings (`other_daw_plugins`, macOS and Linux) say they were installed. A
+  plugin that a DAW holds open keeps its old version, and Lemon Studio says so.
 
 ## The website
 
@@ -267,6 +289,27 @@ The download page offers, per platform, the installer: `LemonStudio.msi`, the
 `.dmg`, the AppImage. While the newest release is a nightly and there is no alpha yet, the nightly is the one offered.
 Until a release has installers it falls back to that release's program files (`LemonStudio.exe`, the zip). The site
 finds the files by these names, so renaming one means changing the site's `scripts/fetch-github-data.mjs` too.
+
+## What a copy has
+
+`lemonstudio --check-install` says whether a copy has everything it runs with: its version, the user folder, the
+built-in plugins, the updater and the bridge for 32-bit plugins (on Apple silicon, for Intel ones). With `--online` it also
+asks the stem model's server, from which the first stem separation downloads 143 MB. Plugin files named after it are
+loaded as Lemon Studio would load them.
+
+## The installers' tests
+
+[installers.yml](../.github/workflows/installers.yml) makes the installers as a beta has them, on Windows, Linux, an Apple
+silicon Mac and an Intel one, whenever something they are made of changes on `codex-dex`, and goes through each as a user
+would. The release workflow does the same with the files it is about to publish (a nightly's only on macOS).
+
+| | What it does |
+|---|---|
+| [windows/test.ps1](../tools/package/windows/test.ps1) | Installs, runs the program and a 32-bit plugin in it, installs a newer version over it, uninstalls; and again with both choices off. Checks shortcuts, plugins, project files and the install record at each step |
+| [macos/test.sh](../tools/package/macos/test.sh) | Opens the `.dmg`, copies the app out, checks its signature, its processors and its `Info.plist`, opens it, and runs an Intel plugin in it on Apple silicon |
+| [linux/test.sh](../tools/package/linux/test.sh) | Runs the AppImage and a 32-bit plugin in it, adds it to the applications menu, opens its window, removes it from the menu |
+
+They need a machine where Lemon Studio isn't installed. Pictures of the windows are in the run's artifacts.
 
 ## Trying it
 

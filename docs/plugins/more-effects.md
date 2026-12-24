@@ -33,6 +33,7 @@ sound: the controls and what they do are the manual's, and the curves and times 
 | Lemon Visualizer | ZGameEditor Visualizer | No | ZGameEditor's own scenes, layers and add-ons. |
 | Lemon Keyboard Lights | Razer Chroma | Yes | Not tried on a real device. |
 | Lemon MIDI Synth | Fruity LSD | No | DLS banks: it opens SoundFonts (.sf2) instead. |
+| Lemon Video Player | Fruity Video Player | No | Formats other than MP4 and MOV with H.264 video; a window of its own size; the H, L and P keys. |
 | Lemon Turntable | Fruity Scratcher | No | Timecode vinyl and CDs. |
 
 "No" means that no public source gives the layout FL saves the effect in. Such a slot keeps its bytes when a project is
@@ -64,3 +65,6 @@ opened and saved, and passes the sound through.
   set a Lemon MIDI Out channel to the same one. Any CLAP or VST3 effect in the mixer can listen on a port this way. Without
   a SoundFont it plays a small set of instruments that Lemon Studio makes itself: each of the 128 programs gets one of its
   kind, seldom the very one, and all the kits sound the same.
+- **Lemon Video Player** follows the song: *Start* is the song time the video begins at. With *Link* off it plays by its
+  own *Play* switch. The video's sound is added to the track, so it is in an exported song. The picture is only shown, not
+  exported. Moving to another place in a video takes longer the further apart its key pictures are.

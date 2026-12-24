@@ -9,7 +9,8 @@
 //! plugin folders (no admin rights needed): `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}` on Windows, `~/.vst3` and `~/.clap` on Linux,
 //! `~/Library/Audio/Plug-Ins/{VST3,CLAP}` on macOS. A plugin whose installed copy is already this build is left as it
 //! is, so the run from source (`cargo run -p lemonstudio --release`, which installs them before it starts) costs little when
-//! nothing changed, and the plugin scan has nothing new to look at.
+//! nothing changed, and the plugin scan has nothing new to look at. With `LEMON_UNIVERSAL=1` on macOS each plugin is built
+//! for Apple silicon and for Intel and the two are joined, as releases have them.
 //!
 // spec: plugins/plugin-formats.md (bundles and install folders)
 
@@ -45,15 +46,25 @@ fn main() {
     // file names carry no hash, so the app's build and this one would each overwrite the other's and rebuild every time.
     let build = target.join("plugins");
     for (pkg, stem, name) in PLUGINS {
-        let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-            .args(["build", "--release", "--lib", "-p", pkg])
-            .current_dir(&root)
-            .env("CARGO_TARGET_DIR", &build)
-            .status()
-            .expect("cargo")
-            .success();
-        assert!(ok, "build of {pkg} failed");
-        let lib = build.join("release").join(library_file(stem));
+        let library = |platform: Option<&str>| {
+            let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+            cmd.args(["build", "--release", "--lib", "-p", pkg]).current_dir(&root).env("CARGO_TARGET_DIR", &build);
+            if let Some(p) = platform {
+                cmd.args(["--target", p]);
+            }
+            assert!(cmd.status().expect("cargo").success(), "build of {pkg} failed");
+            platform.map_or(build.clone(), |p| build.join(p)).join("release").join(library_file(stem))
+        };
+        let lib = if cfg!(target_os = "macos") && std::env::var("LEMON_UNIVERSAL").is_ok_and(|v| v == "1") {
+            let halves = [library(Some("aarch64-apple-darwin")), library(Some("x86_64-apple-darwin"))];
+            let both = build.join("universal").join(library_file(stem));
+            std::fs::create_dir_all(both.parent().expect("a folder")).expect("universal folder");
+            let ok = Command::new("lipo").arg("-create").args(&halves).arg("-output").arg(&both).status().expect("lipo").success();
+            assert!(ok, "joining {pkg} failed");
+            both
+        } else {
+            library(None)
+        };
         let built = std::fs::metadata(&lib).and_then(|m| m.modified()).expect("library time stamp");
         let vst3 = out.join(format!("{name}.vst3"));
         let clap = out.join(format!("{name}.clap"));

@@ -18,9 +18,10 @@ Each release has:
 
 - `LemonStudio.exe` (a nightly: `LemonStudioNightly.exe`)
 - `LemonStudio.AppImage` (a nightly: `LemonStudioNightly.AppImage`), built on Ubuntu 22.04 by [tools/package/appimage.sh](../tools/package/appimage.sh)
-- `LemonStudio-<version>-macos-aarch64.zip`, holding `Lemon Studio.app` (a nightly: `Lemon-Studio-Nightly-macOS-arm64.zip`,
-  holding `Lemon Studio Nightly.app`), signed ad hoc and not notarized
-- `LemonStudio-Plugins-<version>-<platform>.zip` (a nightly: `Lemon-Studio-Nightly-Plugins-<Windows-x64|Linux-x64|macOS-arm64>.zip`):
+- `LemonStudio-<version>-macos-universal.zip`, holding `Lemon Studio.app` for Apple silicon and Intel (a nightly:
+  `Lemon-Studio-Nightly-macOS.zip`, holding `Lemon Studio Nightly.app`), signed ad hoc and not notarized until there is a
+  [certificate](#signing-the-programs)
+- `LemonStudio-Plugins-<version>-<platform>.zip` (a nightly: `Lemon-Studio-Nightly-Plugins-<Windows-x64|Linux-x64|macOS>.zip`):
   the VST3 and CLAP plugins for other DAWs, with a `README.txt` on where they go
 - the installers, for a first install ([installers.md](installers.md)): `LemonStudio.msi`
   (a nightly: `LemonStudioNightly.msi`), built by
@@ -66,9 +67,10 @@ these environment variables set:
 
 - `LEMON_CHANNEL` and `LEMON_VERSION`: [crates/os-session/src/version.rs](../crates/os-session/src/version.rs)
 - `LEMON_UPDATER`: the updater, which the program carries inside itself (`build.rs`)
-- `LEMON_UPDATE_KEY`: the public key the updater checks manifests with
+- `LEMON_UPDATE_KEY`: the public keys the updater checks manifests with, a line each
+- `LEMON_RELEASES`: the repository's releases URL, which the updater reads
 
-At start, Lemon Studio writes the updater to `<user folder>/Updates/<channel>` and runs it there. The updater reads the
+At start, Lemon Studio writes the updater to `Updates/<channel>` in the local cache folder ([installers.md](installers.md#where-things-go)) and runs it there. The updater reads the
 channel's manifest:
 
 - nightly: `releases/download/nightly/nightly.json`
@@ -105,10 +107,30 @@ gh secret set MINISIGN_SECRET_KEY < lemonstudio-update.key
 gh variable set MINISIGN_PUBLIC_KEY --body "$(tail -n1 lemonstudio-update.pub)"
 ```
 
+Better, make two pairs, and give the variable both public keys, a line each. The workflow signs with the first; the
+second stays offline, unused. Should the first ever be lost or leaked, put the second into the secret: copies already out
+there trust it too.
+
 Keep `lemonstudio-update.key` somewhere safe and offline, and don't commit it. Every installed copy trusts only this
 key. If the key is lost or replaced, the copies already out there can't verify new manifests, and their users have to
 download a new build by hand. The workflow refuses to run without both settings, and it checks each signature against
 the public key before publishing.
+
+### Signing the programs
+
+This is apart from the key above, costs money, and can come later. Without it people get through SmartScreen's warning and
+macOS's Open Anyway once. The workflow signs with whatever of this is set, and passes over the rest:
+
+- **Windows**, through [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/) (an Azure account with
+  a verified identity and a certificate profile, and an app registration with the *Artifact Signing Certificate Profile
+  Signer* role): the secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`, and the variables
+  `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE`. It signs the program and the `.msi`.
+- **macOS**, with an Apple Developer Program membership: the secrets `MACOS_CERTIFICATE` (the *Developer ID Application*
+  certificate with its key, exported as a `.p12`, in base64), `MACOS_CERTIFICATE_PASSWORD`, and for the notary
+  `APPLE_API_KEY` (an App Store Connect API key, the `.p8`'s text), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. It signs and
+  notarizes the app, the `.dmg` and the plugins ([sign.sh](../tools/package/macos/sign.sh)).
+
+Neither has been tried with a real certificate: rehearse (below) after setting one up.
 
 ### 2. Rehearse
 
@@ -148,10 +170,11 @@ check that each one offers it, installs it and starts again.
 
 After the Linux verification passes, dispatch Release on `codex-dex` with **Branch preview** enabled and
 **Beta candidate** set to the full SHA that passed. The plan requires that exact checkout. One run
-produces the Windows x64 executable, Linux x64 AppImage, and separate Apple silicon and Intel Mac ZIPs.
-The packaging jobs check that each packaged executable starts. Both Mac jobs verify the bundle signature and architecture.
+produces the Windows x64 executable and its `.msi`, the Linux x64 AppImage, and separate Apple silicon and Intel Mac ZIPs
+and `.dmg`s. The packaging jobs install each and check that it starts ([installers.md](installers.md#the-installers-tests)).
+Both Mac jobs verify the bundle signature and architecture.
 
-Review all four artifacts before publishing the GitHub prerelease named `codex-dex-beta-<short SHA>`.
+Review the artifacts before publishing the GitHub prerelease named `codex-dex-beta-<short SHA>`.
 Set the tag to the verified source commit. Beta packages are installed and updated manually.
 
 If the local network blocks Actions artifact downloads, create the draft prerelease first. Dispatch Release on

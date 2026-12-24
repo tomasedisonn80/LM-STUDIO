@@ -10,6 +10,7 @@ Writes, for each of `stable` and `nightly`:
 
   tools/package/windows/art/<channel>/msi.bmp        the .msi's dialogs' background (Windows Installer draws the rest)
   tools/package/macos/art/<channel>/background.png   the .dmg's window, at 1x and 2x (background@2x.png)
+  tools/package/macos/art/<channel>/notarized.png    the same for an app notarized by Apple, which just opens
 
 The art is committed, so a build needs none of this. Colours and fonts are the product's own (crates/os-ui/fonts, and
 the Pith values in crates/os-ui/src/kit/lemon.rs); sizes match Package.wxs and dmg.sh, which say so where
@@ -204,13 +205,19 @@ def msi_background(channel):
 DMG_W, DMG_H = 660, 440
 DMG_ICON_Y = 190
 DMG_APP_X, DMG_APPS_X = 170, 490
+DMG_NOTE_X, DMG_NOTE_Y = 580, 44
+# Finder writes the icons' names itself, in black or white as the Mac is light or dark, whatever the picture is. This
+# grey reads with both, so each name gets a plate of it, centred this far below its icon's middle.
+PLATE = "#7c7c7c"
+PLATE_NIGHT = "#7479a0"
+DMG_NAME_DY = 56
 
 
-def dmg_background(channel, scale):
+def dmg_background(channel, scale, notarized=False):
     night = channel == "nightly"
     c = Canvas(DMG_W, DMG_H, scale)
     if night:
-        # The night sky, its moon and stars, clear of the icons, their names and the note (dmg.sh puts it at 596, 54).
+        # The night sky, its moon and stars, clear of the icons, their names and the note.
         c.sky(0, 0, DMG_W, DMG_H)
         c.moon(486, 44, 18)
         c.stars([(370, 30, 3), (404, 62, 4.5), (440, 22, 2.5), (530, 76, 2.5), (330, 92, 2), (36, 96, 3),
@@ -220,12 +227,19 @@ def dmg_background(channel, scale):
     # The drag: two wells the icons sit on, a lemon arrow between them.
     for x in (DMG_APP_X, DMG_APPS_X):
         c.rect(x - 74, DMG_ICON_Y - 74, 148, 168, well, well_line, 10)
+    names = [(DMG_APP_X, DMG_ICON_Y, 140), (DMG_APPS_X, DMG_ICON_Y, 140)]
+    if not notarized:
+        names.append((DMG_NOTE_X, DMG_NOTE_Y, 112))
+    for x, y, w in names:
+        c.rect(x - w / 2, y + DMG_NAME_DY - 11, w, 22, PLATE_NIGHT if night else PLATE, r=11)
     ay = DMG_ICON_Y
     c.d.line([c.px(DMG_APP_X + 92), c.px(ay), c.px(DMG_APPS_X - 100), c.px(ay)], fill=LEMON, width=c.px(4))
     tip = DMG_APPS_X - 90
     c.d.polygon([(c.px(tip), c.px(ay)), (c.px(tip - 16), c.px(ay - 11)), (c.px(tip - 16), c.px(ay + 11))], fill=LEMON)
     c.text(DMG_W / 2, ay - 26, "Drag to Applications", "ui-bold", 15, TEXT, "ms")
-    # Opening it the first time: the steps past Gatekeeper.
+    # Opening it the first time: the steps past Gatekeeper, which an app notarized by Apple doesn't need.
+    if notarized:
+        return c.im.convert("RGB")
     app = "Lemon Studio Nightly" if channel == "nightly" else "Lemon Studio"
     x, y, w, h = 28, 300, DMG_W - 56, 116
     c.rect(x, y, w, h, SKY_CARD if night else PANEL, SKY_LINE if night else PANEL_LINE, 10)
@@ -233,7 +247,7 @@ def dmg_background(channel, scale):
     steps = [
         f"1. Open {app} from Applications. macOS says it can't check it: choose Done.",
         "2. Open System Settings, then Privacy & Security, and choose Open Anyway.",
-        "3. Updates install themselves after that, without asking again.",
+        "3. After that it opens like any other app.",
     ]
     for i, s in enumerate(steps):
         c.text(x + 18, y + 46 + i * 21, s, "ui", 14.5, SKY_DIM if night else DIM)
@@ -252,6 +266,8 @@ def main():
         save(msi_background(channel), "windows", "art", channel, "msi.bmp")
         save(dmg_background(channel, 1), "macos", "art", channel, "background.png")
         save(dmg_background(channel, 2), "macos", "art", channel, "background@2x.png")
+        save(dmg_background(channel, 1, True), "macos", "art", channel, "notarized.png")
+        save(dmg_background(channel, 2, True), "macos", "art", channel, "notarized@2x.png")
 
 
 if __name__ == "__main__":

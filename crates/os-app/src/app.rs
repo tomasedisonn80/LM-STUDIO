@@ -2866,6 +2866,11 @@ impl App {
                     self.update_answer(found, a);
                 }
             }
+            Then::OtherDaws => self.other_daws_answer(if let Reply::Button(a) = reply { a } else { Answer::No }),
+            Then::MoveApp => {
+                #[cfg(target_os = "macos")]
+                self.move_app_answer(if let Reply::Button(a) = reply { a } else { Answer::No });
+            }
             Then::MenuEntry => {
                 #[cfg(target_os = "linux")]
                 self.menu_entry_answer(if let Reply::Button(a) = reply { a } else { Answer::No });

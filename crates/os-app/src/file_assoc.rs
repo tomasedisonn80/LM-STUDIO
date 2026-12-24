@@ -213,6 +213,21 @@ pub fn forget() {
     }
 }
 
+/// A string value under `HKEY_CURRENT_USER`: the installer's record (docs/installers.md).
+pub fn user_value(key: &str, name: &str) -> Option<String> {
+    reg::get(Root::User, key, name).filter(|v| !v.is_empty())
+}
+
+/// A number there.
+pub fn user_number(key: &str, name: &str) -> Option<u32> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name, mut value, mut size) = (wide(key), wide(name), 0u32, 4u32);
+    // SAFETY: terminated strings, and a buffer of the size given.
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut value).cast(), &mut size) };
+    (r == 0).then_some(value)
+}
+
 /// The real registry: reads anywhere, writes under `HKEY_CURRENT_USER\Software\Classes` only, then tells the shell.
 #[cfg(not(test))]
 mod reg {

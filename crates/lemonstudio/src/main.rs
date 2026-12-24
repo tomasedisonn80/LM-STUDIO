@@ -2149,6 +2149,9 @@ pub fn run() {
     app.update_startup();
     #[cfg(target_os = "linux")]
     app.offer_menu_entry();
+    #[cfg(target_os = "macos")]
+    app.offer_move();
+    app.offer_other_daws();
     // MIDI devices (spec: ui/midi-settings.md §2): the enabled inputs play the selected channel; master sync goes out.
     splash::step(&splash, splash::MIDI, "Opening MIDI devices");
     app.state.session.midi = midi_in::MidiIn::open(&os_app::settings_file::store(), wake_ui);

@@ -107,6 +107,7 @@ const PLUGIN_PAGES: &[(&str, &str)] = &[
     ("Lemon Visualizer", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
     ("Lemon Keyboard Lights", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
     ("Lemon MIDI Synth", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
+    ("Lemon Video Player", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
     ("Lemon Peak Controller", "controllers/lemon-peak-controller"),
     ("Lemon Formula Controller", "controllers/lemon-formula-controller"),
     ("Tesla", "tools/tesla"),
