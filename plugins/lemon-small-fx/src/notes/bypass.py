@@ -1,3 +1,7 @@
+# Copyright (C) 2026 OpenAI
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 import flvfx as vfx
 
 # Every note that comes in starts one of its own, which follows it until it ends.

@@ -3,3 +3,6 @@
 
 # Shell scripts run as they are, on Windows too (Git Bash): a CR at each line's end would break them.
 *.sh text eol=lf
+
+# The note script's Python is shown and compared as it is.
+plugins/lemon-small-fx/src/notes/*.py text eol=lf
