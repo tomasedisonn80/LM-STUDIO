@@ -2713,4 +2713,22 @@ mod tests {
         drop(first);
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// A project from another machine finds the library's sounds in this machine's library, and nothing outside it.
+    #[test]
+    fn library_sounds_are_found_on_another_machine() {
+        let dir = std::env::temp_dir().join(format!("os-engine-library-{}", std::process::id()));
+        let kick = dir.join("Drums").join("Kick.wav");
+        std::fs::create_dir_all(kick.parent().unwrap()).unwrap();
+        std::fs::write(&kick, b"").unwrap();
+        std::fs::write(dir.join("outside.wav"), b"").unwrap();
+        set_library(Some(dir.clone()));
+        assert_eq!(library_file(r"C:\Users\a\Starter library\Drums\Kick.wav"), Some(kick.clone()));
+        assert_eq!(library_file("/home/b/Starter library/Drums/Kick.wav"), Some(kick));
+        assert_eq!(library_file("/home/b/Starter library/Drums/None.wav"), None);
+        assert_eq!(library_file("/home/b/Starter library/Drums/../outside.wav"), None);
+        assert_eq!(library_file("/home/b/Drums/Kick.wav"), None);
+        set_library(None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -338,6 +338,8 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 - The browser's Favorites: right-click a file or a plugin ▸ Favorite; favorite rows show a star, and the Favorites
   tab lists favorite plugins, then files. A plugin's favorite is its plugin-manager star, also toggled by "Add to
   favourites" in plugin windows and mixer slots
+- A [starter library](starter-library.md) made on the first launch, with a root of its own in the browser: drum sounds,
+  loops, multisampled instruments, drum kits, demo projects and templates
 - The browser's Plugin database: plugins by category, and by format under Installed; ADD ▸ Browse all installed
   plugins / Browse presets and the mixer's Plugin database entry open it
 - Browser find (Ctrl+F): search finds files anywhere below the dropped folders and the data folder through a

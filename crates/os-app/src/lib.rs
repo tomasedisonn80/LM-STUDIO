@@ -49,6 +49,7 @@ mod sound_ledger;
 pub mod browser;
 pub mod browser_pick;
 pub mod library_ui;
+pub use os_session::library;
 pub mod browser_index;
 pub mod wav_facts;
 pub mod burn_midi;

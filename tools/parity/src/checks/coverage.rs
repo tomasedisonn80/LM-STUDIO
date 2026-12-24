@@ -91,8 +91,13 @@ pub fn checks() -> Vec<Check> {
         "browser.htm",
         "comes with samples to browse",
         |_| {
-            let samples = audio_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), 0);
-            Ok(Outcome { pass: samples > 0, measured: format!("{samples} audio files in the repository") })
+            // The samples are made by code on the first launch: that is done here into a folder of its own.
+            let user = std::env::temp_dir().join(format!("parity-library-{}", std::process::id()));
+            let made = os_app::library::install(&user, 4);
+            let samples = audio_files(&user, 0);
+            let _ = std::fs::remove_dir_all(&user);
+            made?;
+            Ok(Outcome { pass: samples > 0, measured: format!("{samples} audio files installed on the first launch") })
         },
     ));
     checks.push(super::behaves(

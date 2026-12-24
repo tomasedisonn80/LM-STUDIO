@@ -85,6 +85,8 @@ client; clients can be limited to reading or to proposing changes the user accep
 cargo run -p lemonstudio --release -- --control /tmp/lemon.sock path/to/project.lemon
 ```
 
+`--make-library` makes the [starter library](starter-library.md) without a window, as the first launch does.
+
 ## Command-line tools
 
 | Tool | Purpose |
@@ -111,6 +113,7 @@ Lemon Studio is a Cargo workspace of focused crates:
 | [`os-dsp`](../crates/os-dsp) | DSP building blocks: level curve, pan split, gain glides, mixer matrix and equaliser |
 | [`os-theme`](../crates/os-theme) | Colour palette, skins (Lemon, Citrus), theme files and the HSL adjustment model |
 | [`os-ui`](../crates/os-ui) | CPU canvas, text rendering and the shared widget kit |
+| [`os-library`](../crates/os-library) | The sounds of the [starter library](starter-library.md), computed by code: drums, loops, instruments |
 | [`os-session`](../crates/os-session) | The session, with no window: the project, transport, devices, MIDI, plugins, recording, loading and saving, history, settings, the control server |
 | [`os-app`](../crates/os-app) | The interface: editors, views, menus and dialogs, drawn with `os-ui` on `os-session` (which it re-exports under the module names it had); no window system |
 | [`lemonstudio`](../crates/lemonstudio) | The program: its windows (winit), the plugin editors' frame windows, detached windows, the startup splash and the macOS menu bar |

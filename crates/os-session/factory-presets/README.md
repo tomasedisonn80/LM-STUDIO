@@ -16,6 +16,13 @@ factory-presets/
       <preset name>.ospreset
 ```
 
+## The generated presets
+
+The presets listed in `../examples/factory_presets.txt` (Citrus, Smith and Lemon Sampler) are written by
+`cargo run --release -p os-session --example factory_presets`: change the list, not their files. They are original
+sounds made for this project, dedicated to the public domain (CC0 1.0). See
+[the starter library](../../../docs/starter-library.md).
+
 ## Writing a preset by hand: the parameter-list form
 
 ```
