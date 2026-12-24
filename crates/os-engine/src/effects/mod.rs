@@ -7,9 +7,13 @@
 //! plugin state.
 
 pub mod balance;
+pub mod blood_overdrive;
 pub mod chorus;
+pub mod compressor;
 pub mod control_surface;
+pub mod convolve;
 pub mod delay;
+pub mod delay2;
 pub mod dynamics;
 pub mod eq;
 pub mod fast_dist;
@@ -19,14 +23,22 @@ pub mod formula_ctrl;
 pub mod limiter;
 pub mod love_philter;
 pub mod maximus;
+pub mod multiband;
+pub mod oversample;
+pub mod panomatic;
+pub mod parametric_eq1;
 pub mod peak_ctrl;
 pub mod phaser;
+pub mod planar;
 pub mod reverb;
+pub mod send;
 pub mod soft_clipper;
+pub mod soundgoodizer;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
 pub mod transient_processor;
 pub mod vocoder;
+pub mod wave_shaper;
 
 /// An insert effect processing interleaved stereo in place.
 pub trait Effect: Send {
@@ -45,6 +57,11 @@ pub trait Effect: Send {
     /// counted from 1, and what the block processed last put out on it, interleaved like the block (spec:
     /// audio/sidechain.md "Extra output").
     fn extra(&self) -> Option<(usize, &[f32])> {
+        None
+    }
+    /// An extra output to a mixer track by its number (Fruity Send's target), with what the block processed last put
+    /// out on it. It is heard when the slot's track is linked to that one.
+    fn extra_track(&self) -> Option<(usize, &[f32])> {
         None
     }
     /// A sidechain input (Fruity Limiter's): the number of the track's input it listens to, counted from 1, 0 = none
@@ -107,7 +124,34 @@ pub fn from_slot(name: &str, state: &[u8], sample_rate: u32) -> Option<Box<dyn E
             formula_ctrl::FormulaController::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>)
         }
         "Vocodex" => vocoder::VocoderFx::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        _ => None,
+        "Fruity Compressor" => {
+            planar::from_ints::<{ compressor::PARAMS }, _>(state, 1, |v| compressor::Compressor::new(sample_rate, v))
+        }
+        "Fruity Delay 2" => planar::from_ints::<{ delay2::PARAMS }, _>(state, 0, |v| delay2::Delay2::new(sample_rate, v)),
+        "Fruity Send" => send::SendSlot::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
+        "Fruity WaveShaper" => {
+            wave_shaper::WaveShaper::from_state(sample_rate, state).map(|e| Box::new(planar::Slot::new(e)) as Box<dyn Effect>)
+        }
+        "Fruity Blood Overdrive" => {
+            planar::from_ints::<{ blood_overdrive::PARAMS }, _>(state, 1, |v| blood_overdrive::Overdrive::new(sample_rate, v))
+        }
+        "Fruity PanOMatic" => planar::from_ints::<{ panomatic::PARAMS }, _>(state, 0, |v| panomatic::AutoPan::new(sample_rate, v)),
+        "Fruity Multiband Compressor" => {
+            planar::from_ints::<{ multiband::PARAMS }, _>(state, 1, |v| multiband::Multiband::new(sample_rate, v))
+        }
+        "Fruity Parametric EQ" => {
+            planar::from_ints::<{ parametric_eq1::PARAMS }, _>(state, 0, |v| parametric_eq1::SevenBand::new(sample_rate, v))
+        }
+        // A state of 8 bytes has no version (PyFLP reads both).
+        "Soundgoodizer" => planar::from_ints::<{ soundgoodizer::PARAMS }, _>(state, usize::from(state.len() != 8), |v| {
+            soundgoodizer::Sweetener::new(sample_rate, v)
+        }),
+        // Projects and other programs do not agree on the capitals of some names.
+        _ => {
+            let known = ["Fruity WaveShaper", "Fruity PanOMatic", "Fruity Blood Overdrive", "Fruity Delay 2"];
+            let known = known.into_iter().find(|k| *k != name && k.eq_ignore_ascii_case(name))?;
+            from_slot(known, state, sample_rate)
+        }
     }
 }
 

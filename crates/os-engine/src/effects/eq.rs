@@ -11,7 +11,7 @@
 
 pub mod design;
 mod equalizer;
-mod fft;
+pub(crate) mod fft;
 pub(crate) mod hq;
 pub mod lin;
 mod matched;

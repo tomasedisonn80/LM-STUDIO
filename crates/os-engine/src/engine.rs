@@ -6854,6 +6854,12 @@ fn run_slot(
                     }
                 }
             }
+            if let Some((dest, signal)) = e.extra_track()
+                && routes.iter().any(|r| r.dest == dest)
+            {
+                loud_extra |= smart && !auto_bypass::silent(signal);
+                out.put(multicore::Dest::Track(dest)).extend_from_slice(signal);
+            }
             e.latency() as u32
         }
         Fx::Hosted(h) => {
