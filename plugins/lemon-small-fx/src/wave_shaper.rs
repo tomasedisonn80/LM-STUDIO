@@ -108,7 +108,7 @@ fn parse(k: usize, s: &str) -> Option<i32> {
 /// How near the pointer has to be to a point, in shares of the graph.
 const NEAR: f32 = 0.035;
 /// Marks a stroke that bends the segment ending on the point of the rest of the number.
-const BEND: usize = 1 << 32;
+const BEND: usize = 1 << 24;
 
 /// The points' places from the left.
 fn places(points: &[Point]) -> Vec<f32> {
