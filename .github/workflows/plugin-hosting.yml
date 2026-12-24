@@ -1,0 +1,59 @@
+# The plugin bridge and the Audio Unit host on real Windows and Mac machines, by themselves: a change to them shows its
+# result in minutes, while ci.yml builds everything. The Mac here is an Intel one, from a pool that is free when the
+# Apple silicon one is not; ci.yml covers Apple silicon.
+name: Plugin hosting
+
+on:
+  push:
+    branches: [codex-dex]
+    paths:
+      - crates/os-au/**
+      - crates/os-bridge/**
+      - crates/os-host/**
+      - crates/lemonstudio-bridge/**
+      - .github/workflows/plugin-hosting.yml
+  workflow_dispatch:
+
+concurrency:
+  group: plugin-hosting-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS (Intel)
+            os: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test the bridge
+        run: cargo test --locked -p os-bridge
+
+      - name: Test the Audio Unit host
+        run: cargo test --locked -p os-au
+
+      - name: Test the bridge with a 32-bit plugin
+        if: runner.os == 'Windows'
+        run: |
+          rustup target add i686-pc-windows-msvc
+          cargo build --locked -p lemonstudio-bridge --target i686-pc-windows-msvc
+          cargo build --locked -p lemon-soft-clipper --lib --target i686-pc-windows-msvc
+          cargo test --locked -p lemonstudio-bridge --test foreign -- --nocapture
+        env:
+          OS_BRIDGE_PROGRAM: ${{ github.workspace }}\target\i686-pc-windows-msvc\debug\lemonstudio-bridge.exe
+          OS_BRIDGE_PLUGIN: ${{ github.workspace }}\target\i686-pc-windows-msvc\debug\lemon_soft_clipper.dll
