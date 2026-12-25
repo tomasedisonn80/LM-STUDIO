@@ -1774,6 +1774,9 @@ pub struct App {
     ghost_right: Option<(usize, std::time::Instant)>,
     /// The right Shift key is held (the playlist's quick slice, ui/playlist.md §3).
     pub rshift: bool,
+    /// The right Alt key and the V key are held (the playlist's quick mute and quantize, and its Make unique drag).
+    pub ralt: bool,
+    pub v_held: bool,
     /// The key now passed to [`App::key`] is an auto-repeat of a held key (spec: ui/piano-keys.md §4 rule 1).
     pub repeat: bool,
     /// The physical key behind the key now passed to [`App::key`], when known: shortcuts named by a digit key (Shift+4,
@@ -2073,6 +2076,8 @@ impl App {
             right_down: false,
             ghost_right: None,
             rshift: false,
+            ralt: false,
+            v_held: false,
             repeat: false,
             code: None,
             fast_forward: false,
@@ -8521,6 +8526,12 @@ impl App {
             // Select: same as the left button; Zoom: toggle zoomed out / last zoom; the other
             // tools delete while the right button is held (spec: ui/piano-roll.md §9). In any tool, Ctrl zooms to a box and
             // Alt plays what is under the mouse, as the Playback tool does (§8).
+            // The right Alt key quantizes the selected notes (FL's manual, "Shortcuts").
+            if self.ralt {
+                let cmd = crate::piano_tools::NCmd::Quantize { strength: 100, starts_only: false };
+                self.state.message = crate::piano_tools::run(self, cmd);
+                return self.damage_piano();
+            }
             if self.ctrl {
                 self.drag = Some(Drag::ZoomBox { x0: x, y0: y });
                 return;
@@ -10381,6 +10392,11 @@ impl App {
     /// the octave keys while the switch is on, or the release of a held note); the caller then
     /// skips the normal shortcut handling. Spec: ui/typing-keyboard.md.
     pub fn typing_key(&mut self, code: KeyCode, pressed: bool, ctrl: bool, alt: bool) -> bool {
+        match code {
+            KeyCode::AltRight => self.ralt = pressed,
+            KeyCode::KeyV => self.v_held = pressed,
+            _ => {}
+        }
         // A playlist text box (track / marker name, point value) takes the letters.
         if pressed && (self.modal_open() || self.state.playlist.edit.is_some() || self.state.plugdb.finding || self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm || self.browser_takes_typing() || self.state.perf.finding || crate::plugin_palette::has_keys(&self.state)) {
             return false;
@@ -10472,6 +10488,7 @@ impl App {
     /// Release every held typing-keyboard note and the piano-roll key held with the mouse (focus lost, switch off,
     /// rows renumbered): no hanging notes.
     pub fn typing_release_all(&mut self) {
+        (self.ralt, self.v_held) = (false, false);
         self.step_chord.clear();
         self.release_piano_mouse_note();
         self.scrub_release();

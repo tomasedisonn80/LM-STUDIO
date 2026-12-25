@@ -3126,6 +3126,11 @@ pub enum PlDrag {
     ResizeL { x0: f32, orig: Vec<(usize, Clip)> },
     ResizeR { x0: f32, orig: Vec<(usize, Clip)> },
     Slip { x0: f32, i: usize, orig: Clip },
+    /// A ripple edit: the start (`end` false) or the end moves with the content next to it, the other end stays and
+    /// shows more or less.
+    Ripple { x0: f32, orig: Vec<(usize, Clip)>, end: bool },
+    /// Right Shift on the end of the last selected clip: the selected clips move apart or together.
+    Spread { x0: f32, orig: Vec<(usize, Clip)> },
     Erase,
     Mute { on: bool },
     Paint { track: u16, start: u32, len: u32 },
@@ -3378,6 +3383,30 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         return app.invalidate();
     }
 
+    // The right Alt key on a clip, in any tool: the left button deletes the automation point there, else mutes the clip
+    // or the selection it is in; the right one quantizes them (FL's manual, "Shortcuts").
+    if app.ralt && !app.rshift && let Some(i) = hit {
+        if !right
+            && let c = clips(&s.session)[i]
+            && let ClipSource::Channel(ch) = c.source
+            && s.session.project.automation(ch).is_some()
+            && let Some(point) = point_near(&s.session, &g, i, x, y)
+        {
+            run(app, Cmd::PointDelete(ch, point));
+            return app.invalidate();
+        }
+        let on = !clips(&s.session)[i].muted;
+        let kept = s.playlist.sel.clone();
+        s.playlist.sel = gesture_clips(s, i);
+        if right {
+            s.message = Some(quantize_starts(s));
+        } else {
+            run(app, Cmd::Mute(on));
+        }
+        app.state.playlist.sel = kept;
+        return app.invalidate();
+    }
+
     // Audio clip handles: Alt+click resets one, a right click opens its menu (spec: ui/playlist-fades-gain.md §1, §2).
     if let Some((ci, h)) = hit.and_then(|ci| handle_at(s, &g, ci, x, y).map(|h| (ci, h))) {
         if right {
@@ -3620,8 +3649,13 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         }
         PlTool::Slip => {
             let Some(i) = hit else { return };
-            arr_begin(s, ARRANGER_EDIT);
             let orig = clips(&s.session)[i];
+            match edge(g.clip_rect(&orig), x) {
+                -1 if !s.session.settings.check(&RESIZE_FROM_LEFT) => {}
+                0 => {}
+                e => return start_ripple(app, i, e > 0),
+            }
+            arr_begin(s, ARRANGER_EDIT);
             app.drag = Some(Drag::Pl(PlDrag::Slip { x0: x, i, orig }));
         }
         PlTool::Slice => {
@@ -3655,6 +3689,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             app.drag = Some(Drag::Pl(PlDrag::Marquee { x0: x, y0: y, base, toggle }));
         }
         PlTool::Draw | PlTool::Paint => match hit {
+            // Right-Shift on the end of the last of several selected clips: they move apart or together.
+            Some(i) if app.rshift && spreads(s, &g, i, x) => {
+                arr_begin(s, ARRANGER_EDIT);
+                let orig = s.playlist.sel.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
+                app.drag = Some(Drag::Pl(PlDrag::Spread { x0: x, orig }));
+            }
             // Right-Shift+drag with Draw / Paint: a quick slice line, as the Slice tool (§3).
             _ if app.rshift => {
                 app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y, trim: false }));
@@ -3678,6 +3718,14 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 } else {
                     app.drag = Some(Drag::Pl(PlDrag::Move { x0: x, y0: y, orig: vec![(i, c)], fresh: true }));
                 }
+            }
+            // The left Shift key on an end: a ripple edit (FL's manual, "Shortcuts").
+            Some(i) if app.shift && !s.playlist.stretch && match edge(g.clip_rect(&clips(&s.session)[i]), x) {
+                -1 => s.session.settings.check(&RESIZE_FROM_LEFT),
+                e => e > 0,
+            } => {
+                let end = edge(g.clip_rect(&clips(&s.session)[i]), x) > 0;
+                return start_ripple(app, i, end);
             }
             Some(i) => {
                 // Stretch mode: a resize also changes the clip's channel (its stretch), which the whole playlist's
@@ -3710,6 +3758,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     -1 if !s.session.settings.check(&RESIZE_FROM_LEFT) => 0,
                     e => e,
                 };
+                let mut unique = false;
                 if app.shift && e == 0 {
                     // Shift+drag copies: the copies move, the originals stay.
                     let arr = arr_mut(&mut s.session);
@@ -3722,6 +3771,21 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     group = (first..arr.clips.len()).collect();
                     regroup_copies(&mut s.session, first);
                     s.session.dirty = true;
+                    // With V too, what is copied gets a source of its own.
+                    unique = app.v_held;
+                }
+                if unique {
+                    // The copies are one step, their sources the next; the drag is a third.
+                    arr_commit(s, Vec::new());
+                    if let Err(error) = make_unique(s, &group) {
+                        s.message = Some(error);
+                    }
+                    let audio: Vec<usize> = group.iter().copied()
+                        .filter(|&j| clips(&s.session).get(j).is_some_and(|c| audio_clip_row(&s.session, c).is_some())).collect();
+                    for j in audio {
+                        make_unique_audio(s, j);
+                    }
+                    arr_begin(s, ARRANGER_EDIT);
                 }
                 let orig: Vec<(usize, Clip)> = group.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
                 s.playlist.stretch_base = if s.playlist.stretch && e != 0 {
@@ -3755,6 +3819,30 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         },
     }
     app.invalidate();
+}
+
+/// A ripple edit of clip `i` (and the selection or group it is in) from its start or its `end`.
+fn start_ripple(app: &mut App, i: usize, end: bool) {
+    let s = &mut app.state;
+    arr_begin(s, ARRANGER_EDIT);
+    let mut idx = gesture_clips(s, i);
+    // The clicked clip first: it is the one that snaps.
+    idx.retain(|&j| j != i);
+    idx.insert(0, i);
+    let orig = idx.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
+    app.drag = Some(Drag::Pl(PlDrag::Ripple { x0: app.mouse.0, orig, end }));
+    app.invalidate();
+}
+
+/// Whether x is on the end of clip `i`, the last of several selected.
+fn spreads(s: &State, g: &PGeom, i: usize, x: f32) -> bool {
+    let all = clips(&s.session);
+    let ends = || s.playlist.sel.iter().filter_map(|&j| all.get(j));
+    s.playlist.sel.len() > 1
+        && s.playlist.sel.contains(&i)
+        && edge(g.clip_rect(&all[i]), x) == 1
+        && ends().map(Clip::end).max() == Some(all[i].end())
+        && ends().any(|c| c.position != all[i].position)
 }
 
 /// Round a tick to the nearest snap line (Slice tool).
@@ -3854,6 +3942,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             | PlDrag::ResizeL { .. }
             | PlDrag::ResizeR { .. }
             | PlDrag::Slip { .. }
+            | PlDrag::Ripple { .. }
+            | PlDrag::Spread { .. }
             | PlDrag::Marquee { .. }
             | PlDrag::ZoomBox { .. }
             | PlDrag::TimeSel { .. }
@@ -3868,7 +3958,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     let handle = matches!(d, PlDrag::Fade { .. } | PlDrag::FadeTension { .. } | PlDrag::Gain { .. } | PlDrag::Crossfade { .. });
     let moved: Option<Vec<usize>> = match &d {
         _ if stretching => None,
-        PlDrag::Move { orig, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } => Some(orig.iter().map(|&(i, _)| i).collect()),
+        PlDrag::Move { orig, .. } | PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. }
+        | PlDrag::Ripple { orig, .. } | PlDrag::Spread { orig, .. } => Some(orig.iter().map(|&(i, _)| i).collect()),
         PlDrag::Slip { i, .. } => Some(vec![*i]),
         PlDrag::Fade { clip, .. } | PlDrag::FadeTension { clip, .. } | PlDrag::Gain { clip, .. } => Some(vec![*clip]),
         PlDrag::Crossfade { a, b, .. } => Some(vec![*a, *b]),
@@ -3939,6 +4030,32 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                     resize_left(&mut s.session, i, &o, dt);
                 }
             }
+        }
+        PlDrag::Ripple { x0, orig, end } => {
+            let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
+            let at = |c: &Clip| if end { c.end() } else { c.position };
+            let dt = orig.first().map_or(0, |(_, c)| snap_edge(s, &g, at(c), (x - x0) / g.ppt, alt, &skip));
+            for &(i, o) in &orig {
+                ripple(&mut s.session, i, &o, dt, end);
+            }
+        }
+        PlDrag::Spread { x0, orig } => {
+            let first = orig.iter().map(|(_, c)| c.position).min().unwrap_or(0);
+            let last = orig.iter().map(|(_, c)| c.end()).max().unwrap_or(0);
+            // Without Alt the end follows the snap; with it the distances change by quarters.
+            let span = f64::from(last - first).max(1.0);
+            let dt = if alt { f64::from((x - x0) / g.ppt) } else { snap_delta(s, &g, (x - x0) / g.ppt, false) as f64 };
+            let mut k = ((span + dt) / span).max(0.0);
+            if alt {
+                k = (k * 4.0).round() / 4.0;
+            }
+            let arr = arr_mut(&mut s.session);
+            for &(i, o) in &orig {
+                if let Some(c) = arr.clips.get_mut(i) {
+                    c.position = first + (f64::from(o.position - first) * k).round() as u32;
+                }
+            }
+            s.session.dirty = true;
         }
         PlDrag::Slip { x0, i, orig } => {
             let dt = snap_delta(s, &g, (x - x0) / g.ppt, alt);

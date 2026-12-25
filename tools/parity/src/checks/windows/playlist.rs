@@ -78,6 +78,20 @@ fn drag(d: &mut Desk, button: Button, held: &str, from: (f32, u16), to: (f32, u1
     Ok(())
 }
 
+/// Drags an end of the clip of track 1 there, `inside` pixels from it.
+fn edge_drag(d: &mut Desk, held: &str, end: f32, inside: f32, to: f32) -> Result<(), String> {
+    let (a, b) = (at(d, end, 1)?, at(d, to, 1)?);
+    d.drag(Left, held, (a.0 + inside, a.1), (b.0 + inside, b.1));
+    Ok(())
+}
+
+/// The clip that starts at this beat of track 1: its end, and the beats of its source it shows.
+fn shown_part(d: &Desk, start: u32) -> Result<(u32, u32, u32), String> {
+    let c = d.clips().iter().find(|c| c.position == start * BEAT && c.track == 0).copied().ok_or("no clip starts there")?;
+    let w = c.window.unwrap_or((0.0, f64::from(c.length)));
+    Ok((c.end() / BEAT, w.0 as u32 / BEAT, w.1 as u32 / BEAT))
+}
+
 /// Selects the clips under these points.
 fn select(d: &mut Desk, clips: &[(f32, u16)]) -> Result<(), String> {
     let g = geom(d)?;
@@ -232,6 +246,60 @@ pub fn checks() -> Vec<Check> {
             drag(d, Left, "", (5.5, 1), (4.5, 1))?;
             let c = d.clips().iter().find(|c| c.position == 4 * BEAT).copied().ok_or("the clip is gone")?;
             Ok(same((c.end() / BEAT, c.window.map(|w| w.0)), (6, Some(f64::from(BEAT)))))
+        }),
+        list("ripple-end", PLAYLIST, "Slip on a clip's end moves the end with its content", |d| {
+            with_tool(d, PlTool::Slip)?;
+            edge_drag(d, "", 8.0, -2.0, 6.0)?;
+            Ok(same(shown_part(d, 4)?, (6, 2, 4)))
+        }),
+        list("ripple-start", PLAYLIST, "Slip on a clip's start moves the start with its content", |d| {
+            with_tool(d, PlTool::Slip)?;
+            edge_drag(d, "", 4.0, 2.0, 5.0)?;
+            Ok(same(shown_part(d, 5)?, (8, 0, 3)))
+        }),
+        list("ripple-extend", PLAYLIST, "a cut clip's end pulled out again shows what was cut from its start", |d| {
+            with_tool(d, PlTool::Slip)?;
+            edge_drag(d, "", 8.0, -2.0, 6.0)?;
+            edge_drag(d, "", 6.0, -2.0, 7.0)?;
+            Ok(same(shown_part(d, 4)?, (7, 1, 4)))
+        }),
+        list("ripple-shift", SHORTCUTS, "Shift on a clip's end is a ripple edit in the Draw tool", |d| {
+            edge_drag(d, "Shift", 8.0, -2.0, 6.0)?;
+            Ok(same(shown_part(d, 4)?, (6, 2, 4)))
+        }),
+        list("ripple-alt", PLAYLIST, "Alt turns snapping off while ripple editing", |d| {
+            with_tool(d, PlTool::Slip)?;
+            edge_drag(d, "Alt", 8.0, -2.0, 6.5)?;
+            let c = d.clips().iter().find(|c| c.position == 4 * BEAT).copied().ok_or("the clip is gone")?;
+            Ok(Outcome { pass: c.end().abs_diff(6 * BEAT + BEAT / 2) < BEAT / 8, measured: format!("the end is at tick {} of {BEAT} a beat", c.end()) })
+        }),
+        list("shift-v-drag", PLAYLIST, "Shift+V and a drag copies a clip and makes the copy unique", |d| {
+            let before = d.project().patterns.len();
+            drag(d, Left, "Shift+V", (5.5, 1), (9.5, 1))?;
+            let copy = d.clips().iter().find(|c| c.position == 8 * BEAT).copied().ok_or("no copy")?;
+            Ok(same((d.clips().len(), d.project().patterns.len(), copy.source == ClipSource::Pattern(1)), (4, before + 1, false)))
+        }),
+        list("right-alt-mute", SHORTCUTS, "right Alt with the left button mutes the selection", |d| {
+            select(d, &[(2.0, 1), (5.5, 1)])?;
+            click(d, Left, "RAlt", 2.0, 1)?;
+            Ok(same(muted(d), vec![(0, 4, 1, 0), (4, 8, 1, 0)]))
+        }),
+        list("right-alt-quantize", SHORTCUTS, "right Alt with the right button quantizes the selection", |d| {
+            let i = d.clips().iter().position(|c| c.position == 4 * BEAT).ok_or("no clip")?;
+            d.app.state.session.project.get_mut().arrangements[0].clips[i].position += BEAT / 4;
+            select(d, &[(6.0, 1)])?;
+            click(d, Right, "RAlt", 6.0, 1)?;
+            Ok(same(d.clips()[i].position, 4 * BEAT))
+        }),
+        list("rescale", PLAYLIST, "right Shift on the end of the last selected clip moves the clips apart", |d| {
+            select(d, &[(2.0, 1), (5.5, 1)])?;
+            edge_drag(d, "RShift", 8.0, -2.0, 16.0)?;
+            Ok(same(spans(d), vec![SONG[0], SONG[1], (8, 12, 1, 1)]))
+        }),
+        list("rescale-alt", PLAYLIST, "Alt rescales the placement by quarters", |d| {
+            select(d, &[(2.0, 1), (5.5, 1)])?;
+            edge_drag(d, "RShift+Alt", 8.0, -2.0, 11.6)?;
+            Ok(same(spans(d), vec![SONG[0], SONG[1], (6, 10, 1, 1)]))
         }),
         list("slice", PLAYLIST, "Slice cuts the clips a vertical drag passes over", |d| {
             with_tool(d, PlTool::Slice)?;

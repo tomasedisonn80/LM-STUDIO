@@ -167,6 +167,8 @@ impl Desk {
         let has = |m: &str| held.split('+').any(|h| h == m);
         let app = &mut self.app;
         (app.ctrl, app.alt, app.shift, app.rshift) = (has("Ctrl"), has("Alt"), has("Shift") || has("RShift"), has("RShift"));
+        (app.ralt, app.v_held) = (has("RAlt"), has("V"));
+        app.alt |= app.ralt;
         app.mouse_move(from.0, from.1);
         match button {
             Button::Left => app.mouse_down(),
@@ -181,6 +183,7 @@ impl Desk {
         app.right_down = false;
         app.mouse_up();
         (app.ctrl, app.alt, app.shift, app.rshift) = (false, false, false, false);
+        (app.ralt, app.v_held) = (false, false);
         self.settle();
     }
 

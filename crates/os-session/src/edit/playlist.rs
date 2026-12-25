@@ -944,6 +944,23 @@ pub fn resize_left(s: &mut crate::session::Session, i: usize, orig: &Clip, dt: i
     s.dirty = true;
 }
 
+/// Ripple edit: the end (or with `end` false the start) moves by `dt` with the content at it; the other end keeps its
+/// place and shows more or less of the source, as far as there is any.
+pub fn ripple(s: &mut crate::session::Session, i: usize, orig: &Clip, dt: i64, end: bool) {
+    let dt = if end { dt.max(1 - i64::from(orig.length)) } else { dt.clamp(-i64::from(orig.position), i64::from(orig.length) - 1) };
+    if end {
+        // The content's start moves the other way, as when the start is dragged; there the song's start is no limit.
+        let shift = u32::try_from(dt).unwrap_or(0).saturating_sub(orig.position);
+        let at = Clip { position: orig.position + shift, ..*orig };
+        resize_left(s, i, &at, -dt);
+    } else {
+        resize_right(s, i, orig, (i64::from(orig.length) - dt) as u32);
+    }
+    if let Some(c) = arr_mut(s).clips.get_mut(i) {
+        c.position = if end { orig.position } else { (i64::from(orig.position) + dt) as u32 };
+    }
+}
+
 /// Swap two tracks with their clips.
 pub fn swap_tracks(s: &mut crate::session::Session, a: u16, b: u16) {
     let arr = arr_mut(s);
