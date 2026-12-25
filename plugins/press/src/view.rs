@@ -550,6 +550,7 @@ fn display(ui: &mut Ui, hint: &str) {
         axis_label(ui, (r.right() - 5.0 - w).round(), db_y(db).round() - 11.0, &s);
     }
     if !hint.is_empty() {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let text = if right.is_empty() { left.to_string() } else { format!("{left}  {right}") };
         let w = ui.c.text_width(LABEL, &text).min(r.w - 16.0);

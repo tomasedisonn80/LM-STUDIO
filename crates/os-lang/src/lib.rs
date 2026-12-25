@@ -288,8 +288,36 @@ pub fn made(text: &str) -> Cow<'_, str> {
     let Some(c) = current().0 else { return Cow::Borrowed(text) };
     match c.get(text) {
         Some(found) => Cow::Borrowed(found),
-        None => template_made(text),
+        None => match template_made(text) {
+            Cow::Borrowed(_) => named_value(c, text).map_or(Cow::Borrowed(text), Cow::Owned),
+            done => done,
+        },
     }
+}
+
+/// A setting's hint, `"Reverb level: 40%"` (or with a tab between the two), whose name has an entry: the name translated, and the value too when it is
+/// a word with one (`"Filter mode: Off"`). `None` when the text is no such hint.
+fn named_value(c: &Catalog, text: &str) -> Option<String> {
+    let (name, between, value) = match text.split_once('\t') {
+        Some((name, value)) => (name, "\t", value),
+        None => {
+            let (name, value) = text.split_once(": ")?;
+            let colon = match c.tag() {
+                "fr" => " : ",
+                "zh-CN" => "：",
+                _ => ": ",
+            };
+            (name, colon, value)
+        }
+    };
+    let name = match c.get(name) {
+        Some(found) => Cow::Borrowed(found),
+        None => match template_made(name) {
+            Cow::Borrowed(_) => return None,
+            done => done,
+        },
+    };
+    Some(std::format!("{name}{between}{}", c.get(value).unwrap_or(value)))
 }
 
 /// `made` for text that may be a name on its own (a menu entry): only a template translates it, never a plain label.
@@ -413,6 +441,21 @@ mod tests {
                 assert_eq!(want, got, "{file}: {context:?} {english:?} -> {translated:?} takes other values");
             }
         }
+    }
+
+    /// A plugin setting's hint is put together from its name and value: both are translated.
+    #[test]
+    fn hints_translate_their_name_and_value() {
+        set_for_this_thread(find("de"));
+        assert_eq!(made("Hardness: 40%"), "Härte: 40%");
+        assert_eq!(made("Envelope smooth: Linear"), "Hüllkurvenglättung: Linear");
+        assert_eq!(made("Timbre seed 3: 12"), "Timbre-Seed 3: 12");
+        assert_eq!(made("Envelope smooth\t40%"), "Hüllkurvenglättung\t40%");
+        assert_eq!(made("Envelope wobbling"), "Envelope wobbling");
+        assert_eq!(made("My own song: part 2"), "My own song: part 2");
+        set_for_this_thread(find("fr"));
+        assert_eq!(made("Hardness: 40%"), "Dureté : 40%");
+        set_for_this_thread(None);
     }
 
     #[test]

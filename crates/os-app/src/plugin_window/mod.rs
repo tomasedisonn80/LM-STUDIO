@@ -779,6 +779,8 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
         let hf = Font::new(12);
         let hy = (19.0 - c.ascent(hf)).round();
         // A tab splits the hint: the part after it sits right-aligned before the Presets box (spec: plugins/host-link.md).
+        let hint = os_lang::made(hint);
+        let hint = &*hint;
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let end = p.x - 8.0;
         let rw = if right.is_empty() { 0.0 } else { c.text_width(hf, right).min((end - hx).max(0.0)) };
@@ -789,7 +791,7 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     }
     // Presets box: the loaded preset's name, or "Presets" (spec: plugins/presets.md).
     c.fill_rrect(p, if lemon { 6.0 } else { 3.0 }, c_presets());
-    c.text_clip(f, p.x + 9.0, ty, p.w - 9.0 - 31.0, c_text(), st.preset.as_deref().unwrap_or("Presets"));
+    c.text_clip(f, p.x + 9.0, ty, p.w - 9.0 - 31.0, c_text(), st.preset.as_deref().unwrap_or(os_lang::t("Presets")));
     icon_at(c, &tb::CARET_LEFT, p.right() - 22.2, 15.5, 18.9, c_icon());
     icon_at(c, &tb::CARET_RIGHT, p.right() - 7.8, 15.5, 18.9, c_icon());
     let mw = max_w(st);

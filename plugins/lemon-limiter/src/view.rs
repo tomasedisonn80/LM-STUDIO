@@ -179,6 +179,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &
     view_strip(&mut ui);
     display(&mut ui, look);
     if !hint.is_empty() {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
         ui.c.text_clip(SMALL, DISPLAY.x + 8.0, DISPLAY.y + 5.0, DISPLAY.w - 210.0, plug::DIM, &s);

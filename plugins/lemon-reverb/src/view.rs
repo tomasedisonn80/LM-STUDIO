@@ -243,6 +243,7 @@ fn picture(ui: &mut Ui, look: &Look, hint: &str) {
     let px = room::render(&look.room, look.angle, side);
     ui.c.image(PICTURE, side, side, &px);
     if !hint.is_empty() {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
         let tw = ui.c.text_width(SMALL, &s).min(PICTURE.w - 12.0);

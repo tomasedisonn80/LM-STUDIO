@@ -342,7 +342,7 @@ fn lamp_in(ui: &mut Ui, t: Target, on: bool, cx: f32, cy: f32, label: &str, unde
         ui.label(SMALL, cx, cy + 11.0, ink, label);
     } else {
         let lh = ui.c.line_height(SMALL);
-        ui.c.text(SMALL, cx + 10.0, (cy - lh / 2.0).round(), ink, label);
+        ui.c.text(SMALL, cx + 10.0, (cy - lh / 2.0).round(), ink, os_ui::lang::t(label));
     }
     ui.hit(hr, t);
 }
@@ -618,12 +618,13 @@ fn patch_text(ui: &mut Ui, hint: &str) {
     if hint.is_empty() {
         let text = plain_text(&ui.m.st.name);
         let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-        let name = lines.next().unwrap_or("(no name)");
+        let name = lines.next().unwrap_or(os_ui::lang::t("(no name)"));
         ui.c.text_clip(LABEL, x, PATCH_TEXT.y + 4.0, w, TEXT, name);
         if let Some(more) = lines.next() {
             ui.c.text_clip(SMALL, x, PATCH_TEXT.y + 5.0 + lh, w, DIM, more);
         }
     } else {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         ui.c.text_clip(LABEL, x, PATCH_TEXT.y + 4.0, w, ACCENT, left);
         if !right.is_empty() {

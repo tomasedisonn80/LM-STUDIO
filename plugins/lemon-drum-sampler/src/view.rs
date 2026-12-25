@@ -298,6 +298,7 @@ fn header(ui: &mut Ui, hint: &str) {
         ui.hit(r, t);
     }
     if !hint.is_empty() {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
         let s = elide(ui.c, SMALL, &s, HINT.w);

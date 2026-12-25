@@ -893,6 +893,7 @@ fn description(ui: &mut Ui, hint: &str) {
             ui.c.text_clip(LABEL, x, DESC.y + 5.0 + k as f32 * (lh + 1.0), w, if k == 0 { TEXT } else { DIM }, &line);
         }
     } else {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         ui.c.text_clip(LABEL, x, DESC.y + 5.0, w, ACCENT, left);
         if !right.is_empty() {

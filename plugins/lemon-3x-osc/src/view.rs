@@ -228,6 +228,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
         tab_strip(&mut ui);
         if !hint.is_empty() {
             let lh = ui.c.line_height(LABEL);
+            let hint = &*os_ui::lang::made(hint);
             let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
             // Right of the tabs, up to the right-aligned part when there is one.
             let x = 17.0 + 43.0 * f32::from(PAGES);
@@ -810,7 +811,7 @@ fn sample_page(ui: &mut Ui) {
     match &s.wave {
         Some(w) => wave_graph(ui.c, g, cy, w, brand::MAIN),
         None => {
-            let text = if s.path.is_empty() { "No sample: click to load one".to_string() } else { format!("{} could not be read", file_name(&s.path)) };
+            let text = if s.path.is_empty() { os_ui::lang::owned("No sample: click to load one") } else { os_ui::lang::tr!("{} could not be read", file_name(&s.path)) };
             ui.c.text_center(LABEL, Rect::new(g.x, g.y, g.w, g.h * 0.5), plug::DIM, &text);
         }
     }
@@ -819,7 +820,7 @@ fn sample_page(ui: &mut Ui) {
     let fy = y(427.0);
     icon(ui.c, &tb::FOLDER_OPEN, 30.0, fy, 18.0, if st.hover { brand::MAIN } else { plug::DIM });
     let lh = ui.c.line_height(LABEL);
-    let (name, col) = if s.path.is_empty() { ("Load a sample...", plug::DIM) } else { (file_name(&s.path), brand::TEXT) };
+    let (name, col) = if s.path.is_empty() { (os_ui::lang::t("Load a sample..."), plug::DIM) } else { (file_name(&s.path), brand::TEXT) };
     ui.c.text_clip(LABEL, 46.0, (fy - lh / 2.0).round(), 380.0, col, name);
     if let Some(w) = &s.wave {
         ui.c.text_right(LABEL, 549.0, (fy - lh / 2.0).round(), plug::DIM, &os_ui::lang::tr!("{} points", w.points().len()));

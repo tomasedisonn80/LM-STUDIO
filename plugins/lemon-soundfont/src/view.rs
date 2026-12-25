@@ -356,6 +356,7 @@ fn strip(ui: &mut Ui, look: &Look, hint: &str) {
     if hint.is_empty() {
         lemon::wordmark(ui.c, LOGO.right(), LOGO.y + 2.0, false, "SOUNDFONT", Font::condensed(18, 0).bold(), Font::new(8).bold());
     } else {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
         let s = elide(ui.c, SMALL, &s, HINT.w);

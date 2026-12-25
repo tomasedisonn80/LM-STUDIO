@@ -13983,3 +13983,8097 @@ msgstr "逐词朗读"
 
 msgid "Words a minute"
 msgstr "每分钟词数"
+
+msgid "Remove reverb from sample..."
+msgstr "去除采样混响..."
+
+msgid "Remove noise from sample..."
+msgstr "去除采样噪声..."
+
+msgid "This copy of Lemon Studio is not running from its AppImage."
+msgstr "此 Lemon Studio 副本并非从其 AppImage 运行。"
+
+msgid "There is no home folder."
+msgstr "没有主文件夹。"
+
+msgid "Applications menu"
+msgstr "应用程序菜单"
+
+msgid "Applications folder"
+msgstr "应用程序文件夹"
+
+msgid "Add to the menu"
+msgstr "添加到菜单"
+
+msgid "Not now"
+msgstr "暂不"
+
+msgid "{} is in your applications menu, and its file is now {}"
+msgstr "{} 已在应用程序菜单中，其文件现为 {}"
+
+msgid "Move and reopen"
+msgstr "移动并重新打开"
+
+msgid "Play / stop"
+msgstr "播放 / 停止"
+
+msgid "Switch pattern / song mode"
+msgstr "切换样式 / 歌曲模式"
+
+msgid "Wait for input to start playing"
+msgstr "等待输入后开始播放"
+
+msgid "Count-in before recording"
+msgstr "录音前预备拍"
+
+msgid "Blend notes while recording"
+msgstr "录音时叠加音符"
+
+msgid "Step editing"
+msgstr "步进编辑"
+
+msgid "Multilink to controllers"
+msgstr "多重链接到控制器"
+
+msgid "Enable groups"
+msgstr "启用组"
+
+msgid "Step back in history"
+msgstr "历史记录后退一步"
+
+msgid "Recent project {}"
+msgstr "最近工程 {}"
+
+msgid "Rename and colour pattern..."
+msgstr "重命名并着色样式..."
+
+msgid "Open pattern in project browser"
+msgstr "在工程浏览器中打开样式"
+
+msgid "Move pattern up"
+msgstr "上移样式"
+
+msgid "Move pattern down"
+msgstr "下移样式"
+
+msgid "Hide toolbars"
+msgstr "隐藏工具栏"
+
+msgid "Realign windows"
+msgstr "重新排列窗口"
+
+msgid "Select previous channel"
+msgstr "选择上一通道"
+
+msgid "Select next channel"
+msgstr "选择下一通道"
+
+msgid "Shift steps left"
+msgstr "步进左移"
+
+msgid "Shift steps right"
+msgstr "步进右移"
+
+msgid "Previous channel group"
+msgstr "上一通道组"
+
+msgid "Next channel group"
+msgstr "下一通道组"
+
+msgid "Color selected with a gradient"
+msgstr "用渐变为所选着色"
+
+msgid "Color selected at random"
+msgstr "为所选随机着色"
+
+msgid "Zip selected"
+msgstr "折叠所选"
+
+msgid "Unzip all"
+msgstr "全部展开"
+
+msgid "Show in mixer"
+msgstr "在混音台中显示"
+
+msgid "Route selected to free mixer tracks"
+msgstr "将所选路由到空闲混音轨道"
+
+msgid "Restretch to project tempo"
+msgstr "重新拉伸到工程速度"
+
+msgid "Graph editor"
+msgstr "图形编辑器"
+
+msgid "Mute channel {}"
+msgstr "静音通道 {}"
+
+msgid "Solo channel {}"
+msgstr "独奏通道 {}"
+
+msgid "Draw tool"
+msgstr "绘制工具"
+
+msgid "Paint tool"
+msgstr "画笔工具"
+
+msgid "Delete tool"
+msgstr "删除工具"
+
+msgid "Mute tool"
+msgstr "静音工具"
+
+msgid "Slice tool"
+msgstr "切割工具"
+
+msgid "Slip tool"
+msgstr "滑移工具"
+
+msgid "Select tool"
+msgstr "选择工具"
+
+msgid "Zoom tool"
+msgstr "缩放工具"
+
+msgid "Playback tool"
+msgstr "播放工具"
+
+msgid "Slide notes"
+msgstr "滑音音符"
+
+msgid "Portamento notes"
+msgstr "连滑音符"
+
+msgid "Delete notes"
+msgstr "删除音符"
+
+msgid "Invert selection"
+msgstr "反选"
+
+msgid "Select one at random"
+msgstr "随机选择一个"
+
+msgid "Select half at random"
+msgstr "随机选择一半"
+
+msgid "Select off-beat notes"
+msgstr "选择反拍音符"
+
+msgid "Select time around selection"
+msgstr "选择所选周围的时间"
+
+msgid "Quantize start times"
+msgstr "量化起始时间"
+
+msgid "Resize from the left"
+msgstr "从左侧调整长度"
+
+msgid "No chord stamp"
+msgstr "无和弦印章"
+
+msgid "Ghost notes"
+msgstr "幽灵音符"
+
+msgid "Add time signature"
+msgstr "添加拍号"
+
+msgid "Next event lane"
+msgstr "下一事件通道"
+
+msgid "Next channel"
+msgstr "下一通道"
+
+msgid "Next channel with notes"
+msgstr "下一个有音符的通道"
+
+msgid "Previous channel"
+msgstr "上一通道"
+
+msgid "Previous channel with notes"
+msgstr "上一个有音符的通道"
+
+msgid "Snap on / off"
+msgstr "吸附开 / 关"
+
+msgid "Move notes left"
+msgstr "左移音符"
+
+msgid "Move notes right"
+msgstr "右移音符"
+
+msgid "Nudge notes left"
+msgstr "向左微移音符"
+
+msgid "Nudge notes right"
+msgstr "向右微移音符"
+
+msgid "Transpose up"
+msgstr "向上移调"
+
+msgid "Transpose down"
+msgstr "向下移调"
+
+msgid "Transpose up an octave"
+msgstr "升高一个八度"
+
+msgid "Transpose down an octave"
+msgstr "降低一个八度"
+
+msgid "Shift selected time left"
+msgstr "所选时间左移"
+
+msgid "Shift selected time right"
+msgstr "所选时间右移"
+
+msgid "Delete clips"
+msgstr "删除剪辑"
+
+msgid "Clone tracks"
+msgstr "克隆轨道"
+
+msgid "Merge clips, all tracks"
+msgstr "合并剪辑，所有轨道"
+
+msgid "Merge automation"
+msgstr "合并自动化"
+
+msgid "Group clips"
+msgstr "编组剪辑"
+
+msgid "Ungroup clips"
+msgstr "取消剪辑编组"
+
+msgid "Mute clips"
+msgstr "静音剪辑"
+
+msgid "Unmute clips"
+msgstr "取消剪辑静音"
+
+msgid "Play from the start"
+msgstr "从头播放"
+
+msgid "Performance mode"
+msgstr "演奏模式"
+
+msgid "Place loop"
+msgstr "放置循环"
+
+msgid "Stretch mode"
+msgstr "拉伸模式"
+
+msgid "Lower pitch"
+msgstr "降低音高"
+
+msgid "Raise pitch"
+msgstr "升高音高"
+
+msgid "Lower pitch by a cent"
+msgstr "音高降低一音分"
+
+msgid "Raise pitch by a cent"
+msgstr "音高升高一音分"
+
+msgid "Zoom to selection"
+msgstr "缩放到所选"
+
+msgid "Zoom to everything"
+msgstr "缩放到全部"
+
+msgid "Move clips left"
+msgstr "左移剪辑"
+
+msgid "Move clips right"
+msgstr "右移剪辑"
+
+msgid "Move clips up"
+msgstr "上移剪辑"
+
+msgid "Move clips down"
+msgstr "下移剪辑"
+
+msgid "Select track above"
+msgstr "选择上方轨道"
+
+msgid "Select track below"
+msgstr "选择下方轨道"
+
+msgid "Select previous track"
+msgstr "选择上一轨道"
+
+msgid "Select next track"
+msgstr "选择下一轨道"
+
+msgid "Move track left"
+msgstr "左移轨道"
+
+msgid "Move track right"
+msgstr "右移轨道"
+
+msgid "Delete track"
+msgstr "删除轨道"
+
+msgid "Alternative solo"
+msgstr "备用独奏"
+
+msgid "Select channels of this track"
+msgstr "选择此轨道的通道"
+
+msgid "Select source tracks"
+msgstr "选择来源轨道"
+
+msgid "Route selected channels here"
+msgstr "将所选通道路由到此处"
+
+msgid "Route selected channels from here on"
+msgstr "从此处起路由所选通道"
+
+msgid "Show waveforms"
+msgstr "显示波形"
+
+msgid "Render armed tracks"
+msgstr "渲染已准备的轨道"
+
+msgid "Render selected tracks"
+msgstr "渲染所选轨道"
+
+msgid "Delete events"
+msgstr "删除事件"
+
+msgid "Insert current value"
+msgstr "插入当前值"
+
+msgid "Auto saved"
+msgstr "自动保存"
+
+msgid "Shortcuts"
+msgstr "快捷键"
+
+msgid "Edit keyboard shortcuts"
+msgstr "编辑键盘快捷键"
+
+msgid "Resolve the conflict first: {}"
+msgstr "请先解决冲突：{}"
+
+msgid "{} is also used by {}"
+msgstr "{} 也被 {} 使用"
+
+msgid "Could not read the preset {}"
+msgstr "无法读取预设 {}"
+
+msgid "Discard changed shortcut"
+msgstr "放弃更改的快捷键"
+
+msgid "Restore default shortcut"
+msgstr "恢复默认快捷键"
+
+msgid "Accept either Shift key"
+msgstr "接受任一 Shift 键"
+
+msgid "Accept only left Shift key"
+msgstr "仅接受左 Shift 键"
+
+msgid "Accept only right Shift key"
+msgstr "仅接受右 Shift 键"
+
+msgid "Factory presets"
+msgstr "出厂预设"
+
+msgid "Reset all changes"
+msgstr "重置所有更改"
+
+msgid "Import..."
+msgstr "导入..."
+
+msgid "Deleted the preset {}"
+msgstr "已删除预设 {}"
+
+msgid "Could not delete the preset: {}"
+msgstr "无法删除预设：{}"
+
+msgid "Import shortcuts"
+msgstr "导入快捷键"
+
+msgid "Export shortcuts"
+msgstr "导出快捷键"
+
+msgid "Could not import the shortcuts: {}"
+msgstr "无法导入快捷键：{}"
+
+msgid "Exported to {}"
+msgstr "已导出到 {}"
+
+msgid "{} cannot be a shortcut"
+msgstr "{} 不能用作快捷键"
+
+msgid "Type a name for the preset"
+msgstr "请输入预设名称"
+
+msgid "The name has characters a file name cannot have"
+msgstr "名称包含文件名不允许的字符"
+
+msgid "The name {} is reserved"
+msgstr "名称 {} 已被保留"
+
+msgid "There is a preset named {} already"
+msgstr "已存在名为 {} 的预设"
+
+msgid "There is no such channel"
+msgstr "没有此通道"
+
+msgid "The channel is not a Loop Starter loop"
+msgstr "该通道不是 Loop Starter 循环"
+
+msgid "There is no other loop of this length in its folder"
+msgstr "其文件夹中没有其他相同长度的循环"
+
+msgid "Reroll loop"
+msgstr "随机更换循环"
+
+msgid "Plugins for other DAWs"
+msgstr "用于其他 DAW 的插件"
+
+msgid "Install Lemon Studio's plugins for your other DAWs too, as VST3 and CLAP? Lemon Studio has them built in and doesn't need this."
+msgstr "是否也为其他 DAW 安装 Lemon Studio 的插件（VST3 和 CLAP）？Lemon Studio 已内置，无需安装。"
+
+msgid "Install"
+msgstr "安装"
+
+msgid "Downloading the plugins for other DAWs"
+msgstr "正在下载用于其他 DAW 的插件"
+
+msgid "The plugins for other DAWs are installed: scan for plugins in your DAW"
+msgstr "用于其他 DAW 的插件已安装：请在您的 DAW 中扫描插件"
+
+msgid "The score log has no notes from that time"
+msgstr "乐谱记录中没有该时段的音符"
+
+msgid "This system has no plugin folders."
+msgstr "此系统没有插件文件夹。"
+
+msgid "Lemon Studio was updated to {}.{}"
+msgstr "Lemon Studio 已更新到 {}。{}"
+
+msgid "<All>"
+msgstr "<全部>"
+
+msgid "Search for shortcuts: an action's name or a key"
+msgstr "搜索快捷键：操作名称或按键"
+
+msgid "Search for shortcuts"
+msgstr "搜索快捷键"
+
+msgid "List only the actions with conflicting shortcuts"
+msgstr "仅列出快捷键冲突的操作"
+
+msgid "Show only conflicts"
+msgstr "仅显示冲突"
+
+msgid "Shift key options"
+msgstr "Shift 键选项"
+
+msgid "Right-click for more"
+msgstr "右键查看更多"
+
+msgid "Click the selected action's shortcut, then press the new keys. Backspace clears it"
+msgstr "点击所选操作的快捷键，然后按下新按键。Backspace 清除"
+
+msgid "Press the new keys"
+msgstr "请按下新按键"
+
+msgid "No conflicts"
+msgstr "没有冲突"
+
+msgid "No action matches"
+msgstr "没有匹配的操作"
+
+msgid "Rename preset:"
+msgstr "重命名预设："
+
+msgid "Save preset as:"
+msgstr "预设另存为："
+
+msgid "Shortcut presets"
+msgstr "快捷键预设"
+
+msgid "Discard the changes since the preset was loaded"
+msgstr "放弃加载预设后的更改"
+
+msgid "Use these shortcuts and close"
+msgstr "使用这些快捷键并关闭"
+
+msgid "Split into"
+msgstr "分离为"
+
+msgid "Vocals, drums, bass and everything else"
+msgstr "人声、鼓、贝斯和其他"
+
+msgid "Guitar and piano as well: takes several times as long as the sample plays"
+msgstr "还包括吉他和钢琴：耗时为采样时长的数倍"
+
+msgid "This effect cannot listen on a MIDI port"
+msgstr "此效果无法监听 MIDI 端口"
+
+msgid "Differentiate left and right Shift keys"
+msgstr "区分左右 Shift 键"
+
+msgid "Ignore Shift key side in conflict detection"
+msgstr "冲突检测时忽略 Shift 键左右"
+
+msgid "Click to open a SoundFont (.sf2), right-click to type a path or clear it"
+msgstr "点击打开 SoundFont (.sf2)，右键输入或清除路径"
+
+msgid "Channel {} instrument"
+msgstr "通道 {} 乐器"
+
+msgid "Channel {} drums"
+msgstr "通道 {} 鼓"
+
+msgid "Port {}"
+msgstr "端口 {}"
+
+msgid "A bar late"
+msgstr "晚一小节"
+
+msgid "A beat late"
+msgstr "晚一拍"
+
+msgid "A concert hall"
+msgstr "音乐厅"
+
+msgid "A cycle needs at least three samples"
+msgstr "一个周期至少需要三个采样点"
+
+msgid "A file with that name already exists"
+msgstr "已存在同名文件"
+
+msgid "A folder, SoundFont, SFZ or audio file"
+msgstr "文件夹、SoundFont、SFZ 或音频文件"
+
+msgid "A loop to slice. Until one is chosen a built-in loop plays"
+msgstr "要切片的循环。选择之前播放内置循环"
+
+msgid "A pitch"
+msgstr "音高 A"
+
+msgid "A plate reverb"
+msgstr "板式混响"
+
+msgid "A random curve"
+msgstr "随机曲线"
+
+msgid "A random pattern"
+msgstr "随机样式"
+
+msgid "A single cycle must contain 3 to 16,384 frames"
+msgstr "单周期必须包含 3 到 16,384 帧"
+
+msgid "A slice cuts the one before"
+msgstr "切片切断前一个"
+
+msgid "A small room"
+msgstr "小房间"
+
+msgid "A/B ratio"
+msgstr "A/B 比率"
+
+msgid "ADSR section"
+msgstr "ADSR 部分"
+
+msgid "About Lemon Delay..."
+msgstr "关于 Lemon Delay..."
+
+msgid "About Tesla"
+msgstr "关于 Tesla"
+
+msgid "Abrasive drive"
+msgstr "粗糙驱动"
+
+msgid "Abrasive filter"
+msgstr "粗糙滤波器"
+
+msgid "Abrasive level"
+msgstr "粗糙电平"
+
+msgid "Abrasive mix"
+msgstr "粗糙混合"
+
+msgid "Abrasive noise"
+msgstr "粗糙噪声"
+
+msgid "Absolute velocity"
+msgstr "绝对力度"
+
+msgid "Accent"
+msgstr "重音"
+
+msgid "Accentuate beat"
+msgstr "强调拍点"
+
+msgid "Acquire noise profile"
+msgstr "采集噪声特征"
+
+msgid "Acquire noise profile from the selection (Alt+U)"
+msgstr "从选区采集噪声特征（Alt+U）"
+
+msgid "Acquire noise threshold"
+msgstr "采集噪声阈值"
+
+msgid "Adaptive filter envelope"
+msgstr "自适应滤波包络"
+
+msgid "Adaptive width"
+msgstr "自适应宽度"
+
+msgid "Add clipping at 0dB"
+msgstr "在 0dB 处添加削波"
+
+msgid "Add envelope point"
+msgstr "添加包络点"
+
+msgid "Add line..."
+msgstr "添加行..."
+
+msgid "Add marker"
+msgstr "添加标记"
+
+msgid "Add marker or region / remove marker or region"
+msgstr "添加标记或区域 / 移除标记或区域"
+
+msgid "Add marker..."
+msgstr "添加标记..."
+
+msgid "Add points at regions"
+msgstr "在区域处添加点"
+
+msgid "Add points at selection"
+msgstr "在选区处添加点"
+
+msgid "Add region"
+msgstr "添加区域"
+
+msgid "Add region..."
+msgstr "添加区域..."
+
+msgid "Add sample layer..."
+msgstr "添加采样层..."
+
+msgid "Add tail (the range grows by the reverb's tail)"
+msgstr "添加尾音（范围随混响尾音延长）"
+
+msgid "Add, remove or spread sample layers"
+msgstr "添加、移除或分布采样层"
+
+msgid "Add: additive drawing"
+msgstr "叠加：累加绘制"
+
+msgid "Affected by the main pitch?"
+msgstr "受主音高影响？"
+
+msgid "All pass"
+msgstr "全通"
+
+msgid "All, same level"
+msgstr "全部，相同电平"
+
+msgid "All-purpose"
+msgstr "通用"
+
+msgid "Alternate fill gaps"
+msgstr "交替填充间隙"
+
+msgid "Alternate pluck"
+msgstr "交替拨弦"
+
+msgid "Alternate resonance / bandwidth"
+msgstr "备用共振 / 带宽"
+
+msgid "Alternate resonance / bandwidth / mode"
+msgstr "备用共振 / 带宽 / 模式"
+
+msgid "Alternative decay"
+msgstr "备用衰减"
+
+msgid "Amount (the blur's length)"
+msgstr "量（模糊长度）"
+
+msgid "Amount of noise reduction"
+msgstr "降噪量"
+
+msgid "Amp attack"
+msgstr "放大器起音"
+
+msgid "Amp decay"
+msgstr "放大器衰减"
+
+msgid "Amp release"
+msgstr "放大器释音"
+
+msgid "Amp sustain"
+msgstr "放大器延音"
+
+msgid "Amp... / center"
+msgstr "放大... / 居中"
+
+msgid "Amplitude"
+msgstr "振幅"
+
+msgid "Analysis"
+msgstr "分析"
+
+msgid "Analyze single-cycle waveform"
+msgstr "分析单周期波形"
+
+msgid "Analyze single-cycle waveform..."
+msgstr "分析单周期波形..."
+
+msgid "Analyzing the selected audio…"
+msgstr "正在分析所选音频…"
+
+msgid "Any"
+msgstr "任意"
+
+msgid "Append recording to existing sample"
+msgstr "将录音追加到现有采样"
+
+msgid "Applied the selected stem"
+msgstr "已应用所选分轨"
+
+msgid "Apply the warp as one Undo step"
+msgstr "将变形作为一个撤销步骤应用"
+
+msgid "Apply tuning as one Undo step"
+msgstr "将调音作为一个撤销步骤应用"
+
+msgid "Architecture"
+msgstr "架构"
+
+msgid "Arpeggiator break"
+msgstr "琶音器中断"
+
+msgid "Arpeggiator mode"
+msgstr "琶音器模式"
+
+msgid "Arpeggiator octaves"
+msgstr "琶音器八度"
+
+msgid "Arpeggiator step"
+msgstr "琶音器步进"
+
+msgid "Arpeggio follows the tempo"
+msgstr "琶音跟随速度"
+
+msgid "Arpeggio mode"
+msgstr "琶音模式"
+
+msgid "Arpeggio range"
+msgstr "琶音范围"
+
+msgid "Arpeggio rate"
+msgstr "琶音速率"
+
+msgid "Arpeggio starts on the step"
+msgstr "琶音从步进开始"
+
+msgid "Arpeggio step"
+msgstr "琶音步进"
+
+msgid "Articulation"
+msgstr "奏法"
+
+msgid "Articulator 1 color"
+msgstr "发音器 1 音色"
+
+msgid "Articulator 1 highest key"
+msgstr "发音器 1 最高键"
+
+msgid "Articulator 1 lowest key"
+msgstr "发音器 1 最低键"
+
+msgid "Articulator 1 mod X LFO"
+msgstr "发音器 1 调制X LFO"
+
+msgid "Articulator 1 mod Y LFO"
+msgstr "发音器 1 调制Y LFO"
+
+msgid "Articulator 1 pan LFO"
+msgstr "发音器 1 声像 LFO"
+
+msgid "Articulator 1 pitch LFO"
+msgstr "发音器 1 音高 LFO"
+
+msgid "Articulator 1 velocity LFO"
+msgstr "发音器 1 力度 LFO"
+
+msgid "Articulator 10 color"
+msgstr "发音器 10 音色"
+
+msgid "Articulator 10 highest key"
+msgstr "发音器 10 最高键"
+
+msgid "Articulator 10 lowest key"
+msgstr "发音器 10 最低键"
+
+msgid "Articulator 10 mod X LFO"
+msgstr "发音器 10 调制X LFO"
+
+msgid "Articulator 10 mod Y LFO"
+msgstr "发音器 10 调制Y LFO"
+
+msgid "Articulator 10 pan LFO"
+msgstr "发音器 10 声像 LFO"
+
+msgid "Articulator 10 pitch LFO"
+msgstr "发音器 10 音高 LFO"
+
+msgid "Articulator 10 velocity LFO"
+msgstr "发音器 10 力度 LFO"
+
+msgid "Articulator 11 color"
+msgstr "发音器 11 音色"
+
+msgid "Articulator 11 highest key"
+msgstr "发音器 11 最高键"
+
+msgid "Articulator 11 lowest key"
+msgstr "发音器 11 最低键"
+
+msgid "Articulator 11 mod X LFO"
+msgstr "发音器 11 调制X LFO"
+
+msgid "Articulator 11 mod Y LFO"
+msgstr "发音器 11 调制Y LFO"
+
+msgid "Articulator 11 pan LFO"
+msgstr "发音器 11 声像 LFO"
+
+msgid "Articulator 11 pitch LFO"
+msgstr "发音器 11 音高 LFO"
+
+msgid "Articulator 11 velocity LFO"
+msgstr "发音器 11 力度 LFO"
+
+msgid "Articulator 12 color"
+msgstr "发音器 12 音色"
+
+msgid "Articulator 12 highest key"
+msgstr "发音器 12 最高键"
+
+msgid "Articulator 12 lowest key"
+msgstr "发音器 12 最低键"
+
+msgid "Articulator 12 mod X LFO"
+msgstr "发音器 12 调制X LFO"
+
+msgid "Articulator 12 mod Y LFO"
+msgstr "发音器 12 调制Y LFO"
+
+msgid "Articulator 12 pan LFO"
+msgstr "发音器 12 声像 LFO"
+
+msgid "Articulator 12 pitch LFO"
+msgstr "发音器 12 音高 LFO"
+
+msgid "Articulator 12 velocity LFO"
+msgstr "发音器 12 力度 LFO"
+
+msgid "Articulator 13 color"
+msgstr "发音器 13 音色"
+
+msgid "Articulator 13 highest key"
+msgstr "发音器 13 最高键"
+
+msgid "Articulator 13 lowest key"
+msgstr "发音器 13 最低键"
+
+msgid "Articulator 13 mod X LFO"
+msgstr "发音器 13 调制X LFO"
+
+msgid "Articulator 13 mod Y LFO"
+msgstr "发音器 13 调制Y LFO"
+
+msgid "Articulator 13 pan LFO"
+msgstr "发音器 13 声像 LFO"
+
+msgid "Articulator 13 pitch LFO"
+msgstr "发音器 13 音高 LFO"
+
+msgid "Articulator 13 velocity LFO"
+msgstr "发音器 13 力度 LFO"
+
+msgid "Articulator 14 color"
+msgstr "发音器 14 音色"
+
+msgid "Articulator 14 highest key"
+msgstr "发音器 14 最高键"
+
+msgid "Articulator 14 lowest key"
+msgstr "发音器 14 最低键"
+
+msgid "Articulator 14 mod X LFO"
+msgstr "发音器 14 调制X LFO"
+
+msgid "Articulator 14 mod Y LFO"
+msgstr "发音器 14 调制Y LFO"
+
+msgid "Articulator 14 pan LFO"
+msgstr "发音器 14 声像 LFO"
+
+msgid "Articulator 14 pitch LFO"
+msgstr "发音器 14 音高 LFO"
+
+msgid "Articulator 14 velocity LFO"
+msgstr "发音器 14 力度 LFO"
+
+msgid "Articulator 15 color"
+msgstr "发音器 15 音色"
+
+msgid "Articulator 15 highest key"
+msgstr "发音器 15 最高键"
+
+msgid "Articulator 15 lowest key"
+msgstr "发音器 15 最低键"
+
+msgid "Articulator 15 mod X LFO"
+msgstr "发音器 15 调制X LFO"
+
+msgid "Articulator 15 mod Y LFO"
+msgstr "发音器 15 调制Y LFO"
+
+msgid "Articulator 15 pan LFO"
+msgstr "发音器 15 声像 LFO"
+
+msgid "Articulator 15 pitch LFO"
+msgstr "发音器 15 音高 LFO"
+
+msgid "Articulator 15 velocity LFO"
+msgstr "发音器 15 力度 LFO"
+
+msgid "Articulator 16 color"
+msgstr "发音器 16 音色"
+
+msgid "Articulator 16 highest key"
+msgstr "发音器 16 最高键"
+
+msgid "Articulator 16 lowest key"
+msgstr "发音器 16 最低键"
+
+msgid "Articulator 16 mod X LFO"
+msgstr "发音器 16 调制X LFO"
+
+msgid "Articulator 16 mod Y LFO"
+msgstr "发音器 16 调制Y LFO"
+
+msgid "Articulator 16 pan LFO"
+msgstr "发音器 16 声像 LFO"
+
+msgid "Articulator 16 pitch LFO"
+msgstr "发音器 16 音高 LFO"
+
+msgid "Articulator 16 velocity LFO"
+msgstr "发音器 16 力度 LFO"
+
+msgid "Articulator 2 color"
+msgstr "发音器 2 音色"
+
+msgid "Articulator 2 highest key"
+msgstr "发音器 2 最高键"
+
+msgid "Articulator 2 lowest key"
+msgstr "发音器 2 最低键"
+
+msgid "Articulator 2 mod X LFO"
+msgstr "发音器 2 调制X LFO"
+
+msgid "Articulator 2 mod Y LFO"
+msgstr "发音器 2 调制Y LFO"
+
+msgid "Articulator 2 pan LFO"
+msgstr "发音器 2 声像 LFO"
+
+msgid "Articulator 2 pitch LFO"
+msgstr "发音器 2 音高 LFO"
+
+msgid "Articulator 2 velocity LFO"
+msgstr "发音器 2 力度 LFO"
+
+msgid "Articulator 3 color"
+msgstr "发音器 3 音色"
+
+msgid "Articulator 3 highest key"
+msgstr "发音器 3 最高键"
+
+msgid "Articulator 3 lowest key"
+msgstr "发音器 3 最低键"
+
+msgid "Articulator 3 mod X LFO"
+msgstr "发音器 3 调制X LFO"
+
+msgid "Articulator 3 mod Y LFO"
+msgstr "发音器 3 调制Y LFO"
+
+msgid "Articulator 3 pan LFO"
+msgstr "发音器 3 声像 LFO"
+
+msgid "Articulator 3 pitch LFO"
+msgstr "发音器 3 音高 LFO"
+
+msgid "Articulator 3 velocity LFO"
+msgstr "发音器 3 力度 LFO"
+
+msgid "Articulator 4 color"
+msgstr "发音器 4 音色"
+
+msgid "Articulator 4 highest key"
+msgstr "发音器 4 最高键"
+
+msgid "Articulator 4 lowest key"
+msgstr "发音器 4 最低键"
+
+msgid "Articulator 4 mod X LFO"
+msgstr "发音器 4 调制X LFO"
+
+msgid "Articulator 4 mod Y LFO"
+msgstr "发音器 4 调制Y LFO"
+
+msgid "Articulator 4 pan LFO"
+msgstr "发音器 4 声像 LFO"
+
+msgid "Articulator 4 pitch LFO"
+msgstr "发音器 4 音高 LFO"
+
+msgid "Articulator 4 velocity LFO"
+msgstr "发音器 4 力度 LFO"
+
+msgid "Articulator 5 color"
+msgstr "发音器 5 音色"
+
+msgid "Articulator 5 highest key"
+msgstr "发音器 5 最高键"
+
+msgid "Articulator 5 lowest key"
+msgstr "发音器 5 最低键"
+
+msgid "Articulator 5 mod X LFO"
+msgstr "发音器 5 调制X LFO"
+
+msgid "Articulator 5 mod Y LFO"
+msgstr "发音器 5 调制Y LFO"
+
+msgid "Articulator 5 pan LFO"
+msgstr "发音器 5 声像 LFO"
+
+msgid "Articulator 5 pitch LFO"
+msgstr "发音器 5 音高 LFO"
+
+msgid "Articulator 5 velocity LFO"
+msgstr "发音器 5 力度 LFO"
+
+msgid "Articulator 6 color"
+msgstr "发音器 6 音色"
+
+msgid "Articulator 6 highest key"
+msgstr "发音器 6 最高键"
+
+msgid "Articulator 6 lowest key"
+msgstr "发音器 6 最低键"
+
+msgid "Articulator 6 mod X LFO"
+msgstr "发音器 6 调制X LFO"
+
+msgid "Articulator 6 mod Y LFO"
+msgstr "发音器 6 调制Y LFO"
+
+msgid "Articulator 6 pan LFO"
+msgstr "发音器 6 声像 LFO"
+
+msgid "Articulator 6 pitch LFO"
+msgstr "发音器 6 音高 LFO"
+
+msgid "Articulator 6 velocity LFO"
+msgstr "发音器 6 力度 LFO"
+
+msgid "Articulator 7 color"
+msgstr "发音器 7 音色"
+
+msgid "Articulator 7 highest key"
+msgstr "发音器 7 最高键"
+
+msgid "Articulator 7 lowest key"
+msgstr "发音器 7 最低键"
+
+msgid "Articulator 7 mod X LFO"
+msgstr "发音器 7 调制X LFO"
+
+msgid "Articulator 7 mod Y LFO"
+msgstr "发音器 7 调制Y LFO"
+
+msgid "Articulator 7 pan LFO"
+msgstr "发音器 7 声像 LFO"
+
+msgid "Articulator 7 pitch LFO"
+msgstr "发音器 7 音高 LFO"
+
+msgid "Articulator 7 velocity LFO"
+msgstr "发音器 7 力度 LFO"
+
+msgid "Articulator 8 color"
+msgstr "发音器 8 音色"
+
+msgid "Articulator 8 highest key"
+msgstr "发音器 8 最高键"
+
+msgid "Articulator 8 lowest key"
+msgstr "发音器 8 最低键"
+
+msgid "Articulator 8 mod X LFO"
+msgstr "发音器 8 调制X LFO"
+
+msgid "Articulator 8 mod Y LFO"
+msgstr "发音器 8 调制Y LFO"
+
+msgid "Articulator 8 pan LFO"
+msgstr "发音器 8 声像 LFO"
+
+msgid "Articulator 8 pitch LFO"
+msgstr "发音器 8 音高 LFO"
+
+msgid "Articulator 8 velocity LFO"
+msgstr "发音器 8 力度 LFO"
+
+msgid "Articulator 9 color"
+msgstr "发音器 9 音色"
+
+msgid "Articulator 9 highest key"
+msgstr "发音器 9 最高键"
+
+msgid "Articulator 9 lowest key"
+msgstr "发音器 9 最低键"
+
+msgid "Articulator 9 mod X LFO"
+msgstr "发音器 9 调制X LFO"
+
+msgid "Articulator 9 mod Y LFO"
+msgstr "发音器 9 调制Y LFO"
+
+msgid "Articulator 9 pan LFO"
+msgstr "发音器 9 声像 LFO"
+
+msgid "Articulator 9 pitch LFO"
+msgstr "发音器 9 音高 LFO"
+
+msgid "Articulator 9 velocity LFO"
+msgstr "发音器 9 力度 LFO"
+
+msgid "Articulator shown"
+msgstr "显示的发音器"
+
+msgid "Articulator {} color"
+msgstr "发音器 {} 音色"
+
+msgid "Articulator {} highest key"
+msgstr "发音器 {} 最高键"
+
+msgid "Articulator {} lowest key"
+msgstr "发音器 {} 最低键"
+
+msgid "Articulator {} mod X LFO"
+msgstr "发音器 {} 调制X LFO"
+
+msgid "Articulator {} mod X LFO cycle"
+msgstr "发音器 {} 调制 XLFO 周期"
+
+msgid "Articulator {} mod X base"
+msgstr "发音器 {} 调制 X基准"
+
+msgid "Articulator {} mod X envelope"
+msgstr "发音器 {} 调制 X包络"
+
+msgid "Articulator {} mod X envelope length"
+msgstr "发音器 {} 调制 X包络长度"
+
+msgid "Articulator {} mod Y LFO"
+msgstr "发音器 {} 调制Y LFO"
+
+msgid "Articulator {} mod Y LFO cycle"
+msgstr "发音器 {} 调制 YLFO 周期"
+
+msgid "Articulator {} mod Y base"
+msgstr "发音器 {} 调制 Y基准"
+
+msgid "Articulator {} mod Y envelope"
+msgstr "发音器 {} 调制 Y包络"
+
+msgid "Articulator {} mod Y envelope length"
+msgstr "发音器 {} 调制 Y包络长度"
+
+msgid "Articulator {} pan LFO"
+msgstr "发音器 {} 声像 LFO"
+
+msgid "Articulator {} pan LFO cycle"
+msgstr "发音器 {} 声像LFO 周期"
+
+msgid "Articulator {} pan base"
+msgstr "发音器 {} 声像基准"
+
+msgid "Articulator {} pan envelope"
+msgstr "发音器 {} 声像包络"
+
+msgid "Articulator {} pan envelope length"
+msgstr "发音器 {} 声像包络长度"
+
+msgid "Articulator {} pitch LFO"
+msgstr "发音器 {} 音高 LFO"
+
+msgid "Articulator {} pitch LFO cycle"
+msgstr "发音器 {} 音高LFO 周期"
+
+msgid "Articulator {} pitch base"
+msgstr "发音器 {} 音高基准"
+
+msgid "Articulator {} pitch envelope"
+msgstr "发音器 {} 音高包络"
+
+msgid "Articulator {} pitch envelope length"
+msgstr "发音器 {} 音高包络长度"
+
+msgid "Articulator {} velocity LFO"
+msgstr "发音器 {} 力度 LFO"
+
+msgid "Articulator {} velocity LFO cycle"
+msgstr "发音器 {} 力度LFO 周期"
+
+msgid "Articulator {} velocity base"
+msgstr "发音器 {} 力度基准"
+
+msgid "Articulator {} velocity envelope"
+msgstr "发音器 {} 力度包络"
+
+msgid "Articulator {} velocity envelope length"
+msgstr "发音器 {} 力度包络长度"
+
+msgid "As played"
+msgstr "按演奏"
+
+msgid "As played, down"
+msgstr "按演奏，下行"
+
+msgid "Asymmetry"
+msgstr "不对称度"
+
+msgid "Attack / release 2 curve"
+msgstr "起音 / 释音曲线 2"
+
+msgid "Attack / release {} curve"
+msgstr "起音 / 释音曲线 {}"
+
+msgid "Attack click removal"
+msgstr "消除起音咔嗒声"
+
+msgid "Attack curve"
+msgstr "起音曲线"
+
+msgid "Attack tension"
+msgstr "起音张力"
+
+msgid "Attack time scale"
+msgstr "起音时间缩放"
+
+msgid "Attenuate Gibbs phenomenon"
+msgstr "减弱吉布斯现象"
+
+msgid "Attenuate ringing ripples"
+msgstr "减弱振铃纹波"
+
+msgid "Audio copied to the clipboard"
+msgstr "音频已复制到剪贴板"
+
+msgid "Audio files"
+msgstr "音频文件"
+
+msgid "Audio on the clipboard: not available yet on Linux"
+msgstr "剪贴板音频：Linux 上尚不可用"
+
+msgid "Audition the tuned notes"
+msgstr "试听调音后的音符"
+
+msgid "Audition the warp without editing the sample"
+msgstr "试听变形而不编辑采样"
+
+msgid "Auto dump"
+msgstr "自动导出"
+
+msgid "Auto loudness"
+msgstr "自动响度"
+
+msgid "Auto pan and tremolo"
+msgstr "自动声像和颤音"
+
+msgid "Auto pan and tremolo speed"
+msgstr "自动声像和颤音速度"
+
+msgid "Auto rename all"
+msgstr "自动重命名全部"
+
+msgid "Auto visual mode"
+msgstr "自动显示模式"
+
+msgid "Auto visual mode: the meter when the display is tall, the oscilloscope when it is wide"
+msgstr "自动显示模式：显示屏较高时为电平表，较宽时为示波器"
+
+msgid "Auto-slice"
+msgstr "自动切片"
+
+msgid "Auto-slice (at the detected transients, not the regions)"
+msgstr "自动切片（在检测到的瞬态处，而非区域处）"
+
+msgid "Autodetect..."
+msgstr "自动检测..."
+
+msgid "Average"
+msgstr "平均"
+
+msgid "Average mode"
+msgstr "平均模式"
+
+msgid "Background gradient"
+msgstr "背景渐变"
+
+msgid "Background punches"
+msgstr "背景冲击"
+
+msgid "Backwards 1"
+msgstr "反向 1"
+
+msgid "Backwards 2"
+msgstr "反向 2"
+
+msgid "Backwards 4"
+msgstr "反向 4"
+
+msgid "Balance of A and B"
+msgstr "A 和 B 的平衡"
+
+msgid "Balance of parts A and B"
+msgstr "声部 A 和 B 的平衡"
+
+msgid "Band 1 frequency"
+msgstr "频段 1 频率"
+
+msgid "Band 1 level"
+msgstr "频段 1 电平"
+
+msgid "Band 1 type"
+msgstr "频段 1 类型"
+
+msgid "Band 1 width"
+msgstr "频段 1 宽度"
+
+msgid "Band 2 frequency"
+msgstr "频段 2 频率"
+
+msgid "Band 2 level"
+msgstr "频段 2 电平"
+
+msgid "Band 2 type"
+msgstr "频段 2 类型"
+
+msgid "Band 2 width"
+msgstr "频段 2 宽度"
+
+msgid "Band 3 frequency"
+msgstr "频段 3 频率"
+
+msgid "Band 3 level"
+msgstr "频段 3 电平"
+
+msgid "Band 3 type"
+msgstr "频段 3 类型"
+
+msgid "Band 3 width"
+msgstr "频段 3 宽度"
+
+msgid "Band 4 frequency"
+msgstr "频段 4 频率"
+
+msgid "Band 4 level"
+msgstr "频段 4 电平"
+
+msgid "Band 4 type"
+msgstr "频段 4 类型"
+
+msgid "Band 4 width"
+msgstr "频段 4 宽度"
+
+msgid "Band 5 frequency"
+msgstr "频段 5 频率"
+
+msgid "Band 5 level"
+msgstr "频段 5 电平"
+
+msgid "Band 5 type"
+msgstr "频段 5 类型"
+
+msgid "Band 5 width"
+msgstr "频段 5 宽度"
+
+msgid "Band 6 frequency"
+msgstr "频段 6 频率"
+
+msgid "Band 6 level"
+msgstr "频段 6 电平"
+
+msgid "Band 6 type"
+msgstr "频段 6 类型"
+
+msgid "Band 6 width"
+msgstr "频段 6 宽度"
+
+msgid "Band 7 frequency"
+msgstr "频段 7 频率"
+
+msgid "Band 7 level"
+msgstr "频段 7 电平"
+
+msgid "Band 7 type"
+msgstr "频段 7 类型"
+
+msgid "Band 7 width"
+msgstr "频段 7 宽度"
+
+msgid "Band level"
+msgstr "频段电平"
+
+msgid "Band mix"
+msgstr "频段混合"
+
+msgid "Band pass 12"
+msgstr "带通 12"
+
+msgid "Band pass 12 Alt"
+msgstr "带通 12 备用"
+
+msgid "Band pass {}"
+msgstr "带通 {}"
+
+msgid "Band pass {} Alt"
+msgstr "带通 {} 备用"
+
+msgid "Band shift"
+msgstr "频段移位"
+
+msgid "Band solo on Shift"
+msgstr "按 Shift 独奏频段"
+
+msgid "Band solo on shift"
+msgstr "按 Shift 独奏频段"
+
+msgid "Band stop"
+msgstr "带阻"
+
+msgid "Band {} frequency"
+msgstr "频段 {} 频率"
+
+msgid "Band {} level"
+msgstr "频段 {} 电平"
+
+msgid "Band {} type"
+msgstr "频段 {} 类型"
+
+msgid "Band {} width"
+msgstr "频段 {} 宽度"
+
+msgid "Band-limit waveform"
+msgstr "限带波形"
+
+msgid "Bandpass"
+msgstr "带通"
+
+msgid "Bank shown"
+msgstr "显示的库"
+
+msgid "Bar : Beat : Tick"
+msgstr "小节 : 拍 : Tick"
+
+msgid "Bar:Beat:Tick"
+msgstr "小节:拍:Tick"
+
+msgid "Bar:Step:Tick"
+msgstr "小节:步:Tick"
+
+msgid "Base"
+msgstr "基值"
+
+msgid "Base key"
+msgstr "基准键"
+
+msgid "Basic"
+msgstr "基本"
+
+msgid "Beat 0"
+msgstr "拍 0"
+
+msgid "Beats found"
+msgstr "找到的拍点"
+
+msgid "Beats per cycle"
+msgstr "每周期拍数"
+
+msgid "Bevel"
+msgstr "斜面"
+
+msgid "Bevel bottom"
+msgstr "底部斜面"
+
+msgid "Bevel top"
+msgstr "顶部斜面"
+
+msgid "Blue"
+msgstr "蓝色"
+
+msgid "Blue to red"
+msgstr "蓝到红"
+
+msgid "Blue to white"
+msgstr "蓝到白"
+
+msgid "Blur..."
+msgstr "模糊..."
+
+msgid "Blurred"
+msgstr "模糊"
+
+msgid "Boost"
+msgstr "提升"
+
+msgid "Boosts the gain"
+msgstr "提升增益"
+
+msgid "Border"
+msgstr "边框"
+
+msgid "Both dampings"
+msgstr "两个阻尼"
+
+msgid "Both decays"
+msgstr "两个衰减"
+
+msgid "Bottom"
+msgstr "底部"
+
+msgid "Bouncing rate"
+msgstr "弹跳速率"
+
+msgid "Bowed"
+msgstr "弓奏"
+
+msgid "Brake 2"
+msgstr "刹车 2"
+
+msgid "Brake 4"
+msgstr "刹车 4"
+
+msgid "Brass"
+msgstr "铜管"
+
+msgid "Breathing"
+msgstr "呼吸"
+
+msgid "Breathy"
+msgstr "气声"
+
+msgid "Bright"
+msgstr "明亮"
+
+msgid "Brighter"
+msgstr "更亮"
+
+msgid "Brightness"
+msgstr "亮度"
+
+msgid "By pitch"
+msgstr "按音高"
+
+msgid "By pitch, down"
+msgstr "按音高，下行"
+
+msgid "By velocity"
+msgstr "按力度"
+
+msgid "By velocity, down"
+msgstr "按力度，下行"
+
+msgid "Cancel all envelopes"
+msgstr "取消所有包络"
+
+msgid "Cathedral"
+msgstr "大教堂"
+
+msgid "Center vertically"
+msgstr "垂直居中"
+
+msgid "Centered"
+msgstr "居中"
+
+msgid "Chance"
+msgstr "概率"
+
+msgid "Change envelope point curve"
+msgstr "更改包络点曲线"
+
+msgid "Channel envelope presets"
+msgstr "通道包络预设"
+
+msgid "Channels / press to convert"
+msgstr "声道 / 按下转换"
+
+msgid "Character"
+msgstr "特性"
+
+msgid "Child"
+msgstr "儿童"
+
+msgid "Choose a WAV loop with slice cue markers"
+msgstr "选择带切片标记的 WAV 循环"
+
+msgid "Choose a single-cycle audio file under 8 MiB"
+msgstr "选择小于 8 MiB 的单周期音频文件"
+
+msgid "Choose a single-cycle audio file under {} MiB"
+msgstr "选择小于 {} MiB 的单周期音频文件"
+
+msgid "Choose an impulse to edit it here"
+msgstr "选择一个脉冲以在此编辑"
+
+msgid "Chord as played"
+msgstr "按演奏的和弦"
+
+msgid "Chord from its root"
+msgstr "从根音起的和弦"
+
+msgid "Chorus blur"
+msgstr "合唱模糊"
+
+msgid "Chorus color"
+msgstr "合唱音色"
+
+msgid "Chorus cross"
+msgstr "合唱交叉"
+
+msgid "Chorus delay"
+msgstr "合唱延迟"
+
+msgid "Chorus depth"
+msgstr "合唱深度"
+
+msgid "Chorus feedback"
+msgstr "合唱反馈"
+
+msgid "Chorus level"
+msgstr "合唱电平"
+
+msgid "Chorus mix"
+msgstr "合唱混合"
+
+msgid "Chorus model"
+msgstr "合唱模型"
+
+msgid "Chorus modulation"
+msgstr "合唱调制"
+
+msgid "Chorus noise"
+msgstr "合唱噪声"
+
+msgid "Chorus noise only with notes"
+msgstr "仅有音符时合唱噪声"
+
+msgid "Chorus order"
+msgstr "合唱阶数"
+
+msgid "Chorus rate"
+msgstr "合唱速率"
+
+msgid "Chorus send"
+msgstr "合唱发送"
+
+msgid "Chorus speed"
+msgstr "合唱速度"
+
+msgid "Chorus spread"
+msgstr "合唱扩散度"
+
+msgid "Chorus type"
+msgstr "合唱类型"
+
+msgid "Chorus volume"
+msgstr "合唱音量"
+
+msgid "Church"
+msgstr "教堂"
+
+msgid "Classic: the 32-bit player's sound (linear interpolation, its level laws)"
+msgstr "Classic：32 位播放器的声音（线性插值及其电平规律）"
+
+msgid "Classic: the {}-bit player's sound (linear interpolation, its level laws)"
+msgstr "Classic：{} 位播放器的声音（线性插值及其电平规律）"
+
+msgid "Clean up (denoise) the selection against the noise profile"
+msgstr "根据噪声特征清理（降噪）选区"
+
+msgid "Clean up (denoise)..."
+msgstr "清理（降噪）..."
+
+msgid "Clean up (denoise)... / acquire noise profile"
+msgstr "清理（降噪）... / 采集噪声特征"
+
+msgid "Clean up needs a noise profile: select noise only and press ACQUIRE (Alt+U), or turn on the declipper or the declicker"
+msgstr "清理需要噪声特征：仅选择噪声并按 ACQUIRE（Alt+U），或开启去削波器或去咔嗒器"
+
+msgid "Clear pad"
+msgstr "清空打击垫"
+
+msgid "Clear the envelope shown; again, all edits"
+msgstr "清除显示的包络；再按一次清除所有编辑"
+
+msgid "Click"
+msgstr "咔嗒"
+
+msgid "Click a band to turn it off, to lock it, and back on"
+msgstr "点击频段可关闭、锁定、再打开"
+
+msgid "Click for the next choice, right-click for the one before"
+msgstr "点击切换下一项，右键切换上一项"
+
+msgid "Click frequency"
+msgstr "咔嗒声频率"
+
+msgid "Click level"
+msgstr "咔嗒声电平"
+
+msgid "Click low cut"
+msgstr "咔嗒声低切"
+
+msgid "Click the source waveform to add a warp marker"
+msgstr "点击源波形添加变形标记"
+
+msgid "Click to add a point, drag to move it, right-click to delete it"
+msgstr "点击添加点，拖动移动，右键删除"
+
+msgid "Click to add or remove a key; right-click to play only that key"
+msgstr "点击添加或移除键；右键仅弹奏该键"
+
+msgid "Click to noise"
+msgstr "咔嗒到噪声"
+
+msgid "Click to open an MP4 or MOV file with H.264 video, right-click to type a path or clear it"
+msgstr "点击打开 H.264 视频的 MP4 或 MOV 文件，右键输入或清除路径"
+
+msgid "Click to pick no note: the controls then set every note"
+msgstr "点击取消选择音符：控件将作用于所有音符"
+
+msgid "Click-free (smooth) editing"
+msgstr "无咔嗒（平滑）编辑"
+
+msgid "Clip post"
+msgstr "后削波"
+
+msgid "Clip threshold"
+msgstr "削波阈值"
+
+msgid "Clipping"
+msgstr "削波"
+
+msgid "Close (cancel)"
+msgstr "关闭（取消）"
+
+msgid "Close without editing the sample"
+msgstr "关闭且不编辑采样"
+
+msgid "Closet"
+msgstr "壁橱"
+
+msgid "Coarse pitch"
+msgstr "音高粗调"
+
+msgid "Color 1 becomes"
+msgstr "颜色 1 变为"
+
+msgid "Color 1 output"
+msgstr "颜色 1 输出"
+
+msgid "Color 10 becomes"
+msgstr "颜色 10 变为"
+
+msgid "Color 10 output"
+msgstr "颜色 10 输出"
+
+msgid "Color 11 becomes"
+msgstr "颜色 11 变为"
+
+msgid "Color 11 output"
+msgstr "颜色 11 输出"
+
+msgid "Color 12 becomes"
+msgstr "颜色 12 变为"
+
+msgid "Color 12 output"
+msgstr "颜色 12 输出"
+
+msgid "Color 13 becomes"
+msgstr "颜色 13 变为"
+
+msgid "Color 13 output"
+msgstr "颜色 13 输出"
+
+msgid "Color 14 becomes"
+msgstr "颜色 14 变为"
+
+msgid "Color 14 output"
+msgstr "颜色 14 输出"
+
+msgid "Color 15 becomes"
+msgstr "颜色 15 变为"
+
+msgid "Color 15 output"
+msgstr "颜色 15 输出"
+
+msgid "Color 16 becomes"
+msgstr "颜色 16 变为"
+
+msgid "Color 16 output"
+msgstr "颜色 16 输出"
+
+msgid "Color 2 becomes"
+msgstr "颜色 2 变为"
+
+msgid "Color 2 output"
+msgstr "颜色 2 输出"
+
+msgid "Color 3 becomes"
+msgstr "颜色 3 变为"
+
+msgid "Color 3 output"
+msgstr "颜色 3 输出"
+
+msgid "Color 4 becomes"
+msgstr "颜色 4 变为"
+
+msgid "Color 4 output"
+msgstr "颜色 4 输出"
+
+msgid "Color 5 becomes"
+msgstr "颜色 5 变为"
+
+msgid "Color 5 output"
+msgstr "颜色 5 输出"
+
+msgid "Color 6 becomes"
+msgstr "颜色 6 变为"
+
+msgid "Color 6 output"
+msgstr "颜色 6 输出"
+
+msgid "Color 7 becomes"
+msgstr "颜色 7 变为"
+
+msgid "Color 7 output"
+msgstr "颜色 7 输出"
+
+msgid "Color 8 becomes"
+msgstr "颜色 8 变为"
+
+msgid "Color 8 output"
+msgstr "颜色 8 输出"
+
+msgid "Color 9 becomes"
+msgstr "颜色 9 变为"
+
+msgid "Color 9 output"
+msgstr "颜色 9 输出"
+
+msgid "Color it gives"
+msgstr "输出颜色"
+
+msgid "Color it takes"
+msgstr "输入颜色"
+
+msgid "Color mode"
+msgstr "颜色模式"
+
+msgid "Color {} becomes"
+msgstr "颜色 {} 变为"
+
+msgid "Color {} output"
+msgstr "颜色 {} 输出"
+
+msgid "Compiled"
+msgstr "已编译"
+
+msgid "Compress by"
+msgstr "压缩量"
+
+msgid "Compression"
+msgstr "压缩"
+
+msgid "Compression level"
+msgstr "压缩电平"
+
+msgid "Compression mapping options"
+msgstr "压缩映射选项"
+
+msgid "Compression type"
+msgstr "压缩类型"
+
+msgid "Contour destination"
+msgstr "轮廓目标"
+
+msgid "Contour source"
+msgstr "轮廓来源"
+
+msgid "Convert left channel to mono"
+msgstr "将左声道转为单声道"
+
+msgid "Convert mono signal to mono format"
+msgstr "将单声道信号转为单声道格式"
+
+msgid "Convert right channel to mono"
+msgstr "将右声道转为单声道"
+
+msgid "Convert shape to sine harmonics"
+msgstr "将形状转换为正弦谐波"
+
+msgid "Convert to score and dump to piano roll"
+msgstr "转换为乐谱并导出到钢琴卷帘"
+
+msgid "Convert to score needs Lemon Studio"
+msgstr "转换为乐谱需要 Lemon Studio"
+
+msgid "Convert to score: no held note found"
+msgstr "转换为乐谱：未找到持续音符"
+
+msgid "Convolution reverb..."
+msgstr "卷积混响..."
+
+msgid "Copied to the clipboard"
+msgstr "已复制到剪贴板"
+
+msgid "Copied to the clipboard (dragging out is Windows only so far)"
+msgstr "已复制到剪贴板（目前仅 Windows 支持拖出）"
+
+msgid "Copy an impulse response to Tesla's clipboard first (Ctrl+C)"
+msgstr "请先将脉冲响应复制到 Tesla 的剪贴板（Ctrl+C）"
+
+msgid "Copy audio to clipboard"
+msgstr "将音频复制到剪贴板"
+
+msgid "Copy map"
+msgstr "复制映射"
+
+msgid "Copy oscillator settings"
+msgstr "复制振荡器设置"
+
+msgid "Copy preset"
+msgstr "复制预设"
+
+msgid "Copy to B (locked)"
+msgstr "复制到 B（已锁定）"
+
+msgid "Corners"
+msgstr "转角"
+
+msgid "Correction"
+msgstr "校正"
+
+msgid "Correction speed"
+msgstr "校正速度"
+
+msgid "Could not start the drag"
+msgstr "无法开始拖动"
+
+msgid "Could not store Slicer source path"
+msgstr "无法保存 Slicer 源路径"
+
+msgid "Could not write the sample"
+msgstr "无法写入采样"
+
+msgid "Cross"
+msgstr "交叉"
+
+msgid "Cross 1 > 2"
+msgstr "交叉 1 > 2"
+
+msgid "Cross 2 > 1"
+msgstr "交叉 2 > 1"
+
+msgid "Cross cutoff"
+msgstr "交叉截止"
+
+msgid "Cross type"
+msgstr "交叉类型"
+
+msgid "Crossfade loop"
+msgstr "交叉淡化循环"
+
+msgid "Curve options"
+msgstr "曲线选项"
+
+msgid "Curve shown"
+msgstr "显示的曲线"
+
+msgid "Custom shape sample"
+msgstr "自定义形状采样"
+
+msgid "Custom shape sample: none (click to load one)"
+msgstr "自定义形状采样：无（点击加载）"
+
+msgid "Cut by group"
+msgstr "被组切断"
+
+msgid "Cut group"
+msgstr "切断组"
+
+msgid "Cut the picked note in the middle. Shift+click a note to cut it there."
+msgstr "从中间切割所选音符。Shift+点击音符可在该处切割。"
+
+msgid "Cut to the clipboard"
+msgstr "已剪切到剪贴板"
+
+msgid "Cutoff envelope / LFO / IEF amount"
+msgstr "截止包络 / LFO / IEF 量"
+
+msgid "Cutoff envelope / LFO amount"
+msgstr "截止包络 / LFO 量"
+
+msgid "Cutoff range"
+msgstr "截止范围"
+
+msgid "Cyan"
+msgstr "青色"
+
+msgid "Cyan to pink"
+msgstr "青到粉"
+
+msgid "Cycle down"
+msgstr "向下循环"
+
+msgid "Cycle up"
+msgstr "向上循环"
+
+msgid "Cyclic"
+msgstr "循环"
+
+msgid "DC offset removal"
+msgstr "消除直流偏移"
+
+msgid "DCO 1 level"
+msgstr "DCO 1 电平"
+
+msgid "DCO 1 modulates DCO 2"
+msgstr "DCO 1 调制 DCO 2"
+
+msgid "DCO 1 pitch"
+msgstr "DCO 1 音高"
+
+msgid "DCO 1 pulse"
+msgstr "DCO 1 脉冲"
+
+msgid "DCO 1 pulse width"
+msgstr "DCO 1 脉宽"
+
+msgid "DCO 1 pulse width source"
+msgstr "DCO 1 脉宽来源"
+
+msgid "DCO 1 saw"
+msgstr "DCO 1 锯齿波"
+
+msgid "DCO 1 sub"
+msgstr "DCO 1 次低音"
+
+msgid "DCO 1 sub in phase"
+msgstr "DCO 1 次低音同相"
+
+msgid "DCO 1 sub level"
+msgstr "DCO 1 次低音电平"
+
+msgid "DCO 1 width"
+msgstr "DCO 1 宽度"
+
+msgid "DCO 2 detune"
+msgstr "DCO 2 失谐"
+
+msgid "DCO 2 hard sync"
+msgstr "DCO 2 硬同步"
+
+msgid "DCO 2 level"
+msgstr "DCO 2 电平"
+
+msgid "DCO 2 modulates DCO 1"
+msgstr "DCO 2 调制 DCO 1"
+
+msgid "DCO 2 modulates DCO 1's level"
+msgstr "DCO 2 调制 DCO 1 的电平"
+
+msgid "DCO 2 pitch"
+msgstr "DCO 2 音高"
+
+msgid "DCO 2 pulse"
+msgstr "DCO 2 脉冲"
+
+msgid "DCO 2 pulse width"
+msgstr "DCO 2 脉宽"
+
+msgid "DCO 2 pulse width source"
+msgstr "DCO 2 脉宽来源"
+
+msgid "DCO 2 saw"
+msgstr "DCO 2 锯齿波"
+
+msgid "DCO 2 semitones"
+msgstr "DCO 2 半音"
+
+msgid "DCO 2 sub"
+msgstr "DCO 2 次低音"
+
+msgid "DCO 2 sub in phase"
+msgstr "DCO 2 次低音同相"
+
+msgid "DCO 2 sub level"
+msgstr "DCO 2 次低音电平"
+
+msgid "DCO 2 width"
+msgstr "DCO 2 宽度"
+
+msgid "DCO {} detune"
+msgstr "DCO {} 失谐"
+
+msgid "DCO {} hard sync"
+msgstr "DCO {} 硬同步"
+
+msgid "DCO {} level"
+msgstr "DCO {} 电平"
+
+msgid "DCO {} pitch"
+msgstr "DCO {} 音高"
+
+msgid "DCO {} pulse"
+msgstr "DCO {} 脉冲"
+
+msgid "DCO {} pulse width"
+msgstr "DCO {} 脉宽"
+
+msgid "DCO {} pulse width source"
+msgstr "DCO {} 脉宽来源"
+
+msgid "DCO {} saw"
+msgstr "DCO {} 锯齿波"
+
+msgid "DCO {} semitones"
+msgstr "DCO {} 半音"
+
+msgid "DCO {} sub"
+msgstr "DCO {} 次低音"
+
+msgid "DCO {} sub in phase"
+msgstr "DCO {} 次低音同相"
+
+msgid "DCO {} sub level"
+msgstr "DCO {} 次低音电平"
+
+msgid "DCO {} width"
+msgstr "DCO {} 宽度"
+
+msgid "Damp"
+msgstr "阻尼"
+
+msgid "Decay of the default impulse"
+msgstr "默认脉冲的衰减"
+
+msgid "Decay tension"
+msgstr "衰减张力"
+
+msgid "Decay time scale"
+msgstr "衰减时间缩放"
+
+msgid "Declick"
+msgstr "消除咔嗒声"
+
+msgid "Declick in"
+msgstr "消除开头咔嗒声"
+
+msgid "Declick in all regions"
+msgstr "消除所有区域开头咔嗒声"
+
+msgid "Declick out"
+msgstr "消除结尾咔嗒声"
+
+msgid "Declick out all regions"
+msgstr "消除所有区域结尾咔嗒声"
+
+msgid "Declicker (redraws clicks and pops)"
+msgstr "去咔嗒器（重绘咔嗒和爆音）"
+
+msgid "Declicker sensitivity"
+msgstr "去咔嗒灵敏度"
+
+msgid "Declicking method"
+msgstr "去咔嗒方法"
+
+msgid "Declipper (redraws flattened tops)"
+msgstr "去削波器（重绘被削平的峰）"
+
+msgid "Declipper mode (click for the next)"
+msgstr "去削波模式（点击切换下一个）"
+
+msgid "Declipper threshold (of the range's peak)"
+msgstr "去削波阈值（相对范围峰值）"
+
+msgid "Default layer properties"
+msgstr "默认层属性"
+
+msgid "Delay 1 steps"
+msgstr "延迟 1 步数"
+
+msgid "Delay 1 sync"
+msgstr "延迟 1 同步"
+
+msgid "Delay 2 steps"
+msgstr "延迟 2 步数"
+
+msgid "Delay 2 sync"
+msgstr "延迟 2 同步"
+
+msgid "Delay amount"
+msgstr "延迟量"
+
+msgid "Delay blur"
+msgstr "延迟模糊"
+
+msgid "Delay bounces"
+msgstr "延迟弹跳次数"
+
+msgid "Delay color"
+msgstr "延迟音色"
+
+msgid "Delay feedback"
+msgstr "延迟反馈"
+
+msgid "Delay feedback level"
+msgstr "延迟反馈电平"
+
+msgid "Delay feedback mode"
+msgstr "延迟反馈模式"
+
+msgid "Delay filter"
+msgstr "延迟滤波器"
+
+msgid "Delay follows the tempo"
+msgstr "延迟跟随速度"
+
+msgid "Delay high cut"
+msgstr "延迟高切"
+
+msgid "Delay left, sixteenths"
+msgstr "左延迟，十六分音符"
+
+msgid "Delay level"
+msgstr "延迟电平"
+
+msgid "Delay lines"
+msgstr "延迟线数"
+
+msgid "Delay low cut"
+msgstr "延迟低切"
+
+msgid "Delay mix"
+msgstr "延迟混合"
+
+msgid "Delay modulation"
+msgstr "延迟调制"
+
+msgid "Delay ping-pong, to the left or right first"
+msgstr "延迟乒乓，先左或先右"
+
+msgid "Delay right, sixteenths"
+msgstr "右延迟，十六分音符"
+
+msgid "Delay step"
+msgstr "延迟步进"
+
+msgid "Delay stereo"
+msgstr "延迟立体声"
+
+msgid "Delay stereo offset"
+msgstr "延迟立体声偏移"
+
+msgid "Delay sync"
+msgstr "延迟同步"
+
+msgid "Delay tempo sync"
+msgstr "延迟速度同步"
+
+msgid "Delay time"
+msgstr "延迟时间"
+
+msgid "Delay time R/L pan"
+msgstr "延迟时间右/左声像"
+
+msgid "Delay time modulation"
+msgstr "延迟时间调制"
+
+msgid "Delay time stereo offset"
+msgstr "延迟时间立体声偏移"
+
+msgid "Delay tone"
+msgstr "延迟音调"
+
+msgid "Delay tone, dark to thin"
+msgstr "延迟音调，由暗到薄"
+
+msgid "Delay volume"
+msgstr "延迟音量"
+
+msgid "Delay width"
+msgstr "延迟宽度"
+
+msgid "Delay {} steps"
+msgstr "延迟 {} 步数"
+
+msgid "Delay {} sync"
+msgstr "延迟 {} 同步"
+
+msgid "Delete all markers"
+msgstr "删除所有标记"
+
+msgid "Delete envelope point"
+msgstr "删除包络点"
+
+msgid "Delete line"
+msgstr "删除行"
+
+msgid "Delete part after loop"
+msgstr "删除循环之后的部分"
+
+msgid "Delete region"
+msgstr "删除区域"
+
+msgid "Depth of all LFOs"
+msgstr "所有 LFO 的深度"
+
+msgid "Deselect all"
+msgstr "取消全选"
+
+msgid "Detect"
+msgstr "检测"
+
+msgid "Detect beats"
+msgstr "检测拍点"
+
+msgid "Detect beats: no beats found (it needs at least two hits)"
+msgstr "检测拍点：未找到（至少需要两次打击）"
+
+msgid "Detect beats: {} BPM, {} beats"
+msgstr "检测拍点：{} BPM，{} 拍"
+
+msgid "Detect pitch regions"
+msgstr "检测音高区域"
+
+msgid "Detect pitch regions: no held note found"
+msgstr "检测音高区域：未找到持续音符"
+
+msgid "Detection"
+msgstr "检测"
+
+msgid "Detuned"
+msgstr "失谐"
+
+msgid "Deverb..."
+msgstr "去混响..."
+
+msgid "Dial"
+msgstr "表盘"
+
+msgid "Difference"
+msgstr "差值"
+
+msgid "Digital"
+msgstr "数字"
+
+msgid "Direct amp"
+msgstr "直通放大器"
+
+msgid "Direction"
+msgstr "方向"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Discard the tuning draft"
+msgstr "放弃调音草稿"
+
+msgid "Discard the warp draft"
+msgstr "放弃变形草稿"
+
+msgid "Display options"
+msgstr "显示选项"
+
+msgid "Display settings"
+msgstr "显示设置"
+
+msgid "Display waveform / spectrum"
+msgstr "显示波形 / 频谱"
+
+msgid "Display: bands"
+msgstr "显示：频段"
+
+msgid "Distortion asymmetry"
+msgstr "失真不对称度"
+
+msgid "Distortion drive"
+msgstr "失真驱动"
+
+msgid "Distortion filter"
+msgstr "失真滤波器"
+
+msgid "Distortion high pass"
+msgstr "失真高通"
+
+msgid "Distortion model"
+msgstr "失真模型"
+
+msgid "Distortion tone"
+msgstr "失真音调"
+
+msgid "Distortion volume"
+msgstr "失真音量"
+
+msgid "Distortion wet"
+msgstr "失真湿声"
+
+msgid "Distribution"
+msgstr "分布"
+
+msgid "Don't play"
+msgstr "不播放"
+
+msgid "Double 1"
+msgstr "双倍 1"
+
+msgid "Double 2"
+msgstr "双倍 2"
+
+msgid "Double 4"
+msgstr "双倍 4"
+
+msgid "Double cone"
+msgstr "双锥"
+
+msgid "Double curve"
+msgstr "双曲线"
+
+msgid "Double curve 2"
+msgstr "双曲线 2"
+
+msgid "Double curve 3"
+msgstr "双曲线 3"
+
+msgid "Double curve {}"
+msgstr "双曲线 {}"
+
+msgid "Down/up"
+msgstr "下/上"
+
+msgid "Draft"
+msgstr "草稿"
+
+msgid "Drag / copy sample or selection"
+msgstr "拖动 / 复制采样或选区"
+
+msgid "Drag a marker; Ctrl-click adds one, right-click removes it; click a slice to hear it; the wheel zooms"
+msgstr "拖动标记；Ctrl+点击添加，右键移除；点击切片试听；滚轮缩放"
+
+msgid "Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset. Wheel: zoom, with Shift: scroll."
+msgstr "拖动音符更改音高和位置，拖动两端更改长度。Alt：不吸附。Shift+点击：切割。右键：重置。滚轮：缩放，加 Shift：滚动。"
+
+msgid "Drag a point or bend a line; right-click adds a point, deletes one, or changes a line's shape"
+msgstr "拖动点或弯曲线条；右键添加点、删除点或更改线条形状"
+
+msgid "Drag a point or bend a line; right-click adds or deletes a point"
+msgstr "拖动点或弯曲线条；右键添加或删除点"
+
+msgid "Drag the destination marker. Right-click to delete."
+msgstr "拖动目标标记。右键删除。"
+
+msgid "Drag the flags, points and bends; right-click adds or removes a point; the wheel zooms"
+msgstr "拖动旗标、点和弯曲；右键添加或移除点；滚轮缩放"
+
+msgid "Drag to change, double-click to reset"
+msgstr "拖动更改，双击重置"
+
+msgid "Drag to move along the sound; the wheel zooms"
+msgstr "拖动沿声音移动；滚轮缩放"
+
+msgid "Drag to scroll · wheel to zoom"
+msgstr "拖动滚动 · 滚轮缩放"
+
+msgid "Drag to tune this note. Right-click to reset."
+msgstr "拖动调整此音符音高。右键重置。"
+
+msgid "Drag: move the markers toward the quarter-beat grid"
+msgstr "拖动：将标记移向四分之一拍网格"
+
+msgid "Draw how loud each key plays in this zone; right-click takes keys out"
+msgstr "绘制此区域中各键的响度；右键移除键"
+
+msgid "Draw how loud each velocity plays in this zone; right-click brings it back"
+msgstr "绘制此区域中各力度的响度；右键恢复"
+
+msgid "Draw the bands' delays, levels or places; right-click resets a band"
+msgstr "绘制频段的延迟、电平或位置；右键重置频段"
+
+msgid "Draw the bands' levels, sides or sends; right-click resets a band"
+msgstr "绘制频段的电平、左右或发送；右键重置频段"
+
+msgid "Draw the bands' levels; right-click resets a band"
+msgstr "绘制频段电平；右键重置频段"
+
+msgid "Draw the curve; right-click brings it back to its start"
+msgstr "绘制曲线；右键恢复初始"
+
+msgid "Draw the display's background and frame"
+msgstr "绘制显示屏的背景和边框"
+
+msgid "Draw the impulse's equalizer: +12 dB at the top, silence at the bottom; right-click levels it"
+msgstr "绘制脉冲的均衡：顶部 +12 dB，底部静音；右键拉平"
+
+msgid "Draw the impulse's equalizer: +{} dB at the top, silence at the bottom; right-click levels it"
+msgstr "绘制脉冲的均衡：顶部 +{} dB，底部静音；右键拉平"
+
+msgid "Drawing tool"
+msgstr "绘制工具"
+
+msgid "Drum room"
+msgstr "鼓房"
+
+msgid "Drum(loop) stretch..."
+msgstr "鼓（循环）拉伸..."
+
+msgid "Dry (the original)"
+msgstr "干声（原声）"
+
+msgid "Dry volume"
+msgstr "干声音量"
+
+msgid "Dull"
+msgstr "沉闷"
+
+msgid "Dull auto-slicing"
+msgstr "迟钝自动切片"
+
+msgid "Dump when a loop is loaded"
+msgstr "加载循环时导出"
+
+msgid "Dust kind"
+msgstr "微尘类型"
+
+msgid "EQ band 1 freq"
+msgstr "EQ 频段 1 频率"
+
+msgid "EQ band 1 level"
+msgstr "EQ 频段 1 电平"
+
+msgid "EQ band 1 width"
+msgstr "EQ 频段 1 宽度"
+
+msgid "EQ band 2 freq"
+msgstr "EQ 频段 2 频率"
+
+msgid "EQ band 2 level"
+msgstr "EQ 频段 2 电平"
+
+msgid "EQ band 2 width"
+msgstr "EQ 频段 2 宽度"
+
+msgid "EQ band 3 freq"
+msgstr "EQ 频段 3 频率"
+
+msgid "EQ band 3 level"
+msgstr "EQ 频段 3 电平"
+
+msgid "EQ band 3 width"
+msgstr "EQ 频段 3 宽度"
+
+msgid "EQ band {} freq"
+msgstr "EQ 频段 {} 频率"
+
+msgid "EQ band {} level"
+msgstr "EQ 频段 {} 电平"
+
+msgid "EQ band {} type"
+msgstr "EQ 频段 {} 类型"
+
+msgid "EQ band {} width"
+msgstr "EQ 频段 {} 宽度"
+
+msgid "Each step's velocity, the bottom keeps the note's own; right-click brings it back"
+msgstr "各步的力度，最底部保留音符自身力度；右键恢复"
+
+msgid "Early reflections"
+msgstr "早期反射"
+
+msgid "Echo"
+msgstr "回声"
+
+msgid "Edit all-purpose envelope"
+msgstr "编辑通用包络"
+
+msgid "Edit in audio editor"
+msgstr "在音频编辑器中编辑"
+
+msgid "Edit in pitch corrector"
+msgstr "在音高校正器中编辑"
+
+msgid "Edit in time warper"
+msgstr "在时间变形器中编辑"
+
+msgid "Edit line..."
+msgstr "编辑行..."
+
+msgid "Edit panning envelope"
+msgstr "编辑声像包络"
+
+msgid "Edit properties"
+msgstr "编辑属性"
+
+msgid "Edit properties..."
+msgstr "编辑属性..."
+
+msgid "Edit source A"
+msgstr "编辑源 A"
+
+msgid "Edit source B · Right-click for options"
+msgstr "编辑源 B · 右键查看选项"
+
+msgid "Edit stereo separation envelope"
+msgstr "编辑立体声分离包络"
+
+msgid "Edit volume envelope"
+msgstr "编辑音量包络"
+
+msgid "Edit waveform"
+msgstr "编辑波形"
+
+msgid "Effect 2 before effect 1"
+msgstr "效果 2 在效果 1 之前"
+
+msgid "Effect: reverb unit"
+msgstr "效果：混响单元"
+
+msgid "Effects position"
+msgstr "效果位置"
+
+msgid "Effects send"
+msgstr "效果发送"
+
+msgid "Eight lines"
+msgstr "八条线"
+
+msgid "Elder"
+msgstr "老人"
+
+msgid "Enable LFO"
+msgstr "启用 LFO"
+
+msgid "Enable delay"
+msgstr "启用延迟"
+
+msgid "Enable envelope"
+msgstr "启用包络"
+
+msgid "Enable randomness"
+msgstr "启用随机"
+
+msgid "Enable reverb"
+msgstr "启用混响"
+
+msgid "Enable undo for large samples"
+msgstr "为大型采样启用撤销"
+
+msgid "Enable unit (Right-click to solo)"
+msgstr "启用单元（右键独奏）"
+
+msgid "Enable waveshaper"
+msgstr "启用波形塑形"
+
+msgid "End frequency"
+msgstr "结束频率"
+
+msgid "Endless"
+msgstr "无尽"
+
+msgid "Enhanced frequency"
+msgstr "增强频率"
+
+msgid "Enter random preset number..."
+msgstr "输入随机预设编号..."
+
+msgid "Env amount"
+msgstr "包络量"
+
+msgid "Env to cutoff"
+msgstr "包络 → 截止"
+
+msgid "Envelope / LFO target"
+msgstr "包络 / LFO 目标"
+
+msgid "Envelope / instrument settings"
+msgstr "包络 / 乐器设置"
+
+msgid "Envelope 1"
+msgstr "包络 1"
+
+msgid "Envelope 1 release"
+msgstr "包络 1 释音"
+
+msgid "Envelope 1 sustain"
+msgstr "包络 1 延音"
+
+msgid "Envelope 1 to cutoff"
+msgstr "包络 1 → 截止"
+
+msgid "Envelope 2"
+msgstr "包络 2"
+
+msgid "Envelope 2 release"
+msgstr "包络 2 释音"
+
+msgid "Envelope 2 sustain"
+msgstr "包络 2 延音"
+
+msgid "Envelope 2 to DCO 1 pitch"
+msgstr "包络 2 → DCO 1 音高"
+
+msgid "Envelope 2 to DCO 2 pitch"
+msgstr "包络 2 → DCO 2 音高"
+
+msgid "Envelope 3"
+msgstr "包络 3"
+
+msgid "Envelope 4"
+msgstr "包络 4"
+
+msgid "Envelope amount"
+msgstr "包络量"
+
+msgid "Envelope attack"
+msgstr "包络起音"
+
+msgid "Envelope decay"
+msgstr "包络衰减"
+
+msgid "Envelope follower attack"
+msgstr "包络跟随器起音"
+
+msgid "Envelope follower level"
+msgstr "包络跟随器电平"
+
+msgid "Envelope follower release"
+msgstr "包络跟随器释音"
+
+msgid "Envelope low cut"
+msgstr "包络低切"
+
+msgid "Envelope mode"
+msgstr "包络模式"
+
+msgid "Envelope offset"
+msgstr "包络偏移"
+
+msgid "Envelope point: smooth curve"
+msgstr "包络点：平滑曲线"
+
+msgid "Envelope point: straight line"
+msgstr "包络点：直线"
+
+msgid "Envelope polarity"
+msgstr "包络极性"
+
+msgid "Envelope release"
+msgstr "包络释音"
+
+msgid "Envelope scale"
+msgstr "包络缩放"
+
+msgid "Envelope smooth"
+msgstr "包络平滑"
+
+msgid "Envelope sustain"
+msgstr "包络延音"
+
+msgid "Envelope threshold"
+msgstr "包络阈值"
+
+msgid "Envelope to"
+msgstr "包络至"
+
+msgid "Envelope to cutoff"
+msgstr "包络 → 截止"
+
+msgid "Envelope to filter"
+msgstr "包络 → 滤波器"
+
+msgid "Envelope to pitch"
+msgstr "包络 → 音高"
+
+msgid "Envelope {} release"
+msgstr "包络 {} 释音"
+
+msgid "Envelope {} sustain"
+msgstr "包络 {} 延音"
+
+msgid "Envelope {} to cutoff"
+msgstr "包络 {} → 截止"
+
+msgid "Envelopes, LFOs and filter"
+msgstr "包络、LFO 和滤波器"
+
+msgid "Equal parts"
+msgstr "等分"
+
+msgid "Equaliser"
+msgstr "均衡器"
+
+msgid "Equalize..."
+msgstr "均衡..."
+
+msgid "Equalizer only"
+msgstr "仅均衡器"
+
+msgid "Equalizer target"
+msgstr "均衡器目标"
+
+msgid "Even"
+msgstr "偶数"
+
+msgid "Even sine"
+msgstr "偶次正弦"
+
+msgid "Every key plays itself"
+msgstr "每个键弹奏自身"
+
+msgid "Every other unison voice an octave up"
+msgstr "每隔一个齐奏声部升高八度"
+
+msgid "Exciter attack"
+msgstr "激励器起音"
+
+msgid "Exciter decay"
+msgstr "激励器衰减"
+
+msgid "Exciter sustain"
+msgstr "激励器延音"
+
+msgid "Export single-cycle waveform"
+msgstr "导出单周期波形"
+
+msgid "Export single-cycle waveform..."
+msgstr "导出单周期波形..."
+
+msgid "Exported waveform"
+msgstr "波形已导出"
+
+msgid "Extra high envelope accuracy"
+msgstr "超高包络精度"
+
+msgid "Extra high envelope accuracy (draft)"
+msgstr "超高包络精度（草稿）"
+
+msgid "Extra high envelope accuracy (rendering)"
+msgstr "超高包络精度（渲染）"
+
+msgid "Extreme HQ"
+msgstr "极高质量"
+
+msgid "Eye candy"
+msgstr "视觉特效"
+
+msgid "FM depth"
+msgstr "FM 深度"
+
+msgid "Fade from left channel to right channel"
+msgstr "从左声道淡化到右声道"
+
+msgid "Fade in"
+msgstr "淡入"
+
+msgid "Fade in / declick in"
+msgstr "淡入 / 消除开头咔嗒声"
+
+msgid "Fade in 2"
+msgstr "淡入 2"
+
+msgid "Fade in 4"
+msgstr "淡入 4"
+
+msgid "Fade in over the first quarter of the part played"
+msgstr "在播放部分的前四分之一淡入"
+
+msgid "Fade in {}"
+msgstr "淡入 {}"
+
+msgid "Fade out"
+msgstr "淡出"
+
+msgid "Fade out / declick out"
+msgstr "淡出 / 消除结尾咔嗒声"
+
+msgid "Fade out 2"
+msgstr "淡出 2"
+
+msgid "Fade out 4"
+msgstr "淡出 4"
+
+msgid "Fade out after silence: never"
+msgstr "静音后淡出：从不"
+
+msgid "Fade out over the last quarter of the part played"
+msgstr "在播放部分的后四分之一淡出"
+
+msgid "Fade out {}"
+msgstr "淡出 {}"
+
+msgid "Fake Stereo"
+msgstr "伪立体声"
+
+msgid "Fall"
+msgstr "回落"
+
+msgid "Fast mix"
+msgstr "快速混合"
+
+msgid "Fast threshold"
+msgstr "快速阈值"
+
+msgid "Fast type"
+msgstr "快速类型"
+
+msgid "Faster"
+msgstr "更快"
+
+msgid "Fastest"
+msgstr "最快"
+
+msgid "Feedback delay"
+msgstr "反馈延迟"
+
+msgid "Feedback delay steps"
+msgstr "反馈延迟步数"
+
+msgid "Feedback delay sync"
+msgstr "反馈延迟同步"
+
+msgid "Feedback gain"
+msgstr "反馈增益"
+
+msgid "Feedback high cut"
+msgstr "反馈高切"
+
+msgid "Feedback low cut"
+msgstr "反馈低切"
+
+msgid "Feedback mode"
+msgstr "反馈模式"
+
+msgid "Feedback pitch"
+msgstr "反馈音高"
+
+msgid "Feedback volume"
+msgstr "反馈音量"
+
+msgid "Fifths"
+msgstr "五度"
+
+msgid "File speed"
+msgstr "文件速度"
+
+msgid "File start"
+msgstr "文件起点"
+
+msgid "Fill"
+msgstr "填充"
+
+msgid "Fill gaps"
+msgstr "填充间隙"
+
+msgid "Filling method (click for the next)"
+msgstr "填充方法（点击切换下一个）"
+
+msgid "Filter 1 emphasis"
+msgstr "滤波器 1 强调"
+
+msgid "Filter 1 frequency"
+msgstr "滤波器 1 频率"
+
+msgid "Filter 1 res"
+msgstr "滤波器 1 共振"
+
+msgid "Filter 1 shape"
+msgstr "滤波器 1 形状"
+
+msgid "Filter 1 type"
+msgstr "滤波器 1 类型"
+
+msgid "Filter 2 emphasis"
+msgstr "滤波器 2 强调"
+
+msgid "Filter 2 freq"
+msgstr "滤波器 2 频率"
+
+msgid "Filter 2 frequency"
+msgstr "滤波器 2 频率"
+
+msgid "Filter 2 res"
+msgstr "滤波器 2 共振"
+
+msgid "Filter 2 shape"
+msgstr "滤波器 2 形状"
+
+msgid "Filter 2 type"
+msgstr "滤波器 2 类型"
+
+msgid "Filter FM"
+msgstr "滤波器 FM"
+
+msgid "Filter FM shape"
+msgstr "滤波器 FM 形状"
+
+msgid "Filter LFO amount"
+msgstr "滤波器 LFO 量"
+
+msgid "Filter attack"
+msgstr "滤波器起音"
+
+msgid "Filter attack slope"
+msgstr "滤波器起音斜率"
+
+msgid "Filter band pass"
+msgstr "滤波器带通"
+
+msgid "Filter bandwidth (modulation Y)"
+msgstr "滤波器带宽（调制 Y）"
+
+msgid "Filter decay"
+msgstr "滤波器衰减"
+
+msgid "Filter decay slope"
+msgstr "滤波器衰减斜率"
+
+msgid "Filter emphasis"
+msgstr "滤波器强调"
+
+msgid "Filter envelope amount"
+msgstr "滤波器包络量"
+
+msgid "Filter envelope to pitch"
+msgstr "滤波包络 → 音高"
+
+msgid "Filter follows the volume envelope"
+msgstr "滤波器跟随音量包络"
+
+msgid "Filter frequency (modulation X)"
+msgstr "滤波器频率（调制 X）"
+
+msgid "Filter high pass"
+msgstr "滤波器高通"
+
+msgid "Filter hold"
+msgstr "滤波器保持"
+
+msgid "Filter level"
+msgstr "滤波器电平"
+
+msgid "Filter mix"
+msgstr "滤波器混合"
+
+msgid "Filter mode: off"
+msgstr "滤波器模式：关"
+
+msgid "Filter model"
+msgstr "滤波器模型"
+
+msgid "Filter on"
+msgstr "滤波器开"
+
+msgid "Filter place"
+msgstr "滤波器位置"
+
+msgid "Filter release"
+msgstr "滤波器释音"
+
+msgid "Filter scale"
+msgstr "滤波器缩放"
+
+msgid "Filter sustain"
+msgstr "滤波器延音"
+
+msgid "Filter type"
+msgstr "滤波器类型"
+
+msgid "Filter width"
+msgstr "滤波器宽度"
+
+msgid "Filter {} emphasis"
+msgstr "滤波器 {} 强调"
+
+msgid "Filter {} freq"
+msgstr "滤波器 {} 频率"
+
+msgid "Filter {} frequency"
+msgstr "滤波器 {} 频率"
+
+msgid "Filter {} res"
+msgstr "滤波器 {} 共振"
+
+msgid "Filter {} shape"
+msgstr "滤波器 {} 形状"
+
+msgid "Filter {} type"
+msgstr "滤波器 {} 类型"
+
+msgid "Filter..."
+msgstr "滤波..."
+
+msgid "Filters"
+msgstr "滤波器"
+
+msgid "Filters side by side"
+msgstr "滤波器并列"
+
+msgid "Fine pitch center"
+msgstr "微调中心"
+
+msgid "Fine pitch humanize"
+msgstr "微调人性化"
+
+msgid "Fine pitch humanize mode"
+msgstr "微调人性化模式"
+
+msgid "Fine pitch multiply"
+msgstr "微调倍乘"
+
+msgid "Fine pitch offset"
+msgstr "微调偏移"
+
+msgid "Fine pitch tension"
+msgstr "微调张力"
+
+msgid "First key"
+msgstr "第一个键"
+
+msgid "First slice's key"
+msgstr "第一个切片的键"
+
+msgid "Fit to tempo"
+msgstr "适应速度"
+
+msgid "Fix"
+msgstr "固定"
+
+msgid "Fixed key"
+msgstr "固定键"
+
+msgid "Fixed note"
+msgstr "固定音符"
+
+msgid "Fixed pulse"
+msgstr "固定脉冲"
+
+msgid "Flatten (groove)"
+msgstr "展平（律动）"
+
+msgid "Flip envelope vertically"
+msgstr "垂直翻转包络"
+
+msgid "Flower"
+msgstr "花朵"
+
+msgid "Flush"
+msgstr "清空"
+
+msgid "Flush on stop"
+msgstr "停止时清空"
+
+msgid "Focus on click"
+msgstr "点击时聚焦"
+
+msgid "Folder asymmetry"
+msgstr "折叠器不对称度"
+
+msgid "Folder drive"
+msgstr "折叠器驱动"
+
+msgid "Folder split"
+msgstr "折叠器分割"
+
+msgid "Folder threshold"
+msgstr "折叠器阈值"
+
+msgid "Follow the song"
+msgstr "跟随歌曲"
+
+msgid "Force to scale"
+msgstr "强制到音阶"
+
+msgid "Forever"
+msgstr "永久"
+
+msgid "Formant"
+msgstr "共振峰"
+
+msgid "Formant preservation"
+msgstr "共振峰保留"
+
+msgid "Formant: moves with the pitch (formant preservation off)"
+msgstr "共振峰：随音高移动（共振峰保留关闭）"
+
+msgid "Frame"
+msgstr "边框"
+
+msgid "Freeze all"
+msgstr "全部冻结"
+
+msgid "Freeze editing (markers and regions stay put)"
+msgstr "冻结编辑（标记和区域固定不动）"
+
+msgid "Freeze editing / hide points"
+msgstr "冻结编辑 / 隐藏点"
+
+msgid "Freeze mode"
+msgstr "冻结模式"
+
+msgid "Freq offset (Hz)"
+msgstr "频率偏移 (Hz)"
+
+msgid "Freq ratio"
+msgstr "频率比"
+
+msgid "Frequency precision"
+msgstr "频率精度"
+
+msgid "Frequency range"
+msgstr "频率范围"
+
+msgid "From the chord"
+msgstr "来自和弦"
+
+msgid "Full"
+msgstr "完整"
+
+msgid "Full sine"
+msgstr "完整正弦"
+
+msgid "Gate depth"
+msgstr "门限深度"
+
+msgid "Gate noise"
+msgstr "门限噪声"
+
+msgid "Gate noise: nothing stays"
+msgstr "噪声门：不保留任何声音"
+
+msgid "Gate smoothness"
+msgstr "门限平滑度"
+
+msgid "Gate step"
+msgstr "门限步进"
+
+msgid "Gate step 1"
+msgstr "门限步进 1"
+
+msgid "Gate step 10"
+msgstr "门限步进 10"
+
+msgid "Gate step 11"
+msgstr "门限步进 11"
+
+msgid "Gate step 12"
+msgstr "门限步进 12"
+
+msgid "Gate step 13"
+msgstr "门限步进 13"
+
+msgid "Gate step 14"
+msgstr "门限步进 14"
+
+msgid "Gate step 15"
+msgstr "门限步进 15"
+
+msgid "Gate step 16"
+msgstr "门限步进 16"
+
+msgid "Gate step 2"
+msgstr "门限步进 2"
+
+msgid "Gate step 3"
+msgstr "门限步进 3"
+
+msgid "Gate step 4"
+msgstr "门限步进 4"
+
+msgid "Gate step 5"
+msgstr "门限步进 5"
+
+msgid "Gate step 6"
+msgstr "门限步进 6"
+
+msgid "Gate step 7"
+msgstr "门限步进 7"
+
+msgid "Gate step 8"
+msgstr "门限步进 8"
+
+msgid "Gate step 9"
+msgstr "门限步进 9"
+
+msgid "Gate step {}"
+msgstr "门限步进 {}"
+
+msgid "Gate time"
+msgstr "门限时间"
+
+msgid "Gender"
+msgstr "性别"
+
+msgid "Generate noise"
+msgstr "生成噪声"
+
+msgid "Generate random preset"
+msgstr "生成随机预设"
+
+msgid "Gentle 4"
+msgstr "平缓 4"
+
+msgid "Gentle 6"
+msgstr "平缓 6"
+
+msgid "Gentle 8"
+msgstr "平缓 8"
+
+msgid "Get properties"
+msgstr "获取属性"
+
+msgid "Giant"
+msgstr "巨人"
+
+msgid "Glass effect"
+msgstr "玻璃效果"
+
+msgid "Glide"
+msgstr "滑音"
+
+msgid "Glide between held notes only"
+msgstr "仅在按住的音符间滑音"
+
+msgid "Glide time"
+msgstr "滑音时间"
+
+msgid "Glide time does not depend on the distance"
+msgstr "滑音时间与距离无关"
+
+msgid "Global / retriggered LFO phase"
+msgstr "全局 / 重触发 LFO 相位"
+
+msgid "Global / retriggered phase"
+msgstr "全局 / 重触发相位"
+
+msgid "Global DC offset removal"
+msgstr "全局消除直流偏移"
+
+msgid "Global LFO"
+msgstr "全局 LFO"
+
+msgid "Glow"
+msgstr "发光"
+
+msgid "Glowing border"
+msgstr "发光边框"
+
+msgid "Glowing lights"
+msgstr "发光灯"
+
+msgid "Grain attack"
+msgstr "颗粒起音"
+
+msgid "Grain hold"
+msgstr "颗粒保持"
+
+msgid "Grain panning"
+msgstr "颗粒声像"
+
+msgid "Grain spacing"
+msgstr "颗粒间距"
+
+msgid "Grainy"
+msgstr "颗粒感"
+
+msgid "Graph"
+msgstr "图形"
+
+msgid "Graphite"
+msgstr "石墨"
+
+msgid "Green to red"
+msgstr "绿到红"
+
+msgid "Grittiness"
+msgstr "粗糙度"
+
+msgid "Grooves"
+msgstr "律动"
+
+msgid "Half as many bands"
+msgstr "频段减半"
+
+msgid "Half cosine"
+msgstr "半余弦"
+
+msgid "Half sine"
+msgstr "半正弦"
+
+msgid "Half speed 1"
+msgstr "半速 1"
+
+msgid "Half speed 2"
+msgstr "半速 2"
+
+msgid "Half speed 4"
+msgstr "半速 4"
+
+msgid "Half speed {}"
+msgstr "半速 {}"
+
+msgid "Hardness"
+msgstr "硬度"
+
+msgid "Harmonic mask 1"
+msgstr "谐波掩模 1"
+
+msgid "Harmonic mask 10"
+msgstr "谐波掩模 10"
+
+msgid "Harmonic mask 11"
+msgstr "谐波掩模 11"
+
+msgid "Harmonic mask 12"
+msgstr "谐波掩模 12"
+
+msgid "Harmonic mask 2"
+msgstr "谐波掩模 2"
+
+msgid "Harmonic mask 3"
+msgstr "谐波掩模 3"
+
+msgid "Harmonic mask 4"
+msgstr "谐波掩模 4"
+
+msgid "Harmonic mask 5"
+msgstr "谐波掩模 5"
+
+msgid "Harmonic mask 6"
+msgstr "谐波掩模 6"
+
+msgid "Harmonic mask 7"
+msgstr "谐波掩模 7"
+
+msgid "Harmonic mask 8"
+msgstr "谐波掩模 8"
+
+msgid "Harmonic mask 9"
+msgstr "谐波掩模 9"
+
+msgid "Harmonic mask mix"
+msgstr "谐波掩模混合"
+
+msgid "Harmonic mask mix LFO amount"
+msgstr "谐波掩模混合 LFO 量"
+
+msgid "Harmonic mask {}"
+msgstr "谐波掩模 {}"
+
+msgid "Harmonic minor"
+msgstr "和声小调"
+
+msgid "Harmonics' detuning"
+msgstr "谐波失谐"
+
+msgid "Harmonizer"
+msgstr "和声器"
+
+msgid "Harmonizer mix"
+msgstr "和声器混合"
+
+msgid "Harmonizer position"
+msgstr "和声器位置"
+
+msgid "Harmonizer strength"
+msgstr "和声器强度"
+
+msgid "Harmonizer type"
+msgstr "和声器类型"
+
+msgid "Harmonizer width"
+msgstr "和声器宽度"
+
+msgid "Harmonizer width LFO amount"
+msgstr "和声器宽度 LFO 量"
+
+msgid "Harmony interval"
+msgstr "和声音程"
+
+msgid "Harmony level"
+msgstr "和声电平"
+
+msgid "Headset"
+msgstr "耳机"
+
+msgid "Heatmap"
+msgstr "热图"
+
+msgid "Heatmap position"
+msgstr "热图位置"
+
+msgid "High Q"
+msgstr "高频 Q"
+
+msgid "High attack"
+msgstr "高频起音"
+
+msgid "High band"
+msgstr "高频段"
+
+msgid "High band frequency"
+msgstr "高频段频率"
+
+msgid "High band slope"
+msgstr "高频段斜率"
+
+msgid "High cut attack"
+msgstr "高切起音"
+
+msgid "High cut decay"
+msgstr "高切衰减"
+
+msgid "High cut resonance"
+msgstr "高切共振"
+
+msgid "High cutoff"
+msgstr "高频截止"
+
+msgid "High freq"
+msgstr "高频频率"
+
+msgid "High frequency"
+msgstr "高频频率"
+
+msgid "High gain"
+msgstr "高频增益"
+
+msgid "High gain (18 dB)"
+msgstr "高频增益 (18 dB)"
+
+msgid "High gain ({} dB)"
+msgstr "高频增益 ({} dB)"
+
+msgid "High knee"
+msgstr "高频拐点"
+
+msgid "High level"
+msgstr "高频电平"
+
+msgid "High pass 12"
+msgstr "高通 12"
+
+msgid "High pass 12 Alt"
+msgstr "高通 12 备用"
+
+msgid "High pass 24"
+msgstr "高通 24"
+
+msgid "High pass 6"
+msgstr "高通 6"
+
+msgid "High pass {}"
+msgstr "高通 {}"
+
+msgid "High pass {} Alt"
+msgstr "高通 {} 备用"
+
+msgid "High pass, steep"
+msgstr "高通，陡峭"
+
+msgid "High precision"
+msgstr "高精度"
+
+msgid "High quality (anti aliased oscillators)"
+msgstr "高质量（抗混叠振荡器）"
+
+msgid "High quality (oversampling)"
+msgstr "高质量（过采样）"
+
+msgid "High ratio"
+msgstr "高频比率"
+
+msgid "High release"
+msgstr "高频释音"
+
+msgid "High threshold"
+msgstr "高频阈值"
+
+msgid "Higher"
+msgstr "更高"
+
+msgid "Highest key it takes"
+msgstr "接受的最高键"
+
+msgid "Highest key out"
+msgstr "输出最高键"
+
+msgid "Hills"
+msgstr "山丘"
+
+msgid "Hint"
+msgstr "提示"
+
+msgid "Hint location"
+msgstr "提示位置"
+
+msgid "Histogram"
+msgstr "直方图"
+
+msgid "Hold the position"
+msgstr "保持位置"
+
+msgid "Hold visualization"
+msgstr "保持显示"
+
+msgid "Hold while the song plays, then let go: the bank shown levels out what was heard (Mix turns it over)"
+msgstr "歌曲播放时按住再松开：显示的库将抵消听到的内容（Mix 可翻转）"
+
+msgid "Hold: freeze the display (or middle-click it)"
+msgstr "保持：冻结显示（或中键点击）"
+
+msgid "How much longer or shorter each step sounds; right-click brings it back"
+msgstr "各步发声延长或缩短的程度；右键恢复"
+
+msgid "Hue: {}"
+msgstr "色相：{}"
+
+msgid "Huge waste of CPU"
+msgstr "极耗 CPU"
+
+msgid "Hyper chorus delay"
+msgstr "超级合唱延迟"
+
+msgid "Hyper chorus feedback"
+msgstr "超级合唱反馈"
+
+msgid "Hyper chorus high pass"
+msgstr "超级合唱高通"
+
+msgid "Hyper chorus low pass"
+msgstr "超级合唱低通"
+
+msgid "Hyper chorus mix"
+msgstr "超级合唱混合"
+
+msgid "Hyper chorus modulation"
+msgstr "超级合唱调制"
+
+msgid "Hyper chorus movement"
+msgstr "超级合唱运动"
+
+msgid "Hyper chorus movement rate"
+msgstr "超级合唱运动速率"
+
+msgid "Hyper chorus phase difference"
+msgstr "超级合唱相位差"
+
+msgid "Hyper chorus rate"
+msgstr "超级合唱速率"
+
+msgid "Ice"
+msgstr "冰"
+
+msgid "Ignore"
+msgstr "忽略"
+
+msgid "Ignore host selection"
+msgstr "忽略宿主选区"
+
+msgid "Ignore own selection"
+msgstr "忽略自身选区"
+
+msgid "Ignore transients"
+msgstr "忽略瞬态"
+
+msgid "Impact relation"
+msgstr "冲击关系"
+
+msgid "Imported waveform harmonics"
+msgstr "已导入波形谐波"
+
+msgid "Improved"
+msgstr "改进"
+
+msgid "Impulses"
+msgstr "脉冲"
+
+msgid "In"
+msgstr "入"
+
+msgid "In scale"
+msgstr "在音阶内"
+
+msgid "Independent"
+msgstr "独立"
+
+msgid "Infinite:1"
+msgstr "无限:1"
+
+msgid "Info / comments"
+msgstr "信息 / 注释"
+
+msgid "Inherit bandwidth"
+msgstr "继承带宽"
+
+msgid "Input gain"
+msgstr "输入增益"
+
+msgid "Input high cut"
+msgstr "输入高切"
+
+msgid "Input low cut"
+msgstr "输入低切"
+
+msgid "Input pan"
+msgstr "输入声像"
+
+msgid "Input phase"
+msgstr "输入相位"
+
+msgid "Input quantize"
+msgstr "输入量化"
+
+msgid "Input separation"
+msgstr "输入分离度"
+
+msgid "Input volume"
+msgstr "输入音量"
+
+msgid "Insert point at locator"
+msgstr "在定位处插入点"
+
+msgid "Insert silence"
+msgstr "插入静音"
+
+msgid "Insert tails (fill the gaps between slices)"
+msgstr "插入尾音（填充切片间的间隙）"
+
+msgid "Interface"
+msgstr "界面"
+
+msgid "Internal carrier"
+msgstr "内部载波"
+
+msgid "Interpolate"
+msgstr "插值"
+
+msgid "Interpolate between samples"
+msgstr "采样间插值"
+
+msgid "Invert"
+msgstr "反转"
+
+msgid "Invert feedback"
+msgstr "反转反馈"
+
+msgid "Invert grid"
+msgstr "反转网格"
+
+msgid "Join the picked note with the next one"
+msgstr "将所选音符与下一个合并"
+
+msgid "Join with previous slice"
+msgstr "与前一切片合并"
+
+msgid "Keep a reversed copy"
+msgstr "保留反向副本"
+
+msgid "Keep groove"
+msgstr "保留律动"
+
+msgid "Keep in front"
+msgstr "保持在最前"
+
+msgid "Keep in front: the floating display stays above every window"
+msgstr "保持在最前：浮动显示始终位于所有窗口之上"
+
+msgid "Keep shape"
+msgstr "保持比例"
+
+msgid "Keep the timing of these markers as a groove for other samples and for the piano roll's Quantize"
+msgstr "将这些标记的节奏保留为律动，用于其他采样和钢琴卷帘的量化"
+
+msgid "Kept the groove as \"{}\", for any sample"
+msgstr "已将律动保留为“{}”，可用于任何采样"
+
+msgid "Key of the first slice"
+msgstr "第一个切片的键"
+
+msgid "Key that plays the sequence"
+msgstr "播放音序的键"
+
+msgid "Key to"
+msgstr "键至"
+
+msgid "Key to cutoff"
+msgstr "键 → 截止"
+
+msgid "Key to filter"
+msgstr "键 → 滤波器"
+
+msgid "Key to filter frequency"
+msgstr "键 → 滤波器频率"
+
+msgid "Key to noise cutoff"
+msgstr "键 → 噪声截止"
+
+msgid "Key to path rate"
+msgstr "键 → 路径速率"
+
+msgid "Key to phaser offset"
+msgstr "键 → 移相器偏移"
+
+msgid "Keyboard to cutoff"
+msgstr "键盘 → 截止"
+
+msgid "Keypad"
+msgstr "小键盘"
+
+msgid "Keys outside the range"
+msgstr "范围外的键"
+
+msgid "Keys where the next zones start, such as C4 C5"
+msgstr "后续区域起始的键，例如 C4 C5"
+
+msgid "LFO 1 delay"
+msgstr "LFO 1 延迟"
+
+msgid "LFO 1 follows the tempo"
+msgstr "LFO 1 跟随速度"
+
+msgid "LFO 1 phase"
+msgstr "LFO 1 相位"
+
+msgid "LFO 1 speed"
+msgstr "LFO 1 速度"
+
+msgid "LFO 1 starts"
+msgstr "LFO 1 启动方式"
+
+msgid "LFO 1 to DCO 1 pitch"
+msgstr "LFO 1 → DCO 1 音高"
+
+msgid "LFO 1 to DCO 2 pitch"
+msgstr "LFO 1 → DCO 2 音高"
+
+msgid "LFO 1 to cutoff"
+msgstr "LFO 1 → 截止"
+
+msgid "LFO 1 wave"
+msgstr "LFO 1 波形"
+
+msgid "LFO 2 delay"
+msgstr "LFO 2 延迟"
+
+msgid "LFO 2 depth"
+msgstr "LFO 2 深度"
+
+msgid "LFO 2 follows the tempo"
+msgstr "LFO 2 跟随速度"
+
+msgid "LFO 2 phase"
+msgstr "LFO 2 相位"
+
+msgid "LFO 2 speed"
+msgstr "LFO 2 速度"
+
+msgid "LFO 2 starts"
+msgstr "LFO 2 启动方式"
+
+msgid "LFO 2 to DCO 1 pitch"
+msgstr "LFO 2 → DCO 1 音高"
+
+msgid "LFO 2 to DCO 2 pitch"
+msgstr "LFO 2 → DCO 2 音高"
+
+msgid "LFO 2 to pitch"
+msgstr "LFO 2 → 音高"
+
+msgid "LFO 2 wave"
+msgstr "LFO 2 波形"
+
+msgid "LFO 3 speed"
+msgstr "LFO 3 速度"
+
+msgid "LFO 3 wave"
+msgstr "LFO 3 波形"
+
+msgid "LFO amount"
+msgstr "LFO 量"
+
+msgid "LFO attack"
+msgstr "LFO 起音"
+
+msgid "LFO delay"
+msgstr "LFO 延迟"
+
+msgid "LFO destination"
+msgstr "LFO 目标"
+
+msgid "LFO follows the tempo"
+msgstr "LFO 跟随速度"
+
+msgid "LFO free running"
+msgstr "LFO 自由运行"
+
+msgid "LFO global"
+msgstr "LFO 全局"
+
+msgid "LFO inverted"
+msgstr "LFO 反转"
+
+msgid "LFO on"
+msgstr "LFO 开"
+
+msgid "LFO phase difference"
+msgstr "LFO 相位差"
+
+msgid "LFO pulse width"
+msgstr "LFO 脉宽"
+
+msgid "LFO rate"
+msgstr "LFO 速率"
+
+msgid "LFO release"
+msgstr "LFO 释音"
+
+msgid "LFO retrigger"
+msgstr "LFO 重新触发"
+
+msgid "LFO runs on between notes"
+msgstr "LFO 在音符间持续运行"
+
+msgid "LFO skew"
+msgstr "LFO 偏斜"
+
+msgid "LFO started by hand"
+msgstr "手动启动 LFO"
+
+msgid "LFO target"
+msgstr "LFO 目标"
+
+msgid "LFO tempo"
+msgstr "LFO 速度"
+
+msgid "LFO tempo sync"
+msgstr "LFO 速度同步"
+
+msgid "LFO to"
+msgstr "LFO 至"
+
+msgid "LFO to cutoff"
+msgstr "LFO → 截止"
+
+msgid "LFO to filter"
+msgstr "LFO → 滤波器"
+
+msgid "LFO to filters"
+msgstr "LFO → 滤波器"
+
+msgid "LFO to level"
+msgstr "LFO → 电平"
+
+msgid "LFO to pitch"
+msgstr "LFO → 音高"
+
+msgid "LFO to pulse width"
+msgstr "LFO → 脉宽"
+
+msgid "LFO to volume"
+msgstr "LFO → 音量"
+
+msgid "LFO trigger"
+msgstr "LFO 触发"
+
+msgid "LFO type"
+msgstr "LFO 类型"
+
+msgid "LFO {} delay"
+msgstr "LFO {} 延迟"
+
+msgid "LFO {} depth"
+msgstr "LFO {} 深度"
+
+msgid "LFO {} follows the tempo"
+msgstr "LFO {} 跟随速度"
+
+msgid "LFO {} phase"
+msgstr "LFO {} 相位"
+
+msgid "LFO {} speed"
+msgstr "LFO {} 速度"
+
+msgid "LFO {} starts"
+msgstr "LFO {} 启动方式"
+
+msgid "LFO {} to cutoff"
+msgstr "LFO {} → 截止"
+
+msgid "LFO {} to pitch"
+msgstr "LFO {} → 音高"
+
+msgid "LFO {} wave"
+msgstr "LFO {} 波形"
+
+msgid "LFOs start with every note"
+msgstr "LFO 随每个音符启动"
+
+msgid "LMH lookahead delay"
+msgstr "LMH 前瞻延迟"
+
+msgid "LMH mix"
+msgstr "LMH 混合"
+
+msgid "Labels"
+msgstr "标签"
+
+msgid "Lane"
+msgstr "通道"
+
+msgid "Lane + input"
+msgstr "通道 + 输入"
+
+msgid "Large"
+msgstr "大"
+
+msgid "Large grid-slicing"
+msgstr "大网格切片"
+
+msgid "Large hall"
+msgstr "大型大厅"
+
+msgid "Last key"
+msgstr "最后一个键"
+
+msgid "Layer highest velocity"
+msgstr "层最高力度"
+
+msgid "Layer lowest velocity"
+msgstr "层最低力度"
+
+msgid "Layer panning"
+msgstr "层声像"
+
+msgid "Layer tune"
+msgstr "层调音"
+
+msgid "Layer volume"
+msgstr "层音量"
+
+msgid "Leave out the silence at both ends"
+msgstr "去除两端的静音"
+
+msgid "Left channel volume"
+msgstr "左声道音量"
+
+msgid "Left into right"
+msgstr "左入右"
+
+msgid "Left/right phase"
+msgstr "左/右相位"
+
+msgid "Length of a pixel"
+msgstr "一个像素的长度"
+
+msgid "Level the curve"
+msgstr "拉平曲线"
+
+msgid "Lightness"
+msgstr "明度"
+
+msgid "Limit to 1 voice per key"
+msgstr "每键限制为 1 个声部"
+
+msgid "Limit to {} voice per key"
+msgstr "每键限制为 {} 个声部"
+
+msgid "Limiter gain"
+msgstr "限制器增益"
+
+msgid "Limiter gain (24 dB)"
+msgstr "限制器增益 (24 dB)"
+
+msgid "Limiter gain ({} dB)"
+msgstr "限制器增益 ({} dB)"
+
+msgid "Limiter mix"
+msgstr "限制器混合"
+
+msgid "Limiter release"
+msgstr "限制器释音"
+
+msgid "Limiter type"
+msgstr "限制器类型"
+
+msgid "Linear"
+msgstr "线性"
+
+msgid "Linear phase (not done yet)"
+msgstr "线性相位（尚未完成）"
+
+msgid "Linear phase mod speed"
+msgstr "线性相位调制速度"
+
+msgid "Linear-phase filters (legacy mode)"
+msgstr "线性相位滤波器（旧模式）"
+
+msgid "Link key to pitch"
+msgstr "键关联音高"
+
+msgid "Link key to timbre Seed 1"
+msgstr "键关联音色种子 1"
+
+msgid "Link key to timbre Seed {}"
+msgstr "键关联音色种子 {}"
+
+msgid "Link release to release length"
+msgstr "释音关联释音长度"
+
+msgid "Link timbre release to volume decay"
+msgstr "音色释音关联音量衰减"
+
+msgid "Link velocity to attack"
+msgstr "力度关联起音"
+
+msgid "Link velocity to attack length"
+msgstr "力度关联起音长度"
+
+msgid "Link velocity to attack time"
+msgstr "力度关联起音时间"
+
+msgid "Link velocity to volume"
+msgstr "力度关联音量"
+
+msgid "Lit: the right side is the modulator and the left the carrier"
+msgstr "点亮：右侧为调制器，左侧为载波"
+
+msgid "Live resampling"
+msgstr "实时重采样"
+
+msgid "Load"
+msgstr "加载"
+
+msgid "Load ACID and Apple Loops beat markers"
+msgstr "加载 ACID 和 Apple Loops 拍点标记"
+
+msgid "Load a loop"
+msgstr "加载循环"
+
+msgid "Load a sample into the selected layer"
+msgstr "将采样加载到所选层"
+
+msgid "Load sample file..."
+msgstr "加载采样文件..."
+
+msgid "Load sample file... / Sample history"
+msgstr "加载采样文件... / 采样历史"
+
+msgid "Load sample regions and REX / ZGR beat markers"
+msgstr "加载采样区域和 REX / ZGR 拍点标记"
+
+msgid "Loading..."
+msgstr "正在加载..."
+
+msgid "Locate file"
+msgstr "定位文件"
+
+msgid "Locate sample in browser"
+msgstr "在浏览器中定位采样"
+
+msgid "Lock B"
+msgstr "锁定 B"
+
+msgid "Lock harmonics"
+msgstr "锁定谐波"
+
+msgid "Long 1"
+msgstr "长 1"
+
+msgid "Long 808"
+msgstr "长 808"
+
+msgid "Loop A"
+msgstr "循环 A"
+
+msgid "Loop B"
+msgstr "循环 B"
+
+msgid "Loop end"
+msgstr "循环终点"
+
+msgid "Loop end position"
+msgstr "循环结束位置"
+
+msgid "Loop forward / backward"
+msgstr "循环正向 / 反向"
+
+msgid "Loop points follow a reversal"
+msgstr "循环点随反转移动"
+
+msgid "Loop start"
+msgstr "循环起点"
+
+msgid "Loop start position"
+msgstr "循环起始位置"
+
+msgid "Loop tempo: {} BPM"
+msgstr "循环速度：{} BPM"
+
+msgid "Loop the slice's second half"
+msgstr "循环切片后半段"
+
+msgid "Loop to slice"
+msgstr "循环至切片"
+
+msgid "Loop: right-click for options"
+msgstr "循环：右键查看选项"
+
+msgid "Low Q"
+msgstr "低频 Q"
+
+msgid "Low attack"
+msgstr "低频起音"
+
+msgid "Low band"
+msgstr "低频段"
+
+msgid "Low band frequency"
+msgstr "低频段频率"
+
+msgid "Low band slope"
+msgstr "低频段斜率"
+
+msgid "Low cut resonance"
+msgstr "低切共振"
+
+msgid "Low cutoff"
+msgstr "低频截止"
+
+msgid "Low frequency"
+msgstr "低频频率"
+
+msgid "Low gain"
+msgstr "低频增益"
+
+msgid "Low gain (18 dB)"
+msgstr "低频增益 (18 dB)"
+
+msgid "Low gain ({} dB)"
+msgstr "低频增益 ({} dB)"
+
+msgid "Low harmonics protection"
+msgstr "低次谐波保护"
+
+msgid "Low knee"
+msgstr "低频拐点"
+
+msgid "Low level"
+msgstr "低频电平"
+
+msgid "Low pass 12 Alt"
+msgstr "低通 12 备用"
+
+msgid "Low pass 24"
+msgstr "低通 24"
+
+msgid "Low pass 24 Alt"
+msgstr "低通 24 备用"
+
+msgid "Low pass 6"
+msgstr "低通 6"
+
+msgid "Low pass {}"
+msgstr "低通 {}"
+
+msgid "Low pass {} Alt"
+msgstr "低通 {} 备用"
+
+msgid "Low pass, steep"
+msgstr "低通，陡峭"
+
+msgid "Low ratio"
+msgstr "低频比率"
+
+msgid "Low release"
+msgstr "低频释音"
+
+msgid "Low threshold"
+msgstr "低频阈值"
+
+msgid "Lowest"
+msgstr "最低"
+
+msgid "Lowest key it takes"
+msgstr "接受的最低键"
+
+msgid "Lowest key out"
+msgstr "输出最低键"
+
+msgid "Lowest pitch"
+msgstr "最低音高"
+
+msgid "Lows"
+msgstr "低频"
+
+msgid "MIDI port"
+msgstr "MIDI 端口"
+
+msgid "Macro 1: tone"
+msgstr "宏 1：音调"
+
+msgid "Macro 2: motion"
+msgstr "宏 2：运动"
+
+msgid "Macro 3: spread"
+msgstr "宏 3：扩散"
+
+msgid "Macro 4: body"
+msgstr "宏 4：厚度"
+
+msgid "Macro 5: punch"
+msgstr "宏 5：冲击力"
+
+msgid "Macro 6: grit"
+msgstr "宏 6：粗粝"
+
+msgid "Macro 7: space"
+msgstr "宏 7：空间"
+
+msgid "Macro 8: air"
+msgstr "宏 8：空气感"
+
+msgid "Macro {}: air"
+msgstr "宏 {}：空气感"
+
+msgid "Macro {}: body"
+msgstr "宏 {}：厚度"
+
+msgid "Macro {}: grit"
+msgstr "宏 {}：粗粝"
+
+msgid "Macro {}: motion"
+msgstr "宏 {}：运动"
+
+msgid "Macro {}: punch"
+msgstr "宏 {}：冲击力"
+
+msgid "Macro {}: space"
+msgstr "宏 {}：空间"
+
+msgid "Macro {}: spread"
+msgstr "宏 {}：扩散"
+
+msgid "Macro {}: tone"
+msgstr "宏 {}：音调"
+
+msgid "Magic dust"
+msgstr "魔法微尘"
+
+msgid "Main gain"
+msgstr "主增益"
+
+msgid "Main level"
+msgstr "主电平"
+
+msgid "Make all loop"
+msgstr "全部循环"
+
+msgid "Make banks 2 to 7 the steps from bank 1 to bank 8"
+msgstr "将库 2 至 7 设为从库 1 到库 8 的过渡"
+
+msgid "Mallet"
+msgstr "槌"
+
+msgid "Mallet amplitude"
+msgstr "槌振幅"
+
+msgid "Mallet decay"
+msgstr "槌衰减"
+
+msgid "Mallet noise"
+msgstr "槌噪声"
+
+msgid "Mallet phase"
+msgstr "槌相位"
+
+msgid "Man"
+msgstr "男声"
+
+msgid "Map"
+msgstr "映射"
+
+msgid "Marker / region: drag to move, right-click for options"
+msgstr "标记 / 区域：拖动移动，右键查看选项"
+
+msgid "Martian"
+msgstr "火星人"
+
+msgid "Master LFO"
+msgstr "主 LFO"
+
+msgid "Master LFO level"
+msgstr "主 LFO 电平"
+
+msgid "Master filter cutoff"
+msgstr "主滤波器截止"
+
+msgid "Master filter resonance"
+msgstr "主滤波器共振"
+
+msgid "Master filter type"
+msgstr "主滤波器类型"
+
+msgid "Master level"
+msgstr "主控电平"
+
+msgid "Master mid mode"
+msgstr "主控中置模式"
+
+msgid "Master pitch"
+msgstr "主控音高"
+
+msgid "Master randomness"
+msgstr "主控随机度"
+
+msgid "Master tune"
+msgstr "主控调音"
+
+msgid "Master volume"
+msgstr "主控音量"
+
+msgid "Material"
+msgstr "材质"
+
+msgid "Matrix (FM / RM, pan)"
+msgstr "矩阵（FM / RM，声像）"
+
+msgid "Matrix 1 amount"
+msgstr "矩阵 1 量"
+
+msgid "Matrix 1 destination"
+msgstr "矩阵 1 目标"
+
+msgid "Matrix 1 source"
+msgstr "矩阵 1 来源"
+
+msgid "Matrix 2 amount"
+msgstr "矩阵 2 量"
+
+msgid "Matrix 2 destination"
+msgstr "矩阵 2 目标"
+
+msgid "Matrix 2 source"
+msgstr "矩阵 2 来源"
+
+msgid "Matrix 3 amount"
+msgstr "矩阵 3 量"
+
+msgid "Matrix 3 destination"
+msgstr "矩阵 3 目标"
+
+msgid "Matrix 3 source"
+msgstr "矩阵 3 来源"
+
+msgid "Matrix 4 amount"
+msgstr "矩阵 4 量"
+
+msgid "Matrix 4 destination"
+msgstr "矩阵 4 目标"
+
+msgid "Matrix 4 source"
+msgstr "矩阵 4 来源"
+
+msgid "Matrix 5 amount"
+msgstr "矩阵 5 量"
+
+msgid "Matrix 5 destination"
+msgstr "矩阵 5 目标"
+
+msgid "Matrix 5 source"
+msgstr "矩阵 5 来源"
+
+msgid "Matrix 6 amount"
+msgstr "矩阵 6 量"
+
+msgid "Matrix 6 destination"
+msgstr "矩阵 6 目标"
+
+msgid "Matrix 6 source"
+msgstr "矩阵 6 来源"
+
+msgid "Matrix 7 amount"
+msgstr "矩阵 7 量"
+
+msgid "Matrix 7 destination"
+msgstr "矩阵 7 目标"
+
+msgid "Matrix 7 source"
+msgstr "矩阵 7 来源"
+
+msgid "Matrix 8 amount"
+msgstr "矩阵 8 量"
+
+msgid "Matrix 8 destination"
+msgstr "矩阵 8 目标"
+
+msgid "Matrix 8 source"
+msgstr "矩阵 8 来源"
+
+msgid "Matrix {} amount"
+msgstr "矩阵 {} 量"
+
+msgid "Matrix {} destination"
+msgstr "矩阵 {} 目标"
+
+msgid "Matrix {} source"
+msgstr "矩阵 {} 来源"
+
+msgid "Maximum depth"
+msgstr "最大深度"
+
+msgid "Maximum recording time"
+msgstr "最长录音时间"
+
+msgid "Medium auto-slicing"
+msgstr "中等自动切片"
+
+msgid "Medium auto-slicing / auto-slicing"
+msgstr "中等自动切片 / 自动切片"
+
+msgid "Medium grid-slicing"
+msgstr "中网格切片"
+
+msgid "Melodic minor"
+msgstr "旋律小调"
+
+msgid "Membrane decay"
+msgstr "膜衰减"
+
+msgid "Membrane phase"
+msgstr "膜相位"
+
+msgid "Meter"
+msgstr "电平表"
+
+msgid "Meter background"
+msgstr "电平表背景"
+
+msgid "Meter gradient color +0dB"
+msgstr "电平表渐变色 +0dB"
+
+msgid "Meter gradient color +6dB"
+msgstr "电平表渐变色 +6dB"
+
+msgid "Meter gradient color -0dB"
+msgstr "电平表渐变色 -0dB"
+
+msgid "Meter gradient color -6dB"
+msgstr "电平表渐变色 -6dB"
+
+msgid "Meter gradient color -INFdB"
+msgstr "电平表渐变色 -INFdB"
+
+msgid "Mid / side input"
+msgstr "中置 / 侧置输入"
+
+msgid "Mid EQ freq"
+msgstr "中频 EQ 频率"
+
+msgid "Mid EQ level"
+msgstr "中频 EQ 电平"
+
+msgid "Mid attack"
+msgstr "中频起音"
+
+msgid "Mid band"
+msgstr "中频段"
+
+msgid "Mid decay"
+msgstr "中频衰减"
+
+msgid "Mid freq"
+msgstr "中频频率"
+
+msgid "Mid gain"
+msgstr "中频增益"
+
+msgid "Mid knee"
+msgstr "中频拐点"
+
+msgid "Mid level"
+msgstr "中频电平"
+
+msgid "Mid lower cutoff"
+msgstr "中频低截止"
+
+msgid "Mid ratio"
+msgstr "中频比率"
+
+msgid "Mid release"
+msgstr "中频释音"
+
+msgid "Mid threshold"
+msgstr "中频阈值"
+
+msgid "Mid upper cutoff"
+msgstr "中频高截止"
+
+msgid "Middle Q"
+msgstr "中频 Q"
+
+msgid "Middle click"
+msgstr "中键点击"
+
+msgid "Middle frequency"
+msgstr "中频频率"
+
+msgid "Middle gain (18 dB)"
+msgstr "中频增益 (18 dB)"
+
+msgid "Middle gain ({} dB)"
+msgstr "中频增益 ({} dB)"
+
+msgid "Milliseconds"
+msgstr "毫秒"
+
+msgid "Min length A"
+msgstr "最小长度 A"
+
+msgid "Mini view"
+msgstr "迷你视图"
+
+msgid "Mini view: the floating display at its small size"
+msgstr "迷你视图：小尺寸浮动显示"
+
+msgid "Minimum"
+msgstr "最小"
+
+msgid "Minimum depth"
+msgstr "最小深度"
+
+msgid "Minimum phase mod speed"
+msgstr "最小相位调制速度"
+
+msgid "Minor"
+msgstr "小调"
+
+msgid "Minute : Second : Millisecond"
+msgstr "分 : 秒 : 毫秒"
+
+msgid "Missing notes"
+msgstr "缺失的音符"
+
+msgid "Missing notes' octave"
+msgstr "缺失音符的八度"
+
+msgid "Mix (dry to processed)"
+msgstr "混合（干声到处理后）"
+
+msgid "Mix A"
+msgstr "混合 A"
+
+msgid "Mix B"
+msgstr "混合 B"
+
+msgid "Mix C"
+msgstr "混合 C"
+
+msgid "Mix D"
+msgstr "混合 D"
+
+msgid "Mix with input"
+msgstr "与输入混合"
+
+msgid "Mix: drag to change, double-click to reset"
+msgstr "混合：拖动更改，双击重置"
+
+msgid "Mix: the original sample"
+msgstr "混合：原始采样"
+
+msgid "Mixdown amp envelopes"
+msgstr "合并放大包络"
+
+msgid "Mixer track offset"
+msgstr "混音台轨道偏移"
+
+msgid "Mod X center"
+msgstr "调制X 中心"
+
+msgid "Mod X humanize"
+msgstr "调制X 人性化"
+
+msgid "Mod X humanize mode"
+msgstr "调制X 人性化模式"
+
+msgid "Mod X multiply"
+msgstr "调制X 倍乘"
+
+msgid "Mod X offset"
+msgstr "调制X 偏移"
+
+msgid "Mod X tension"
+msgstr "调制X 张力"
+
+msgid "Mod Y center"
+msgstr "调制Y 中心"
+
+msgid "Mod Y humanize"
+msgstr "调制Y 人性化"
+
+msgid "Mod Y humanize mode"
+msgstr "调制Y 人性化模式"
+
+msgid "Mod Y multiply"
+msgstr "调制Y 倍乘"
+
+msgid "Mod Y offset"
+msgstr "调制Y 偏移"
+
+msgid "Mod Y tension"
+msgstr "调制Y 张力"
+
+msgid "Mod amount"
+msgstr "调制量"
+
+msgid "Mod amplitude"
+msgstr "调制振幅"
+
+msgid "Mod frequency"
+msgstr "调制频率"
+
+msgid "Mod rate"
+msgstr "调制速率"
+
+msgid "Mod wheel amount"
+msgstr "调制轮量"
+
+msgid "Mod wheel to"
+msgstr "调制轮至"
+
+msgid "Modern: the 64-bit player's sound (its sinc interpolation, level laws and quirks)"
+msgstr "Modern：64 位播放器的声音（sinc 插值、电平规律及其特性）"
+
+msgid "Modern: the {}-bit player's sound (its sinc interpolation, level laws and quirks)"
+msgstr "Modern：{} 位播放器的声音（sinc 插值、电平规律及其特性）"
+
+msgid "Modifier"
+msgstr "修改器"
+
+msgid "Modulation 1 amount"
+msgstr "调制 1 量"
+
+msgid "Modulation 1 destination"
+msgstr "调制 1 目标"
+
+msgid "Modulation 1 source"
+msgstr "调制 1 来源"
+
+msgid "Modulation 2 amount"
+msgstr "调制 2 量"
+
+msgid "Modulation 2 destination"
+msgstr "调制 2 目标"
+
+msgid "Modulation 2 source"
+msgstr "调制 2 来源"
+
+msgid "Modulation 3 amount"
+msgstr "调制 3 量"
+
+msgid "Modulation 3 destination"
+msgstr "调制 3 目标"
+
+msgid "Modulation 3 source"
+msgstr "调制 3 来源"
+
+msgid "Modulation 4 amount"
+msgstr "调制 4 量"
+
+msgid "Modulation 4 destination"
+msgstr "调制 4 目标"
+
+msgid "Modulation 4 source"
+msgstr "调制 4 来源"
+
+msgid "Modulation 5 amount"
+msgstr "调制 5 量"
+
+msgid "Modulation 5 destination"
+msgstr "调制 5 目标"
+
+msgid "Modulation 5 source"
+msgstr "调制 5 来源"
+
+msgid "Modulation 6 amount"
+msgstr "调制 6 量"
+
+msgid "Modulation 6 destination"
+msgstr "调制 6 目标"
+
+msgid "Modulation 6 source"
+msgstr "调制 6 来源"
+
+msgid "Modulation 7 amount"
+msgstr "调制 7 量"
+
+msgid "Modulation 7 destination"
+msgstr "调制 7 目标"
+
+msgid "Modulation 7 source"
+msgstr "调制 7 来源"
+
+msgid "Modulation 8 amount"
+msgstr "调制 8 量"
+
+msgid "Modulation 8 destination"
+msgstr "调制 8 目标"
+
+msgid "Modulation 8 source"
+msgstr "调制 8 来源"
+
+msgid "Modulation X"
+msgstr "调制 X"
+
+msgid "Modulation X mapping"
+msgstr "调制 X 映射"
+
+msgid "Modulation Y"
+msgstr "调制 Y"
+
+msgid "Modulation Y mapping"
+msgstr "调制 Y 映射"
+
+msgid "Modulation amount"
+msgstr "调制量"
+
+msgid "Modulation unison order"
+msgstr "调制齐奏阶数"
+
+msgid "Modulation {} amount"
+msgstr "调制 {} 量"
+
+msgid "Modulation {} destination"
+msgstr "调制 {} 目标"
+
+msgid "Modulation {} source"
+msgstr "调制 {} 来源"
+
+msgid "Modulator 1 coarse"
+msgstr "调制器 1 粗调"
+
+msgid "Modulator 1 fine"
+msgstr "调制器 1 微调"
+
+msgid "Modulator 1 heard"
+msgstr "调制器 1 可听"
+
+msgid "Modulator 1 release"
+msgstr "调制器 1 释音"
+
+msgid "Modulator 1 start level"
+msgstr "调制器 1 起始电平"
+
+msgid "Modulator 1 sustain"
+msgstr "调制器 1 延音"
+
+msgid "Modulator 1 time"
+msgstr "调制器 1 时间"
+
+msgid "Modulator 1 velocity"
+msgstr "调制器 1 力度"
+
+msgid "Modulator 2 coarse"
+msgstr "调制器 2 粗调"
+
+msgid "Modulator 2 fine"
+msgstr "调制器 2 微调"
+
+msgid "Modulator 2 release"
+msgstr "调制器 2 释音"
+
+msgid "Modulator 2 start level"
+msgstr "调制器 2 起始电平"
+
+msgid "Modulator 2 sustain"
+msgstr "调制器 2 延音"
+
+msgid "Modulator 2 time"
+msgstr "调制器 2 时间"
+
+msgid "Modulator 2 velocity"
+msgstr "调制器 2 力度"
+
+msgid "Modulator bandwidth multiplier"
+msgstr "调制器带宽倍数"
+
+msgid "Modulator pitch shift"
+msgstr "调制器移调"
+
+msgid "Modulator unison panning"
+msgstr "调制器齐奏声像"
+
+msgid "Modulator unison shift"
+msgstr "调制器齐奏移位"
+
+msgid "Modulator {} coarse"
+msgstr "调制器 {} 粗调"
+
+msgid "Modulator {} fine"
+msgstr "调制器 {} 微调"
+
+msgid "Modulator {} heard"
+msgstr "调制器 {} 可听"
+
+msgid "Modulator {} release"
+msgstr "调制器 {} 释音"
+
+msgid "Modulator {} start level"
+msgstr "调制器 {} 起始电平"
+
+msgid "Modulator {} sustain"
+msgstr "调制器 {} 延音"
+
+msgid "Modulator {} time"
+msgstr "调制器 {} 时间"
+
+msgid "Modulator {} velocity"
+msgstr "调制器 {} 力度"
+
+msgid "Module"
+msgstr "模块"
+
+msgid "Monitor input"
+msgstr "监听输入"
+
+msgid "Mono to stereo"
+msgstr "单声道转立体声"
+
+msgid "Monophonic"
+msgstr "单音"
+
+msgid "Morph oscillators 1 to 5"
+msgstr "变形振荡器 1 至 5"
+
+msgid "Most rows"
+msgstr "最多行数"
+
+msgid "Mouse"
+msgstr "鼠标"
+
+msgid "Mouse mat"
+msgstr "鼠标垫"
+
+msgid "Move envelope point"
+msgstr "移动包络点"
+
+msgid "Move region"
+msgstr "移动区域"
+
+msgid "Moved notes"
+msgstr "已移动音符"
+
+msgid "Movement"
+msgstr "运动"
+
+msgid "Movement rate"
+msgstr "运动速率"
+
+msgid "Multi-touch preview keyboard"
+msgstr "多点触控试听键盘"
+
+msgid "Multichannel waveform view"
+msgstr "多声道波形视图"
+
+msgid "Mute input"
+msgstr "静音输入"
+
+msgid "Natural"
+msgstr "自然"
+
+msgid "Natural EQ mapping scale"
+msgstr "自然 EQ 映射刻度"
+
+msgid "Natural EQ mapping weighting"
+msgstr "自然 EQ 映射加权"
+
+msgid "Natural weighting"
+msgstr "自然加权"
+
+msgid "Natural weighting: +3 dB per octave, so pink noise draws level"
+msgstr "自然加权：每八度 +3 dB，使粉红噪声显示平直"
+
+msgid "Natural weighting: +{} dB per octave, so pink noise draws level"
+msgstr "自然加权：每八度 +{} dB，使粉红噪声显示平直"
+
+msgid "Never"
+msgstr "从不"
+
+msgid "Next layer"
+msgstr "下一层"
+
+msgid "Next preset"
+msgstr "下一个预设"
+
+msgid "Night"
+msgstr "夜晚"
+
+msgid "No harmonics found in that cycle"
+msgstr "该周期中未找到谐波"
+
+msgid "No harmonics found in the left channel"
+msgstr "左声道未找到谐波"
+
+msgid "No harmonics found in the right channel"
+msgstr "右声道未找到谐波"
+
+msgid "No impulse"
+msgstr "没有脉冲"
+
+msgid "No limit"
+msgstr "无限制"
+
+msgid "No noise profile yet"
+msgstr "尚无噪声特征"
+
+msgid "No notes after the first downbeat"
+msgstr "第一个强拍后没有音符"
+
+msgid "No saturation"
+msgstr "无饱和"
+
+msgid "No slices"
+msgstr "没有切片"
+
+msgid "No slicing"
+msgstr "不切片"
+
+msgid "No video"
+msgstr "没有视频"
+
+msgid "Noise cutoff"
+msgstr "噪声截止"
+
+msgid "Noise decay"
+msgstr "噪声衰减"
+
+msgid "Noise filter"
+msgstr "噪声滤波器"
+
+msgid "Noise gating"
+msgstr "噪声门控"
+
+msgid "Noise level"
+msgstr "噪声电平"
+
+msgid "Noise level after the decay"
+msgstr "衰减后的噪声电平"
+
+msgid "Noise mix"
+msgstr "噪声混合"
+
+msgid "Noise panning"
+msgstr "噪声声像"
+
+msgid "Noise rate"
+msgstr "噪声速率"
+
+msgid "Noise resonance"
+msgstr "噪声共振"
+
+msgid "Noise threshold mark hidden"
+msgstr "噪声阈值标记已隐藏"
+
+msgid "Normalize / normalize regions"
+msgstr "标准化 / 标准化区域"
+
+msgid "Normalize all regions"
+msgstr "标准化所有区域"
+
+msgid "Normalize decay"
+msgstr "标准化衰减"
+
+msgid "Normalize envelope levels"
+msgstr "标准化包络电平"
+
+msgid "Normalize to 0dB"
+msgstr "标准化到 0dB"
+
+msgid "Not a sequence: write notes like C3, C3! (accent), C3~ (slide) and - (rest), with spaces between"
+msgstr "不是音序：请写入如 C3、C3!（重音）、C3~（滑音）和 -（休止）的音符，以空格分隔"
+
+msgid "Not a sequence: write pads like 1:x---x--- 2:----X--- with spaces between"
+msgstr "不是音序：请写入如 1:x---x--- 2:----X--- 的打击垫，以空格分隔"
+
+msgid "Not found on this computer: a built-in loop plays"
+msgstr "此电脑上未找到：播放内置循环"
+
+msgid "Not found on this computer: a built-in sound plays"
+msgstr "此电脑上未找到：播放内置声音"
+
+msgid "Note input"
+msgstr "音符输入"
+
+msgid "Notes from"
+msgstr "音符来自"
+
+msgid "Nothing to paste"
+msgstr "没有可粘贴的内容"
+
+msgid "Nothing to redo"
+msgstr "没有可重做的操作"
+
+msgid "Nothing to undo"
+msgstr "没有可撤销的操作"
+
+msgid "Nothing was heard: hold the button while the sound plays"
+msgstr "未听到声音：请在声音播放时按住按钮"
+
+msgid "Now"
+msgstr "现在"
+
+msgid "Object"
+msgstr "物体"
+
+msgid "Octave moves only note 1"
+msgstr "八度仅移动音符 1"
+
+msgid "Octave moves only note {}"
+msgstr "八度仅移动音符 {}"
+
+msgid "Octave wrap"
+msgstr "八度折回"
+
+msgid "Octaves up or down; right-click brings it back"
+msgstr "升降八度；右键恢复"
+
+msgid "Off (the font's)"
+msgstr "关（使用音色库的值）"
+
+msgid "Off (use the font's value)"
+msgstr "关（使用音色库的值）"
+
+msgid "Off/Note 1"
+msgstr "关/音符 1"
+
+msgid "Off/Note {}"
+msgstr "关/音符 {}"
+
+msgid "Off/chromatic"
+msgstr "关/半音阶"
+
+msgid "Offbeat"
+msgstr "反拍"
+
+msgid "Offset (the blur before or after the sound)"
+msgstr "偏移（模糊在声音之前或之后）"
+
+msgid "Offset: centred on the sound"
+msgstr "偏移：以声音为中心"
+
+msgid "On desktop"
+msgstr "在桌面上"
+
+msgid "On desktop: the floating display stays when the host is hidden or minimised"
+msgstr "在桌面上：宿主隐藏或最小化时浮动显示仍保留"
+
+msgid "On input"
+msgstr "有输入时"
+
+msgid "On play"
+msgstr "播放时"
+
+msgid "One slice on all keys"
+msgstr "一个切片分布于所有键"
+
+msgid "One voice with slides"
+msgstr "带滑音的单声部"
+
+msgid "Only keys of the Dorian scale"
+msgstr "仅多利亚音阶的键"
+
+msgid "Only keys of the blues scale"
+msgstr "仅布鲁斯音阶的键"
+
+msgid "Only keys of the harmonic minor scale"
+msgstr "仅和声小调音阶的键"
+
+msgid "Only keys of the major pentatonic scale"
+msgstr "仅大调五声音阶的键"
+
+msgid "Only keys of the major scale"
+msgstr "仅大调音阶的键"
+
+msgid "Only keys of the minor pentatonic scale"
+msgstr "仅小调五声音阶的键"
+
+msgid "Only keys of the minor scale"
+msgstr "仅小调音阶的键"
+
+msgid "Open a SoundFont"
+msgstr "打开 SoundFont"
+
+msgid "Open a video…"
+msgstr "打开视频…"
+
+msgid "Open an audio file"
+msgstr "打开音频文件"
+
+msgid "Open sample"
+msgstr "打开采样"
+
+msgid "Open state file..."
+msgstr "打开状态文件..."
+
+msgid "Opens a .py file in place of this script"
+msgstr "打开 .py 文件替换此脚本"
+
+msgid "Operator 1 pitch articulator = global"
+msgstr "运算器 1 音高发音器 = 全局"
+
+msgid "Operator {} pitch articulator = global"
+msgstr "运算器 {} 音高发音器 = 全局"
+
+msgid "Orange"
+msgstr "橙色"
+
+msgid "Original length"
+msgstr "原始长度"
+
+msgid "Osc mix"
+msgstr "振荡器混合"
+
+msgid "Oscillator 2 inverted"
+msgstr "振荡器 2 反转"
+
+msgid "Oscillator 2 mix"
+msgstr "振荡器 2 混合"
+
+msgid "Oscillator 2 phase"
+msgstr "振荡器 2 相位"
+
+msgid "Oscillator 2 starts with the note"
+msgstr "振荡器 2 随音符启动"
+
+msgid "Oscillator 3 = amplitude modulation"
+msgstr "振荡器 3 = 振幅调制"
+
+msgid "Oscillator 3 mix"
+msgstr "振荡器 3 混合"
+
+msgid "Oscillator A pulse"
+msgstr "振荡器 A 脉冲"
+
+msgid "Oscillator A pulse width"
+msgstr "振荡器 A 脉宽"
+
+msgid "Oscillator A ring modulation"
+msgstr "振荡器 A 环形调制"
+
+msgid "Oscillator A sync"
+msgstr "振荡器 A 同步"
+
+msgid "Oscillator B detune"
+msgstr "振荡器 B 失谐"
+
+msgid "Oscillator B pitch"
+msgstr "振荡器 B 音高"
+
+msgid "Oscillator B pulse"
+msgstr "振荡器 B 脉冲"
+
+msgid "Oscillator B pulse width"
+msgstr "振荡器 B 脉宽"
+
+msgid "Oscillator switches"
+msgstr "振荡器开关"
+
+msgid "Oscillator {} = amplitude modulation"
+msgstr "振荡器 {} = 振幅调制"
+
+msgid "Oscillator {} inverted"
+msgstr "振荡器 {} 反转"
+
+msgid "Oscillator {} mix"
+msgstr "振荡器 {} 混合"
+
+msgid "Oscillator {} phase"
+msgstr "振荡器 {} 相位"
+
+msgid "Oscillator {} starts with the note"
+msgstr "振荡器 {} 随音符启动"
+
+msgid "Oscillators"
+msgstr "振荡器"
+
+msgid "Oscilloscope"
+msgstr "示波器"
+
+msgid "Oscilloscope ruler"
+msgstr "示波器标尺"
+
+msgid "Out"
+msgstr "出"
+
+msgid "Output gain"
+msgstr "输出增益"
+
+msgid "Output level (20 dB)"
+msgstr "输出电平 (20 dB)"
+
+msgid "Output level ({} dB)"
+msgstr "输出电平 ({} dB)"
+
+msgid "Output noise only (what the denoiser takes away)"
+msgstr "仅输出噪声（降噪器去除的部分）"
+
+msgid "Output panning"
+msgstr "输出声像"
+
+msgid "Output phase"
+msgstr "输出相位"
+
+msgid "Output velocity"
+msgstr "输出力度"
+
+msgid "Output volume"
+msgstr "输出音量"
+
+msgid "Overdrive band"
+msgstr "过载频段"
+
+msgid "Overdrive color"
+msgstr "过载音色"
+
+msgid "Overdrive drive"
+msgstr "过载驱动"
+
+msgid "Overdrive level"
+msgstr "过载电平"
+
+msgid "Overdrive tone"
+msgstr "过载音调"
+
+msgid "Oversample"
+msgstr "过采样"
+
+msgid "Oversample when required"
+msgstr "需要时过采样"
+
+msgid "Oversampling"
+msgstr "过采样"
+
+msgid "Oversampling factor (draft)"
+msgstr "过采样倍数（草稿）"
+
+msgid "Oversampling factor (rendering)"
+msgstr "过采样倍数（渲染）"
+
+msgid "Own choice"
+msgstr "自选"
+
+msgid "Own tempo"
+msgstr "自身速度"
+
+msgid "PWM filter"
+msgstr "PWM 滤波器"
+
+msgid "PWM free running"
+msgstr "PWM 自由运行"
+
+msgid "PWM phase"
+msgstr "PWM 相位"
+
+msgid "PWM rate"
+msgstr "PWM 速率"
+
+msgid "Pad key"
+msgstr "打击垫键"
+
+msgid "Pad panning"
+msgstr "打击垫声像"
+
+msgid "Pad tune"
+msgstr "打击垫调音"
+
+msgid "Pad volume"
+msgstr "打击垫音量"
+
+msgid "Pan center"
+msgstr "声像中心"
+
+msgid "Pan envelope"
+msgstr "声像包络"
+
+msgid "Pan humanize"
+msgstr "声像人性化"
+
+msgid "Pan humanize mode"
+msgstr "声像人性化模式"
+
+msgid "Pan multiply"
+msgstr "声像倍乘"
+
+msgid "Pan tension"
+msgstr "声像张力"
+
+msgid "Panning: centered"
+msgstr "声像：居中"
+
+msgid "Parallel / serial process"
+msgstr "并联 / 串联处理"
+
+msgid "Pass thru"
+msgstr "直通"
+
+msgid "Passes notes on, some keys higher or lower."
+msgstr "传递音符，部分键升高或降低。"
+
+msgid "Paste (insert)"
+msgstr "粘贴（插入）"
+
+msgid "Paste (replace)"
+msgstr "粘贴（替换）"
+
+msgid "Paste audio from clipboard"
+msgstr "从剪贴板粘贴音频"
+
+msgid "Paste insert"
+msgstr "插入粘贴"
+
+msgid "Paste map"
+msgstr "粘贴映射"
+
+msgid "Paste mix"
+msgstr "混合粘贴"
+
+msgid "Paste mix (envelope)"
+msgstr "混合粘贴（包络）"
+
+msgid "Paste oscillator settings"
+msgstr "粘贴振荡器设置"
+
+msgid "Paste preset"
+msgstr "粘贴预设"
+
+msgid "Paste replace"
+msgstr "替换粘贴"
+
+msgid "Path loop"
+msgstr "路径循环"
+
+msgid "Path rate"
+msgstr "路径速率"
+
+msgid "Path time in beats"
+msgstr "路径时间（拍）"
+
+msgid "Pattern number"
+msgstr "样式编号"
+
+msgid "Pattern shift"
+msgstr "样式移位"
+
+msgid "Peak Q"
+msgstr "峰值 Q"
+
+msgid "Peak frequency"
+msgstr "峰值频率"
+
+msgid "Peak gain"
+msgstr "峰值增益"
+
+msgid "Peak hold"
+msgstr "峰值保持"
+
+msgid "Peak hold: forever"
+msgstr "峰值保持：永久"
+
+msgid "Peak hold: none"
+msgstr "峰值保持：无"
+
+msgid "Peak meter"
+msgstr "峰值表"
+
+msgid "Peaking"
+msgstr "峰形"
+
+msgid "Pentatonic blues"
+msgstr "布鲁斯五声音阶"
+
+msgid "Pentatonic major"
+msgstr "大调五声音阶"
+
+msgid "Pentatonic minor"
+msgstr "小调五声音阶"
+
+msgid "Pentatonic neutral"
+msgstr "中性五声音阶"
+
+msgid "Percent"
+msgstr "百分比"
+
+msgid "Personality"
+msgstr "个性"
+
+msgid "Phase randomness"
+msgstr "相位随机度"
+
+msgid "Phase rotation"
+msgstr "相位旋转"
+
+msgid "Phaser center"
+msgstr "移相器中心"
+
+msgid "Phaser depth"
+msgstr "移相器深度"
+
+msgid "Phaser feedback"
+msgstr "移相器反馈"
+
+msgid "Phaser frequency"
+msgstr "移相器频率"
+
+msgid "Phaser mix"
+msgstr "移相器混合"
+
+msgid "Phaser offset"
+msgstr "移相器偏移"
+
+msgid "Phaser offset LFO amount"
+msgstr "移相器偏移 LFO 量"
+
+msgid "Phaser offset motion"
+msgstr "移相器偏移运动"
+
+msgid "Phaser rate"
+msgstr "移相器速率"
+
+msgid "Phaser scale"
+msgstr "移相器缩放"
+
+msgid "Phaser type"
+msgstr "移相器类型"
+
+msgid "Phaser width"
+msgstr "移相器宽度"
+
+msgid "Phaser width LFO amount"
+msgstr "移相器宽度 LFO 量"
+
+msgid "Picture"
+msgstr "画面"
+
+msgid "Pinch the trace's ends"
+msgstr "收窄轨迹两端"
+
+msgid "Pitch LFO amount"
+msgstr "音高 LFO 量"
+
+msgid "Pitch bend range"
+msgstr "弯音范围"
+
+msgid "Pitch envelope/LFO amount"
+msgstr "音高包络/LFO 量"
+
+msgid "Pitch path"
+msgstr "音高路径"
+
+msgid "Pitch reference"
+msgstr "音高参考"
+
+msgid "Pitch shift"
+msgstr "音高移位"
+
+msgid "Pitch slide"
+msgstr "音高滑音"
+
+msgid "Pitch wheel"
+msgstr "弯音轮"
+
+msgid "Pivot slope"
+msgstr "枢轴斜率"
+
+msgid "Plain"
+msgstr "纯色"
+
+msgid "Plate"
+msgstr "板式"
+
+msgid "Play"
+msgstr "播放"
+
+msgid "Play (when not following the song)"
+msgstr "播放（不跟随歌曲时）"
+
+msgid "Play / pause"
+msgstr "播放 / 暂停"
+
+msgid "Play / pause · Space"
+msgstr "播放 / 暂停 · 空格"
+
+msgid "Play mode"
+msgstr "播放模式"
+
+msgid "Play on past the slice"
+msgstr "越过切片继续播放"
+
+msgid "Play to end"
+msgstr "播放到结尾"
+
+msgid "Played by the generators set to File"
+msgstr "由设为 File 的发生器播放"
+
+msgid "Played by the parts with FILE on"
+msgstr "由开启 FILE 的声部播放"
+
+msgid "Plays from the loop on this computer"
+msgstr "播放此电脑上的循环"
+
+msgid "Plays the loop kept in the project"
+msgstr "播放工程中保存的循环"
+
+msgid "Pluck"
+msgstr "拨弦"
+
+msgid "Pluck decay"
+msgstr "拨弦衰减"
+
+msgid "Pluck only on release"
+msgstr "仅在松键时拨弦"
+
+msgid "Pluck uses the harmonic mask"
+msgstr "拨弦使用谐波掩模"
+
+msgid "Plucked mode"
+msgstr "拨弦模式"
+
+msgid "Points selection"
+msgstr "点选择"
+
+msgid "Popup"
+msgstr "弹出"
+
+msgid "Portamento and legato time"
+msgstr "滑音和连奏时间"
+
+msgid "Portamento limit"
+msgstr "滑音限制"
+
+msgid "Portamento mode"
+msgstr "滑音模式"
+
+msgid "Post filter"
+msgstr "滤波后"
+
+msgid "Pre amp power"
+msgstr "前级放大功率"
+
+msgid "Pre band"
+msgstr "前置频段"
+
+msgid "Pre gain"
+msgstr "前置增益"
+
+msgid "Pre-delay"
+msgstr "预延迟"
+
+msgid "Pre-delay steps"
+msgstr "预延迟步数"
+
+msgid "Pre-delay sync"
+msgstr "预延迟同步"
+
+msgid "Precision"
+msgstr "精度"
+
+msgid "Predelay feedback"
+msgstr "预延迟反馈"
+
+msgid "Predelay time"
+msgstr "预延迟时间"
+
+msgid "Press"
+msgstr "按下"
+
+msgid "Prev"
+msgstr "上一个"
+
+msgid "Preview only the selected stem"
+msgstr "仅试听所选分轨"
+
+msgid "Previous layer"
+msgstr "上一层"
+
+msgid "Previous preset"
+msgstr "上一个预设"
+
+msgid "Processing quality"
+msgstr "处理质量"
+
+msgid "Program"
+msgstr "音色程序"
+
+msgid "Project tempo"
+msgstr "工程速度"
+
+msgid "Pulse wave"
+msgstr "脉冲波形"
+
+msgid "Pulse width"
+msgstr "脉冲宽度"
+
+msgid "Pulse width source"
+msgstr "脉宽来源"
+
+msgid "Puncher amount"
+msgstr "冲击器量"
+
+msgid "Puncher impact"
+msgstr "冲击器力度"
+
+msgid "Puncher preserve"
+msgstr "冲击器保留"
+
+msgid "Punches"
+msgstr "冲击"
+
+msgid "Punches: none"
+msgstr "冲击：无"
+
+msgid "Put a marker at every beat of the detected tempo"
+msgstr "在检测到的速度的每一拍放置标记"
+
+msgid "Put a marker at every hit"
+msgstr "在每个打击点放置标记"
+
+msgid "Put these notes in the selected channel's piano roll"
+msgstr "将这些音符放入所选通道的钢琴卷帘"
+
+msgid "Quarter cosine"
+msgstr "四分之一余弦"
+
+msgid "Quarter sine"
+msgstr "四分之一正弦"
+
+msgid "Quick"
+msgstr "快速"
+
+msgid "Quick fade in"
+msgstr "快速淡入"
+
+msgid "Quick fade out"
+msgstr "快速淡出"
+
+msgid "Rainbow"
+msgstr "彩虹"
+
+msgid "Random 1"
+msgstr "随机 1"
+
+msgid "Random 2"
+msgstr "随机 2"
+
+msgid "Random 3"
+msgstr "随机 3"
+
+msgid "Random gate"
+msgstr "随机门限"
+
+msgid "Random grain order"
+msgstr "颗粒随机顺序"
+
+msgid "Random order"
+msgstr "随机顺序"
+
+msgid "Random start"
+msgstr "随机起点"
+
+msgid "Random velocity"
+msgstr "随机力度"
+
+msgid "Random, chord, tie, rest, normal or off; right-click brings it back"
+msgstr "随机、和弦、连音、休止、正常或关；右键恢复"
+
+msgid "Randomize phases"
+msgstr "随机化相位"
+
+msgid "Randomize waveform settings"
+msgstr "随机化波形设置"
+
+msgid "Rate A"
+msgstr "速率 A"
+
+msgid "Rate B"
+msgstr "速率 B"
+
+msgid "Rate C"
+msgstr "速率 C"
+
+msgid "Rate D"
+msgstr "速率 D"
+
+msgid "Rate crush"
+msgstr "采样率压碎"
+
+msgid "Reactivity"
+msgstr "反应速度"
+
+msgid "Record the impulse that comes into this effect: from its first sound until it has died away"
+msgstr "录制进入此效果的脉冲：从首个声音到完全消失"
+
+msgid "Recorded"
+msgstr "已录制"
+
+msgid "Red"
+msgstr "红色"
+
+msgid "Red to yellow"
+msgstr "红到黄"
+
+msgid "Reference"
+msgstr "参考"
+
+msgid "Reflect / bevel"
+msgstr "反光 / 斜面"
+
+msgid "Reflection bottom"
+msgstr "底部反光"
+
+msgid "Reflection top"
+msgstr "顶部反光"
+
+msgid "Regions are frozen (Regions > Freeze all)"
+msgstr "区域已冻结（区域 > 全部冻结）"
+
+msgid "Release 2 time"
+msgstr "释音 2 时间"
+
+msgid "Release center"
+msgstr "释音中心"
+
+msgid "Release curve"
+msgstr "释音曲线"
+
+msgid "Release humanize"
+msgstr "释音人性化"
+
+msgid "Release humanize mode"
+msgstr "释音人性化模式"
+
+msgid "Release multiply"
+msgstr "释音倍乘"
+
+msgid "Release offset"
+msgstr "释音偏移"
+
+msgid "Release tension"
+msgstr "释音张力"
+
+msgid "Release time scale"
+msgstr "释音时间缩放"
+
+msgid "Release velocity to release"
+msgstr "松键力度至释音"
+
+msgid "Release {} time"
+msgstr "释音 {} 时间"
+
+msgid "Reload"
+msgstr "重新加载"
+
+msgid "Remove Gibbs phenomenon"
+msgstr "消除吉布斯现象"
+
+msgid "Remove loop"
+msgstr "移除循环"
+
+msgid "Remove sample"
+msgstr "移除采样"
+
+msgid "Remove selected layer"
+msgstr "移除所选层"
+
+msgid "Remove source B"
+msgstr "移除源 B"
+
+msgid "Rename region"
+msgstr "重命名区域"
+
+msgid "Rename the selected slice"
+msgstr "重命名所选切片"
+
+msgid "Render resampling"
+msgstr "渲染重采样"
+
+msgid "Repeat 1"
+msgstr "重复 1"
+
+msgid "Repeat 2"
+msgstr "重复 2"
+
+msgid "Replace the selection with this stem as one Undo step"
+msgstr "用此分轨替换选区，作为一个撤销步骤"
+
+msgid "Reset envelope point"
+msgstr "重置包络点"
+
+msgid "Reset phases"
+msgstr "重置相位"
+
+msgid "Reset the curve shown"
+msgstr "重置显示的曲线"
+
+msgid "Reset waveform settings"
+msgstr "重置波形设置"
+
+msgid "Resonance / bandwidth"
+msgstr "共振 / 带宽"
+
+msgid "Resonance / bw / feedback"
+msgstr "共振 / 带宽 / 反馈"
+
+msgid "Resonance 1"
+msgstr "共振 1"
+
+msgid "Resonance 1 feedback"
+msgstr "共振 1 反馈"
+
+msgid "Resonance 2"
+msgstr "共振 2"
+
+msgid "Resonance 2 feedback"
+msgstr "共振 2 反馈"
+
+msgid "Resonance 3"
+msgstr "共振 3"
+
+msgid "Resonance 3 feedback"
+msgstr "共振 3 反馈"
+
+msgid "Resonance 4"
+msgstr "共振 4"
+
+msgid "Resonance 4 feedback"
+msgstr "共振 4 反馈"
+
+msgid "Resonance 5"
+msgstr "共振 5"
+
+msgid "Resonance 5 feedback"
+msgstr "共振 5 反馈"
+
+msgid "Resonance 6"
+msgstr "共振 6"
+
+msgid "Resonance 6 feedback"
+msgstr "共振 6 反馈"
+
+msgid "Resonance 7"
+msgstr "共振 7"
+
+msgid "Resonance 7 feedback"
+msgstr "共振 7 反馈"
+
+msgid "Resonance 8"
+msgstr "共振 8"
+
+msgid "Resonance 8 feedback"
+msgstr "共振 8 反馈"
+
+msgid "Resonance offset"
+msgstr "共振偏移"
+
+msgid "Resonance scale"
+msgstr "共振缩放"
+
+msgid "Resonance self-oscillation"
+msgstr "共振自激振荡"
+
+msgid "Resonance type"
+msgstr "共振类型"
+
+msgid "Resonance {} feedback"
+msgstr "共振 {} 反馈"
+
+msgid "Response"
+msgstr "响应"
+
+msgid "Restart on"
+msgstr "重新开始于"
+
+msgid "Resynthesize single-cycle audio…"
+msgstr "重新合成单周期音频…"
+
+msgid "Resynthesize stereo cycle (left onset → right held)…"
+msgstr "重新合成立体声周期（左为起音 → 右为持续）…"
+
+msgid "Reverb amount"
+msgstr "混响量"
+
+msgid "Reverb color"
+msgstr "混响音色"
+
+msgid "Reverb damping"
+msgstr "混响阻尼"
+
+msgid "Reverb decay"
+msgstr "混响衰减"
+
+msgid "Reverb diffusion"
+msgstr "混响扩散"
+
+msgid "Reverb dry"
+msgstr "混响干声"
+
+msgid "Reverb high cut"
+msgstr "混响高切"
+
+msgid "Reverb high damping"
+msgstr "混响高频阻尼"
+
+msgid "Reverb level"
+msgstr "混响电平"
+
+msgid "Reverb low cut"
+msgstr "混响低切"
+
+msgid "Reverb low pass"
+msgstr "混响低通"
+
+msgid "Reverb mix"
+msgstr "混响混合"
+
+msgid "Reverb predelay"
+msgstr "混响预延迟"
+
+msgid "Reverb room"
+msgstr "混响房间"
+
+msgid "Reverb room size"
+msgstr "混响房间大小"
+
+msgid "Reverb send"
+msgstr "混响发送"
+
+msgid "Reverb size"
+msgstr "混响大小"
+
+msgid "Reverb type"
+msgstr "混响类型"
+
+msgid "Reverb volume"
+msgstr "混响音量"
+
+msgid "Reverb wet"
+msgstr "混响湿声"
+
+msgid "Reverb wet level"
+msgstr "混响湿声电平"
+
+msgid "Reverb width"
+msgstr "混响宽度"
+
+msgid "Reverse / swap channels"
+msgstr "反向 / 交换声道"
+
+msgid "Right channel volume"
+msgstr "右声道音量"
+
+msgid "Right into left"
+msgstr "右入左"
+
+msgid "Right side's share of the time"
+msgstr "右侧的时间占比"
+
+msgid "Right tap"
+msgstr "右抽头"
+
+msgid "Ring modulation frequency"
+msgstr "环形调制频率"
+
+msgid "Ring modulation mix"
+msgstr "环形调制混合"
+
+msgid "Ring modulation rate"
+msgstr "环形调制速率"
+
+msgid "Rnd glide"
+msgstr "随机滑音"
+
+msgid "Robot"
+msgstr "机器人"
+
+msgid "Rolling"
+msgstr "滚动"
+
+msgid "Room"
+msgstr "房间"
+
+msgid "Root-key transposition for multi-sample instruments"
+msgstr "多采样乐器的根音移调"
+
+msgid "Rounded saw"
+msgstr "圆滑锯齿波"
+
+msgid "Run this script"
+msgstr "运行此脚本"
+
+msgid "Safe mode (long runs left alone, tops kept near the clip level)"
+msgstr "安全模式（不处理长段，峰值保持在削波电平附近）"
+
+msgid "Same"
+msgstr "相同"
+
+msgid "Sample attack"
+msgstr "采样起音"
+
+msgid "Sample decay"
+msgstr "采样衰减"
+
+msgid "Sample delay (100 ms)"
+msgstr "采样延迟 (100 ms)"
+
+msgid "Sample delay ({} ms)"
+msgstr "采样延迟 ({} ms)"
+
+msgid "Sample end"
+msgstr "采样终点"
+
+msgid "Sample end offset"
+msgstr "采样终点偏移"
+
+msgid "Sample for the custom shape"
+msgstr "用于自定义形状的采样"
+
+msgid "Sample for the pad"
+msgstr "用于打击垫的采样"
+
+msgid "Sample history"
+msgstr "采样历史"
+
+msgid "Sample layers"
+msgstr "采样层"
+
+msgid "Sample low pass"
+msgstr "采样低通"
+
+msgid "Sample mix"
+msgstr "采样混合"
+
+msgid "Sample pitch"
+msgstr "采样音高"
+
+msgid "Sample settings"
+msgstr "采样设置"
+
+msgid "Sample start"
+msgstr "采样起点"
+
+msgid "Sample sustain"
+msgstr "采样延音"
+
+msgid "Sampling ratio"
+msgstr "采样比率"
+
+msgid "Saturate"
+msgstr "饱和"
+
+msgid "Saturation amount"
+msgstr "饱和量"
+
+msgid "Saturation place"
+msgstr "饱和位置"
+
+msgid "Save all four WAVs and place them together in the Playlist"
+msgstr "保存全部四个 WAV 并一起放入编曲窗"
+
+msgid "Save all four stems as aligned floating-point WAV files"
+msgstr "将全部四个分轨保存为对齐的浮点 WAV"
+
+msgid "Save loop with markers"
+msgstr "保存带标记的循环"
+
+msgid "Save loop with markers…"
+msgstr "保存带标记的循环…"
+
+msgid "Save sample as"
+msgstr "采样另存为"
+
+msgid "Save sample as..."
+msgstr "采样另存为..."
+
+msgid "Save slice as WAV"
+msgstr "将切片保存为 WAV"
+
+msgid "Save slice as WAV…"
+msgstr "将切片保存为 WAV…"
+
+msgid "Save state file..."
+msgstr "保存状态文件..."
+
+msgid "Saved loop with markers"
+msgstr "已保存带标记的循环"
+
+msgid "Saw wave"
+msgstr "锯齿波"
+
+msgid "Scale step follows the scale"
+msgstr "音阶步进跟随音阶"
+
+msgid "Scene"
+msgstr "场景"
+
+msgid "Scroll comments"
+msgstr "滚动注释"
+
+msgid "Scroll harmonics"
+msgstr "滚动谐波"
+
+msgid "Scroll left"
+msgstr "向左滚动"
+
+msgid "Scroll right"
+msgstr "向右滚动"
+
+msgid "Scroll to follow playback"
+msgstr "滚动跟随播放"
+
+msgid "Scrolling speed"
+msgstr "滚动速度"
+
+msgid "Scrub (drag)"
+msgstr "搓擦（拖动）"
+
+msgid "Select after current selection"
+msgstr "选择当前选区之后"
+
+msgid "Select audio to separate"
+msgstr "选择要分离的音频"
+
+msgid "Select before current selection"
+msgstr "选择当前选区之前"
+
+msgid "Select effects"
+msgstr "选择效果"
+
+msgid "Select next region"
+msgstr "选择下一区域"
+
+msgid "Select previous region"
+msgstr "选择上一区域"
+
+msgid "Select range & offset"
+msgstr "选择范围和偏移"
+
+msgid "Select zoomed part"
+msgstr "选择缩放部分"
+
+msgid "Self-convolve"
+msgstr "自卷积"
+
+msgid "Self-oscillation follows motion"
+msgstr "自激振荡跟随运动"
+
+msgid "Send a click through the effects after this one, for another Lemon Convolver to record"
+msgstr "向后续效果发送一个咔嗒声，供另一个 Lemon Convolver 录制"
+
+msgid "Send slice to Sampler"
+msgstr "将切片发送到采样器"
+
+msgid "Send the slices to the piano roll, as they are or changed"
+msgstr "将切片发送到钢琴卷帘，原样或更改后"
+
+msgid "Send to"
+msgstr "发送到"
+
+msgid "Send to arranger as audio clip"
+msgstr "作为音频剪辑发送到编曲窗"
+
+msgid "Send to arranger as audio clip / to selected channel"
+msgstr "作为音频剪辑发送到编曲窗 / 所选通道"
+
+msgid "Send to effect track number"
+msgstr "发送到效果轨道编号"
+
+msgid "Send to new Lemon Slicer channel"
+msgstr "发送到新的 Lemon Slicer 通道"
+
+msgid "Sending a slice requires Lemon Studio"
+msgstr "发送切片需要 Lemon Studio"
+
+msgid "Sending needs Lemon Studio"
+msgstr "发送需要 Lemon Studio"
+
+msgid "Sent the four stems to the Playlist"
+msgstr "四个分轨已发送到编曲窗"
+
+msgid "Sent to a new Lemon Slicer channel"
+msgstr "已发送到新的 Lemon Slicer 通道"
+
+msgid "Sent to the arranger"
+msgstr "已发送到编曲窗"
+
+msgid "Sent to the selected channel"
+msgstr "已发送到所选通道"
+
+msgid "Separate sources…"
+msgstr "分离音源…"
+
+msgid "Separation cancelled"
+msgstr "分离已取消"
+
+msgid "Sequence transpose"
+msgstr "音序移调"
+
+msgid "Sequencer"
+msgstr "音序器"
+
+msgid "Sequencer steps"
+msgstr "音序器步数"
+
+msgid "Sequencer tempo"
+msgstr "音序器速度"
+
+msgid "Sequencing"
+msgstr "音序"
+
+msgid "Set"
+msgstr "设置"
+
+msgid "Set first downbeat"
+msgstr "设置第一个强拍"
+
+msgid "Set loop"
+msgstr "设置循环"
+
+msgid "Set loop / remove loop"
+msgstr "设置循环 / 移除循环"
+
+msgid "Setting"
+msgstr "设置"
+
+msgid "Several keys"
+msgstr "多个键"
+
+msgid "Sextuplets"
+msgstr "六连音"
+
+msgid "Shape of 1 > 2"
+msgstr "1 > 2 的形状"
+
+msgid "Shape of 2 > 1"
+msgstr "2 > 1 的形状"
+
+msgid "Shape: pulse"
+msgstr "形状：脉冲"
+
+msgid "Shape: sine"
+msgstr "形状：正弦"
+
+msgid "Shape: triangle"
+msgstr "形状：三角"
+
+msgid "Shared / retriggered LFO"
+msgstr "共享 / 重触发 LFO"
+
+msgid "Shared / retriggered envelope"
+msgstr "共享 / 重触发包络"
+
+msgid "Sharp"
+msgstr "锐利"
+
+msgid "Sharp auto-slicing"
+msgstr "灵敏自动切片"
+
+msgid "Shift"
+msgstr "移位"
+
+msgid "Shift down"
+msgstr "向下移"
+
+msgid "Shift left"
+msgstr "向左移"
+
+msgid "Shift right"
+msgstr "向右移"
+
+msgid "Shift up"
+msgstr "向上移"
+
+msgid "Shifts the frequency balance"
+msgstr "移动频率平衡"
+
+msgid "Short 1"
+msgstr "短 1"
+
+msgid "Shortest decay, for accents"
+msgstr "最短衰减，用于重音"
+
+msgid "Show / hide left controls panel (not done yet)"
+msgstr "显示 / 隐藏左侧控制面板（尚未完成）"
+
+msgid "Show all gain envelopes"
+msgstr "显示所有增益包络"
+
+msgid "Show analysis & gain envelopes"
+msgstr "显示分析和增益包络"
+
+msgid "Show band gain envelope"
+msgstr "显示频段增益包络"
+
+msgid "Show band level"
+msgstr "显示频段电平"
+
+msgid "Show block diagram"
+msgstr "显示框图"
+
+msgid "Show info"
+msgstr "显示信息"
+
+msgid "Show input peaks"
+msgstr "显示输入峰值"
+
+msgid "Show level markers"
+msgstr "显示电平标记"
+
+msgid "Show output peaks"
+msgstr "显示输出峰值"
+
+msgid "Show peaks"
+msgstr "显示峰值"
+
+msgid "Show the display"
+msgstr "显示显示屏"
+
+msgid "Show the envelope between the sides: right at the top, left at the bottom"
+msgstr "显示左右之间的包络：顶部为右，底部为左"
+
+msgid "Show the envelope of the stereo separation: one channel at the bottom, only what differs at the top"
+msgstr "显示立体声分离包络：底部为单声道，顶部仅为差异"
+
+msgid "Show the volume's envelope: the middle changes nothing, the top is twice as loud"
+msgstr "显示音量包络：中间不变，顶部响度加倍"
+
+msgid "Side"
+msgstr "侧置"
+
+msgid "Sidechain input number"
+msgstr "侧链输入编号"
+
+msgid "Silence"
+msgstr "静音"
+
+msgid "Silence trimming threshold"
+msgstr "静音修剪阈值"
+
+msgid "Sines"
+msgstr "正弦"
+
+msgid "Sing"
+msgstr "唱"
+
+msgid "Single curve"
+msgstr "单曲线"
+
+msgid "Single curve 2"
+msgstr "单曲线 2"
+
+msgid "Single curve 3"
+msgstr "单曲线 3"
+
+msgid "Single curve {}"
+msgstr "单曲线 {}"
+
+msgid "Skew"
+msgstr "偏斜"
+
+msgid "Slave base"
+msgstr "从振荡器基值"
+
+msgid "Slave peak"
+msgstr "从振荡器峰值"
+
+msgid "Slave phase"
+msgstr "从振荡器相位"
+
+msgid "Slave playback to host"
+msgstr "播放跟随宿主"
+
+msgid "Slave slide"
+msgstr "从振荡器滑音"
+
+msgid "Slice"
+msgstr "切片"
+
+msgid "Slice key"
+msgstr "切片键"
+
+msgid "Slice names must fit within 255 bytes on one line"
+msgstr "切片名称须在一行内且不超过 255 字节"
+
+msgid "Slice names must fit within {} bytes on one line"
+msgstr "切片名称须在一行内且不超过 {} 字节"
+
+msgid "Slice on all keys"
+msgstr "所有键上的切片"
+
+msgid "Slicer slices"
+msgstr "Slicer 切片"
+
+msgid "Slices"
+msgstr "切片"
+
+msgid "Slicing"
+msgstr "切片"
+
+msgid "Slide succeeding markers and regions"
+msgstr "滑动后续标记和区域"
+
+msgid "Slide succeeding points / regions"
+msgstr "滑动后续点 / 区域"
+
+msgid "Slides"
+msgstr "滑音"
+
+msgid "Slope"
+msgstr "斜率"
+
+msgid "Slowest"
+msgstr "最慢"
+
+msgid "Small"
+msgstr "小"
+
+msgid "Small grid-slicing"
+msgstr "小网格切片"
+
+msgid "Small studio"
+msgstr "小录音室"
+
+msgid "Smart bend"
+msgstr "智能弯音"
+
+msgid "Smooth X / Y modulation"
+msgstr "平滑 X / Y 调制"
+
+msgid "Smooth X/Y"
+msgstr "平滑 X/Y"
+
+msgid "Smooth stairs"
+msgstr "平滑阶梯"
+
+msgid "Smooth the curve"
+msgstr "平滑曲线"
+
+msgid "Smooth the curve between its points"
+msgstr "平滑各点之间的曲线"
+
+msgid "Smooth up (hard)"
+msgstr "平滑（强）"
+
+msgid "Smooth up (soft)"
+msgstr "平滑（弱）"
+
+msgid "Smooth up modulation"
+msgstr "平滑调制"
+
+msgid "Smoothness"
+msgstr "平滑度"
+
+msgid "Snap to grid"
+msgstr "吸附到网格"
+
+msgid "Snap to regions"
+msgstr "吸附到区域"
+
+msgid "Snap to samples"
+msgstr "吸附到采样点"
+
+msgid "Snap to zero-crossing"
+msgstr "吸附到过零点"
+
+msgid "Soft saturation ceiling"
+msgstr "软饱和上限"
+
+msgid "Soften attack of lower-velocity voices"
+msgstr "柔化低力度声部的起音"
+
+msgid "Solid"
+msgstr "实心"
+
+msgid "Solid: the floating display takes the mouse (off: clicks go through it)"
+msgstr "实心：浮动显示接收鼠标（关：点击穿透）"
+
+msgid "Solo mode"
+msgstr "独奏模式"
+
+msgid "Song time the video starts at"
+msgstr "视频开始的歌曲时间"
+
+msgid "Sound"
+msgstr "声音"
+
+msgid "Sound level"
+msgstr "声音电平"
+
+msgid "Source A has assigned keys below MIDI 60. Move them before loading source B."
+msgstr "源 A 在 MIDI 60 以下有已分配的键。请先移动它们再加载源 B。"
+
+msgid "Source A has assigned keys below MIDI {}. Move them before loading source B."
+msgstr "源 A 在 MIDI {} 以下有已分配的键。请先移动它们再加载源 B。"
+
+msgid "Source B supports up to 60 slices"
+msgstr "源 B 最多支持 60 个切片"
+
+msgid "Source B supports up to {} slices"
+msgstr "源 B 最多支持 {} 个切片"
+
+msgid "Source analysis stopped"
+msgstr "音源分析已停止"
+
+msgid "Source: General (music, drums) or Vocal (a voice, spoken or sung)"
+msgstr "来源：General（音乐、鼓）或 Vocal（说话或演唱的人声）"
+
+msgid "Spare 1"
+msgstr "备用 1"
+
+msgid "Spare 2"
+msgstr "备用 2"
+
+msgid "Spare 3"
+msgstr "备用 3"
+
+msgid "Spectral"
+msgstr "频谱"
+
+msgid "Spectrum"
+msgstr "频谱"
+
+msgid "Spectrum gradient"
+msgstr "频谱渐变"
+
+msgid "Spectrum gradient color 1"
+msgstr "频谱渐变颜色 1"
+
+msgid "Spectrum gradient color 2"
+msgstr "频谱渐变颜色 2"
+
+msgid "Spectrum gradient color 3"
+msgstr "频谱渐变颜色 3"
+
+msgid "Spectrum gradient color 4"
+msgstr "频谱渐变颜色 4"
+
+msgid "Spectrum gradient color 5"
+msgstr "频谱渐变颜色 5"
+
+msgid "Spectrum gradient color {}"
+msgstr "频谱渐变颜色 {}"
+
+msgid "Spectrum precision"
+msgstr "频谱精度"
+
+msgid "Spectrum view"
+msgstr "频谱视图"
+
+msgid "Speech"
+msgstr "语音"
+
+msgid "Split slice here"
+msgstr "在此分割切片"
+
+msgid "Spread Even"
+msgstr "均匀分布"
+
+msgid "Square to saw"
+msgstr "方波到锯齿波"
+
+msgid "Squarize"
+msgstr "方波化"
+
+msgid "Stages"
+msgstr "级数"
+
+msgid "Stairs"
+msgstr "阶梯"
+
+msgid "Standard"
+msgstr "标准"
+
+msgid "Stars"
+msgstr "星星"
+
+msgid "Start again from the example"
+msgstr "从示例重新开始"
+
+msgid "Start frequency"
+msgstr "起始频率"
+
+msgid "Start phase"
+msgstr "起始相位"
+
+msgid "Start reaches the whole slice"
+msgstr "起点覆盖整个切片"
+
+msgid "Start the manual LFOs"
+msgstr "启动手动 LFO"
+
+msgid "Starting phase"
+msgstr "起始相位"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Steep 4"
+msgstr "陡峭 4"
+
+msgid "Steep 6"
+msgstr "陡峭 6"
+
+msgid "Steep 8"
+msgstr "陡峭 8"
+
+msgid "Steeper edges of the bands, back to the softest after the steepest"
+msgstr "更陡的频段边缘，最陡之后回到最平缓"
+
+msgid "Step length"
+msgstr "步进长度"
+
+msgid "Steps of the scale up or down; right-click brings it back"
+msgstr "音阶级数升降；右键恢复"
+
+msgid "Steps shown"
+msgstr "显示的步数"
+
+msgid "Stereo delay"
+msgstr "立体声延迟"
+
+msgid "Stereo offset"
+msgstr "立体声偏移"
+
+msgid "Stereo phase randomness"
+msgstr "立体声相位随机度"
+
+msgid "Stereo sep."
+msgstr "立体声分离"
+
+msgid "Stereo separation in"
+msgstr "输入立体声分离"
+
+msgid "Stereo separation out"
+msgstr "输出立体声分离"
+
+msgid "Stereo separation: none"
+msgstr "立体声分离：无"
+
+msgid "Stereo tremolo depth"
+msgstr "立体声颤音深度"
+
+msgid "Stereoized"
+msgstr "立体声化"
+
+msgid "Stop the preview before acquiring a noise profile"
+msgstr "采集噪声特征前请停止试听"
+
+msgid "Stop · Space"
+msgstr "停止 · 空格"
+
+msgid "Stream sample from hard disk when possible"
+msgstr "尽可能从硬盘流式读取采样"
+
+msgid "Stretching method"
+msgstr "拉伸方法"
+
+msgid "String"
+msgstr "弦"
+
+msgid "String 1 damping"
+msgstr "弦 1 阻尼"
+
+msgid "String 1 damping sharpness"
+msgstr "弦 1 阻尼锐度"
+
+msgid "String 1 decay"
+msgstr "弦 1 衰减"
+
+msgid "String 1 far end's damping"
+msgstr "弦 1 远端阻尼"
+
+msgid "String 1 pickup feedback"
+msgstr "弦 1 拾音器反馈"
+
+msgid "String 1 reflects upside down"
+msgstr "弦 1 反相反射"
+
+msgid "String 1 second pickup"
+msgstr "弦 1 第二拾音器"
+
+msgid "String 1 to 2"
+msgstr "弦 1 至 2"
+
+msgid "String 2 damping"
+msgstr "弦 2 阻尼"
+
+msgid "String 2 damping sharpness"
+msgstr "弦 2 阻尼锐度"
+
+msgid "String 2 decay"
+msgstr "弦 2 衰减"
+
+msgid "String 2 detune"
+msgstr "弦 2 失谐"
+
+msgid "String 2 far end's damping"
+msgstr "弦 2 远端阻尼"
+
+msgid "String 2 pickup feedback"
+msgstr "弦 2 拾音器反馈"
+
+msgid "String 2 ratio"
+msgstr "弦 2 比率"
+
+msgid "String 2 reflects upside down"
+msgstr "弦 2 反相反射"
+
+msgid "String 2 second pickup"
+msgstr "弦 2 第二拾音器"
+
+msgid "String {} damping"
+msgstr "弦 {} 阻尼"
+
+msgid "String {} damping sharpness"
+msgstr "弦 {} 阻尼锐度"
+
+msgid "String {} decay"
+msgstr "弦 {} 衰减"
+
+msgid "String {} detune"
+msgstr "弦 {} 失谐"
+
+msgid "String {} far end's damping"
+msgstr "弦 {} 远端阻尼"
+
+msgid "String {} pickup feedback"
+msgstr "弦 {} 拾音器反馈"
+
+msgid "String {} ratio"
+msgstr "弦 {} 比率"
+
+msgid "String {} reflects upside down"
+msgstr "弦 {} 反相反射"
+
+msgid "String {} second pickup"
+msgstr "弦 {} 第二拾音器"
+
+msgid "Studio"
+msgstr "录音室"
+
+msgid "Style"
+msgstr "风格"
+
+msgid "Sub"
+msgstr "次低音"
+
+msgid "Sub 1 level"
+msgstr "次低音 1 电平"
+
+msgid "Sub 2 level"
+msgstr "次低音 2 电平"
+
+msgid "Sub detune"
+msgstr "次低音失谐"
+
+msgid "Sub harmonic 1"
+msgstr "次谐波 1"
+
+msgid "Sub harmonic 3"
+msgstr "次谐波 3"
+
+msgid "Sub harmonic 4"
+msgstr "次谐波 4"
+
+msgid "Sub harmonic {}"
+msgstr "次谐波 {}"
+
+msgid "Sub in phase"
+msgstr "次低音同相"
+
+msgid "Sub inverted"
+msgstr "次低音反转"
+
+msgid "Sub level"
+msgstr "次低音电平"
+
+msgid "Sub octave"
+msgstr "次低音八度"
+
+msgid "Sub retrigger"
+msgstr "次低音重新触发"
+
+msgid "Sub square"
+msgstr "次低音方波"
+
+msgid "Sub wave"
+msgstr "次低音波形"
+
+msgid "Sub {} level"
+msgstr "次低音 {} 电平"
+
+msgid "Sub-bass"
+msgstr "次低音"
+
+msgid "Subtract"
+msgstr "减去"
+
+msgid "Sustain / loop end"
+msgstr "延音 / 循环终点"
+
+msgid "Sustain level offset"
+msgstr "延音电平偏移"
+
+msgid "Sustain mode"
+msgstr "延音模式"
+
+msgid "Sustain window"
+msgstr "延音窗口"
+
+msgid "Swap channels"
+msgstr "交换声道"
+
+msgid "Sweep"
+msgstr "扫频"
+
+msgid "Sweep decay"
+msgstr "扫频衰减"
+
+msgid "Sweep freq"
+msgstr "扫频频率"
+
+msgid "Sweep frequency"
+msgstr "扫频频率"
+
+msgid "Sweep level"
+msgstr "扫频电平"
+
+msgid "Sweep time"
+msgstr "扫频时间"
+
+msgid "Sync frequency"
+msgstr "同步频率"
+
+msgid "Sync pattern changes"
+msgstr "同步样式切换"
+
+msgid "Synthesis"
+msgstr "合成"
+
+msgid "Tail envelope's slope (the filled tail's fade)"
+msgstr "尾音包络斜率（填充尾音的淡出）"
+
+msgid "Tail: a smooth fade"
+msgstr "尾音：平滑淡出"
+
+msgid "Take back the last change to these notes"
+msgstr "撤回对这些音符的上次更改"
+
+msgid "Target shown"
+msgstr "显示的目标"
+
+msgid "Tempo length"
+msgstr "速度长度"
+
+msgid "Tempo multiplier"
+msgstr "速度倍数"
+
+msgid "Tempo trigger"
+msgstr "速度触发"
+
+msgid "Tempo-based delay time"
+msgstr "基于速度的延迟时间"
+
+msgid "Tempo-based predelay"
+msgstr "基于速度的预延迟"
+
+msgid "Tempo-based reverb predelay"
+msgstr "基于速度的混响预延迟"
+
+msgid "Tempo-based time"
+msgstr "基于速度的时间"
+
+msgid "Tempo: a number of beats per minute"
+msgstr "速度：每分钟拍数"
+
+msgid "Tempo: {} BPM ({} beats)"
+msgstr "速度：{} BPM（{} 拍）"
+
+msgid "Text"
+msgstr "文本"
+
+msgid "The chord of the major scale on each key"
+msgstr "每个键上的大调音阶和弦"
+
+msgid "The envelope tools work in an envelope mode (the bottom bar)"
+msgstr "包络工具需在包络模式下使用（底部栏）"
+
+msgid "The equalizer alone, linear in phase: turn Dry down"
+msgstr "仅线性相位均衡器：调低 Dry"
+
+msgid "The first and last points stay (drag them up or down)"
+msgstr "首尾两点保留（可上下拖动）"
+
+msgid "The first and last points stay (drag them, or double-click to reset)"
+msgstr "首尾两点保留（可拖动，或双击重置）"
+
+msgid "The groove Quantize follows. Click for the next, right-click for the one before."
+msgstr "量化所遵循的律动。点击切换下一个，右键切换上一个。"
+
+msgid "The groove could not be kept: {}"
+msgstr "无法保留律动：{}"
+
+msgid "The loop file is unavailable"
+msgstr "循环文件不可用"
+
+msgid "The loop has no audio markers"
+msgstr "循环没有音频标记"
+
+msgid "The loop's tempo (0: found)"
+msgstr "循环的速度（0：自动检测）"
+
+msgid "The loop's tempo ({}: found)"
+msgstr "循环的速度（{}：自动检测）"
+
+msgid "The noise profile, and the threshold over it"
+msgstr "噪声特征及其上的阈值"
+
+msgid "The note of the chord each step plays; right-click brings it back"
+msgstr "各步弹奏的和弦音；右键恢复"
+
+msgid "The pattern of a new instance"
+msgstr "新实例的样式"
+
+msgid "The piano roll takes notes only in Lemon Studio"
+msgstr "钢琴卷帘仅在 Lemon Studio 中接收音符"
+
+msgid "The recording could not be saved: {}"
+msgstr "无法保存录音：{}"
+
+msgid "The sample changed. Open Separate sources again."
+msgstr "采样已更改。请重新打开“分离音源”。"
+
+msgid "The sample changed. Open Tune notes again."
+msgstr "采样已更改。请重新打开“调整音符音高”。"
+
+msgid "The sample changed. Open Warp markers again."
+msgstr "采样已更改。请重新打开“变形标记”。"
+
+msgid "The scale that notes snap to"
+msgstr "音符吸附的音阶"
+
+msgid "The script did not come to an end within 5 seconds, so it was stopped"
+msgstr "脚本未在 5 秒内结束，因此已停止"
+
+msgid "The script did not come to an end within {} seconds, so it was stopped"
+msgstr "脚本未在 {} 秒内结束，因此已停止"
+
+msgid "The script is not running"
+msgstr "脚本未运行"
+
+msgid "The script is running"
+msgstr "脚本正在运行"
+
+msgid "The script says nothing of itself"
+msgstr "脚本没有自我说明"
+
+msgid "The script stopped at an error while it played: compile it to see which"
+msgstr "脚本播放时因错误停止：编译以查看错误"
+
+msgid "The selected range exceeds the WAV size limit"
+msgstr "所选范围超出 WAV 大小限制"
+
+msgid "The selected slice has no audio"
+msgstr "所选切片没有音频"
+
+msgid "The stems are not ready"
+msgstr "分轨尚未就绪"
+
+msgid "The venue"
+msgstr "场所"
+
+msgid "There is no picture in this file"
+msgstr "此文件中没有画面"
+
+msgid "There is no such file"
+msgstr "没有此文件"
+
+msgid "Thickness"
+msgstr "厚度"
+
+msgid "This build of Lemon Studio has no Python"
+msgstr "此版本的 Lemon Studio 不含 Python"
+
+msgid "This file cannot be read"
+msgstr "无法读取此文件"
+
+msgid "This is not an MP4 or QuickTime video"
+msgstr "这不是 MP4 或 QuickTime 视频"
+
+msgid "This pad cannot add or replace that sample layer"
+msgstr "此打击垫无法添加或替换该采样层"
+
+msgid "This video is broken"
+msgstr "此视频已损坏"
+
+msgid "This video is broken, or streamed in pieces"
+msgstr "此视频已损坏，或为分段流式"
+
+msgid "This video is {}; only H.264 plays here"
+msgstr "此视频为 {}；此处仅能播放 H.264"
+
+msgid "Threshold over the noise profile"
+msgstr "高于噪声特征的阈值"
+
+msgid "Tie"
+msgstr "连音"
+
+msgid "Timbre"
+msgstr "音色"
+
+msgid "Timbre EQ band 1"
+msgstr "音色 EQ 频段 1"
+
+msgid "Timbre EQ band 2"
+msgstr "音色 EQ 频段 2"
+
+msgid "Timbre EQ band 3"
+msgstr "音色 EQ 频段 3"
+
+msgid "Timbre EQ band 4"
+msgstr "音色 EQ 频段 4"
+
+msgid "Timbre EQ band 5"
+msgstr "音色 EQ 频段 5"
+
+msgid "Timbre EQ band 6"
+msgstr "音色 EQ 频段 6"
+
+msgid "Timbre EQ band {}"
+msgstr "音色 EQ 频段 {}"
+
+msgid "Timbre EQ shifting"
+msgstr "音色 EQ 移位"
+
+msgid "Timbre decay EQ"
+msgstr "音色衰减 EQ"
+
+msgid "Timbre decay time"
+msgstr "音色衰减时间"
+
+msgid "Timbre equalization"
+msgstr "音色均衡"
+
+msgid "Timbre forced harmonics"
+msgstr "音色强制谐波"
+
+msgid "Timbre fullness"
+msgstr "音色饱满度"
+
+msgid "Timbre impulse EQ"
+msgstr "音色脉冲 EQ"
+
+msgid "Timbre mix"
+msgstr "音色混合"
+
+msgid "Timbre morphing"
+msgstr "音色变形"
+
+msgid "Timbre pre-decay"
+msgstr "音色预衰减"
+
+msgid "Timbre release EQ"
+msgstr "音色释音 EQ"
+
+msgid "Timbre release time"
+msgstr "音色释音时间"
+
+msgid "Timbre richness"
+msgstr "音色丰富度"
+
+msgid "Timbre rotation"
+msgstr "音色旋转"
+
+msgid "Timbre seed 1"
+msgstr "音色种子 1"
+
+msgid "Timbre seed 2"
+msgstr "音色种子 2"
+
+msgid "Timbre seed {}"
+msgstr "音色种子 {}"
+
+msgid "Time (length)"
+msgstr "时间（长度）"
+
+msgid "Time format"
+msgstr "时间格式"
+
+msgid "Time mix"
+msgstr "时间混合"
+
+msgid "Time shown"
+msgstr "显示的时间"
+
+msgid "Time slot"
+msgstr "时间插槽"
+
+msgid "Time smoothing"
+msgstr "时间平滑"
+
+msgid "Time stretch"
+msgstr "时间拉伸"
+
+msgid "Time stretch (multiplicator)"
+msgstr "时间拉伸（倍数）"
+
+msgid "Time stretch (time)"
+msgstr "时间拉伸（时间）"
+
+msgid "Time stretch / pitch shift..."
+msgstr "时间拉伸 / 移调..."
+
+msgid "Time stretch / pitch shift... / drum(loop) stretch..."
+msgstr "时间拉伸 / 移调... / 鼓（循环）拉伸..."
+
+msgid "To next filter"
+msgstr "至下一滤波器"
+
+msgid "To piano roll"
+msgstr "发送到钢琴卷帘"
+
+msgid "Too close to the end of the note to cut it"
+msgstr "离音符结尾太近，无法切割"
+
+msgid "Too many markers for WAV"
+msgstr "标记过多，无法写入 WAV"
+
+msgid "Top"
+msgstr "顶部"
+
+msgid "Track origin"
+msgstr "来源轨道"
+
+msgid "Transient grain hold"
+msgstr "瞬态颗粒保持"
+
+msgid "Transient source"
+msgstr "瞬态来源"
+
+msgid "Transpose octaves"
+msgstr "移调八度"
+
+msgid "Transpose one octave up"
+msgstr "升高一个八度"
+
+msgid "Treble"
+msgstr "高音"
+
+msgid "Trim"
+msgstr "修剪"
+
+msgid "Trim all noise & slice up"
+msgstr "修剪所有噪声并切片"
+
+msgid "Trim side noise"
+msgstr "修剪两端噪声"
+
+msgid "Trim side noise / gate noise"
+msgstr "修剪两端噪声 / 噪声门"
+
+msgid "Triplets"
+msgstr "三连音"
+
+msgid "True Stereo"
+msgstr "真立体声"
+
+msgid "Truncate"
+msgstr "截断"
+
+msgid "Tube"
+msgstr "电子管"
+
+msgid "Tune all regions to their nearest notes"
+msgstr "将所有区域调至最近的音符"
+
+msgid "Tune notes…"
+msgstr "调整音符音高…"
+
+msgid "Tuning"
+msgstr "调音"
+
+msgid "Tunnel"
+msgstr "隧道"
+
+msgid "Twice as many bands"
+msgstr "频段加倍"
+
+msgid "Two sequences of 32 steps"
+msgstr "两组 32 步音序"
+
+msgid "Two sequences of {} steps"
+msgstr "两组 {} 步音序"
+
+msgid "Typing piano"
+msgstr "键盘弹琴"
+
+msgid "Undo / undo history"
+msgstr "撤销 / 撤销历史"
+
+msgid "Undo mix (envelope)"
+msgstr "撤销混合（包络）"
+
+msgid "Undo mix (spectral) needs an aligned history step and Undo enabled"
+msgstr "撤销混合（频谱）需要对齐的历史步骤并启用撤销"
+
+msgid "Unison detune"
+msgstr "齐奏失谐"
+
+msgid "Unison distribution"
+msgstr "齐奏分布"
+
+msgid "Unison envelope variation"
+msgstr "齐奏包络变化"
+
+msgid "Unison for oscillators only"
+msgstr "仅振荡器齐奏"
+
+msgid "Unison order"
+msgstr "齐奏阶数"
+
+msgid "Unison panning"
+msgstr "齐奏声像"
+
+msgid "Unison pitch thickness"
+msgstr "齐奏音高厚度"
+
+msgid "Unison retrigger"
+msgstr "齐奏重新触发"
+
+msgid "Unison stereo"
+msgstr "齐奏立体声"
+
+msgid "Unison sub level"
+msgstr "齐奏次低音电平"
+
+msgid "Unison type"
+msgstr "齐奏类型"
+
+msgid "Unison variation"
+msgstr "齐奏变化"
+
+msgid "Unison voices"
+msgstr "齐奏声部数"
+
+msgid "Unison volume"
+msgstr "齐奏音量"
+
+msgid "Unused"
+msgstr "未使用"
+
+msgid "Unused 6"
+msgstr "未使用 6"
+
+msgid "Unused 7"
+msgstr "未使用 7"
+
+msgid "Unused 8"
+msgstr "未使用 8"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up/Down"
+msgstr "上/下"
+
+msgid "Update A"
+msgstr "更新 A"
+
+msgid "Update A and B"
+msgstr "更新 A 和 B"
+
+msgid "Update B"
+msgstr "更新 B"
+
+msgid "Upsample to mixing frequency"
+msgstr "上采样到混音频率"
+
+msgid "Use blue"
+msgstr "使用蓝色"
+
+msgid "Use envelope"
+msgstr "使用包络"
+
+msgid "Use filter unit 1 as input for envelope follower"
+msgstr "使用滤波单元 1 作为包络跟随器输入"
+
+msgid "Use filter unit {} as input for envelope follower"
+msgstr "使用滤波单元 {} 作为包络跟随器输入"
+
+msgid "Use regions"
+msgstr "使用区域"
+
+msgid "Use sample built-in slicing"
+msgstr "使用采样内置切片"
+
+msgid "Use sample loop points"
+msgstr "使用采样循环点"
+
+msgid "Use the clipboard as the impulse"
+msgstr "使用剪贴板作为脉冲"
+
+msgid "Variable portamento time"
+msgstr "可变滑音时间"
+
+msgid "Variable time"
+msgstr "可变时间"
+
+msgid "Vectorscope"
+msgstr "矢量示波器"
+
+msgid "Vectorscope ruler"
+msgstr "矢量示波器标尺"
+
+msgid "Velocity center"
+msgstr "力度中心"
+
+msgid "Velocity curve"
+msgstr "力度曲线"
+
+msgid "Velocity humanize"
+msgstr "力度人性化"
+
+msgid "Velocity humanize mode"
+msgstr "力度人性化模式"
+
+msgid "Velocity mapping"
+msgstr "力度映射"
+
+msgid "Velocity multiply"
+msgstr "力度倍乘"
+
+msgid "Velocity offset"
+msgstr "力度偏移"
+
+msgid "Velocity sensitivity"
+msgstr "力度灵敏度"
+
+msgid "Velocity to attack"
+msgstr "力度 → 起音"
+
+msgid "Velocity to cutoff"
+msgstr "力度 → 截止"
+
+msgid "Velocity to filter"
+msgstr "力度 → 滤波器"
+
+msgid "Velocity to filter envelope"
+msgstr "力度 → 滤波器包络"
+
+msgid "Velocity to hardness"
+msgstr "力度 → 硬度"
+
+msgid "Velocity to harmonizer width"
+msgstr "力度 → 和声器宽度"
+
+msgid "Velocity to level"
+msgstr "力度 → 电平"
+
+msgid "Velocity to muffle"
+msgstr "力度 → 闷音"
+
+msgid "Velocity to noise"
+msgstr "力度 → 噪声"
+
+msgid "Velocity to path rate"
+msgstr "力度 → 路径速率"
+
+msgid "Velocity to pluck decay"
+msgstr "力度 → 拨弦衰减"
+
+msgid "Velocity to portamento"
+msgstr "力度 → 滑音"
+
+msgid "Velocity to unison pitch"
+msgstr "力度 → 齐奏音高"
+
+msgid "Velocity to volume"
+msgstr "力度 → 音量"
+
+msgid "Vibration"
+msgstr "振动"
+
+msgid "Vibrato amount"
+msgstr "颤音量"
+
+msgid "Vibrato depth"
+msgstr "颤音深度"
+
+msgid "Vibrato speed"
+msgstr "颤音速度"
+
+msgid "View band tokens"
+msgstr "查看频段标记"
+
+msgid "View noise threshold mark"
+msgstr "查看噪声阈值标记"
+
+msgid "View regions / markers / loop"
+msgstr "查看区域 / 标记 / 循环"
+
+msgid "Violet"
+msgstr "紫色"
+
+msgid "Violet to yellow"
+msgstr "紫到黄"
+
+msgid "Visible"
+msgstr "可见"
+
+msgid "Visual"
+msgstr "显示"
+
+msgid "Visualization"
+msgstr "可视化"
+
+msgid "Vocal"
+msgstr "人声"
+
+msgid "Vocal denoise / isolator..."
+msgstr "人声降噪 / 分离..."
+
+msgid "Voice 1 pan"
+msgstr "声部 1 声像"
+
+msgid "Voice 2 pan"
+msgstr "声部 2 声像"
+
+msgid "Voice 3 pan"
+msgstr "声部 3 声像"
+
+msgid "Voice 4 pan"
+msgstr "声部 4 声像"
+
+msgid "Voice mode"
+msgstr "声部模式"
+
+msgid "Voice {} pan"
+msgstr "声部 {} 声像"
+
+msgid "Volume after the effects"
+msgstr "效果后音量"
+
+msgid "Volume attack"
+msgstr "音量起音"
+
+msgid "Volume decay"
+msgstr "音量衰减"
+
+msgid "Volume envelope"
+msgstr "音量包络"
+
+msgid "Volume from"
+msgstr "音量来自"
+
+msgid "Volume hold"
+msgstr "音量保持"
+
+msgid "Volume into the effects"
+msgstr "进入效果的音量"
+
+msgid "Volume mix"
+msgstr "音量混合"
+
+msgid "Volume release"
+msgstr "音量释音"
+
+msgid "Volume slot"
+msgstr "音量插槽"
+
+msgid "Volume smoothing"
+msgstr "音量平滑"
+
+msgid "Volume sustain"
+msgstr "音量延音"
+
+msgid "Vowels"
+msgstr "元音"
+
+msgid "WAV files"
+msgstr "WAV 文件"
+
+msgid "WAVs saved. The host did not accept the Playlist transfer."
+msgstr "WAV 已保存。宿主未接受到编曲窗的传输。"
+
+msgid "Warmer"
+msgstr "更温暖"
+
+msgid "Warp amount"
+msgstr "变形量"
+
+msgid "Warp asymmetry"
+msgstr "变形不对称度"
+
+msgid "Warp drive"
+msgstr "变形驱动"
+
+msgid "Warp markers…"
+msgstr "变形标记…"
+
+msgid "Warp mode"
+msgstr "变形模式"
+
+msgid "Warp split"
+msgstr "变形分割"
+
+msgid "Warp threshold"
+msgstr "变形阈值"
+
+msgid "Wave"
+msgstr "波形"
+
+msgid "Wave brightness"
+msgstr "波形亮度"
+
+msgid "Wave spacing"
+msgstr "波形间距"
+
+msgid "Wave spacing LFO depth"
+msgstr "波形间距 LFO 深度"
+
+msgid "Wave spacing LFO speed"
+msgstr "波形间距 LFO 速度"
+
+msgid "Waveform"
+msgstr "波形"
+
+msgid "Waveshaper mix"
+msgstr "波形塑形混合"
+
+msgid "Waveshaper pre amp"
+msgstr "波形塑形前级放大"
+
+msgid "Wet (the reverb)"
+msgstr "湿声（混响）"
+
+msgid "Wet gain"
+msgstr "湿声增益"
+
+msgid "Wet only"
+msgstr "仅湿声"
+
+msgid "Wet separation"
+msgstr "湿声分离度"
+
+msgid "What compiling printed, and errors"
+msgstr "编译输出和错误"
+
+msgid "What the script says of itself"
+msgstr "脚本的自我说明"
+
+msgid "When / what to record"
+msgstr "何时 / 录制什么"
+
+msgid "Whispered"
+msgstr "耳语"
+
+msgid "White"
+msgstr "白色"
+
+msgid "Widen"
+msgstr "展宽"
+
+msgid "Widen stereo"
+msgstr "展宽立体声"
+
+msgid "Window"
+msgstr "窗口"
+
+msgid "Windowing"
+msgstr "窗函数"
+
+msgid "Woman"
+msgstr "女声"
+
+msgid "X / Y modulation"
+msgstr "X / Y 调制"
+
+msgid "X modulation"
+msgstr "X 调制"
+
+msgid "Y modulation"
+msgstr "Y 调制"
+
+msgid "Yellow"
+msgstr "黄色"
+
+msgid "Zero-cross check all regions"
+msgstr "检查所有区域的过零点"
+
+msgid "Zero-cross check slices"
+msgstr "检查切片的过零点"
+
+msgid "Zone 1 absolute velocity"
+msgstr "区域 1 绝对力度"
+
+msgid "Zone 1 random"
+msgstr "区域 1 随机"
+
+msgid "Zone 1 transpose"
+msgstr "区域 1 移调"
+
+msgid "Zone 10 absolute velocity"
+msgstr "区域 10 绝对力度"
+
+msgid "Zone 10 random"
+msgstr "区域 10 随机"
+
+msgid "Zone 10 transpose"
+msgstr "区域 10 移调"
+
+msgid "Zone 11 absolute velocity"
+msgstr "区域 11 绝对力度"
+
+msgid "Zone 11 random"
+msgstr "区域 11 随机"
+
+msgid "Zone 11 transpose"
+msgstr "区域 11 移调"
+
+msgid "Zone 12 absolute velocity"
+msgstr "区域 12 绝对力度"
+
+msgid "Zone 12 random"
+msgstr "区域 12 随机"
+
+msgid "Zone 12 transpose"
+msgstr "区域 12 移调"
+
+msgid "Zone 13 absolute velocity"
+msgstr "区域 13 绝对力度"
+
+msgid "Zone 13 random"
+msgstr "区域 13 随机"
+
+msgid "Zone 13 transpose"
+msgstr "区域 13 移调"
+
+msgid "Zone 14 absolute velocity"
+msgstr "区域 14 绝对力度"
+
+msgid "Zone 14 random"
+msgstr "区域 14 随机"
+
+msgid "Zone 14 transpose"
+msgstr "区域 14 移调"
+
+msgid "Zone 15 absolute velocity"
+msgstr "区域 15 绝对力度"
+
+msgid "Zone 15 random"
+msgstr "区域 15 随机"
+
+msgid "Zone 15 transpose"
+msgstr "区域 15 移调"
+
+msgid "Zone 16 absolute velocity"
+msgstr "区域 16 绝对力度"
+
+msgid "Zone 16 random"
+msgstr "区域 16 随机"
+
+msgid "Zone 16 transpose"
+msgstr "区域 16 移调"
+
+msgid "Zone 2 absolute velocity"
+msgstr "区域 2 绝对力度"
+
+msgid "Zone 2 random"
+msgstr "区域 2 随机"
+
+msgid "Zone 2 transpose"
+msgstr "区域 2 移调"
+
+msgid "Zone 3 absolute velocity"
+msgstr "区域 3 绝对力度"
+
+msgid "Zone 3 random"
+msgstr "区域 3 随机"
+
+msgid "Zone 3 transpose"
+msgstr "区域 3 移调"
+
+msgid "Zone 4 absolute velocity"
+msgstr "区域 4 绝对力度"
+
+msgid "Zone 4 random"
+msgstr "区域 4 随机"
+
+msgid "Zone 4 transpose"
+msgstr "区域 4 移调"
+
+msgid "Zone 5 absolute velocity"
+msgstr "区域 5 绝对力度"
+
+msgid "Zone 5 random"
+msgstr "区域 5 随机"
+
+msgid "Zone 5 transpose"
+msgstr "区域 5 移调"
+
+msgid "Zone 6 absolute velocity"
+msgstr "区域 6 绝对力度"
+
+msgid "Zone 6 random"
+msgstr "区域 6 随机"
+
+msgid "Zone 6 transpose"
+msgstr "区域 6 移调"
+
+msgid "Zone 7 absolute velocity"
+msgstr "区域 7 绝对力度"
+
+msgid "Zone 7 random"
+msgstr "区域 7 随机"
+
+msgid "Zone 7 transpose"
+msgstr "区域 7 移调"
+
+msgid "Zone 8 absolute velocity"
+msgstr "区域 8 绝对力度"
+
+msgid "Zone 8 random"
+msgstr "区域 8 随机"
+
+msgid "Zone 8 transpose"
+msgstr "区域 8 移调"
+
+msgid "Zone 9 absolute velocity"
+msgstr "区域 9 绝对力度"
+
+msgid "Zone 9 random"
+msgstr "区域 9 随机"
+
+msgid "Zone 9 transpose"
+msgstr "区域 9 移调"
+
+msgid "Zone shown"
+msgstr "显示的区域"
+
+msgid "Zone {} absolute velocity"
+msgstr "区域 {} 绝对力度"
+
+msgid "Zone {} random"
+msgstr "区域 {} 随机"
+
+msgid "Zone {} transpose"
+msgstr "区域 {} 移调"
+
+msgid "Zoom on left of selection"
+msgstr "缩放到选区左侧"
+
+msgid "Zoom on right of selection"
+msgstr "缩放到选区右侧"
+
+msgid "Zoom out full"
+msgstr "完全缩小"
+
+msgid "Copy the picture, to change it in another program"
+msgstr "复制图片，以便在其他程序中修改"
+
+msgid "Take the picture on the clipboard"
+msgstr "使用剪贴板中的图片"
+
+msgid "Back to the picture a new instrument has"
+msgstr "恢复为新乐器的图片"
+
+msgid "{} x {} pixels"
+msgstr "{} x {} 像素"
+
+msgid "The project keeps the picture. Click to choose another, or drop one here"
+msgstr "工程会保存图片。点击选择其他图片，或拖放到此处"
+
+msgid "Bezier"
+msgstr "贝塞尔"
+
+msgid "Bezier, locked"
+msgstr "贝塞尔，锁定"
+
+msgid "Key to edit"
+msgstr "要编辑的键"
+
+msgid "Curve to edit"
+msgstr "要编辑的曲线"
+
+msgid "There and back"
+msgstr "往返"
+
+msgid "Click to add a point and drag it; right-click a point to delete it, or a curve to change its kind"
+msgstr "点击添加点并拖动；右键点可删除，右键曲线可更改类型"
+
+msgid "Drag to mute parts of the phrase; right-drag to hear them again"
+msgstr "拖动可静音乐句的部分；右键拖动恢复"
+
+msgid "Where the key's part of the sample starts; right-click resets it"
+msgstr "此键的采样部分的起点；右键重置"
+
+msgid "Where the key's part of the sample ends: before the start, it plays backwards"
+msgstr "此键的采样部分的终点：若在起点之前则反向播放"
+
+msgid "The phrase's length in steps, or its speed beside the sample's own"
+msgstr "乐句的步数长度，或相对于采样自身的速度"
+
+msgid "The time the key fades in"
+msgstr "此键的淡入时间"
+
+msgid "The time the key fades out"
+msgstr "此键的淡出时间"
+
+msgid "The phrase's length follows the song's tempo, or the sample's own speed"
+msgstr "乐句长度跟随歌曲速度，或采样自身的速度"
+
+msgid "The next of the twelve patches a new instance has"
+msgstr "新实例所带十二个音色中的下一个"
+
+msgid "Copy the key's patch, for another key"
+msgstr "复制此键的音色，用于其他键"
+
+msgid "Give the key the patch copied last"
+msgstr "将最近复制的音色应用到此键"
+
+msgid "Stretch the curve to its whole height"
+msgstr "将曲线拉伸到全高"
+
+msgid "Stretch the curve to half its height"
+msgstr "将曲线拉伸到半高"
+
+msgid "Click a key to hear and edit its patch; a dot marks the keys with one of their own"
+msgstr "点击键可试听并编辑其音色；圆点标记拥有自己音色的键"
+
+msgid "Its own patch"
+msgstr "自有音色"
+
+msgid "Recent project 1"
+msgstr "最近工程 1"
+
+msgid "Recent project 2"
+msgstr "最近工程 2"
+
+msgid "Recent project 3"
+msgstr "最近工程 3"
+
+msgid "Recent project 4"
+msgstr "最近工程 4"
+
+msgid "Recent project 5"
+msgstr "最近工程 5"
+
+msgid "Recent project 6"
+msgstr "最近工程 6"
+
+msgid "Recent project 7"
+msgstr "最近工程 7"
+
+msgid "Recent project 8"
+msgstr "最近工程 8"
+
+msgid "Recent project 9"
+msgstr "最近工程 9"
+
+msgid "Recent project 10"
+msgstr "最近工程 10"
+
+msgid "Mute channel 1"
+msgstr "静音通道 1"
+
+msgid "Mute channel 2"
+msgstr "静音通道 2"
+
+msgid "Mute channel 3"
+msgstr "静音通道 3"
+
+msgid "Mute channel 4"
+msgstr "静音通道 4"
+
+msgid "Mute channel 5"
+msgstr "静音通道 5"
+
+msgid "Mute channel 6"
+msgstr "静音通道 6"
+
+msgid "Mute channel 7"
+msgstr "静音通道 7"
+
+msgid "Mute channel 8"
+msgstr "静音通道 8"
+
+msgid "Mute channel 9"
+msgstr "静音通道 9"
+
+msgid "Mute channel 10"
+msgstr "静音通道 10"
+
+msgid "Solo channel 1"
+msgstr "独奏通道 1"
+
+msgid "Solo channel 2"
+msgstr "独奏通道 2"
+
+msgid "Solo channel 3"
+msgstr "独奏通道 3"
+
+msgid "Solo channel 4"
+msgstr "独奏通道 4"
+
+msgid "Solo channel 5"
+msgstr "独奏通道 5"
+
+msgid "Solo channel 6"
+msgstr "独奏通道 6"
+
+msgid "Solo channel 7"
+msgstr "独奏通道 7"
+
+msgid "Solo channel 8"
+msgstr "独奏通道 8"
+
+msgid "Solo channel 9"
+msgstr "独奏通道 9"
+
+msgid "Solo channel 10"
+msgstr "独奏通道 10"

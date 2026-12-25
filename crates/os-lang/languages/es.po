@@ -13993,3 +13993,8097 @@ msgstr "Una palabra cada vez"
 
 msgid "Words a minute"
 msgstr "Palabras por minuto"
+
+msgid "Remove reverb from sample..."
+msgstr "Quitar reverb de la muestra..."
+
+msgid "Remove noise from sample..."
+msgstr "Quitar ruido de la muestra..."
+
+msgid "This copy of Lemon Studio is not running from its AppImage."
+msgstr "Esta copia de Lemon Studio no se ejecuta desde su AppImage."
+
+msgid "There is no home folder."
+msgstr "No hay carpeta de inicio."
+
+msgid "Applications menu"
+msgstr "Menú de aplicaciones"
+
+msgid "Applications folder"
+msgstr "Carpeta Aplicaciones"
+
+msgid "Add to the menu"
+msgstr "Añadir al menú"
+
+msgid "Not now"
+msgstr "Ahora no"
+
+msgid "{} is in your applications menu, and its file is now {}"
+msgstr "{} está en tu menú de aplicaciones y su archivo es ahora {}"
+
+msgid "Move and reopen"
+msgstr "Mover y volver a abrir"
+
+msgid "Play / stop"
+msgstr "Reproducir / detener"
+
+msgid "Switch pattern / song mode"
+msgstr "Cambiar modo patrón / canción"
+
+msgid "Wait for input to start playing"
+msgstr "Esperar entrada para empezar a reproducir"
+
+msgid "Count-in before recording"
+msgstr "Cuenta previa antes de grabar"
+
+msgid "Blend notes while recording"
+msgstr "Mezclar notas al grabar"
+
+msgid "Step editing"
+msgstr "Edición por pasos"
+
+msgid "Multilink to controllers"
+msgstr "Multienlace a controladores"
+
+msgid "Enable groups"
+msgstr "Activar grupos"
+
+msgid "Step back in history"
+msgstr "Retroceder en el historial"
+
+msgid "Recent project {}"
+msgstr "Proyecto reciente {}"
+
+msgid "Rename and colour pattern..."
+msgstr "Renombrar y colorear patrón..."
+
+msgid "Open pattern in project browser"
+msgstr "Abrir patrón en el navegador del proyecto"
+
+msgid "Move pattern up"
+msgstr "Mover patrón arriba"
+
+msgid "Move pattern down"
+msgstr "Mover patrón abajo"
+
+msgid "Hide toolbars"
+msgstr "Ocultar barras de herramientas"
+
+msgid "Realign windows"
+msgstr "Realinear ventanas"
+
+msgid "Select previous channel"
+msgstr "Seleccionar canal anterior"
+
+msgid "Select next channel"
+msgstr "Seleccionar canal siguiente"
+
+msgid "Shift steps left"
+msgstr "Desplazar pasos a la izquierda"
+
+msgid "Shift steps right"
+msgstr "Desplazar pasos a la derecha"
+
+msgid "Previous channel group"
+msgstr "Grupo de canales anterior"
+
+msgid "Next channel group"
+msgstr "Grupo de canales siguiente"
+
+msgid "Color selected with a gradient"
+msgstr "Colorear selección con degradado"
+
+msgid "Color selected at random"
+msgstr "Colorear selección al azar"
+
+msgid "Zip selected"
+msgstr "Comprimir seleccionados"
+
+msgid "Unzip all"
+msgstr "Descomprimir todos"
+
+msgid "Show in mixer"
+msgstr "Mostrar en el mezclador"
+
+msgid "Route selected to free mixer tracks"
+msgstr "Enrutar selección a pistas libres del mezclador"
+
+msgid "Restretch to project tempo"
+msgstr "Reajustar al tempo del proyecto"
+
+msgid "Graph editor"
+msgstr "Editor gráfico"
+
+msgid "Mute channel {}"
+msgstr "Silenciar canal {}"
+
+msgid "Solo channel {}"
+msgstr "Solo del canal {}"
+
+msgid "Draw tool"
+msgstr "Herramienta dibujar"
+
+msgid "Paint tool"
+msgstr "Herramienta pincel"
+
+msgid "Delete tool"
+msgstr "Herramienta borrar"
+
+msgid "Mute tool"
+msgstr "Herramienta silenciar"
+
+msgid "Slice tool"
+msgstr "Herramienta cortar"
+
+msgid "Slip tool"
+msgstr "Herramienta deslizar"
+
+msgid "Select tool"
+msgstr "Herramienta seleccionar"
+
+msgid "Zoom tool"
+msgstr "Herramienta zoom"
+
+msgid "Playback tool"
+msgstr "Herramienta reproducir"
+
+msgid "Slide notes"
+msgstr "Notas deslizadas"
+
+msgid "Portamento notes"
+msgstr "Notas con portamento"
+
+msgid "Delete notes"
+msgstr "Eliminar notas"
+
+msgid "Invert selection"
+msgstr "Invertir selección"
+
+msgid "Select one at random"
+msgstr "Seleccionar una al azar"
+
+msgid "Select half at random"
+msgstr "Seleccionar la mitad al azar"
+
+msgid "Select off-beat notes"
+msgstr "Seleccionar notas a contratiempo"
+
+msgid "Select time around selection"
+msgstr "Seleccionar tiempo alrededor de la selección"
+
+msgid "Quantize start times"
+msgstr "Cuantizar inicios"
+
+msgid "Resize from the left"
+msgstr "Redimensionar desde la izquierda"
+
+msgid "No chord stamp"
+msgstr "Sin sello de acorde"
+
+msgid "Ghost notes"
+msgstr "Notas fantasma"
+
+msgid "Add time signature"
+msgstr "Añadir compás"
+
+msgid "Next event lane"
+msgstr "Siguiente carril de eventos"
+
+msgid "Next channel"
+msgstr "Canal siguiente"
+
+msgid "Next channel with notes"
+msgstr "Siguiente canal con notas"
+
+msgid "Previous channel"
+msgstr "Canal anterior"
+
+msgid "Previous channel with notes"
+msgstr "Canal anterior con notas"
+
+msgid "Snap on / off"
+msgstr "Ajuste sí / no"
+
+msgid "Move notes left"
+msgstr "Mover notas a la izquierda"
+
+msgid "Move notes right"
+msgstr "Mover notas a la derecha"
+
+msgid "Nudge notes left"
+msgstr "Empujar notas a la izquierda"
+
+msgid "Nudge notes right"
+msgstr "Empujar notas a la derecha"
+
+msgid "Transpose up"
+msgstr "Transponer arriba"
+
+msgid "Transpose down"
+msgstr "Transponer abajo"
+
+msgid "Transpose up an octave"
+msgstr "Transponer una octava arriba"
+
+msgid "Transpose down an octave"
+msgstr "Transponer una octava abajo"
+
+msgid "Shift selected time left"
+msgstr "Desplazar tiempo seleccionado a la izquierda"
+
+msgid "Shift selected time right"
+msgstr "Desplazar tiempo seleccionado a la derecha"
+
+msgid "Delete clips"
+msgstr "Eliminar clips"
+
+msgid "Clone tracks"
+msgstr "Clonar pistas"
+
+msgid "Merge clips, all tracks"
+msgstr "Combinar clips, todas las pistas"
+
+msgid "Merge automation"
+msgstr "Combinar automatización"
+
+msgid "Group clips"
+msgstr "Agrupar clips"
+
+msgid "Ungroup clips"
+msgstr "Desagrupar clips"
+
+msgid "Mute clips"
+msgstr "Silenciar clips"
+
+msgid "Unmute clips"
+msgstr "Activar clips"
+
+msgid "Play from the start"
+msgstr "Reproducir desde el inicio"
+
+msgid "Performance mode"
+msgstr "Modo de actuación"
+
+msgid "Place loop"
+msgstr "Colocar bucle"
+
+msgid "Stretch mode"
+msgstr "Modo de estiramiento"
+
+msgid "Lower pitch"
+msgstr "Bajar tono"
+
+msgid "Raise pitch"
+msgstr "Subir tono"
+
+msgid "Lower pitch by a cent"
+msgstr "Bajar tono un cent"
+
+msgid "Raise pitch by a cent"
+msgstr "Subir tono un cent"
+
+msgid "Zoom to selection"
+msgstr "Ampliar a la selección"
+
+msgid "Zoom to everything"
+msgstr "Ver todo"
+
+msgid "Move clips left"
+msgstr "Mover clips a la izquierda"
+
+msgid "Move clips right"
+msgstr "Mover clips a la derecha"
+
+msgid "Move clips up"
+msgstr "Mover clips arriba"
+
+msgid "Move clips down"
+msgstr "Mover clips abajo"
+
+msgid "Select track above"
+msgstr "Seleccionar pista superior"
+
+msgid "Select track below"
+msgstr "Seleccionar pista inferior"
+
+msgid "Select previous track"
+msgstr "Seleccionar pista anterior"
+
+msgid "Select next track"
+msgstr "Seleccionar pista siguiente"
+
+msgid "Move track left"
+msgstr "Mover pista a la izquierda"
+
+msgid "Move track right"
+msgstr "Mover pista a la derecha"
+
+msgid "Delete track"
+msgstr "Eliminar pista"
+
+msgid "Alternative solo"
+msgstr "Solo alternativo"
+
+msgid "Select channels of this track"
+msgstr "Seleccionar canales de esta pista"
+
+msgid "Select source tracks"
+msgstr "Seleccionar pistas de origen"
+
+msgid "Route selected channels here"
+msgstr "Enrutar canales seleccionados aquí"
+
+msgid "Route selected channels from here on"
+msgstr "Enrutar canales seleccionados desde aquí"
+
+msgid "Show waveforms"
+msgstr "Mostrar formas de onda"
+
+msgid "Render armed tracks"
+msgstr "Renderizar pistas armadas"
+
+msgid "Render selected tracks"
+msgstr "Renderizar pistas seleccionadas"
+
+msgid "Delete events"
+msgstr "Eliminar eventos"
+
+msgid "Insert current value"
+msgstr "Insertar valor actual"
+
+msgid "Auto saved"
+msgstr "Guardado automático"
+
+msgid "Shortcuts"
+msgstr "Atajos"
+
+msgid "Edit keyboard shortcuts"
+msgstr "Editar atajos de teclado"
+
+msgid "Resolve the conflict first: {}"
+msgstr "Resuelve primero el conflicto: {}"
+
+msgid "{} is also used by {}"
+msgstr "{} también lo usa {}"
+
+msgid "Could not read the preset {}"
+msgstr "No se pudo leer el preset {}"
+
+msgid "Discard changed shortcut"
+msgstr "Descartar atajo modificado"
+
+msgid "Restore default shortcut"
+msgstr "Restaurar atajo predeterminado"
+
+msgid "Accept either Shift key"
+msgstr "Aceptar cualquier tecla Mayús"
+
+msgid "Accept only left Shift key"
+msgstr "Aceptar solo Mayús izquierda"
+
+msgid "Accept only right Shift key"
+msgstr "Aceptar solo Mayús derecha"
+
+msgid "Factory presets"
+msgstr "Presets de fábrica"
+
+msgid "Reset all changes"
+msgstr "Restablecer todos los cambios"
+
+msgid "Import..."
+msgstr "Importar..."
+
+msgid "Deleted the preset {}"
+msgstr "Preset {} eliminado"
+
+msgid "Could not delete the preset: {}"
+msgstr "No se pudo eliminar el preset: {}"
+
+msgid "Import shortcuts"
+msgstr "Importar atajos"
+
+msgid "Export shortcuts"
+msgstr "Exportar atajos"
+
+msgid "Could not import the shortcuts: {}"
+msgstr "No se pudieron importar los atajos: {}"
+
+msgid "Exported to {}"
+msgstr "Exportado a {}"
+
+msgid "{} cannot be a shortcut"
+msgstr "{} no puede ser un atajo"
+
+msgid "Type a name for the preset"
+msgstr "Escribe un nombre para el preset"
+
+msgid "The name has characters a file name cannot have"
+msgstr "El nombre tiene caracteres no permitidos en un archivo"
+
+msgid "The name {} is reserved"
+msgstr "El nombre {} está reservado"
+
+msgid "There is a preset named {} already"
+msgstr "Ya existe un preset llamado {}"
+
+msgid "There is no such channel"
+msgstr "No existe ese canal"
+
+msgid "The channel is not a Loop Starter loop"
+msgstr "El canal no es un bucle de Loop Starter"
+
+msgid "There is no other loop of this length in its folder"
+msgstr "No hay otro bucle de esta duración en su carpeta"
+
+msgid "Reroll loop"
+msgstr "Cambiar bucle al azar"
+
+msgid "Plugins for other DAWs"
+msgstr "Plugins para otros DAW"
+
+msgid "Install Lemon Studio's plugins for your other DAWs too, as VST3 and CLAP? Lemon Studio has them built in and doesn't need this."
+msgstr "¿Instalar también los plugins de Lemon Studio para tus otros DAW, como VST3 y CLAP? Lemon Studio ya los incluye y no lo necesita."
+
+msgid "Install"
+msgstr "Instalar"
+
+msgid "Downloading the plugins for other DAWs"
+msgstr "Descargando los plugins para otros DAW"
+
+msgid "The plugins for other DAWs are installed: scan for plugins in your DAW"
+msgstr "Los plugins para otros DAW están instalados: busca plugins en tu DAW"
+
+msgid "The score log has no notes from that time"
+msgstr "El registro de partitura no tiene notas de ese momento"
+
+msgid "This system has no plugin folders."
+msgstr "Este sistema no tiene carpetas de plugins."
+
+msgid "Lemon Studio was updated to {}.{}"
+msgstr "Lemon Studio se actualizó a {}.{}"
+
+msgid "<All>"
+msgstr "<Todos>"
+
+msgid "Search for shortcuts: an action's name or a key"
+msgstr "Buscar atajos: el nombre de una acción o una tecla"
+
+msgid "Search for shortcuts"
+msgstr "Buscar atajos"
+
+msgid "List only the actions with conflicting shortcuts"
+msgstr "Mostrar solo acciones con atajos en conflicto"
+
+msgid "Show only conflicts"
+msgstr "Mostrar solo conflictos"
+
+msgid "Shift key options"
+msgstr "Opciones de la tecla Mayús"
+
+msgid "Right-click for more"
+msgstr "Clic derecho para más"
+
+msgid "Click the selected action's shortcut, then press the new keys. Backspace clears it"
+msgstr "Haz clic en el atajo de la acción seleccionada y pulsa las nuevas teclas. Retroceso lo borra"
+
+msgid "Press the new keys"
+msgstr "Pulsa las nuevas teclas"
+
+msgid "No conflicts"
+msgstr "Sin conflictos"
+
+msgid "No action matches"
+msgstr "Ninguna acción coincide"
+
+msgid "Rename preset:"
+msgstr "Renombrar preset:"
+
+msgid "Save preset as:"
+msgstr "Guardar preset como:"
+
+msgid "Shortcut presets"
+msgstr "Presets de atajos"
+
+msgid "Discard the changes since the preset was loaded"
+msgstr "Descartar los cambios desde que se cargó el preset"
+
+msgid "Use these shortcuts and close"
+msgstr "Usar estos atajos y cerrar"
+
+msgid "Split into"
+msgstr "Separar en"
+
+msgid "Vocals, drums, bass and everything else"
+msgstr "Voz, batería, bajo y todo lo demás"
+
+msgid "Guitar and piano as well: takes several times as long as the sample plays"
+msgstr "También guitarra y piano: tarda varias veces la duración de la muestra"
+
+msgid "This effect cannot listen on a MIDI port"
+msgstr "Este efecto no puede escuchar un puerto MIDI"
+
+msgid "Differentiate left and right Shift keys"
+msgstr "Diferenciar Mayús izquierda y derecha"
+
+msgid "Ignore Shift key side in conflict detection"
+msgstr "Ignorar el lado de Mayús al detectar conflictos"
+
+msgid "Click to open a SoundFont (.sf2), right-click to type a path or clear it"
+msgstr "Clic para abrir una SoundFont (.sf2), clic derecho para escribir una ruta o borrarla"
+
+msgid "Channel {} instrument"
+msgstr "Instrumento del canal {}"
+
+msgid "Channel {} drums"
+msgstr "Batería del canal {}"
+
+msgid "Port {}"
+msgstr "Puerto {}"
+
+msgid "A bar late"
+msgstr "Un compás tarde"
+
+msgid "A beat late"
+msgstr "Un tiempo tarde"
+
+msgid "A concert hall"
+msgstr "Una sala de conciertos"
+
+msgid "A cycle needs at least three samples"
+msgstr "Un ciclo necesita al menos tres muestras"
+
+msgid "A file with that name already exists"
+msgstr "Ya existe un archivo con ese nombre"
+
+msgid "A folder, SoundFont, SFZ or audio file"
+msgstr "Una carpeta, SoundFont, SFZ o archivo de audio"
+
+msgid "A loop to slice. Until one is chosen a built-in loop plays"
+msgstr "Un bucle para cortar. Hasta elegir uno suena un bucle integrado"
+
+msgid "A pitch"
+msgstr "Tono A"
+
+msgid "A plate reverb"
+msgstr "Una reverb de placa"
+
+msgid "A random curve"
+msgstr "Una curva aleatoria"
+
+msgid "A random pattern"
+msgstr "Un patrón aleatorio"
+
+msgid "A single cycle must contain 3 to 16,384 frames"
+msgstr "Un ciclo debe contener de 3 a 16.384 muestras"
+
+msgid "A slice cuts the one before"
+msgstr "Un corte interrumpe el anterior"
+
+msgid "A small room"
+msgstr "Una sala pequeña"
+
+msgid "A/B ratio"
+msgstr "Relación A/B"
+
+msgid "ADSR section"
+msgstr "Sección ADSR"
+
+msgid "About Lemon Delay..."
+msgstr "Acerca de Lemon Delay..."
+
+msgid "About Tesla"
+msgstr "Acerca de Tesla"
+
+msgid "Abrasive drive"
+msgstr "Saturación de Abrasive"
+
+msgid "Abrasive filter"
+msgstr "Filtro de Abrasive"
+
+msgid "Abrasive level"
+msgstr "Nivel de Abrasive"
+
+msgid "Abrasive mix"
+msgstr "Mezcla de Abrasive"
+
+msgid "Abrasive noise"
+msgstr "Ruido de Abrasive"
+
+msgid "Absolute velocity"
+msgstr "Velocidad absoluta"
+
+msgid "Accent"
+msgstr "Acento"
+
+msgid "Accentuate beat"
+msgstr "Acentuar tiempo"
+
+msgid "Acquire noise profile"
+msgstr "Capturar perfil de ruido"
+
+msgid "Acquire noise profile from the selection (Alt+U)"
+msgstr "Capturar perfil de ruido de la selección (Alt+U)"
+
+msgid "Acquire noise threshold"
+msgstr "Capturar umbral de ruido"
+
+msgid "Adaptive filter envelope"
+msgstr "Envolvente de filtro adaptativa"
+
+msgid "Adaptive width"
+msgstr "Anchura (adaptativo)"
+
+msgid "Add clipping at 0dB"
+msgstr "Añadir recorte a 0 dB"
+
+msgid "Add envelope point"
+msgstr "Añadir punto de envolvente"
+
+msgid "Add line..."
+msgstr "Añadir línea..."
+
+msgid "Add marker"
+msgstr "Añadir marcador"
+
+msgid "Add marker or region / remove marker or region"
+msgstr "Añadir marcador o región / quitar marcador o región"
+
+msgid "Add marker..."
+msgstr "Añadir marcador..."
+
+msgid "Add points at regions"
+msgstr "Añadir puntos en las regiones"
+
+msgid "Add points at selection"
+msgstr "Añadir puntos en la selección"
+
+msgid "Add region"
+msgstr "Añadir región"
+
+msgid "Add region..."
+msgstr "Añadir región..."
+
+msgid "Add sample layer..."
+msgstr "Añadir capa de muestra..."
+
+msgid "Add tail (the range grows by the reverb's tail)"
+msgstr "Añadir cola (el rango crece con la cola de la reverb)"
+
+msgid "Add, remove or spread sample layers"
+msgstr "Añadir, quitar o repartir capas de muestras"
+
+msgid "Add: additive drawing"
+msgstr "Añadir: dibujo aditivo"
+
+msgid "Affected by the main pitch?"
+msgstr "¿Le afecta el tono principal?"
+
+msgid "All pass"
+msgstr "Paso todo"
+
+msgid "All, same level"
+msgstr "Todos, mismo nivel"
+
+msgid "All-purpose"
+msgstr "Multiuso"
+
+msgid "Alternate fill gaps"
+msgstr "Rellenar huecos alternando"
+
+msgid "Alternate pluck"
+msgstr "Punteo alternativo"
+
+msgid "Alternate resonance / bandwidth"
+msgstr "Resonancia / ancho de banda alternativos"
+
+msgid "Alternate resonance / bandwidth / mode"
+msgstr "Resonancia / ancho de banda / modo alternativos"
+
+msgid "Alternative decay"
+msgstr "Decaimiento alternativo"
+
+msgid "Amount (the blur's length)"
+msgstr "Cantidad (la longitud del difuminado)"
+
+msgid "Amount of noise reduction"
+msgstr "Cantidad de reducción de ruido"
+
+msgid "Amp attack"
+msgstr "Ataque del amplificador"
+
+msgid "Amp decay"
+msgstr "Decaimiento del amplificador"
+
+msgid "Amp release"
+msgstr "Liberación del amplificador"
+
+msgid "Amp sustain"
+msgstr "Sostenido del amplificador"
+
+msgid "Amp... / center"
+msgstr "Amp... / centrar"
+
+msgid "Amplitude"
+msgstr "Amplitud"
+
+msgid "Analysis"
+msgstr "Análisis"
+
+msgid "Analyze single-cycle waveform"
+msgstr "Analizar forma de onda de un ciclo"
+
+msgid "Analyze single-cycle waveform..."
+msgstr "Analizar forma de onda de un ciclo..."
+
+msgid "Analyzing the selected audio…"
+msgstr "Analizando el audio seleccionado…"
+
+msgid "Any"
+msgstr "Cualquiera"
+
+msgid "Append recording to existing sample"
+msgstr "Añadir la grabación a la muestra existente"
+
+msgid "Applied the selected stem"
+msgstr "Pista separada aplicada"
+
+msgid "Apply the warp as one Undo step"
+msgstr "Aplicar el warp como un solo paso de deshacer"
+
+msgid "Apply tuning as one Undo step"
+msgstr "Aplicar la afinación como un solo paso de deshacer"
+
+msgid "Architecture"
+msgstr "Arquitectura"
+
+msgid "Arpeggiator break"
+msgstr "Pausa del arpegiador"
+
+msgid "Arpeggiator mode"
+msgstr "Modo del arpegiador"
+
+msgid "Arpeggiator octaves"
+msgstr "Octavas del arpegiador"
+
+msgid "Arpeggiator step"
+msgstr "Paso del arpegiador"
+
+msgid "Arpeggio follows the tempo"
+msgstr "El arpegio sigue el tempo"
+
+msgid "Arpeggio mode"
+msgstr "Modo del arpegio"
+
+msgid "Arpeggio range"
+msgstr "Rango del arpegio"
+
+msgid "Arpeggio rate"
+msgstr "Velocidad del arpegio"
+
+msgid "Arpeggio starts on the step"
+msgstr "El arpegio empieza en el paso"
+
+msgid "Arpeggio step"
+msgstr "Paso del arpegio"
+
+msgid "Articulation"
+msgstr "Articulación"
+
+msgid "Articulator 1 color"
+msgstr "Color del articulador 1"
+
+msgid "Articulator 1 highest key"
+msgstr "Tecla más alta del articulador 1"
+
+msgid "Articulator 1 lowest key"
+msgstr "Tecla más baja del articulador 1"
+
+msgid "Articulator 1 mod X LFO"
+msgstr "LFO de mod X del articulador 1"
+
+msgid "Articulator 1 mod Y LFO"
+msgstr "LFO de mod Y del articulador 1"
+
+msgid "Articulator 1 pan LFO"
+msgstr "LFO de panorama del articulador 1"
+
+msgid "Articulator 1 pitch LFO"
+msgstr "LFO de tono del articulador 1"
+
+msgid "Articulator 1 velocity LFO"
+msgstr "LFO de velocidad del articulador 1"
+
+msgid "Articulator 10 color"
+msgstr "Color del articulador 10"
+
+msgid "Articulator 10 highest key"
+msgstr "Tecla más alta del articulador 10"
+
+msgid "Articulator 10 lowest key"
+msgstr "Tecla más baja del articulador 10"
+
+msgid "Articulator 10 mod X LFO"
+msgstr "LFO de mod X del articulador 10"
+
+msgid "Articulator 10 mod Y LFO"
+msgstr "LFO de mod Y del articulador 10"
+
+msgid "Articulator 10 pan LFO"
+msgstr "LFO de panorama del articulador 10"
+
+msgid "Articulator 10 pitch LFO"
+msgstr "LFO de tono del articulador 10"
+
+msgid "Articulator 10 velocity LFO"
+msgstr "LFO de velocidad del articulador 10"
+
+msgid "Articulator 11 color"
+msgstr "Color del articulador 11"
+
+msgid "Articulator 11 highest key"
+msgstr "Tecla más alta del articulador 11"
+
+msgid "Articulator 11 lowest key"
+msgstr "Tecla más baja del articulador 11"
+
+msgid "Articulator 11 mod X LFO"
+msgstr "LFO de mod X del articulador 11"
+
+msgid "Articulator 11 mod Y LFO"
+msgstr "LFO de mod Y del articulador 11"
+
+msgid "Articulator 11 pan LFO"
+msgstr "LFO de panorama del articulador 11"
+
+msgid "Articulator 11 pitch LFO"
+msgstr "LFO de tono del articulador 11"
+
+msgid "Articulator 11 velocity LFO"
+msgstr "LFO de velocidad del articulador 11"
+
+msgid "Articulator 12 color"
+msgstr "Color del articulador 12"
+
+msgid "Articulator 12 highest key"
+msgstr "Tecla más alta del articulador 12"
+
+msgid "Articulator 12 lowest key"
+msgstr "Tecla más baja del articulador 12"
+
+msgid "Articulator 12 mod X LFO"
+msgstr "LFO de mod X del articulador 12"
+
+msgid "Articulator 12 mod Y LFO"
+msgstr "LFO de mod Y del articulador 12"
+
+msgid "Articulator 12 pan LFO"
+msgstr "LFO de panorama del articulador 12"
+
+msgid "Articulator 12 pitch LFO"
+msgstr "LFO de tono del articulador 12"
+
+msgid "Articulator 12 velocity LFO"
+msgstr "LFO de velocidad del articulador 12"
+
+msgid "Articulator 13 color"
+msgstr "Color del articulador 13"
+
+msgid "Articulator 13 highest key"
+msgstr "Tecla más alta del articulador 13"
+
+msgid "Articulator 13 lowest key"
+msgstr "Tecla más baja del articulador 13"
+
+msgid "Articulator 13 mod X LFO"
+msgstr "LFO de mod X del articulador 13"
+
+msgid "Articulator 13 mod Y LFO"
+msgstr "LFO de mod Y del articulador 13"
+
+msgid "Articulator 13 pan LFO"
+msgstr "LFO de panorama del articulador 13"
+
+msgid "Articulator 13 pitch LFO"
+msgstr "LFO de tono del articulador 13"
+
+msgid "Articulator 13 velocity LFO"
+msgstr "LFO de velocidad del articulador 13"
+
+msgid "Articulator 14 color"
+msgstr "Color del articulador 14"
+
+msgid "Articulator 14 highest key"
+msgstr "Tecla más alta del articulador 14"
+
+msgid "Articulator 14 lowest key"
+msgstr "Tecla más baja del articulador 14"
+
+msgid "Articulator 14 mod X LFO"
+msgstr "LFO de mod X del articulador 14"
+
+msgid "Articulator 14 mod Y LFO"
+msgstr "LFO de mod Y del articulador 14"
+
+msgid "Articulator 14 pan LFO"
+msgstr "LFO de panorama del articulador 14"
+
+msgid "Articulator 14 pitch LFO"
+msgstr "LFO de tono del articulador 14"
+
+msgid "Articulator 14 velocity LFO"
+msgstr "LFO de velocidad del articulador 14"
+
+msgid "Articulator 15 color"
+msgstr "Color del articulador 15"
+
+msgid "Articulator 15 highest key"
+msgstr "Tecla más alta del articulador 15"
+
+msgid "Articulator 15 lowest key"
+msgstr "Tecla más baja del articulador 15"
+
+msgid "Articulator 15 mod X LFO"
+msgstr "LFO de mod X del articulador 15"
+
+msgid "Articulator 15 mod Y LFO"
+msgstr "LFO de mod Y del articulador 15"
+
+msgid "Articulator 15 pan LFO"
+msgstr "LFO de panorama del articulador 15"
+
+msgid "Articulator 15 pitch LFO"
+msgstr "LFO de tono del articulador 15"
+
+msgid "Articulator 15 velocity LFO"
+msgstr "LFO de velocidad del articulador 15"
+
+msgid "Articulator 16 color"
+msgstr "Color del articulador 16"
+
+msgid "Articulator 16 highest key"
+msgstr "Tecla más alta del articulador 16"
+
+msgid "Articulator 16 lowest key"
+msgstr "Tecla más baja del articulador 16"
+
+msgid "Articulator 16 mod X LFO"
+msgstr "LFO de mod X del articulador 16"
+
+msgid "Articulator 16 mod Y LFO"
+msgstr "LFO de mod Y del articulador 16"
+
+msgid "Articulator 16 pan LFO"
+msgstr "LFO de panorama del articulador 16"
+
+msgid "Articulator 16 pitch LFO"
+msgstr "LFO de tono del articulador 16"
+
+msgid "Articulator 16 velocity LFO"
+msgstr "LFO de velocidad del articulador 16"
+
+msgid "Articulator 2 color"
+msgstr "Color del articulador 2"
+
+msgid "Articulator 2 highest key"
+msgstr "Tecla más alta del articulador 2"
+
+msgid "Articulator 2 lowest key"
+msgstr "Tecla más baja del articulador 2"
+
+msgid "Articulator 2 mod X LFO"
+msgstr "LFO de mod X del articulador 2"
+
+msgid "Articulator 2 mod Y LFO"
+msgstr "LFO de mod Y del articulador 2"
+
+msgid "Articulator 2 pan LFO"
+msgstr "LFO de panorama del articulador 2"
+
+msgid "Articulator 2 pitch LFO"
+msgstr "LFO de tono del articulador 2"
+
+msgid "Articulator 2 velocity LFO"
+msgstr "LFO de velocidad del articulador 2"
+
+msgid "Articulator 3 color"
+msgstr "Color del articulador 3"
+
+msgid "Articulator 3 highest key"
+msgstr "Tecla más alta del articulador 3"
+
+msgid "Articulator 3 lowest key"
+msgstr "Tecla más baja del articulador 3"
+
+msgid "Articulator 3 mod X LFO"
+msgstr "LFO de mod X del articulador 3"
+
+msgid "Articulator 3 mod Y LFO"
+msgstr "LFO de mod Y del articulador 3"
+
+msgid "Articulator 3 pan LFO"
+msgstr "LFO de panorama del articulador 3"
+
+msgid "Articulator 3 pitch LFO"
+msgstr "LFO de tono del articulador 3"
+
+msgid "Articulator 3 velocity LFO"
+msgstr "LFO de velocidad del articulador 3"
+
+msgid "Articulator 4 color"
+msgstr "Color del articulador 4"
+
+msgid "Articulator 4 highest key"
+msgstr "Tecla más alta del articulador 4"
+
+msgid "Articulator 4 lowest key"
+msgstr "Tecla más baja del articulador 4"
+
+msgid "Articulator 4 mod X LFO"
+msgstr "LFO de mod X del articulador 4"
+
+msgid "Articulator 4 mod Y LFO"
+msgstr "LFO de mod Y del articulador 4"
+
+msgid "Articulator 4 pan LFO"
+msgstr "LFO de panorama del articulador 4"
+
+msgid "Articulator 4 pitch LFO"
+msgstr "LFO de tono del articulador 4"
+
+msgid "Articulator 4 velocity LFO"
+msgstr "LFO de velocidad del articulador 4"
+
+msgid "Articulator 5 color"
+msgstr "Color del articulador 5"
+
+msgid "Articulator 5 highest key"
+msgstr "Tecla más alta del articulador 5"
+
+msgid "Articulator 5 lowest key"
+msgstr "Tecla más baja del articulador 5"
+
+msgid "Articulator 5 mod X LFO"
+msgstr "LFO de mod X del articulador 5"
+
+msgid "Articulator 5 mod Y LFO"
+msgstr "LFO de mod Y del articulador 5"
+
+msgid "Articulator 5 pan LFO"
+msgstr "LFO de panorama del articulador 5"
+
+msgid "Articulator 5 pitch LFO"
+msgstr "LFO de tono del articulador 5"
+
+msgid "Articulator 5 velocity LFO"
+msgstr "LFO de velocidad del articulador 5"
+
+msgid "Articulator 6 color"
+msgstr "Color del articulador 6"
+
+msgid "Articulator 6 highest key"
+msgstr "Tecla más alta del articulador 6"
+
+msgid "Articulator 6 lowest key"
+msgstr "Tecla más baja del articulador 6"
+
+msgid "Articulator 6 mod X LFO"
+msgstr "LFO de mod X del articulador 6"
+
+msgid "Articulator 6 mod Y LFO"
+msgstr "LFO de mod Y del articulador 6"
+
+msgid "Articulator 6 pan LFO"
+msgstr "LFO de panorama del articulador 6"
+
+msgid "Articulator 6 pitch LFO"
+msgstr "LFO de tono del articulador 6"
+
+msgid "Articulator 6 velocity LFO"
+msgstr "LFO de velocidad del articulador 6"
+
+msgid "Articulator 7 color"
+msgstr "Color del articulador 7"
+
+msgid "Articulator 7 highest key"
+msgstr "Tecla más alta del articulador 7"
+
+msgid "Articulator 7 lowest key"
+msgstr "Tecla más baja del articulador 7"
+
+msgid "Articulator 7 mod X LFO"
+msgstr "LFO de mod X del articulador 7"
+
+msgid "Articulator 7 mod Y LFO"
+msgstr "LFO de mod Y del articulador 7"
+
+msgid "Articulator 7 pan LFO"
+msgstr "LFO de panorama del articulador 7"
+
+msgid "Articulator 7 pitch LFO"
+msgstr "LFO de tono del articulador 7"
+
+msgid "Articulator 7 velocity LFO"
+msgstr "LFO de velocidad del articulador 7"
+
+msgid "Articulator 8 color"
+msgstr "Color del articulador 8"
+
+msgid "Articulator 8 highest key"
+msgstr "Tecla más alta del articulador 8"
+
+msgid "Articulator 8 lowest key"
+msgstr "Tecla más baja del articulador 8"
+
+msgid "Articulator 8 mod X LFO"
+msgstr "LFO de mod X del articulador 8"
+
+msgid "Articulator 8 mod Y LFO"
+msgstr "LFO de mod Y del articulador 8"
+
+msgid "Articulator 8 pan LFO"
+msgstr "LFO de panorama del articulador 8"
+
+msgid "Articulator 8 pitch LFO"
+msgstr "LFO de tono del articulador 8"
+
+msgid "Articulator 8 velocity LFO"
+msgstr "LFO de velocidad del articulador 8"
+
+msgid "Articulator 9 color"
+msgstr "Color del articulador 9"
+
+msgid "Articulator 9 highest key"
+msgstr "Tecla más alta del articulador 9"
+
+msgid "Articulator 9 lowest key"
+msgstr "Tecla más baja del articulador 9"
+
+msgid "Articulator 9 mod X LFO"
+msgstr "LFO de mod X del articulador 9"
+
+msgid "Articulator 9 mod Y LFO"
+msgstr "LFO de mod Y del articulador 9"
+
+msgid "Articulator 9 pan LFO"
+msgstr "LFO de panorama del articulador 9"
+
+msgid "Articulator 9 pitch LFO"
+msgstr "LFO de tono del articulador 9"
+
+msgid "Articulator 9 velocity LFO"
+msgstr "LFO de velocidad del articulador 9"
+
+msgid "Articulator shown"
+msgstr "Articulador mostrado"
+
+msgid "Articulator {} color"
+msgstr "Color del articulador {}"
+
+msgid "Articulator {} highest key"
+msgstr "Tecla más alta del articulador {}"
+
+msgid "Articulator {} lowest key"
+msgstr "Tecla más baja del articulador {}"
+
+msgid "Articulator {} mod X LFO"
+msgstr "LFO de mod X del articulador {}"
+
+msgid "Articulator {} mod X LFO cycle"
+msgstr "Articulador {}: ciclo del LFO de mod. X"
+
+msgid "Articulator {} mod X base"
+msgstr "Articulador {}: base de mod. X"
+
+msgid "Articulator {} mod X envelope"
+msgstr "Articulador {}: envolvente de mod. X"
+
+msgid "Articulator {} mod X envelope length"
+msgstr "Articulador {}: duración de envolvente de mod. X"
+
+msgid "Articulator {} mod Y LFO"
+msgstr "LFO de mod Y del articulador {}"
+
+msgid "Articulator {} mod Y LFO cycle"
+msgstr "Articulador {}: ciclo del LFO de mod. Y"
+
+msgid "Articulator {} mod Y base"
+msgstr "Articulador {}: base de mod. Y"
+
+msgid "Articulator {} mod Y envelope"
+msgstr "Articulador {}: envolvente de mod. Y"
+
+msgid "Articulator {} mod Y envelope length"
+msgstr "Articulador {}: duración de envolvente de mod. Y"
+
+msgid "Articulator {} pan LFO"
+msgstr "LFO de panorama del articulador {}"
+
+msgid "Articulator {} pan LFO cycle"
+msgstr "Articulador {}: ciclo del LFO de panorama"
+
+msgid "Articulator {} pan base"
+msgstr "Articulador {}: base de panorama"
+
+msgid "Articulator {} pan envelope"
+msgstr "Articulador {}: envolvente de panorama"
+
+msgid "Articulator {} pan envelope length"
+msgstr "Articulador {}: duración de envolvente de panorama"
+
+msgid "Articulator {} pitch LFO"
+msgstr "LFO de tono del articulador {}"
+
+msgid "Articulator {} pitch LFO cycle"
+msgstr "Articulador {}: ciclo del LFO de tono"
+
+msgid "Articulator {} pitch base"
+msgstr "Articulador {}: base de tono"
+
+msgid "Articulator {} pitch envelope"
+msgstr "Articulador {}: envolvente de tono"
+
+msgid "Articulator {} pitch envelope length"
+msgstr "Articulador {}: duración de envolvente de tono"
+
+msgid "Articulator {} velocity LFO"
+msgstr "LFO de velocidad del articulador {}"
+
+msgid "Articulator {} velocity LFO cycle"
+msgstr "Articulador {}: ciclo del LFO de velocidad"
+
+msgid "Articulator {} velocity base"
+msgstr "Articulador {}: base de velocidad"
+
+msgid "Articulator {} velocity envelope"
+msgstr "Articulador {}: envolvente de velocidad"
+
+msgid "Articulator {} velocity envelope length"
+msgstr "Articulador {}: duración de envolvente de velocidad"
+
+msgid "As played"
+msgstr "Como se toca"
+
+msgid "As played, down"
+msgstr "Como se toca, descendente"
+
+msgid "Asymmetry"
+msgstr "Asimetría"
+
+msgid "Attack / release 2 curve"
+msgstr "Curva de ataque / liberación 2"
+
+msgid "Attack / release {} curve"
+msgstr "Curva de ataque / liberación {}"
+
+msgid "Attack click removal"
+msgstr "Quitar clic de ataque"
+
+msgid "Attack curve"
+msgstr "Curva del ataque"
+
+msgid "Attack tension"
+msgstr "Tensión del ataque"
+
+msgid "Attack time scale"
+msgstr "Escala de tiempo del ataque"
+
+msgid "Attenuate Gibbs phenomenon"
+msgstr "Atenuar el fenómeno de Gibbs"
+
+msgid "Attenuate ringing ripples"
+msgstr "Atenuar oscilaciones residuales"
+
+msgid "Audio copied to the clipboard"
+msgstr "Audio copiado al portapapeles"
+
+msgid "Audio files"
+msgstr "Archivos de audio"
+
+msgid "Audio on the clipboard: not available yet on Linux"
+msgstr "Audio en el portapapeles: aún no disponible en Linux"
+
+msgid "Audition the tuned notes"
+msgstr "Escuchar las notas afinadas"
+
+msgid "Audition the warp without editing the sample"
+msgstr "Escuchar el warp sin editar la muestra"
+
+msgid "Auto dump"
+msgstr "Volcado automático"
+
+msgid "Auto loudness"
+msgstr "Sonoridad automática"
+
+msgid "Auto pan and tremolo"
+msgstr "Autopanorama y trémolo"
+
+msgid "Auto pan and tremolo speed"
+msgstr "Velocidad de autopanorama y trémolo"
+
+msgid "Auto rename all"
+msgstr "Renombrar todo automáticamente"
+
+msgid "Auto visual mode"
+msgstr "Modo visual automático"
+
+msgid "Auto visual mode: the meter when the display is tall, the oscilloscope when it is wide"
+msgstr "Modo visual automático: el medidor si la pantalla es alta, el osciloscopio si es ancha"
+
+msgid "Auto-slice"
+msgstr "Corte automático"
+
+msgid "Auto-slice (at the detected transients, not the regions)"
+msgstr "Corte automático (en los transitorios detectados, no en las regiones)"
+
+msgid "Autodetect..."
+msgstr "Detección automática..."
+
+msgid "Average"
+msgstr "Media"
+
+msgid "Average mode"
+msgstr "Modo de media"
+
+msgid "Background gradient"
+msgstr "Degradado de fondo"
+
+msgid "Background punches"
+msgstr "Impactos en el fondo"
+
+msgid "Backwards 1"
+msgstr "Hacia atrás 1"
+
+msgid "Backwards 2"
+msgstr "Hacia atrás 2"
+
+msgid "Backwards 4"
+msgstr "Hacia atrás 4"
+
+msgid "Balance of A and B"
+msgstr "Balance de A y B"
+
+msgid "Balance of parts A and B"
+msgstr "Balance de las partes A y B"
+
+msgid "Band 1 frequency"
+msgstr "Frecuencia de la banda 1"
+
+msgid "Band 1 level"
+msgstr "Nivel de la banda 1"
+
+msgid "Band 1 type"
+msgstr "Tipo de la banda 1"
+
+msgid "Band 1 width"
+msgstr "Anchura de la banda 1"
+
+msgid "Band 2 frequency"
+msgstr "Frecuencia de la banda 2"
+
+msgid "Band 2 level"
+msgstr "Nivel de la banda 2"
+
+msgid "Band 2 type"
+msgstr "Tipo de la banda 2"
+
+msgid "Band 2 width"
+msgstr "Anchura de la banda 2"
+
+msgid "Band 3 frequency"
+msgstr "Frecuencia de la banda 3"
+
+msgid "Band 3 level"
+msgstr "Nivel de la banda 3"
+
+msgid "Band 3 type"
+msgstr "Tipo de la banda 3"
+
+msgid "Band 3 width"
+msgstr "Anchura de la banda 3"
+
+msgid "Band 4 frequency"
+msgstr "Frecuencia de la banda 4"
+
+msgid "Band 4 level"
+msgstr "Nivel de la banda 4"
+
+msgid "Band 4 type"
+msgstr "Tipo de la banda 4"
+
+msgid "Band 4 width"
+msgstr "Anchura de la banda 4"
+
+msgid "Band 5 frequency"
+msgstr "Frecuencia de la banda 5"
+
+msgid "Band 5 level"
+msgstr "Nivel de la banda 5"
+
+msgid "Band 5 type"
+msgstr "Tipo de la banda 5"
+
+msgid "Band 5 width"
+msgstr "Anchura de la banda 5"
+
+msgid "Band 6 frequency"
+msgstr "Frecuencia de la banda 6"
+
+msgid "Band 6 level"
+msgstr "Nivel de la banda 6"
+
+msgid "Band 6 type"
+msgstr "Tipo de la banda 6"
+
+msgid "Band 6 width"
+msgstr "Anchura de la banda 6"
+
+msgid "Band 7 frequency"
+msgstr "Frecuencia de la banda 7"
+
+msgid "Band 7 level"
+msgstr "Nivel de la banda 7"
+
+msgid "Band 7 type"
+msgstr "Tipo de la banda 7"
+
+msgid "Band 7 width"
+msgstr "Anchura de la banda 7"
+
+msgid "Band level"
+msgstr "Nivel de banda"
+
+msgid "Band mix"
+msgstr "Mezcla de banda"
+
+msgid "Band pass 12"
+msgstr "Paso banda 12"
+
+msgid "Band pass 12 Alt"
+msgstr "Paso banda 12 alt."
+
+msgid "Band pass {}"
+msgstr "Paso banda {}"
+
+msgid "Band pass {} Alt"
+msgstr "Paso banda {} alt."
+
+msgid "Band shift"
+msgstr "Desplazamiento de banda"
+
+msgid "Band solo on Shift"
+msgstr "Solo de banda con Mayús"
+
+msgid "Band solo on shift"
+msgstr "Solo de banda con Mayús"
+
+msgid "Band stop"
+msgstr "Rechazo de banda"
+
+msgid "Band {} frequency"
+msgstr "Frecuencia de la banda {}"
+
+msgid "Band {} level"
+msgstr "Nivel de la banda {}"
+
+msgid "Band {} type"
+msgstr "Tipo de la banda {}"
+
+msgid "Band {} width"
+msgstr "Anchura de la banda {}"
+
+msgid "Band-limit waveform"
+msgstr "Forma de onda de banda limitada"
+
+msgid "Bandpass"
+msgstr "Paso banda"
+
+msgid "Bank shown"
+msgstr "Banco mostrado"
+
+msgid "Bar : Beat : Tick"
+msgstr "Compás : Tiempo : Tick"
+
+msgid "Bar:Beat:Tick"
+msgstr "Compás:Tiempo:Tick"
+
+msgid "Bar:Step:Tick"
+msgstr "Compás:Paso:Tick"
+
+msgid "Base"
+msgstr "Base"
+
+msgid "Base key"
+msgstr "Tecla base"
+
+msgid "Basic"
+msgstr "Básico"
+
+msgid "Beat 0"
+msgstr "Tiempo 0"
+
+msgid "Beats found"
+msgstr "Tiempos encontrados"
+
+msgid "Beats per cycle"
+msgstr "Tiempos por ciclo"
+
+msgid "Bevel"
+msgstr "Bisel"
+
+msgid "Bevel bottom"
+msgstr "Bisel inferior"
+
+msgid "Bevel top"
+msgstr "Bisel superior"
+
+msgid "Blue"
+msgstr "Azul"
+
+msgid "Blue to red"
+msgstr "Azul a rojo"
+
+msgid "Blue to white"
+msgstr "Azul a blanco"
+
+msgid "Blur..."
+msgstr "Difuminar..."
+
+msgid "Blurred"
+msgstr "Difuminado"
+
+msgid "Boost"
+msgstr "Realce"
+
+msgid "Boosts the gain"
+msgstr "Realza la ganancia"
+
+msgid "Border"
+msgstr "Borde"
+
+msgid "Both dampings"
+msgstr "Ambas amortiguaciones"
+
+msgid "Both decays"
+msgstr "Ambos decaimientos"
+
+msgid "Bottom"
+msgstr "Abajo"
+
+msgid "Bouncing rate"
+msgstr "Velocidad de rebote"
+
+msgid "Bowed"
+msgstr "Con arco"
+
+msgid "Brake 2"
+msgstr "Freno 2"
+
+msgid "Brake 4"
+msgstr "Freno 4"
+
+msgid "Brass"
+msgstr "Metales"
+
+msgid "Breathing"
+msgstr "Respirando"
+
+msgid "Breathy"
+msgstr "Soplado"
+
+msgid "Bright"
+msgstr "Brillante"
+
+msgid "Brighter"
+msgstr "Más brillante"
+
+msgid "Brightness"
+msgstr "Brillo"
+
+msgid "By pitch"
+msgstr "Por tono"
+
+msgid "By pitch, down"
+msgstr "Por tono, descendente"
+
+msgid "By velocity"
+msgstr "Por velocidad"
+
+msgid "By velocity, down"
+msgstr "Por velocidad, descendente"
+
+msgid "Cancel all envelopes"
+msgstr "Cancelar todas las envolventes"
+
+msgid "Cathedral"
+msgstr "Catedral"
+
+msgid "Center vertically"
+msgstr "Centrar verticalmente"
+
+msgid "Centered"
+msgstr "Centrado"
+
+msgid "Chance"
+msgstr "Probabilidad"
+
+msgid "Change envelope point curve"
+msgstr "Cambiar curva del punto de envolvente"
+
+msgid "Channel envelope presets"
+msgstr "Presets de envolvente de canal"
+
+msgid "Channels / press to convert"
+msgstr "Canales / pulsar para convertir"
+
+msgid "Character"
+msgstr "Carácter"
+
+msgid "Child"
+msgstr "Niño"
+
+msgid "Choose a WAV loop with slice cue markers"
+msgstr "Elige un bucle WAV con marcadores de corte"
+
+msgid "Choose a single-cycle audio file under 8 MiB"
+msgstr "Elige un archivo de audio de un ciclo de menos de 8 MiB"
+
+msgid "Choose a single-cycle audio file under {} MiB"
+msgstr "Elige un archivo de audio de un ciclo de menos de {} MiB"
+
+msgid "Choose an impulse to edit it here"
+msgstr "Elige un impulso para editarlo aquí"
+
+msgid "Chord as played"
+msgstr "Acorde tal como se toca"
+
+msgid "Chord from its root"
+msgstr "Acorde desde su fundamental"
+
+msgid "Chorus blur"
+msgstr "Difuminado del chorus"
+
+msgid "Chorus color"
+msgstr "Color del chorus"
+
+msgid "Chorus cross"
+msgstr "Cruce del chorus"
+
+msgid "Chorus delay"
+msgstr "Retardo del chorus"
+
+msgid "Chorus depth"
+msgstr "Profundidad del chorus"
+
+msgid "Chorus feedback"
+msgstr "Realimentación del chorus"
+
+msgid "Chorus level"
+msgstr "Nivel del chorus"
+
+msgid "Chorus mix"
+msgstr "Mezcla del chorus"
+
+msgid "Chorus model"
+msgstr "Modelo del chorus"
+
+msgid "Chorus modulation"
+msgstr "Modulación del chorus"
+
+msgid "Chorus noise"
+msgstr "Ruido del chorus"
+
+msgid "Chorus noise only with notes"
+msgstr "Ruido del chorus solo con notas"
+
+msgid "Chorus order"
+msgstr "Orden del chorus"
+
+msgid "Chorus rate"
+msgstr "Velocidad del chorus"
+
+msgid "Chorus send"
+msgstr "Envío del chorus"
+
+msgid "Chorus speed"
+msgstr "Velocidad del chorus"
+
+msgid "Chorus spread"
+msgstr "Dispersión del chorus"
+
+msgid "Chorus type"
+msgstr "Tipo del chorus"
+
+msgid "Chorus volume"
+msgstr "Volumen del chorus"
+
+msgid "Church"
+msgstr "Iglesia"
+
+msgid "Classic: the 32-bit player's sound (linear interpolation, its level laws)"
+msgstr "Classic: el sonido del reproductor de 32 bits (interpolación lineal, sus leyes de nivel)"
+
+msgid "Classic: the {}-bit player's sound (linear interpolation, its level laws)"
+msgstr "Classic: el sonido del reproductor de {} bits (interpolación lineal, sus leyes de nivel)"
+
+msgid "Clean up (denoise) the selection against the noise profile"
+msgstr "Limpiar (reducir ruido) la selección con el perfil de ruido"
+
+msgid "Clean up (denoise)..."
+msgstr "Limpiar (reducir ruido)..."
+
+msgid "Clean up (denoise)... / acquire noise profile"
+msgstr "Limpiar (reducir ruido)... / capturar perfil de ruido"
+
+msgid "Clean up needs a noise profile: select noise only and press ACQUIRE (Alt+U), or turn on the declipper or the declicker"
+msgstr "Limpiar necesita un perfil de ruido: selecciona solo ruido y pulsa ACQUIRE (Alt+U), o activa el reparador de recortes o el eliminador de clics"
+
+msgid "Clear pad"
+msgstr "Vaciar pad"
+
+msgid "Clear the envelope shown; again, all edits"
+msgstr "Borrar la envolvente mostrada; otra vez, todas las ediciones"
+
+msgid "Click"
+msgstr "Clic"
+
+msgid "Click a band to turn it off, to lock it, and back on"
+msgstr "Haz clic en una banda para desactivarla, bloquearla y reactivarla"
+
+msgid "Click for the next choice, right-click for the one before"
+msgstr "Clic para la siguiente opción, clic derecho para la anterior"
+
+msgid "Click frequency"
+msgstr "Frecuencia del clic"
+
+msgid "Click level"
+msgstr "Nivel del clic"
+
+msgid "Click low cut"
+msgstr "Corte de graves del clic"
+
+msgid "Click the source waveform to add a warp marker"
+msgstr "Haz clic en la forma de onda de origen para añadir un marcador de warp"
+
+msgid "Click to add a point, drag to move it, right-click to delete it"
+msgstr "Clic para añadir un punto, arrastrar para moverlo, clic derecho para eliminarlo"
+
+msgid "Click to add or remove a key; right-click to play only that key"
+msgstr "Clic para añadir o quitar una tecla; clic derecho para tocar solo esa"
+
+msgid "Click to noise"
+msgstr "Clic a ruido"
+
+msgid "Click to open an MP4 or MOV file with H.264 video, right-click to type a path or clear it"
+msgstr "Clic para abrir un archivo MP4 o MOV con vídeo H.264, clic derecho para escribir una ruta o borrarla"
+
+msgid "Click to pick no note: the controls then set every note"
+msgstr "Clic para no elegir ninguna nota: los controles ajustan entonces todas"
+
+msgid "Click-free (smooth) editing"
+msgstr "Edición sin clics (suave)"
+
+msgid "Clip post"
+msgstr "Recorte posterior"
+
+msgid "Clip threshold"
+msgstr "Umbral de recorte"
+
+msgid "Clipping"
+msgstr "Recorte"
+
+msgid "Close (cancel)"
+msgstr "Cerrar (cancelar)"
+
+msgid "Close without editing the sample"
+msgstr "Cerrar sin editar la muestra"
+
+msgid "Closet"
+msgstr "Armario"
+
+msgid "Coarse pitch"
+msgstr "Tono grueso"
+
+msgid "Color 1 becomes"
+msgstr "El color 1 pasa a"
+
+msgid "Color 1 output"
+msgstr "Salida del color 1"
+
+msgid "Color 10 becomes"
+msgstr "El color 10 pasa a"
+
+msgid "Color 10 output"
+msgstr "Salida del color 10"
+
+msgid "Color 11 becomes"
+msgstr "El color 11 pasa a"
+
+msgid "Color 11 output"
+msgstr "Salida del color 11"
+
+msgid "Color 12 becomes"
+msgstr "El color 12 pasa a"
+
+msgid "Color 12 output"
+msgstr "Salida del color 12"
+
+msgid "Color 13 becomes"
+msgstr "El color 13 pasa a"
+
+msgid "Color 13 output"
+msgstr "Salida del color 13"
+
+msgid "Color 14 becomes"
+msgstr "El color 14 pasa a"
+
+msgid "Color 14 output"
+msgstr "Salida del color 14"
+
+msgid "Color 15 becomes"
+msgstr "El color 15 pasa a"
+
+msgid "Color 15 output"
+msgstr "Salida del color 15"
+
+msgid "Color 16 becomes"
+msgstr "El color 16 pasa a"
+
+msgid "Color 16 output"
+msgstr "Salida del color 16"
+
+msgid "Color 2 becomes"
+msgstr "El color 2 pasa a"
+
+msgid "Color 2 output"
+msgstr "Salida del color 2"
+
+msgid "Color 3 becomes"
+msgstr "El color 3 pasa a"
+
+msgid "Color 3 output"
+msgstr "Salida del color 3"
+
+msgid "Color 4 becomes"
+msgstr "El color 4 pasa a"
+
+msgid "Color 4 output"
+msgstr "Salida del color 4"
+
+msgid "Color 5 becomes"
+msgstr "El color 5 pasa a"
+
+msgid "Color 5 output"
+msgstr "Salida del color 5"
+
+msgid "Color 6 becomes"
+msgstr "El color 6 pasa a"
+
+msgid "Color 6 output"
+msgstr "Salida del color 6"
+
+msgid "Color 7 becomes"
+msgstr "El color 7 pasa a"
+
+msgid "Color 7 output"
+msgstr "Salida del color 7"
+
+msgid "Color 8 becomes"
+msgstr "El color 8 pasa a"
+
+msgid "Color 8 output"
+msgstr "Salida del color 8"
+
+msgid "Color 9 becomes"
+msgstr "El color 9 pasa a"
+
+msgid "Color 9 output"
+msgstr "Salida del color 9"
+
+msgid "Color it gives"
+msgstr "Color que da"
+
+msgid "Color it takes"
+msgstr "Color que toma"
+
+msgid "Color mode"
+msgstr "Modo de color"
+
+msgid "Color {} becomes"
+msgstr "El color {} pasa a"
+
+msgid "Color {} output"
+msgstr "Salida del color {}"
+
+msgid "Compiled"
+msgstr "Compilado"
+
+msgid "Compress by"
+msgstr "Comprimir por"
+
+msgid "Compression"
+msgstr "Compresión"
+
+msgid "Compression level"
+msgstr "Nivel de compresión"
+
+msgid "Compression mapping options"
+msgstr "Opciones de asignación de compresión"
+
+msgid "Compression type"
+msgstr "Tipo de compresión"
+
+msgid "Contour destination"
+msgstr "Destino del contorno"
+
+msgid "Contour source"
+msgstr "Origen del contorno"
+
+msgid "Convert left channel to mono"
+msgstr "Convertir canal izquierdo a mono"
+
+msgid "Convert mono signal to mono format"
+msgstr "Convertir señal mono a formato mono"
+
+msgid "Convert right channel to mono"
+msgstr "Convertir canal derecho a mono"
+
+msgid "Convert shape to sine harmonics"
+msgstr "Convertir forma a armónicos senoidales"
+
+msgid "Convert to score and dump to piano roll"
+msgstr "Convertir a partitura y volcar al piano roll"
+
+msgid "Convert to score needs Lemon Studio"
+msgstr "Convertir a partitura requiere Lemon Studio"
+
+msgid "Convert to score: no held note found"
+msgstr "Convertir a partitura: no se encontró ninguna nota mantenida"
+
+msgid "Convolution reverb..."
+msgstr "Reverb de convolución..."
+
+msgid "Copied to the clipboard"
+msgstr "Copiado al portapapeles"
+
+msgid "Copied to the clipboard (dragging out is Windows only so far)"
+msgstr "Copiado al portapapeles (arrastrar fuera solo funciona en Windows por ahora)"
+
+msgid "Copy an impulse response to Tesla's clipboard first (Ctrl+C)"
+msgstr "Copia primero una respuesta al impulso al portapapeles de Tesla (Ctrl+C)"
+
+msgid "Copy audio to clipboard"
+msgstr "Copiar audio al portapapeles"
+
+msgid "Copy map"
+msgstr "Copiar mapa"
+
+msgid "Copy oscillator settings"
+msgstr "Copiar ajustes del oscilador"
+
+msgid "Copy preset"
+msgstr "Copiar preset"
+
+msgid "Copy to B (locked)"
+msgstr "Copiar a B (bloqueado)"
+
+msgid "Corners"
+msgstr "Esquinas"
+
+msgid "Correction"
+msgstr "Corrección"
+
+msgid "Correction speed"
+msgstr "Velocidad de corrección"
+
+msgid "Could not start the drag"
+msgstr "No se pudo iniciar el arrastre"
+
+msgid "Could not store Slicer source path"
+msgstr "No se pudo guardar la ruta de origen del Slicer"
+
+msgid "Could not write the sample"
+msgstr "No se pudo escribir la muestra"
+
+msgid "Cross"
+msgstr "Cruce"
+
+msgid "Cross 1 > 2"
+msgstr "Cruce 1 > 2"
+
+msgid "Cross 2 > 1"
+msgstr "Cruce 2 > 1"
+
+msgid "Cross cutoff"
+msgstr "Corte del cruce"
+
+msgid "Cross type"
+msgstr "Tipo del cruce"
+
+msgid "Crossfade loop"
+msgstr "Bucle con fundido cruzado"
+
+msgid "Curve options"
+msgstr "Opciones de curva"
+
+msgid "Curve shown"
+msgstr "Curva mostrada"
+
+msgid "Custom shape sample"
+msgstr "Muestra de forma personalizada"
+
+msgid "Custom shape sample: none (click to load one)"
+msgstr "Muestra de forma personalizada: ninguna (clic para cargar una)"
+
+msgid "Cut by group"
+msgstr "Cortado por grupo"
+
+msgid "Cut group"
+msgstr "Grupo de corte"
+
+msgid "Cut the picked note in the middle. Shift+click a note to cut it there."
+msgstr "Cortar la nota elegida por la mitad. Mayús+clic en una nota la corta ahí."
+
+msgid "Cut to the clipboard"
+msgstr "Cortado al portapapeles"
+
+msgid "Cutoff envelope / LFO / IEF amount"
+msgstr "Cantidad de envolvente del corte / LFO / IEF"
+
+msgid "Cutoff envelope / LFO amount"
+msgstr "Cantidad de envolvente / LFO del corte"
+
+msgid "Cutoff range"
+msgstr "Rango del corte"
+
+msgid "Cyan"
+msgstr "Cian"
+
+msgid "Cyan to pink"
+msgstr "Cian a rosa"
+
+msgid "Cycle down"
+msgstr "Ciclo descendente"
+
+msgid "Cycle up"
+msgstr "Ciclo ascendente"
+
+msgid "Cyclic"
+msgstr "Cíclico"
+
+msgid "DC offset removal"
+msgstr "Eliminar desplazamiento de CC"
+
+msgid "DCO 1 level"
+msgstr "Nivel del DCO 1"
+
+msgid "DCO 1 modulates DCO 2"
+msgstr "DCO 1 modula DCO 2"
+
+msgid "DCO 1 pitch"
+msgstr "Tono del DCO 1"
+
+msgid "DCO 1 pulse"
+msgstr "Pulso del DCO 1"
+
+msgid "DCO 1 pulse width"
+msgstr "Ancho de pulso del DCO 1"
+
+msgid "DCO 1 pulse width source"
+msgstr "Origen del ancho de pulso del DCO 1"
+
+msgid "DCO 1 saw"
+msgstr "Sierra del DCO 1"
+
+msgid "DCO 1 sub"
+msgstr "Sub del DCO 1"
+
+msgid "DCO 1 sub in phase"
+msgstr "Sub en fase del DCO 1"
+
+msgid "DCO 1 sub level"
+msgstr "Nivel sub del DCO 1"
+
+msgid "DCO 1 width"
+msgstr "Anchura del DCO 1"
+
+msgid "DCO 2 detune"
+msgstr "Desafinación del DCO 2"
+
+msgid "DCO 2 hard sync"
+msgstr "Sincronización dura del DCO 2"
+
+msgid "DCO 2 level"
+msgstr "Nivel del DCO 2"
+
+msgid "DCO 2 modulates DCO 1"
+msgstr "DCO 2 modula DCO 1"
+
+msgid "DCO 2 modulates DCO 1's level"
+msgstr "DCO 2 modula el nivel de DCO 1"
+
+msgid "DCO 2 pitch"
+msgstr "Tono del DCO 2"
+
+msgid "DCO 2 pulse"
+msgstr "Pulso del DCO 2"
+
+msgid "DCO 2 pulse width"
+msgstr "Ancho de pulso del DCO 2"
+
+msgid "DCO 2 pulse width source"
+msgstr "Origen del ancho de pulso del DCO 2"
+
+msgid "DCO 2 saw"
+msgstr "Sierra del DCO 2"
+
+msgid "DCO 2 semitones"
+msgstr "Semitonos del DCO 2"
+
+msgid "DCO 2 sub"
+msgstr "Sub del DCO 2"
+
+msgid "DCO 2 sub in phase"
+msgstr "Sub en fase del DCO 2"
+
+msgid "DCO 2 sub level"
+msgstr "Nivel sub del DCO 2"
+
+msgid "DCO 2 width"
+msgstr "Anchura del DCO 2"
+
+msgid "DCO {} detune"
+msgstr "Desafinación del DCO {}"
+
+msgid "DCO {} hard sync"
+msgstr "Sincronización dura del DCO {}"
+
+msgid "DCO {} level"
+msgstr "Nivel del DCO {}"
+
+msgid "DCO {} pitch"
+msgstr "Tono del DCO {}"
+
+msgid "DCO {} pulse"
+msgstr "Pulso del DCO {}"
+
+msgid "DCO {} pulse width"
+msgstr "Ancho de pulso del DCO {}"
+
+msgid "DCO {} pulse width source"
+msgstr "Origen del ancho de pulso del DCO {}"
+
+msgid "DCO {} saw"
+msgstr "Sierra del DCO {}"
+
+msgid "DCO {} semitones"
+msgstr "Semitonos del DCO {}"
+
+msgid "DCO {} sub"
+msgstr "Sub del DCO {}"
+
+msgid "DCO {} sub in phase"
+msgstr "Sub en fase del DCO {}"
+
+msgid "DCO {} sub level"
+msgstr "Nivel sub del DCO {}"
+
+msgid "DCO {} width"
+msgstr "Anchura del DCO {}"
+
+msgid "Damp"
+msgstr "Amortiguar"
+
+msgid "Decay of the default impulse"
+msgstr "Decaimiento del impulso predeterminado"
+
+msgid "Decay tension"
+msgstr "Tensión del decaimiento"
+
+msgid "Decay time scale"
+msgstr "Escala de tiempo del decaimiento"
+
+msgid "Declick"
+msgstr "Quitar clics"
+
+msgid "Declick in"
+msgstr "Quitar clic al inicio"
+
+msgid "Declick in all regions"
+msgstr "Quitar clic inicial en todas las regiones"
+
+msgid "Declick out"
+msgstr "Quitar clic al final"
+
+msgid "Declick out all regions"
+msgstr "Quitar clic final en todas las regiones"
+
+msgid "Declicker (redraws clicks and pops)"
+msgstr "Eliminador de clics (redibuja clics y chasquidos)"
+
+msgid "Declicker sensitivity"
+msgstr "Sensibilidad del eliminador de clics"
+
+msgid "Declicking method"
+msgstr "Método de eliminación de clics"
+
+msgid "Declipper (redraws flattened tops)"
+msgstr "Reparador de recortes (redibuja picos aplanados)"
+
+msgid "Declipper mode (click for the next)"
+msgstr "Modo del reparador de recortes (clic para el siguiente)"
+
+msgid "Declipper threshold (of the range's peak)"
+msgstr "Umbral del reparador de recortes (del pico del rango)"
+
+msgid "Default layer properties"
+msgstr "Propiedades de capa predeterminadas"
+
+msgid "Delay 1 steps"
+msgstr "Pasos del delay 1"
+
+msgid "Delay 1 sync"
+msgstr "Sincronización del delay 1"
+
+msgid "Delay 2 steps"
+msgstr "Pasos del delay 2"
+
+msgid "Delay 2 sync"
+msgstr "Sincronización del delay 2"
+
+msgid "Delay amount"
+msgstr "Cantidad del delay"
+
+msgid "Delay blur"
+msgstr "Difuminado del delay"
+
+msgid "Delay bounces"
+msgstr "Rebotes del delay"
+
+msgid "Delay color"
+msgstr "Color del delay"
+
+msgid "Delay feedback"
+msgstr "Realimentación del delay"
+
+msgid "Delay feedback level"
+msgstr "Nivel de realimentación del delay"
+
+msgid "Delay feedback mode"
+msgstr "Modo de realimentación del delay"
+
+msgid "Delay filter"
+msgstr "Filtro del delay"
+
+msgid "Delay follows the tempo"
+msgstr "El delay sigue el tempo"
+
+msgid "Delay high cut"
+msgstr "Corte de agudos del delay"
+
+msgid "Delay left, sixteenths"
+msgstr "Delay izquierdo, semicorcheas"
+
+msgid "Delay level"
+msgstr "Nivel del delay"
+
+msgid "Delay lines"
+msgstr "Líneas del delay"
+
+msgid "Delay low cut"
+msgstr "Corte de graves del delay"
+
+msgid "Delay mix"
+msgstr "Mezcla del delay"
+
+msgid "Delay modulation"
+msgstr "Modulación del delay"
+
+msgid "Delay ping-pong, to the left or right first"
+msgstr "Ping-pong del delay, primero a la izquierda o a la derecha"
+
+msgid "Delay right, sixteenths"
+msgstr "Delay derecho, semicorcheas"
+
+msgid "Delay step"
+msgstr "Paso del delay"
+
+msgid "Delay stereo"
+msgstr "Estéreo del delay"
+
+msgid "Delay stereo offset"
+msgstr "Desplazamiento estéreo del delay"
+
+msgid "Delay sync"
+msgstr "Sincronización del delay"
+
+msgid "Delay tempo sync"
+msgstr "Sincronización de tempo del delay"
+
+msgid "Delay time"
+msgstr "Tiempo del delay"
+
+msgid "Delay time R/L pan"
+msgstr "Panorama D/I del tiempo de delay"
+
+msgid "Delay time modulation"
+msgstr "Modulación del tiempo del delay"
+
+msgid "Delay time stereo offset"
+msgstr "Desplazamiento estéreo del tiempo del delay"
+
+msgid "Delay tone"
+msgstr "Timbre del delay"
+
+msgid "Delay tone, dark to thin"
+msgstr "Timbre del delay, de oscuro a fino"
+
+msgid "Delay volume"
+msgstr "Volumen del delay"
+
+msgid "Delay width"
+msgstr "Anchura del delay"
+
+msgid "Delay {} steps"
+msgstr "Pasos del delay {}"
+
+msgid "Delay {} sync"
+msgstr "Sincronización del delay {}"
+
+msgid "Delete all markers"
+msgstr "Eliminar todos los marcadores"
+
+msgid "Delete envelope point"
+msgstr "Eliminar punto de envolvente"
+
+msgid "Delete line"
+msgstr "Eliminar línea"
+
+msgid "Delete part after loop"
+msgstr "Eliminar la parte tras el bucle"
+
+msgid "Delete region"
+msgstr "Eliminar región"
+
+msgid "Depth of all LFOs"
+msgstr "Profundidad de todos los LFO"
+
+msgid "Deselect all"
+msgstr "Deseleccionar todo"
+
+msgid "Detect"
+msgstr "Detectar"
+
+msgid "Detect beats"
+msgstr "Detectar tiempos"
+
+msgid "Detect beats: no beats found (it needs at least two hits)"
+msgstr "Detectar tiempos: no se encontró ninguno (hacen falta al menos dos golpes)"
+
+msgid "Detect beats: {} BPM, {} beats"
+msgstr "Detectar tiempos: {} BPM, {} tiempos"
+
+msgid "Detect pitch regions"
+msgstr "Detectar regiones de tono"
+
+msgid "Detect pitch regions: no held note found"
+msgstr "Detectar regiones de tono: no se encontró ninguna nota mantenida"
+
+msgid "Detection"
+msgstr "Detección"
+
+msgid "Detuned"
+msgstr "Desafinado"
+
+msgid "Deverb..."
+msgstr "Quitar reverb..."
+
+msgid "Dial"
+msgstr "Esfera"
+
+msgid "Difference"
+msgstr "Diferencia"
+
+msgid "Digital"
+msgstr "Digital"
+
+msgid "Direct amp"
+msgstr "Amplificador directo"
+
+msgid "Direction"
+msgstr "Dirección"
+
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgid "Discard the tuning draft"
+msgstr "Descartar el borrador de afinación"
+
+msgid "Discard the warp draft"
+msgstr "Descartar el borrador de warp"
+
+msgid "Display options"
+msgstr "Opciones de visualización"
+
+msgid "Display settings"
+msgstr "Ajustes de visualización"
+
+msgid "Display waveform / spectrum"
+msgstr "Mostrar forma de onda / espectro"
+
+msgid "Display: bands"
+msgstr "Visualización: bandas"
+
+msgid "Distortion asymmetry"
+msgstr "Asimetría de la distorsión"
+
+msgid "Distortion drive"
+msgstr "Saturación de la distorsión"
+
+msgid "Distortion filter"
+msgstr "Filtro de la distorsión"
+
+msgid "Distortion high pass"
+msgstr "Paso alto de la distorsión"
+
+msgid "Distortion model"
+msgstr "Modelo de la distorsión"
+
+msgid "Distortion tone"
+msgstr "Timbre de la distorsión"
+
+msgid "Distortion volume"
+msgstr "Volumen de la distorsión"
+
+msgid "Distortion wet"
+msgstr "Señal procesada de la distorsión"
+
+msgid "Distribution"
+msgstr "Distribución"
+
+msgid "Don't play"
+msgstr "No reproducir"
+
+msgid "Double 1"
+msgstr "Doble 1"
+
+msgid "Double 2"
+msgstr "Doble 2"
+
+msgid "Double 4"
+msgstr "Doble 4"
+
+msgid "Double cone"
+msgstr "Doble cono"
+
+msgid "Double curve"
+msgstr "Doble curva"
+
+msgid "Double curve 2"
+msgstr "Doble curva 2"
+
+msgid "Double curve 3"
+msgstr "Doble curva 3"
+
+msgid "Double curve {}"
+msgstr "Doble curva {}"
+
+msgid "Down/up"
+msgstr "Abajo/arriba"
+
+msgid "Draft"
+msgstr "Borrador"
+
+msgid "Drag / copy sample or selection"
+msgstr "Arrastrar / copiar muestra o selección"
+
+msgid "Drag a marker; Ctrl-click adds one, right-click removes it; click a slice to hear it; the wheel zooms"
+msgstr "Arrastra un marcador; Ctrl+clic añade uno, clic derecho lo quita; haz clic en un corte para oírlo; la rueda amplía"
+
+msgid "Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset. Wheel: zoom, with Shift: scroll."
+msgstr "Arrastra una nota para cambiar su tono y posición, o sus extremos para su duración. Alt: sin ajuste. Mayús+clic: cortar. Clic derecho: restablecer. Rueda: zoom, con Mayús: desplazar."
+
+msgid "Drag a point or bend a line; right-click adds a point, deletes one, or changes a line's shape"
+msgstr "Arrastra un punto o curva una línea; clic derecho añade un punto, elimina uno o cambia la forma"
+
+msgid "Drag a point or bend a line; right-click adds or deletes a point"
+msgstr "Arrastra un punto o curva una línea; clic derecho añade o elimina un punto"
+
+msgid "Drag the destination marker. Right-click to delete."
+msgstr "Arrastra el marcador de destino. Clic derecho para eliminar."
+
+msgid "Drag the flags, points and bends; right-click adds or removes a point; the wheel zooms"
+msgstr "Arrastra las banderas, los puntos y las curvas; clic derecho añade o quita un punto; la rueda amplía"
+
+msgid "Drag to change, double-click to reset"
+msgstr "Arrastra para cambiar, doble clic para restablecer"
+
+msgid "Drag to move along the sound; the wheel zooms"
+msgstr "Arrastra para moverte por el sonido; la rueda amplía"
+
+msgid "Drag to scroll · wheel to zoom"
+msgstr "Arrastrar para desplazar · rueda para ampliar"
+
+msgid "Drag to tune this note. Right-click to reset."
+msgstr "Arrastra para afinar esta nota. Clic derecho para restablecer."
+
+msgid "Drag: move the markers toward the quarter-beat grid"
+msgstr "Arrastrar: mover los marcadores hacia la rejilla de cuartos de tiempo"
+
+msgid "Draw how loud each key plays in this zone; right-click takes keys out"
+msgstr "Dibuja el volumen de cada tecla en esta zona; clic derecho quita teclas"
+
+msgid "Draw how loud each velocity plays in this zone; right-click brings it back"
+msgstr "Dibuja el volumen de cada velocidad en esta zona; clic derecho lo restablece"
+
+msgid "Draw the bands' delays, levels or places; right-click resets a band"
+msgstr "Dibuja los retardos, niveles o posiciones de las bandas; clic derecho restablece una"
+
+msgid "Draw the bands' levels, sides or sends; right-click resets a band"
+msgstr "Dibuja los niveles, lados o envíos de las bandas; clic derecho restablece una"
+
+msgid "Draw the bands' levels; right-click resets a band"
+msgstr "Dibuja los niveles de las bandas; clic derecho restablece una"
+
+msgid "Draw the curve; right-click brings it back to its start"
+msgstr "Dibuja la curva; clic derecho la devuelve al inicio"
+
+msgid "Draw the display's background and frame"
+msgstr "Dibujar el fondo y el marco de la pantalla"
+
+msgid "Draw the impulse's equalizer: +12 dB at the top, silence at the bottom; right-click levels it"
+msgstr "Dibuja el ecualizador del impulso: +12 dB arriba, silencio abajo; clic derecho lo aplana"
+
+msgid "Draw the impulse's equalizer: +{} dB at the top, silence at the bottom; right-click levels it"
+msgstr "Dibuja el ecualizador del impulso: +{} dB arriba, silencio abajo; clic derecho lo aplana"
+
+msgid "Drawing tool"
+msgstr "Herramienta de dibujo"
+
+msgid "Drum room"
+msgstr "Sala de batería"
+
+msgid "Drum(loop) stretch..."
+msgstr "Estirar (bucle de) batería..."
+
+msgid "Dry (the original)"
+msgstr "Dry (el original)"
+
+msgid "Dry volume"
+msgstr "Volumen directo"
+
+msgid "Dull"
+msgstr "Apagado"
+
+msgid "Dull auto-slicing"
+msgstr "Corte automático sordo"
+
+msgid "Dump when a loop is loaded"
+msgstr "Volcar al cargar un bucle"
+
+msgid "Dust kind"
+msgstr "Tipo de polvo"
+
+msgid "EQ band 1 freq"
+msgstr "Frecuencia de la banda EQ 1"
+
+msgid "EQ band 1 level"
+msgstr "Nivel de la banda EQ 1"
+
+msgid "EQ band 1 width"
+msgstr "Anchura de la banda EQ 1"
+
+msgid "EQ band 2 freq"
+msgstr "Frecuencia de la banda EQ 2"
+
+msgid "EQ band 2 level"
+msgstr "Nivel de la banda EQ 2"
+
+msgid "EQ band 2 width"
+msgstr "Anchura de la banda EQ 2"
+
+msgid "EQ band 3 freq"
+msgstr "Frecuencia de la banda EQ 3"
+
+msgid "EQ band 3 level"
+msgstr "Nivel de la banda EQ 3"
+
+msgid "EQ band 3 width"
+msgstr "Anchura de la banda EQ 3"
+
+msgid "EQ band {} freq"
+msgstr "Frecuencia de la banda EQ {}"
+
+msgid "EQ band {} level"
+msgstr "Nivel de la banda EQ {}"
+
+msgid "EQ band {} type"
+msgstr "Tipo de la banda EQ {}"
+
+msgid "EQ band {} width"
+msgstr "Anchura de la banda EQ {}"
+
+msgid "Each step's velocity, the bottom keeps the note's own; right-click brings it back"
+msgstr "La velocidad de cada paso; abajo conserva la de la nota; clic derecho la restablece"
+
+msgid "Early reflections"
+msgstr "Reflexiones tempranas"
+
+msgid "Echo"
+msgstr "Eco"
+
+msgid "Edit all-purpose envelope"
+msgstr "Editar envolvente multiuso"
+
+msgid "Edit in audio editor"
+msgstr "Editar en el editor de audio"
+
+msgid "Edit in pitch corrector"
+msgstr "Editar en el corrector de tono"
+
+msgid "Edit in time warper"
+msgstr "Editar en el deformador de tiempo"
+
+msgid "Edit line..."
+msgstr "Editar línea..."
+
+msgid "Edit panning envelope"
+msgstr "Editar envolvente de panorama"
+
+msgid "Edit properties"
+msgstr "Editar propiedades"
+
+msgid "Edit properties..."
+msgstr "Editar propiedades..."
+
+msgid "Edit source A"
+msgstr "Editar origen A"
+
+msgid "Edit source B · Right-click for options"
+msgstr "Editar origen B · Clic derecho para opciones"
+
+msgid "Edit stereo separation envelope"
+msgstr "Editar envolvente de separación estéreo"
+
+msgid "Edit volume envelope"
+msgstr "Editar envolvente de volumen"
+
+msgid "Edit waveform"
+msgstr "Editar forma de onda"
+
+msgid "Effect 2 before effect 1"
+msgstr "Efecto 2 antes del efecto 1"
+
+msgid "Effect: reverb unit"
+msgstr "Efecto: unidad de reverb"
+
+msgid "Effects position"
+msgstr "Posición de los efectos"
+
+msgid "Effects send"
+msgstr "Envío a efectos"
+
+msgid "Eight lines"
+msgstr "Ocho líneas"
+
+msgid "Elder"
+msgstr "Anciano"
+
+msgid "Enable LFO"
+msgstr "Activar LFO"
+
+msgid "Enable delay"
+msgstr "Activar delay"
+
+msgid "Enable envelope"
+msgstr "Activar envolvente"
+
+msgid "Enable randomness"
+msgstr "Activar aleatoriedad"
+
+msgid "Enable reverb"
+msgstr "Activar reverb"
+
+msgid "Enable undo for large samples"
+msgstr "Activar deshacer para muestras grandes"
+
+msgid "Enable unit (Right-click to solo)"
+msgstr "Activar unidad (clic derecho: solo)"
+
+msgid "Enable waveshaper"
+msgstr "Activar waveshaper"
+
+msgid "End frequency"
+msgstr "Frecuencia final"
+
+msgid "Endless"
+msgstr "Sin fin"
+
+msgid "Enhanced frequency"
+msgstr "Frecuencia realzada"
+
+msgid "Enter random preset number..."
+msgstr "Introducir número de preset aleatorio..."
+
+msgid "Env amount"
+msgstr "Cantidad de la envolvente"
+
+msgid "Env to cutoff"
+msgstr "Envolvente → corte"
+
+msgid "Envelope / LFO target"
+msgstr "Destino de envolvente / LFO"
+
+msgid "Envelope / instrument settings"
+msgstr "Ajustes de envolvente / instrumento"
+
+msgid "Envelope 1"
+msgstr "Envolvente 1"
+
+msgid "Envelope 1 release"
+msgstr "Liberación de la envolvente 1"
+
+msgid "Envelope 1 sustain"
+msgstr "Sostenido de la envolvente 1"
+
+msgid "Envelope 1 to cutoff"
+msgstr "Envolvente 1 → corte"
+
+msgid "Envelope 2"
+msgstr "Envolvente 2"
+
+msgid "Envelope 2 release"
+msgstr "Liberación de la envolvente 2"
+
+msgid "Envelope 2 sustain"
+msgstr "Sostenido de la envolvente 2"
+
+msgid "Envelope 2 to DCO 1 pitch"
+msgstr "Envolvente 2 → tono de DCO 1"
+
+msgid "Envelope 2 to DCO 2 pitch"
+msgstr "Envolvente 2 → tono de DCO 2"
+
+msgid "Envelope 3"
+msgstr "Envolvente 3"
+
+msgid "Envelope 4"
+msgstr "Envolvente 4"
+
+msgid "Envelope amount"
+msgstr "Cantidad de la envolvente"
+
+msgid "Envelope attack"
+msgstr "Ataque de la envolvente"
+
+msgid "Envelope decay"
+msgstr "Decaimiento de la envolvente"
+
+msgid "Envelope follower attack"
+msgstr "Ataque del seguidor de la envolvente"
+
+msgid "Envelope follower level"
+msgstr "Nivel del seguidor de la envolvente"
+
+msgid "Envelope follower release"
+msgstr "Liberación del seguidor de la envolvente"
+
+msgid "Envelope low cut"
+msgstr "Corte de graves de la envolvente"
+
+msgid "Envelope mode"
+msgstr "Modo de la envolvente"
+
+msgid "Envelope offset"
+msgstr "Desplazamiento de la envolvente"
+
+msgid "Envelope point: smooth curve"
+msgstr "Punto de envolvente: curva suave"
+
+msgid "Envelope point: straight line"
+msgstr "Punto de envolvente: línea recta"
+
+msgid "Envelope polarity"
+msgstr "Polaridad de la envolvente"
+
+msgid "Envelope release"
+msgstr "Liberación de la envolvente"
+
+msgid "Envelope scale"
+msgstr "Escala de la envolvente"
+
+msgid "Envelope smooth"
+msgstr "Suavizado de la envolvente"
+
+msgid "Envelope sustain"
+msgstr "Sostenido de la envolvente"
+
+msgid "Envelope threshold"
+msgstr "Umbral de la envolvente"
+
+msgid "Envelope to"
+msgstr "Envolvente a"
+
+msgid "Envelope to cutoff"
+msgstr "Envolvente → corte"
+
+msgid "Envelope to filter"
+msgstr "Envolvente → filtro"
+
+msgid "Envelope to pitch"
+msgstr "Envolvente → tono"
+
+msgid "Envelope {} release"
+msgstr "Liberación de la envolvente {}"
+
+msgid "Envelope {} sustain"
+msgstr "Sostenido de la envolvente {}"
+
+msgid "Envelope {} to cutoff"
+msgstr "Envolvente {} → corte"
+
+msgid "Envelopes, LFOs and filter"
+msgstr "Envolventes, LFO y filtro"
+
+msgid "Equal parts"
+msgstr "Partes iguales"
+
+msgid "Equaliser"
+msgstr "Ecualizador"
+
+msgid "Equalize..."
+msgstr "Ecualizar..."
+
+msgid "Equalizer only"
+msgstr "Solo ecualizador"
+
+msgid "Equalizer target"
+msgstr "Destino del ecualizador"
+
+msgid "Even"
+msgstr "Par"
+
+msgid "Even sine"
+msgstr "Seno par"
+
+msgid "Every key plays itself"
+msgstr "Cada tecla suena por sí misma"
+
+msgid "Every other unison voice an octave up"
+msgstr "Una de cada dos voces del unísono, una octava arriba"
+
+msgid "Exciter attack"
+msgstr "Ataque del excitador"
+
+msgid "Exciter decay"
+msgstr "Decaimiento del excitador"
+
+msgid "Exciter sustain"
+msgstr "Sostenido del excitador"
+
+msgid "Export single-cycle waveform"
+msgstr "Exportar forma de onda de un ciclo"
+
+msgid "Export single-cycle waveform..."
+msgstr "Exportar forma de onda de un ciclo..."
+
+msgid "Exported waveform"
+msgstr "Forma de onda exportada"
+
+msgid "Extra high envelope accuracy"
+msgstr "Precisión extra alta de envolventes"
+
+msgid "Extra high envelope accuracy (draft)"
+msgstr "Precisión extra alta de envolventes (borrador)"
+
+msgid "Extra high envelope accuracy (rendering)"
+msgstr "Precisión extra alta de envolventes (render)"
+
+msgid "Extreme HQ"
+msgstr "Calidad extrema"
+
+msgid "Eye candy"
+msgstr "Efecto visual"
+
+msgid "FM depth"
+msgstr "Profundidad FM"
+
+msgid "Fade from left channel to right channel"
+msgstr "Fundir del canal izquierdo al derecho"
+
+msgid "Fade in"
+msgstr "Fundido de entrada"
+
+msgid "Fade in / declick in"
+msgstr "Fundido de entrada / quitar clic inicial"
+
+msgid "Fade in 2"
+msgstr "Fundido de entrada 2"
+
+msgid "Fade in 4"
+msgstr "Fundido de entrada 4"
+
+msgid "Fade in over the first quarter of the part played"
+msgstr "Fundido de entrada en el primer cuarto de la parte reproducida"
+
+msgid "Fade in {}"
+msgstr "Fundido de entrada {}"
+
+msgid "Fade out"
+msgstr "Fundido de salida"
+
+msgid "Fade out / declick out"
+msgstr "Fundido de salida / quitar clic final"
+
+msgid "Fade out 2"
+msgstr "Fundido de salida 2"
+
+msgid "Fade out 4"
+msgstr "Fundido de salida 4"
+
+msgid "Fade out after silence: never"
+msgstr "Fundido tras silencio: nunca"
+
+msgid "Fade out over the last quarter of the part played"
+msgstr "Fundido de salida en el último cuarto de la parte reproducida"
+
+msgid "Fade out {}"
+msgstr "Fundido de salida {}"
+
+msgid "Fake Stereo"
+msgstr "Estéreo falso"
+
+msgid "Fall"
+msgstr "Caída"
+
+msgid "Fast mix"
+msgstr "Mezcla (rápido)"
+
+msgid "Fast threshold"
+msgstr "Umbral (rápido)"
+
+msgid "Fast type"
+msgstr "Tipo (rápido)"
+
+msgid "Faster"
+msgstr "Más rápido"
+
+msgid "Fastest"
+msgstr "El más rápido"
+
+msgid "Feedback delay"
+msgstr "Retardo de la realimentación"
+
+msgid "Feedback delay steps"
+msgstr "Pasos del delay con realimentación"
+
+msgid "Feedback delay sync"
+msgstr "Sincronización del delay con realimentación"
+
+msgid "Feedback gain"
+msgstr "Ganancia de la realimentación"
+
+msgid "Feedback high cut"
+msgstr "Corte de agudos de la realimentación"
+
+msgid "Feedback low cut"
+msgstr "Corte de graves de la realimentación"
+
+msgid "Feedback mode"
+msgstr "Modo de la realimentación"
+
+msgid "Feedback pitch"
+msgstr "Tono de la realimentación"
+
+msgid "Feedback volume"
+msgstr "Volumen de la realimentación"
+
+msgid "Fifths"
+msgstr "Quintas"
+
+msgid "File speed"
+msgstr "Velocidad del archivo"
+
+msgid "File start"
+msgstr "Inicio del archivo"
+
+msgid "Fill"
+msgstr "Rellenar"
+
+msgid "Fill gaps"
+msgstr "Rellenar huecos"
+
+msgid "Filling method (click for the next)"
+msgstr "Método de relleno (clic para el siguiente)"
+
+msgid "Filter 1 emphasis"
+msgstr "Énfasis del filtro 1"
+
+msgid "Filter 1 frequency"
+msgstr "Frecuencia del filtro 1"
+
+msgid "Filter 1 res"
+msgstr "Resonancia del filtro 1"
+
+msgid "Filter 1 shape"
+msgstr "Forma del filtro 1"
+
+msgid "Filter 1 type"
+msgstr "Tipo del filtro 1"
+
+msgid "Filter 2 emphasis"
+msgstr "Énfasis del filtro 2"
+
+msgid "Filter 2 freq"
+msgstr "Frecuencia del filtro 2"
+
+msgid "Filter 2 frequency"
+msgstr "Frecuencia del filtro 2"
+
+msgid "Filter 2 res"
+msgstr "Resonancia del filtro 2"
+
+msgid "Filter 2 shape"
+msgstr "Forma del filtro 2"
+
+msgid "Filter 2 type"
+msgstr "Tipo del filtro 2"
+
+msgid "Filter FM"
+msgstr "FM del filtro"
+
+msgid "Filter FM shape"
+msgstr "Forma de la FM del filtro"
+
+msgid "Filter LFO amount"
+msgstr "Cantidad de LFO del filtro"
+
+msgid "Filter attack"
+msgstr "Ataque del filtro"
+
+msgid "Filter attack slope"
+msgstr "Pendiente de ataque del filtro"
+
+msgid "Filter band pass"
+msgstr "Paso banda del filtro"
+
+msgid "Filter bandwidth (modulation Y)"
+msgstr "Ancho de banda del filtro (modulación Y)"
+
+msgid "Filter decay"
+msgstr "Decaimiento del filtro"
+
+msgid "Filter decay slope"
+msgstr "Pendiente de decaimiento del filtro"
+
+msgid "Filter emphasis"
+msgstr "Énfasis del filtro"
+
+msgid "Filter envelope amount"
+msgstr "Cantidad de envolvente del filtro"
+
+msgid "Filter envelope to pitch"
+msgstr "Envolvente del filtro → tono"
+
+msgid "Filter follows the volume envelope"
+msgstr "El filtro sigue la envolvente de volumen"
+
+msgid "Filter frequency (modulation X)"
+msgstr "Frecuencia del filtro (modulación X)"
+
+msgid "Filter high pass"
+msgstr "Paso alto del filtro"
+
+msgid "Filter hold"
+msgstr "Retención del filtro"
+
+msgid "Filter level"
+msgstr "Nivel del filtro"
+
+msgid "Filter mix"
+msgstr "Mezcla del filtro"
+
+msgid "Filter mode: off"
+msgstr "Modo del filtro: desactivado"
+
+msgid "Filter model"
+msgstr "Modelo del filtro"
+
+msgid "Filter on"
+msgstr "Filtro activado"
+
+msgid "Filter place"
+msgstr "Lugar del filtro"
+
+msgid "Filter release"
+msgstr "Liberación del filtro"
+
+msgid "Filter scale"
+msgstr "Escala del filtro"
+
+msgid "Filter sustain"
+msgstr "Sostenido del filtro"
+
+msgid "Filter type"
+msgstr "Tipo del filtro"
+
+msgid "Filter width"
+msgstr "Anchura del filtro"
+
+msgid "Filter {} emphasis"
+msgstr "Énfasis del filtro {}"
+
+msgid "Filter {} freq"
+msgstr "Frecuencia del filtro {}"
+
+msgid "Filter {} frequency"
+msgstr "Frecuencia del filtro {}"
+
+msgid "Filter {} res"
+msgstr "Resonancia del filtro {}"
+
+msgid "Filter {} shape"
+msgstr "Forma del filtro {}"
+
+msgid "Filter {} type"
+msgstr "Tipo del filtro {}"
+
+msgid "Filter..."
+msgstr "Filtro..."
+
+msgid "Filters"
+msgstr "Filtros"
+
+msgid "Filters side by side"
+msgstr "Filtros en paralelo"
+
+msgid "Fine pitch center"
+msgstr "Centro del tono fino"
+
+msgid "Fine pitch humanize"
+msgstr "Humanización del tono fino"
+
+msgid "Fine pitch humanize mode"
+msgstr "Modo de humanización del tono fino"
+
+msgid "Fine pitch multiply"
+msgstr "Multiplicación del tono fino"
+
+msgid "Fine pitch offset"
+msgstr "Desplazamiento del tono fino"
+
+msgid "Fine pitch tension"
+msgstr "Tensión del tono fino"
+
+msgid "First key"
+msgstr "Primera tecla"
+
+msgid "First slice's key"
+msgstr "Tecla del primer corte"
+
+msgid "Fit to tempo"
+msgstr "Ajustar al tempo"
+
+msgid "Fix"
+msgstr "Fijar"
+
+msgid "Fixed key"
+msgstr "Tecla fija"
+
+msgid "Fixed note"
+msgstr "Nota fija"
+
+msgid "Fixed pulse"
+msgstr "Pulso fijo"
+
+msgid "Flatten (groove)"
+msgstr "Aplanar (groove)"
+
+msgid "Flip envelope vertically"
+msgstr "Voltear envolvente verticalmente"
+
+msgid "Flower"
+msgstr "Flor"
+
+msgid "Flush"
+msgstr "Vaciar"
+
+msgid "Flush on stop"
+msgstr "Vaciar al detener"
+
+msgid "Focus on click"
+msgstr "Enfocar al hacer clic"
+
+msgid "Folder asymmetry"
+msgstr "Asimetría del plegador"
+
+msgid "Folder drive"
+msgstr "Saturación del plegador"
+
+msgid "Folder split"
+msgstr "División del plegador"
+
+msgid "Folder threshold"
+msgstr "Umbral del plegador"
+
+msgid "Follow the song"
+msgstr "Seguir la canción"
+
+msgid "Force to scale"
+msgstr "Forzar a la escala"
+
+msgid "Forever"
+msgstr "Para siempre"
+
+msgid "Formant"
+msgstr "Formante"
+
+msgid "Formant preservation"
+msgstr "Conservación de formantes"
+
+msgid "Formant: moves with the pitch (formant preservation off)"
+msgstr "Formante: se mueve con el tono (sin conservación de formantes)"
+
+msgid "Frame"
+msgstr "Marco"
+
+msgid "Freeze all"
+msgstr "Congelar todo"
+
+msgid "Freeze editing (markers and regions stay put)"
+msgstr "Congelar edición (marcadores y regiones quedan fijos)"
+
+msgid "Freeze editing / hide points"
+msgstr "Congelar edición / ocultar puntos"
+
+msgid "Freeze mode"
+msgstr "Modo de congelación"
+
+msgid "Freq offset (Hz)"
+msgstr "Desplazamiento de frecuencia (Hz)"
+
+msgid "Freq ratio"
+msgstr "Relación de frecuencia"
+
+msgid "Frequency precision"
+msgstr "Precisión de frecuencia"
+
+msgid "Frequency range"
+msgstr "Rango de frecuencias"
+
+msgid "From the chord"
+msgstr "Del acorde"
+
+msgid "Full"
+msgstr "Completo"
+
+msgid "Full sine"
+msgstr "Seno completo"
+
+msgid "Gate depth"
+msgstr "Profundidad de la puerta"
+
+msgid "Gate noise"
+msgstr "Ruido de la puerta"
+
+msgid "Gate noise: nothing stays"
+msgstr "Puerta de ruido: no queda nada"
+
+msgid "Gate smoothness"
+msgstr "Suavidad de la puerta"
+
+msgid "Gate step"
+msgstr "Paso de la puerta"
+
+msgid "Gate step 1"
+msgstr "Paso de puerta 1"
+
+msgid "Gate step 10"
+msgstr "Paso de puerta 10"
+
+msgid "Gate step 11"
+msgstr "Paso de puerta 11"
+
+msgid "Gate step 12"
+msgstr "Paso de puerta 12"
+
+msgid "Gate step 13"
+msgstr "Paso de puerta 13"
+
+msgid "Gate step 14"
+msgstr "Paso de puerta 14"
+
+msgid "Gate step 15"
+msgstr "Paso de puerta 15"
+
+msgid "Gate step 16"
+msgstr "Paso de puerta 16"
+
+msgid "Gate step 2"
+msgstr "Paso de puerta 2"
+
+msgid "Gate step 3"
+msgstr "Paso de puerta 3"
+
+msgid "Gate step 4"
+msgstr "Paso de puerta 4"
+
+msgid "Gate step 5"
+msgstr "Paso de puerta 5"
+
+msgid "Gate step 6"
+msgstr "Paso de puerta 6"
+
+msgid "Gate step 7"
+msgstr "Paso de puerta 7"
+
+msgid "Gate step 8"
+msgstr "Paso de puerta 8"
+
+msgid "Gate step 9"
+msgstr "Paso de puerta 9"
+
+msgid "Gate step {}"
+msgstr "Paso de puerta {}"
+
+msgid "Gate time"
+msgstr "Tiempo de la puerta"
+
+msgid "Gender"
+msgstr "Género"
+
+msgid "Generate noise"
+msgstr "Generar ruido"
+
+msgid "Generate random preset"
+msgstr "Generar preset aleatorio"
+
+msgid "Gentle 4"
+msgstr "Suave 4"
+
+msgid "Gentle 6"
+msgstr "Suave 6"
+
+msgid "Gentle 8"
+msgstr "Suave 8"
+
+msgid "Get properties"
+msgstr "Obtener propiedades"
+
+msgid "Giant"
+msgstr "Gigante"
+
+msgid "Glass effect"
+msgstr "Efecto cristal"
+
+msgid "Glide"
+msgstr "Deslizamiento"
+
+msgid "Glide between held notes only"
+msgstr "Deslizar solo entre notas mantenidas"
+
+msgid "Glide time"
+msgstr "Tiempo del deslizamiento"
+
+msgid "Glide time does not depend on the distance"
+msgstr "El tiempo de deslizamiento no depende de la distancia"
+
+msgid "Global / retriggered LFO phase"
+msgstr "Fase del LFO global / redisparada"
+
+msgid "Global / retriggered phase"
+msgstr "Fase global / redisparada"
+
+msgid "Global DC offset removal"
+msgstr "Eliminación global de CC"
+
+msgid "Global LFO"
+msgstr "LFO global"
+
+msgid "Glow"
+msgstr "Resplandor"
+
+msgid "Glowing border"
+msgstr "Borde resplandeciente"
+
+msgid "Glowing lights"
+msgstr "Luces resplandecientes"
+
+msgid "Grain attack"
+msgstr "Ataque del grano"
+
+msgid "Grain hold"
+msgstr "Retención del grano"
+
+msgid "Grain panning"
+msgstr "Panorama del grano"
+
+msgid "Grain spacing"
+msgstr "Espaciado del grano"
+
+msgid "Grainy"
+msgstr "Granulado"
+
+msgid "Graph"
+msgstr "Gráfico"
+
+msgid "Graphite"
+msgstr "Grafito"
+
+msgid "Green to red"
+msgstr "Verde a rojo"
+
+msgid "Grittiness"
+msgstr "Aspereza"
+
+msgid "Grooves"
+msgstr "Grooves"
+
+msgid "Half as many bands"
+msgstr "La mitad de bandas"
+
+msgid "Half cosine"
+msgstr "Medio coseno"
+
+msgid "Half sine"
+msgstr "Medio seno"
+
+msgid "Half speed 1"
+msgstr "Media velocidad 1"
+
+msgid "Half speed 2"
+msgstr "Media velocidad 2"
+
+msgid "Half speed 4"
+msgstr "Media velocidad 4"
+
+msgid "Half speed {}"
+msgstr "Media velocidad {}"
+
+msgid "Hardness"
+msgstr "Dureza"
+
+msgid "Harmonic mask 1"
+msgstr "Máscara armónica 1"
+
+msgid "Harmonic mask 10"
+msgstr "Máscara armónica 10"
+
+msgid "Harmonic mask 11"
+msgstr "Máscara armónica 11"
+
+msgid "Harmonic mask 12"
+msgstr "Máscara armónica 12"
+
+msgid "Harmonic mask 2"
+msgstr "Máscara armónica 2"
+
+msgid "Harmonic mask 3"
+msgstr "Máscara armónica 3"
+
+msgid "Harmonic mask 4"
+msgstr "Máscara armónica 4"
+
+msgid "Harmonic mask 5"
+msgstr "Máscara armónica 5"
+
+msgid "Harmonic mask 6"
+msgstr "Máscara armónica 6"
+
+msgid "Harmonic mask 7"
+msgstr "Máscara armónica 7"
+
+msgid "Harmonic mask 8"
+msgstr "Máscara armónica 8"
+
+msgid "Harmonic mask 9"
+msgstr "Máscara armónica 9"
+
+msgid "Harmonic mask mix"
+msgstr "Mezcla de la máscara armónica"
+
+msgid "Harmonic mask mix LFO amount"
+msgstr "Cantidad de LFO a la mezcla de la máscara"
+
+msgid "Harmonic mask {}"
+msgstr "Máscara armónica {}"
+
+msgid "Harmonic minor"
+msgstr "Menor armónica"
+
+msgid "Harmonics' detuning"
+msgstr "Desafinación de los armónicos"
+
+msgid "Harmonizer"
+msgstr "Armonizador"
+
+msgid "Harmonizer mix"
+msgstr "Mezcla del armonizador"
+
+msgid "Harmonizer position"
+msgstr "Posición del armonizador"
+
+msgid "Harmonizer strength"
+msgstr "Intensidad del armonizador"
+
+msgid "Harmonizer type"
+msgstr "Tipo del armonizador"
+
+msgid "Harmonizer width"
+msgstr "Anchura del armonizador"
+
+msgid "Harmonizer width LFO amount"
+msgstr "Cantidad de LFO a la anchura del armonizador"
+
+msgid "Harmony interval"
+msgstr "Intervalo de la armonía"
+
+msgid "Harmony level"
+msgstr "Nivel de la armonía"
+
+msgid "Headset"
+msgstr "Auriculares"
+
+msgid "Heatmap"
+msgstr "Mapa de calor"
+
+msgid "Heatmap position"
+msgstr "Posición del mapa de calor"
+
+msgid "High Q"
+msgstr "Q de agudos"
+
+msgid "High attack"
+msgstr "Ataque de agudos"
+
+msgid "High band"
+msgstr "Banda aguda"
+
+msgid "High band frequency"
+msgstr "Frecuencia de la banda aguda"
+
+msgid "High band slope"
+msgstr "Pendiente de la banda aguda"
+
+msgid "High cut attack"
+msgstr "Ataque del corte de agudos"
+
+msgid "High cut decay"
+msgstr "Decaimiento del corte de agudos"
+
+msgid "High cut resonance"
+msgstr "Resonancia del corte de agudos"
+
+msgid "High cutoff"
+msgstr "Corte de agudos"
+
+msgid "High freq"
+msgstr "Frecuencia de agudos"
+
+msgid "High frequency"
+msgstr "Frecuencia de agudos"
+
+msgid "High gain"
+msgstr "Ganancia de agudos"
+
+msgid "High gain (18 dB)"
+msgstr "Ganancia de agudos (18 dB)"
+
+msgid "High gain ({} dB)"
+msgstr "Ganancia de agudos ({} dB)"
+
+msgid "High knee"
+msgstr "Codo de agudos"
+
+msgid "High level"
+msgstr "Nivel de agudos"
+
+msgid "High pass 12"
+msgstr "Paso alto 12"
+
+msgid "High pass 12 Alt"
+msgstr "Paso alto 12 alt."
+
+msgid "High pass 24"
+msgstr "Paso alto 24"
+
+msgid "High pass 6"
+msgstr "Paso alto 6"
+
+msgid "High pass {}"
+msgstr "Paso alto {}"
+
+msgid "High pass {} Alt"
+msgstr "Paso alto {} alt."
+
+msgid "High pass, steep"
+msgstr "Paso alto, abrupto"
+
+msgid "High precision"
+msgstr "Alta precisión"
+
+msgid "High quality (anti aliased oscillators)"
+msgstr "Alta calidad (osciladores con antialiasing)"
+
+msgid "High quality (oversampling)"
+msgstr "Alta calidad (sobremuestreo)"
+
+msgid "High ratio"
+msgstr "Relación de agudos"
+
+msgid "High release"
+msgstr "Liberación de agudos"
+
+msgid "High threshold"
+msgstr "Umbral de agudos"
+
+msgid "Higher"
+msgstr "Más alto"
+
+msgid "Highest key it takes"
+msgstr "Tecla más alta que acepta"
+
+msgid "Highest key out"
+msgstr "Tecla de salida más alta"
+
+msgid "Hills"
+msgstr "Colinas"
+
+msgid "Hint"
+msgstr "Consejo"
+
+msgid "Hint location"
+msgstr "Ubicación del consejo"
+
+msgid "Histogram"
+msgstr "Histograma"
+
+msgid "Hold the position"
+msgstr "Mantener la posición"
+
+msgid "Hold visualization"
+msgstr "Mantener visualización"
+
+msgid "Hold while the song plays, then let go: the bank shown levels out what was heard (Mix turns it over)"
+msgstr "Mantén pulsado mientras suena la canción y suelta: el banco mostrado compensa lo oído (Mix lo invierte)"
+
+msgid "Hold: freeze the display (or middle-click it)"
+msgstr "Retener: congela la pantalla (o clic central)"
+
+msgid "How much longer or shorter each step sounds; right-click brings it back"
+msgstr "Cuánto más o menos dura cada paso; clic derecho lo restablece"
+
+msgid "Hue: {}"
+msgstr "Tono de color: {}"
+
+msgid "Huge waste of CPU"
+msgstr "Enorme gasto de CPU"
+
+msgid "Hyper chorus delay"
+msgstr "Retardo del hyper chorus"
+
+msgid "Hyper chorus feedback"
+msgstr "Realimentación del hyper chorus"
+
+msgid "Hyper chorus high pass"
+msgstr "Paso alto del hyper chorus"
+
+msgid "Hyper chorus low pass"
+msgstr "Paso bajo del hyper chorus"
+
+msgid "Hyper chorus mix"
+msgstr "Mezcla del hyper chorus"
+
+msgid "Hyper chorus modulation"
+msgstr "Modulación del hyper chorus"
+
+msgid "Hyper chorus movement"
+msgstr "Movimiento del hyper chorus"
+
+msgid "Hyper chorus movement rate"
+msgstr "Velocidad del movimiento del hyper chorus"
+
+msgid "Hyper chorus phase difference"
+msgstr "Diferencia de fase del hyper chorus"
+
+msgid "Hyper chorus rate"
+msgstr "Velocidad del hyper chorus"
+
+msgid "Ice"
+msgstr "Hielo"
+
+msgid "Ignore"
+msgstr "Ignorar"
+
+msgid "Ignore host selection"
+msgstr "Ignorar la selección del anfitrión"
+
+msgid "Ignore own selection"
+msgstr "Ignorar la selección propia"
+
+msgid "Ignore transients"
+msgstr "Ignorar transitorios"
+
+msgid "Impact relation"
+msgstr "Relación del impacto"
+
+msgid "Imported waveform harmonics"
+msgstr "Armónicos de forma de onda importados"
+
+msgid "Improved"
+msgstr "Mejorado"
+
+msgid "Impulses"
+msgstr "Impulsos"
+
+msgid "In"
+msgstr "Entrada"
+
+msgid "In scale"
+msgstr "En la escala"
+
+msgid "Independent"
+msgstr "Independiente"
+
+msgid "Infinite:1"
+msgstr "Infinito:1"
+
+msgid "Info / comments"
+msgstr "Información / comentarios"
+
+msgid "Inherit bandwidth"
+msgstr "Heredar ancho de banda"
+
+msgid "Input gain"
+msgstr "Ganancia de entrada"
+
+msgid "Input high cut"
+msgstr "Corte de agudos de entrada"
+
+msgid "Input low cut"
+msgstr "Corte de graves de entrada"
+
+msgid "Input pan"
+msgstr "Panorama de entrada"
+
+msgid "Input phase"
+msgstr "Fase de entrada"
+
+msgid "Input quantize"
+msgstr "Cuantización de entrada"
+
+msgid "Input separation"
+msgstr "Separación de entrada"
+
+msgid "Input volume"
+msgstr "Volumen de entrada"
+
+msgid "Insert point at locator"
+msgstr "Insertar punto en el localizador"
+
+msgid "Insert silence"
+msgstr "Insertar silencio"
+
+msgid "Insert tails (fill the gaps between slices)"
+msgstr "Insertar colas (rellenar los huecos entre cortes)"
+
+msgid "Interface"
+msgstr "Interfaz"
+
+msgid "Internal carrier"
+msgstr "Portadora interna"
+
+msgid "Interpolate"
+msgstr "Interpolar"
+
+msgid "Interpolate between samples"
+msgstr "Interpolar entre muestras"
+
+msgid "Invert"
+msgstr "Invertir"
+
+msgid "Invert feedback"
+msgstr "Invertir realimentación"
+
+msgid "Invert grid"
+msgstr "Invertir rejilla"
+
+msgid "Join the picked note with the next one"
+msgstr "Unir la nota elegida con la siguiente"
+
+msgid "Join with previous slice"
+msgstr "Unir con el corte anterior"
+
+msgid "Keep a reversed copy"
+msgstr "Conservar una copia invertida"
+
+msgid "Keep groove"
+msgstr "Conservar groove"
+
+msgid "Keep in front"
+msgstr "Mantener delante"
+
+msgid "Keep in front: the floating display stays above every window"
+msgstr "Mantener delante: la pantalla flotante queda sobre todas las ventanas"
+
+msgid "Keep shape"
+msgstr "Conservar proporción"
+
+msgid "Keep the timing of these markers as a groove for other samples and for the piano roll's Quantize"
+msgstr "Guardar el ritmo de estos marcadores como groove para otras muestras y para Cuantizar del piano roll"
+
+msgid "Kept the groove as \"{}\", for any sample"
+msgstr "Groove guardado como \"{}\", para cualquier muestra"
+
+msgid "Key of the first slice"
+msgstr "Tecla del primer corte"
+
+msgid "Key that plays the sequence"
+msgstr "Tecla que reproduce la secuencia"
+
+msgid "Key to"
+msgstr "Tecla a"
+
+msgid "Key to cutoff"
+msgstr "Tecla → corte"
+
+msgid "Key to filter"
+msgstr "Tecla → filtro"
+
+msgid "Key to filter frequency"
+msgstr "Tecla → frecuencia del filtro"
+
+msgid "Key to noise cutoff"
+msgstr "Tecla → corte del ruido"
+
+msgid "Key to path rate"
+msgstr "Tecla → velocidad de la ruta"
+
+msgid "Key to phaser offset"
+msgstr "Tecla → desplazamiento del phaser"
+
+msgid "Keyboard to cutoff"
+msgstr "Teclado → corte"
+
+msgid "Keypad"
+msgstr "Teclado numérico"
+
+msgid "Keys outside the range"
+msgstr "Teclas fuera del rango"
+
+msgid "Keys where the next zones start, such as C4 C5"
+msgstr "Teclas donde empiezan las siguientes zonas, como C4 C5"
+
+msgid "LFO 1 delay"
+msgstr "Retardo del LFO 1"
+
+msgid "LFO 1 follows the tempo"
+msgstr "El LFO 1 sigue el tempo"
+
+msgid "LFO 1 phase"
+msgstr "Fase del LFO 1"
+
+msgid "LFO 1 speed"
+msgstr "Velocidad del LFO 1"
+
+msgid "LFO 1 starts"
+msgstr "Inicio del LFO 1"
+
+msgid "LFO 1 to DCO 1 pitch"
+msgstr "LFO 1 → tono de DCO 1"
+
+msgid "LFO 1 to DCO 2 pitch"
+msgstr "LFO 1 → tono de DCO 2"
+
+msgid "LFO 1 to cutoff"
+msgstr "LFO 1 → corte"
+
+msgid "LFO 1 wave"
+msgstr "Onda del LFO 1"
+
+msgid "LFO 2 delay"
+msgstr "Retardo del LFO 2"
+
+msgid "LFO 2 depth"
+msgstr "Profundidad del LFO 2"
+
+msgid "LFO 2 follows the tempo"
+msgstr "El LFO 2 sigue el tempo"
+
+msgid "LFO 2 phase"
+msgstr "Fase del LFO 2"
+
+msgid "LFO 2 speed"
+msgstr "Velocidad del LFO 2"
+
+msgid "LFO 2 starts"
+msgstr "Inicio del LFO 2"
+
+msgid "LFO 2 to DCO 1 pitch"
+msgstr "LFO 2 → tono de DCO 1"
+
+msgid "LFO 2 to DCO 2 pitch"
+msgstr "LFO 2 → tono de DCO 2"
+
+msgid "LFO 2 to pitch"
+msgstr "LFO 2 → tono"
+
+msgid "LFO 2 wave"
+msgstr "Onda del LFO 2"
+
+msgid "LFO 3 speed"
+msgstr "Velocidad del LFO 3"
+
+msgid "LFO 3 wave"
+msgstr "Onda del LFO 3"
+
+msgid "LFO amount"
+msgstr "Cantidad del LFO"
+
+msgid "LFO attack"
+msgstr "Ataque del LFO"
+
+msgid "LFO delay"
+msgstr "Retardo del LFO"
+
+msgid "LFO destination"
+msgstr "Destino del LFO"
+
+msgid "LFO follows the tempo"
+msgstr "El LFO sigue el tempo"
+
+msgid "LFO free running"
+msgstr "LFO libre"
+
+msgid "LFO global"
+msgstr "LFO global"
+
+msgid "LFO inverted"
+msgstr "LFO invertido"
+
+msgid "LFO on"
+msgstr "LFO activado"
+
+msgid "LFO phase difference"
+msgstr "Diferencia de fase del LFO"
+
+msgid "LFO pulse width"
+msgstr "Ancho de pulso del LFO"
+
+msgid "LFO rate"
+msgstr "Velocidad del LFO"
+
+msgid "LFO release"
+msgstr "Liberación del LFO"
+
+msgid "LFO retrigger"
+msgstr "Redisparo del LFO"
+
+msgid "LFO runs on between notes"
+msgstr "El LFO sigue entre notas"
+
+msgid "LFO skew"
+msgstr "Sesgo del LFO"
+
+msgid "LFO started by hand"
+msgstr "LFO iniciado a mano"
+
+msgid "LFO target"
+msgstr "Destino del LFO"
+
+msgid "LFO tempo"
+msgstr "Tempo del LFO"
+
+msgid "LFO tempo sync"
+msgstr "Sincronización de tempo del LFO"
+
+msgid "LFO to"
+msgstr "LFO a"
+
+msgid "LFO to cutoff"
+msgstr "LFO → corte"
+
+msgid "LFO to filter"
+msgstr "LFO → filtro"
+
+msgid "LFO to filters"
+msgstr "LFO → filtros"
+
+msgid "LFO to level"
+msgstr "LFO → nivel"
+
+msgid "LFO to pitch"
+msgstr "LFO → tono"
+
+msgid "LFO to pulse width"
+msgstr "LFO → ancho de pulso"
+
+msgid "LFO to volume"
+msgstr "LFO → volumen"
+
+msgid "LFO trigger"
+msgstr "Disparo del LFO"
+
+msgid "LFO type"
+msgstr "Tipo del LFO"
+
+msgid "LFO {} delay"
+msgstr "Retardo del LFO {}"
+
+msgid "LFO {} depth"
+msgstr "Profundidad del LFO {}"
+
+msgid "LFO {} follows the tempo"
+msgstr "El LFO {} sigue el tempo"
+
+msgid "LFO {} phase"
+msgstr "Fase del LFO {}"
+
+msgid "LFO {} speed"
+msgstr "Velocidad del LFO {}"
+
+msgid "LFO {} starts"
+msgstr "Inicio del LFO {}"
+
+msgid "LFO {} to cutoff"
+msgstr "LFO {} → corte"
+
+msgid "LFO {} to pitch"
+msgstr "LFO {} → tono"
+
+msgid "LFO {} wave"
+msgstr "Onda del LFO {}"
+
+msgid "LFOs start with every note"
+msgstr "Los LFO empiezan con cada nota"
+
+msgid "LMH lookahead delay"
+msgstr "Retardo de anticipación LMH"
+
+msgid "LMH mix"
+msgstr "Mezcla LMH"
+
+msgid "Labels"
+msgstr "Etiquetas"
+
+msgid "Lane"
+msgstr "Carril"
+
+msgid "Lane + input"
+msgstr "Carril + entrada"
+
+msgid "Large"
+msgstr "Grande"
+
+msgid "Large grid-slicing"
+msgstr "Corte grande por rejilla"
+
+msgid "Large hall"
+msgstr "Sala grande"
+
+msgid "Last key"
+msgstr "Última tecla"
+
+msgid "Layer highest velocity"
+msgstr "Velocidad máxima de la capa"
+
+msgid "Layer lowest velocity"
+msgstr "Velocidad mínima de la capa"
+
+msgid "Layer panning"
+msgstr "Panorama de la capa"
+
+msgid "Layer tune"
+msgstr "Afinación de la capa"
+
+msgid "Layer volume"
+msgstr "Volumen de la capa"
+
+msgid "Leave out the silence at both ends"
+msgstr "Omitir el silencio en ambos extremos"
+
+msgid "Left channel volume"
+msgstr "Volumen del canal izquierdo"
+
+msgid "Left into right"
+msgstr "Izquierdo en derecho"
+
+msgid "Left/right phase"
+msgstr "Fase izquierda/derecha"
+
+msgid "Length of a pixel"
+msgstr "Duración de un píxel"
+
+msgid "Level the curve"
+msgstr "Aplanar la curva"
+
+msgid "Lightness"
+msgstr "Luminosidad"
+
+msgid "Limit to 1 voice per key"
+msgstr "Limitar a 1 voz por tecla"
+
+msgid "Limit to {} voice per key"
+msgstr "Limitar a {} voz por tecla"
+
+msgid "Limiter gain"
+msgstr "Ganancia del limitador"
+
+msgid "Limiter gain (24 dB)"
+msgstr "Ganancia del limitador (24 dB)"
+
+msgid "Limiter gain ({} dB)"
+msgstr "Ganancia del limitador ({} dB)"
+
+msgid "Limiter mix"
+msgstr "Mezcla del limitador"
+
+msgid "Limiter release"
+msgstr "Liberación del limitador"
+
+msgid "Limiter type"
+msgstr "Tipo del limitador"
+
+msgid "Linear"
+msgstr "Lineal"
+
+msgid "Linear phase (not done yet)"
+msgstr "Fase lineal (aún no disponible)"
+
+msgid "Linear phase mod speed"
+msgstr "Velocidad de modulación con fase lineal"
+
+msgid "Linear-phase filters (legacy mode)"
+msgstr "Filtros de fase lineal (modo clásico)"
+
+msgid "Link key to pitch"
+msgstr "Vincular tecla al tono"
+
+msgid "Link key to timbre Seed 1"
+msgstr "Vincular tecla a la semilla de timbre 1"
+
+msgid "Link key to timbre Seed {}"
+msgstr "Vincular tecla a la semilla de timbre {}"
+
+msgid "Link release to release length"
+msgstr "Vincular liberación a su duración"
+
+msgid "Link timbre release to volume decay"
+msgstr "Vincular liberación del timbre al decaimiento de volumen"
+
+msgid "Link velocity to attack"
+msgstr "Vincular velocidad al ataque"
+
+msgid "Link velocity to attack length"
+msgstr "Vincular velocidad a la duración del ataque"
+
+msgid "Link velocity to attack time"
+msgstr "Vincular velocidad al tiempo de ataque"
+
+msgid "Link velocity to volume"
+msgstr "Vincular velocidad al volumen"
+
+msgid "Lit: the right side is the modulator and the left the carrier"
+msgstr "Encendido: el lado derecho es el modulador y el izquierdo la portadora"
+
+msgid "Live resampling"
+msgstr "Remuestreo en vivo"
+
+msgid "Load"
+msgstr "Cargar"
+
+msgid "Load ACID and Apple Loops beat markers"
+msgstr "Cargar marcadores de tiempo de ACID y Apple Loops"
+
+msgid "Load a loop"
+msgstr "Cargar un bucle"
+
+msgid "Load a sample into the selected layer"
+msgstr "Cargar una muestra en la capa seleccionada"
+
+msgid "Load sample file..."
+msgstr "Cargar archivo de muestra..."
+
+msgid "Load sample file... / Sample history"
+msgstr "Cargar archivo de muestra... / Historial de muestras"
+
+msgid "Load sample regions and REX / ZGR beat markers"
+msgstr "Cargar regiones de la muestra y marcadores REX / ZGR"
+
+msgid "Loading..."
+msgstr "Cargando..."
+
+msgid "Locate file"
+msgstr "Localizar archivo"
+
+msgid "Locate sample in browser"
+msgstr "Localizar muestra en el navegador"
+
+msgid "Lock B"
+msgstr "Bloquear B"
+
+msgid "Lock harmonics"
+msgstr "Bloquear armónicos"
+
+msgid "Long 1"
+msgstr "Largo 1"
+
+msgid "Long 808"
+msgstr "Largo 808"
+
+msgid "Loop A"
+msgstr "Bucle A"
+
+msgid "Loop B"
+msgstr "Bucle B"
+
+msgid "Loop end"
+msgstr "Final del bucle"
+
+msgid "Loop end position"
+msgstr "Posición final del bucle"
+
+msgid "Loop forward / backward"
+msgstr "Bucle adelante / atrás"
+
+msgid "Loop points follow a reversal"
+msgstr "Los puntos de bucle siguen la inversión"
+
+msgid "Loop start"
+msgstr "Inicio del bucle"
+
+msgid "Loop start position"
+msgstr "Posición inicial del bucle"
+
+msgid "Loop tempo: {} BPM"
+msgstr "Tempo del bucle: {} BPM"
+
+msgid "Loop the slice's second half"
+msgstr "Repetir la segunda mitad del corte"
+
+msgid "Loop to slice"
+msgstr "Bucle hasta el corte"
+
+msgid "Loop: right-click for options"
+msgstr "Bucle: clic derecho para opciones"
+
+msgid "Low Q"
+msgstr "Q de graves"
+
+msgid "Low attack"
+msgstr "Ataque de graves"
+
+msgid "Low band"
+msgstr "Banda grave"
+
+msgid "Low band frequency"
+msgstr "Frecuencia de la banda grave"
+
+msgid "Low band slope"
+msgstr "Pendiente de la banda grave"
+
+msgid "Low cut resonance"
+msgstr "Resonancia del corte de graves"
+
+msgid "Low cutoff"
+msgstr "Corte de graves"
+
+msgid "Low frequency"
+msgstr "Frecuencia de graves"
+
+msgid "Low gain"
+msgstr "Ganancia de graves"
+
+msgid "Low gain (18 dB)"
+msgstr "Ganancia de graves (18 dB)"
+
+msgid "Low gain ({} dB)"
+msgstr "Ganancia de graves ({} dB)"
+
+msgid "Low harmonics protection"
+msgstr "Protección de armónicos graves"
+
+msgid "Low knee"
+msgstr "Codo de graves"
+
+msgid "Low level"
+msgstr "Nivel de graves"
+
+msgid "Low pass 12 Alt"
+msgstr "Paso bajo 12 alt."
+
+msgid "Low pass 24"
+msgstr "Paso bajo 24"
+
+msgid "Low pass 24 Alt"
+msgstr "Paso bajo 24 alt."
+
+msgid "Low pass 6"
+msgstr "Paso bajo 6"
+
+msgid "Low pass {}"
+msgstr "Paso bajo {}"
+
+msgid "Low pass {} Alt"
+msgstr "Paso bajo {} alt."
+
+msgid "Low pass, steep"
+msgstr "Paso bajo, abrupto"
+
+msgid "Low ratio"
+msgstr "Relación de graves"
+
+msgid "Low release"
+msgstr "Liberación de graves"
+
+msgid "Low threshold"
+msgstr "Umbral de graves"
+
+msgid "Lowest"
+msgstr "El más bajo"
+
+msgid "Lowest key it takes"
+msgstr "Tecla más baja que acepta"
+
+msgid "Lowest key out"
+msgstr "Tecla de salida más baja"
+
+msgid "Lowest pitch"
+msgstr "Tono más bajo"
+
+msgid "Lows"
+msgstr "Graves"
+
+msgid "MIDI port"
+msgstr "Puerto MIDI"
+
+msgid "Macro 1: tone"
+msgstr "Macro 1: timbre"
+
+msgid "Macro 2: motion"
+msgstr "Macro 2: movimiento"
+
+msgid "Macro 3: spread"
+msgstr "Macro 3: dispersión"
+
+msgid "Macro 4: body"
+msgstr "Macro 4: cuerpo"
+
+msgid "Macro 5: punch"
+msgstr "Macro 5: pegada"
+
+msgid "Macro 6: grit"
+msgstr "Macro 6: aspereza"
+
+msgid "Macro 7: space"
+msgstr "Macro 7: espacio"
+
+msgid "Macro 8: air"
+msgstr "Macro 8: aire"
+
+msgid "Macro {}: air"
+msgstr "Macro {}: aire"
+
+msgid "Macro {}: body"
+msgstr "Macro {}: cuerpo"
+
+msgid "Macro {}: grit"
+msgstr "Macro {}: aspereza"
+
+msgid "Macro {}: motion"
+msgstr "Macro {}: movimiento"
+
+msgid "Macro {}: punch"
+msgstr "Macro {}: pegada"
+
+msgid "Macro {}: space"
+msgstr "Macro {}: espacio"
+
+msgid "Macro {}: spread"
+msgstr "Macro {}: dispersión"
+
+msgid "Macro {}: tone"
+msgstr "Macro {}: timbre"
+
+msgid "Magic dust"
+msgstr "Polvo mágico"
+
+msgid "Main gain"
+msgstr "Ganancia principal"
+
+msgid "Main level"
+msgstr "Nivel principal"
+
+msgid "Make all loop"
+msgstr "Poner todo en bucle"
+
+msgid "Make banks 2 to 7 the steps from bank 1 to bank 8"
+msgstr "Hacer de los bancos 2 a 7 los pasos del banco 1 al 8"
+
+msgid "Mallet"
+msgstr "Maza"
+
+msgid "Mallet amplitude"
+msgstr "Amplitud de la maza"
+
+msgid "Mallet decay"
+msgstr "Decaimiento de la maza"
+
+msgid "Mallet noise"
+msgstr "Ruido de la maza"
+
+msgid "Mallet phase"
+msgstr "Fase de la maza"
+
+msgid "Man"
+msgstr "Hombre"
+
+msgid "Map"
+msgstr "Mapa"
+
+msgid "Marker / region: drag to move, right-click for options"
+msgstr "Marcador / región: arrastrar para mover, clic derecho para opciones"
+
+msgid "Martian"
+msgstr "Marciano"
+
+msgid "Master LFO"
+msgstr "LFO maestro"
+
+msgid "Master LFO level"
+msgstr "Nivel del LFO maestro"
+
+msgid "Master filter cutoff"
+msgstr "Corte del filtro máster"
+
+msgid "Master filter resonance"
+msgstr "Resonancia del filtro máster"
+
+msgid "Master filter type"
+msgstr "Tipo del filtro máster"
+
+msgid "Master level"
+msgstr "Nivel máster"
+
+msgid "Master mid mode"
+msgstr "Modo de medios máster"
+
+msgid "Master pitch"
+msgstr "Tono máster"
+
+msgid "Master randomness"
+msgstr "Aleatoriedad máster"
+
+msgid "Master tune"
+msgstr "Afinación máster"
+
+msgid "Master volume"
+msgstr "Volumen máster"
+
+msgid "Material"
+msgstr "Material"
+
+msgid "Matrix (FM / RM, pan)"
+msgstr "Matriz (FM / RM, panorama)"
+
+msgid "Matrix 1 amount"
+msgstr "Cantidad de la matriz 1"
+
+msgid "Matrix 1 destination"
+msgstr "Destino de la matriz 1"
+
+msgid "Matrix 1 source"
+msgstr "Origen de la matriz 1"
+
+msgid "Matrix 2 amount"
+msgstr "Cantidad de la matriz 2"
+
+msgid "Matrix 2 destination"
+msgstr "Destino de la matriz 2"
+
+msgid "Matrix 2 source"
+msgstr "Origen de la matriz 2"
+
+msgid "Matrix 3 amount"
+msgstr "Cantidad de la matriz 3"
+
+msgid "Matrix 3 destination"
+msgstr "Destino de la matriz 3"
+
+msgid "Matrix 3 source"
+msgstr "Origen de la matriz 3"
+
+msgid "Matrix 4 amount"
+msgstr "Cantidad de la matriz 4"
+
+msgid "Matrix 4 destination"
+msgstr "Destino de la matriz 4"
+
+msgid "Matrix 4 source"
+msgstr "Origen de la matriz 4"
+
+msgid "Matrix 5 amount"
+msgstr "Cantidad de la matriz 5"
+
+msgid "Matrix 5 destination"
+msgstr "Destino de la matriz 5"
+
+msgid "Matrix 5 source"
+msgstr "Origen de la matriz 5"
+
+msgid "Matrix 6 amount"
+msgstr "Cantidad de la matriz 6"
+
+msgid "Matrix 6 destination"
+msgstr "Destino de la matriz 6"
+
+msgid "Matrix 6 source"
+msgstr "Origen de la matriz 6"
+
+msgid "Matrix 7 amount"
+msgstr "Cantidad de la matriz 7"
+
+msgid "Matrix 7 destination"
+msgstr "Destino de la matriz 7"
+
+msgid "Matrix 7 source"
+msgstr "Origen de la matriz 7"
+
+msgid "Matrix 8 amount"
+msgstr "Cantidad de la matriz 8"
+
+msgid "Matrix 8 destination"
+msgstr "Destino de la matriz 8"
+
+msgid "Matrix 8 source"
+msgstr "Origen de la matriz 8"
+
+msgid "Matrix {} amount"
+msgstr "Cantidad de la matriz {}"
+
+msgid "Matrix {} destination"
+msgstr "Destino de la matriz {}"
+
+msgid "Matrix {} source"
+msgstr "Origen de la matriz {}"
+
+msgid "Maximum depth"
+msgstr "Profundidad máxima"
+
+msgid "Maximum recording time"
+msgstr "Tiempo máximo de grabación"
+
+msgid "Medium auto-slicing"
+msgstr "Corte automático medio"
+
+msgid "Medium auto-slicing / auto-slicing"
+msgstr "Corte automático medio / corte automático"
+
+msgid "Medium grid-slicing"
+msgstr "Corte medio por rejilla"
+
+msgid "Melodic minor"
+msgstr "Menor melódica"
+
+msgid "Membrane decay"
+msgstr "Decaimiento de la membrana"
+
+msgid "Membrane phase"
+msgstr "Fase de la membrana"
+
+msgid "Meter"
+msgstr "Medidor"
+
+msgid "Meter background"
+msgstr "Fondo del medidor"
+
+msgid "Meter gradient color +0dB"
+msgstr "Color del degradado del medidor +0dB"
+
+msgid "Meter gradient color +6dB"
+msgstr "Color del degradado del medidor +6dB"
+
+msgid "Meter gradient color -0dB"
+msgstr "Color del degradado del medidor -0dB"
+
+msgid "Meter gradient color -6dB"
+msgstr "Color del degradado del medidor -6dB"
+
+msgid "Meter gradient color -INFdB"
+msgstr "Color del degradado del medidor -INFdB"
+
+msgid "Mid / side input"
+msgstr "Entrada central / lateral"
+
+msgid "Mid EQ freq"
+msgstr "Frecuencia del EQ de medios"
+
+msgid "Mid EQ level"
+msgstr "Nivel del EQ de medios"
+
+msgid "Mid attack"
+msgstr "Ataque de medios"
+
+msgid "Mid band"
+msgstr "Banda media"
+
+msgid "Mid decay"
+msgstr "Decaimiento de medios"
+
+msgid "Mid freq"
+msgstr "Frecuencia de medios"
+
+msgid "Mid gain"
+msgstr "Ganancia de medios"
+
+msgid "Mid knee"
+msgstr "Codo de medios"
+
+msgid "Mid level"
+msgstr "Nivel de medios"
+
+msgid "Mid lower cutoff"
+msgstr "Corte inferior de medios"
+
+msgid "Mid ratio"
+msgstr "Relación de medios"
+
+msgid "Mid release"
+msgstr "Liberación de medios"
+
+msgid "Mid threshold"
+msgstr "Umbral de medios"
+
+msgid "Mid upper cutoff"
+msgstr "Corte superior de medios"
+
+msgid "Middle Q"
+msgstr "Q de medios"
+
+msgid "Middle click"
+msgstr "Clic central"
+
+msgid "Middle frequency"
+msgstr "Frecuencia de medios"
+
+msgid "Middle gain (18 dB)"
+msgstr "Ganancia de medios (18 dB)"
+
+msgid "Middle gain ({} dB)"
+msgstr "Ganancia de medios ({} dB)"
+
+msgid "Milliseconds"
+msgstr "Milisegundos"
+
+msgid "Min length A"
+msgstr "Duración mín. A"
+
+msgid "Mini view"
+msgstr "Vista mini"
+
+msgid "Mini view: the floating display at its small size"
+msgstr "Vista mini: la pantalla flotante en tamaño pequeño"
+
+msgid "Minimum"
+msgstr "Mínimo"
+
+msgid "Minimum depth"
+msgstr "Profundidad mínima"
+
+msgid "Minimum phase mod speed"
+msgstr "Velocidad de modulación con fase mínima"
+
+msgid "Minor"
+msgstr "Menor"
+
+msgid "Minute : Second : Millisecond"
+msgstr "Minuto : Segundo : Milisegundo"
+
+msgid "Missing notes"
+msgstr "Notas ausentes"
+
+msgid "Missing notes' octave"
+msgstr "Octava de las notas ausentes"
+
+msgid "Mix (dry to processed)"
+msgstr "Mezcla (directo a procesado)"
+
+msgid "Mix A"
+msgstr "Mezcla A"
+
+msgid "Mix B"
+msgstr "Mezcla B"
+
+msgid "Mix C"
+msgstr "Mezcla C"
+
+msgid "Mix D"
+msgstr "Mezcla D"
+
+msgid "Mix with input"
+msgstr "Mezclar con la entrada"
+
+msgid "Mix: drag to change, double-click to reset"
+msgstr "Mezcla: arrastrar para cambiar, doble clic para restablecer"
+
+msgid "Mix: the original sample"
+msgstr "Mezcla: la muestra original"
+
+msgid "Mixdown amp envelopes"
+msgstr "Mezclar envolventes de amplitud"
+
+msgid "Mixer track offset"
+msgstr "Desplazamiento de pista del mezclador"
+
+msgid "Mod X center"
+msgstr "Centro de Mod X"
+
+msgid "Mod X humanize"
+msgstr "Humanización de Mod X"
+
+msgid "Mod X humanize mode"
+msgstr "Modo de humanización de Mod X"
+
+msgid "Mod X multiply"
+msgstr "Multiplicación de Mod X"
+
+msgid "Mod X offset"
+msgstr "Desplazamiento de Mod X"
+
+msgid "Mod X tension"
+msgstr "Tensión de Mod X"
+
+msgid "Mod Y center"
+msgstr "Centro de Mod Y"
+
+msgid "Mod Y humanize"
+msgstr "Humanización de Mod Y"
+
+msgid "Mod Y humanize mode"
+msgstr "Modo de humanización de Mod Y"
+
+msgid "Mod Y multiply"
+msgstr "Multiplicación de Mod Y"
+
+msgid "Mod Y offset"
+msgstr "Desplazamiento de Mod Y"
+
+msgid "Mod Y tension"
+msgstr "Tensión de Mod Y"
+
+msgid "Mod amount"
+msgstr "Cantidad de modulación"
+
+msgid "Mod amplitude"
+msgstr "Amplitud de modulación"
+
+msgid "Mod frequency"
+msgstr "Frecuencia de modulación"
+
+msgid "Mod rate"
+msgstr "Velocidad de modulación"
+
+msgid "Mod wheel amount"
+msgstr "Cantidad de la rueda de modulación"
+
+msgid "Mod wheel to"
+msgstr "Rueda de modulación a"
+
+msgid "Modern: the 64-bit player's sound (its sinc interpolation, level laws and quirks)"
+msgstr "Modern: el sonido del reproductor de 64 bits (su interpolación sinc, leyes de nivel y rarezas)"
+
+msgid "Modern: the {}-bit player's sound (its sinc interpolation, level laws and quirks)"
+msgstr "Modern: el sonido del reproductor de {} bits (su interpolación sinc, leyes de nivel y rarezas)"
+
+msgid "Modifier"
+msgstr "Modificador"
+
+msgid "Modulation 1 amount"
+msgstr "Cantidad de la modulación 1"
+
+msgid "Modulation 1 destination"
+msgstr "Destino de la modulación 1"
+
+msgid "Modulation 1 source"
+msgstr "Origen de la modulación 1"
+
+msgid "Modulation 2 amount"
+msgstr "Cantidad de la modulación 2"
+
+msgid "Modulation 2 destination"
+msgstr "Destino de la modulación 2"
+
+msgid "Modulation 2 source"
+msgstr "Origen de la modulación 2"
+
+msgid "Modulation 3 amount"
+msgstr "Cantidad de la modulación 3"
+
+msgid "Modulation 3 destination"
+msgstr "Destino de la modulación 3"
+
+msgid "Modulation 3 source"
+msgstr "Origen de la modulación 3"
+
+msgid "Modulation 4 amount"
+msgstr "Cantidad de la modulación 4"
+
+msgid "Modulation 4 destination"
+msgstr "Destino de la modulación 4"
+
+msgid "Modulation 4 source"
+msgstr "Origen de la modulación 4"
+
+msgid "Modulation 5 amount"
+msgstr "Cantidad de la modulación 5"
+
+msgid "Modulation 5 destination"
+msgstr "Destino de la modulación 5"
+
+msgid "Modulation 5 source"
+msgstr "Origen de la modulación 5"
+
+msgid "Modulation 6 amount"
+msgstr "Cantidad de la modulación 6"
+
+msgid "Modulation 6 destination"
+msgstr "Destino de la modulación 6"
+
+msgid "Modulation 6 source"
+msgstr "Origen de la modulación 6"
+
+msgid "Modulation 7 amount"
+msgstr "Cantidad de la modulación 7"
+
+msgid "Modulation 7 destination"
+msgstr "Destino de la modulación 7"
+
+msgid "Modulation 7 source"
+msgstr "Origen de la modulación 7"
+
+msgid "Modulation 8 amount"
+msgstr "Cantidad de la modulación 8"
+
+msgid "Modulation 8 destination"
+msgstr "Destino de la modulación 8"
+
+msgid "Modulation 8 source"
+msgstr "Origen de la modulación 8"
+
+msgid "Modulation X"
+msgstr "Modulación X"
+
+msgid "Modulation X mapping"
+msgstr "Asignación de la modulación X"
+
+msgid "Modulation Y"
+msgstr "Modulación Y"
+
+msgid "Modulation Y mapping"
+msgstr "Asignación de la modulación Y"
+
+msgid "Modulation amount"
+msgstr "Cantidad de la modulación"
+
+msgid "Modulation unison order"
+msgstr "Orden del unísono de la modulación"
+
+msgid "Modulation {} amount"
+msgstr "Cantidad de la modulación {}"
+
+msgid "Modulation {} destination"
+msgstr "Destino de la modulación {}"
+
+msgid "Modulation {} source"
+msgstr "Origen de la modulación {}"
+
+msgid "Modulator 1 coarse"
+msgstr "Afinación gruesa del modulador 1"
+
+msgid "Modulator 1 fine"
+msgstr "Afinación fina del modulador 1"
+
+msgid "Modulator 1 heard"
+msgstr "Modulador 1 audible"
+
+msgid "Modulator 1 release"
+msgstr "Liberación del modulador 1"
+
+msgid "Modulator 1 start level"
+msgstr "Nivel inicial del modulador 1"
+
+msgid "Modulator 1 sustain"
+msgstr "Sostenido del modulador 1"
+
+msgid "Modulator 1 time"
+msgstr "Tiempo del modulador 1"
+
+msgid "Modulator 1 velocity"
+msgstr "Velocidad del modulador 1"
+
+msgid "Modulator 2 coarse"
+msgstr "Afinación gruesa del modulador 2"
+
+msgid "Modulator 2 fine"
+msgstr "Afinación fina del modulador 2"
+
+msgid "Modulator 2 release"
+msgstr "Liberación del modulador 2"
+
+msgid "Modulator 2 start level"
+msgstr "Nivel inicial del modulador 2"
+
+msgid "Modulator 2 sustain"
+msgstr "Sostenido del modulador 2"
+
+msgid "Modulator 2 time"
+msgstr "Tiempo del modulador 2"
+
+msgid "Modulator 2 velocity"
+msgstr "Velocidad del modulador 2"
+
+msgid "Modulator bandwidth multiplier"
+msgstr "Multiplicador del ancho de banda del modulador"
+
+msgid "Modulator pitch shift"
+msgstr "Cambio de tono del modulador"
+
+msgid "Modulator unison panning"
+msgstr "Panorama del unísono del modulador"
+
+msgid "Modulator unison shift"
+msgstr "Desplazamiento del unísono del modulador"
+
+msgid "Modulator {} coarse"
+msgstr "Afinación gruesa del modulador {}"
+
+msgid "Modulator {} fine"
+msgstr "Afinación fina del modulador {}"
+
+msgid "Modulator {} heard"
+msgstr "Modulador {} audible"
+
+msgid "Modulator {} release"
+msgstr "Liberación del modulador {}"
+
+msgid "Modulator {} start level"
+msgstr "Nivel inicial del modulador {}"
+
+msgid "Modulator {} sustain"
+msgstr "Sostenido del modulador {}"
+
+msgid "Modulator {} time"
+msgstr "Tiempo del modulador {}"
+
+msgid "Modulator {} velocity"
+msgstr "Velocidad del modulador {}"
+
+msgid "Module"
+msgstr "Módulo"
+
+msgid "Monitor input"
+msgstr "Escuchar entrada"
+
+msgid "Mono to stereo"
+msgstr "Mono a estéreo"
+
+msgid "Monophonic"
+msgstr "Monofónico"
+
+msgid "Morph oscillators 1 to 5"
+msgstr "Morfar osciladores 1 a 5"
+
+msgid "Most rows"
+msgstr "Máximo de filas"
+
+msgid "Mouse"
+msgstr "Ratón"
+
+msgid "Mouse mat"
+msgstr "Alfombrilla"
+
+msgid "Move envelope point"
+msgstr "Mover punto de envolvente"
+
+msgid "Move region"
+msgstr "Mover región"
+
+msgid "Moved notes"
+msgstr "Notas movidas"
+
+msgid "Movement"
+msgstr "Movimiento"
+
+msgid "Movement rate"
+msgstr "Velocidad del movimiento"
+
+msgid "Multi-touch preview keyboard"
+msgstr "Teclado de prueba multitáctil"
+
+msgid "Multichannel waveform view"
+msgstr "Vista de forma de onda multicanal"
+
+msgid "Mute input"
+msgstr "Silenciar entrada"
+
+msgid "Natural"
+msgstr "Natural"
+
+msgid "Natural EQ mapping scale"
+msgstr "Escala natural de asignación del EQ"
+
+msgid "Natural EQ mapping weighting"
+msgstr "Ponderación natural de asignación del EQ"
+
+msgid "Natural weighting"
+msgstr "Ponderación natural"
+
+msgid "Natural weighting: +3 dB per octave, so pink noise draws level"
+msgstr "Ponderación natural: +3 dB por octava, para que el ruido rosa se vea plano"
+
+msgid "Natural weighting: +{} dB per octave, so pink noise draws level"
+msgstr "Ponderación natural: +{} dB por octava, para que el ruido rosa se vea plano"
+
+msgid "Never"
+msgstr "Nunca"
+
+msgid "Next layer"
+msgstr "Capa siguiente"
+
+msgid "Next preset"
+msgstr "Preset siguiente"
+
+msgid "Night"
+msgstr "Noche"
+
+msgid "No harmonics found in that cycle"
+msgstr "No se encontraron armónicos en ese ciclo"
+
+msgid "No harmonics found in the left channel"
+msgstr "No se encontraron armónicos en el canal izquierdo"
+
+msgid "No harmonics found in the right channel"
+msgstr "No se encontraron armónicos en el canal derecho"
+
+msgid "No impulse"
+msgstr "Sin impulso"
+
+msgid "No limit"
+msgstr "Sin límite"
+
+msgid "No noise profile yet"
+msgstr "Aún no hay perfil de ruido"
+
+msgid "No notes after the first downbeat"
+msgstr "No hay notas tras el primer tiempo fuerte"
+
+msgid "No saturation"
+msgstr "Sin saturación"
+
+msgid "No slices"
+msgstr "Sin cortes"
+
+msgid "No slicing"
+msgstr "Sin corte"
+
+msgid "No video"
+msgstr "Sin vídeo"
+
+msgid "Noise cutoff"
+msgstr "Corte del ruido"
+
+msgid "Noise decay"
+msgstr "Decaimiento del ruido"
+
+msgid "Noise filter"
+msgstr "Filtro del ruido"
+
+msgid "Noise gating"
+msgstr "Puerta de ruido"
+
+msgid "Noise level"
+msgstr "Nivel del ruido"
+
+msgid "Noise level after the decay"
+msgstr "Nivel de ruido tras el decaimiento"
+
+msgid "Noise mix"
+msgstr "Mezcla del ruido"
+
+msgid "Noise panning"
+msgstr "Panorama del ruido"
+
+msgid "Noise rate"
+msgstr "Velocidad del ruido"
+
+msgid "Noise resonance"
+msgstr "Resonancia del ruido"
+
+msgid "Noise threshold mark hidden"
+msgstr "Marca del umbral de ruido oculta"
+
+msgid "Normalize / normalize regions"
+msgstr "Normalizar / normalizar regiones"
+
+msgid "Normalize all regions"
+msgstr "Normalizar todas las regiones"
+
+msgid "Normalize decay"
+msgstr "Normalizar decaimiento"
+
+msgid "Normalize envelope levels"
+msgstr "Normalizar niveles de envolvente"
+
+msgid "Normalize to 0dB"
+msgstr "Normalizar a 0dB"
+
+msgid "Not a sequence: write notes like C3, C3! (accent), C3~ (slide) and - (rest), with spaces between"
+msgstr "No es una secuencia: escribe notas como C3, C3! (acento), C3~ (deslizamiento) y - (silencio), separadas por espacios"
+
+msgid "Not a sequence: write pads like 1:x---x--- 2:----X--- with spaces between"
+msgstr "No es una secuencia: escribe pads como 1:x---x--- 2:----X--- separados por espacios"
+
+msgid "Not found on this computer: a built-in loop plays"
+msgstr "No está en este equipo: suena un bucle integrado"
+
+msgid "Not found on this computer: a built-in sound plays"
+msgstr "No está en este equipo: suena un sonido integrado"
+
+msgid "Note input"
+msgstr "Entrada de notas"
+
+msgid "Notes from"
+msgstr "Notas desde"
+
+msgid "Nothing to paste"
+msgstr "Nada que pegar"
+
+msgid "Nothing to redo"
+msgstr "Nada que rehacer"
+
+msgid "Nothing to undo"
+msgstr "Nada que deshacer"
+
+msgid "Nothing was heard: hold the button while the sound plays"
+msgstr "No se oyó nada: mantén pulsado el botón mientras suena"
+
+msgid "Now"
+msgstr "Ahora"
+
+msgid "Object"
+msgstr "Objeto"
+
+msgid "Octave moves only note 1"
+msgstr "La octava solo mueve la nota 1"
+
+msgid "Octave moves only note {}"
+msgstr "La octava solo mueve la nota {}"
+
+msgid "Octave wrap"
+msgstr "Ajuste de octava"
+
+msgid "Octaves up or down; right-click brings it back"
+msgstr "Octavas arriba o abajo; clic derecho las restablece"
+
+msgid "Off (the font's)"
+msgstr "Desactivado (el de la fuente)"
+
+msgid "Off (use the font's value)"
+msgstr "Desactivado (usa el valor de la fuente)"
+
+msgid "Off/Note 1"
+msgstr "No/Nota 1"
+
+msgid "Off/Note {}"
+msgstr "No/Nota {}"
+
+msgid "Off/chromatic"
+msgstr "No/cromático"
+
+msgid "Offbeat"
+msgstr "Contratiempo"
+
+msgid "Offset (the blur before or after the sound)"
+msgstr "Desplazamiento (difuminado antes o después del sonido)"
+
+msgid "Offset: centred on the sound"
+msgstr "Desplazamiento: centrado en el sonido"
+
+msgid "On desktop"
+msgstr "En el escritorio"
+
+msgid "On desktop: the floating display stays when the host is hidden or minimised"
+msgstr "En el escritorio: la pantalla flotante sigue ahí si el anfitrión se oculta o minimiza"
+
+msgid "On input"
+msgstr "Con la entrada"
+
+msgid "On play"
+msgstr "Al reproducir"
+
+msgid "One slice on all keys"
+msgstr "Un corte en todas las teclas"
+
+msgid "One voice with slides"
+msgstr "Una voz con deslizamientos"
+
+msgid "Only keys of the Dorian scale"
+msgstr "Solo teclas de la escala dórica"
+
+msgid "Only keys of the blues scale"
+msgstr "Solo teclas de la escala de blues"
+
+msgid "Only keys of the harmonic minor scale"
+msgstr "Solo teclas de la escala menor armónica"
+
+msgid "Only keys of the major pentatonic scale"
+msgstr "Solo teclas de la pentatónica mayor"
+
+msgid "Only keys of the major scale"
+msgstr "Solo teclas de la escala mayor"
+
+msgid "Only keys of the minor pentatonic scale"
+msgstr "Solo teclas de la pentatónica menor"
+
+msgid "Only keys of the minor scale"
+msgstr "Solo teclas de la escala menor"
+
+msgid "Open a SoundFont"
+msgstr "Abrir una SoundFont"
+
+msgid "Open a video…"
+msgstr "Abrir un vídeo…"
+
+msgid "Open an audio file"
+msgstr "Abrir un archivo de audio"
+
+msgid "Open sample"
+msgstr "Abrir muestra"
+
+msgid "Open state file..."
+msgstr "Abrir archivo de estado..."
+
+msgid "Opens a .py file in place of this script"
+msgstr "Abre un archivo .py en lugar de este script"
+
+msgid "Operator 1 pitch articulator = global"
+msgstr "Articulador de tono del operador 1 = global"
+
+msgid "Operator {} pitch articulator = global"
+msgstr "Articulador de tono del operador {} = global"
+
+msgid "Orange"
+msgstr "Naranja"
+
+msgid "Original length"
+msgstr "Duración original"
+
+msgid "Osc mix"
+msgstr "Mezcla del oscilador"
+
+msgid "Oscillator 2 inverted"
+msgstr "Oscilador 2 invertido"
+
+msgid "Oscillator 2 mix"
+msgstr "Mezcla del oscilador 2"
+
+msgid "Oscillator 2 phase"
+msgstr "Fase del oscilador 2"
+
+msgid "Oscillator 2 starts with the note"
+msgstr "El oscilador 2 empieza con la nota"
+
+msgid "Oscillator 3 = amplitude modulation"
+msgstr "Oscilador 3 = modulación de amplitud"
+
+msgid "Oscillator 3 mix"
+msgstr "Mezcla del oscilador 3"
+
+msgid "Oscillator A pulse"
+msgstr "Pulso del oscilador A"
+
+msgid "Oscillator A pulse width"
+msgstr "Ancho de pulso del oscilador A"
+
+msgid "Oscillator A ring modulation"
+msgstr "Modulación en anillo del oscilador A"
+
+msgid "Oscillator A sync"
+msgstr "Sincronización del oscilador A"
+
+msgid "Oscillator B detune"
+msgstr "Desafinación del oscilador B"
+
+msgid "Oscillator B pitch"
+msgstr "Tono del oscilador B"
+
+msgid "Oscillator B pulse"
+msgstr "Pulso del oscilador B"
+
+msgid "Oscillator B pulse width"
+msgstr "Ancho de pulso del oscilador B"
+
+msgid "Oscillator switches"
+msgstr "Interruptores de oscilador"
+
+msgid "Oscillator {} = amplitude modulation"
+msgstr "Oscilador {} = modulación de amplitud"
+
+msgid "Oscillator {} inverted"
+msgstr "Oscilador {} invertido"
+
+msgid "Oscillator {} mix"
+msgstr "Mezcla del oscilador {}"
+
+msgid "Oscillator {} phase"
+msgstr "Fase del oscilador {}"
+
+msgid "Oscillator {} starts with the note"
+msgstr "El oscilador {} empieza con la nota"
+
+msgid "Oscillators"
+msgstr "Osciladores"
+
+msgid "Oscilloscope"
+msgstr "Osciloscopio"
+
+msgid "Oscilloscope ruler"
+msgstr "Regla del osciloscopio"
+
+msgid "Out"
+msgstr "Salida"
+
+msgid "Output gain"
+msgstr "Ganancia de salida"
+
+msgid "Output level (20 dB)"
+msgstr "Nivel de salida (20 dB)"
+
+msgid "Output level ({} dB)"
+msgstr "Nivel de salida ({} dB)"
+
+msgid "Output noise only (what the denoiser takes away)"
+msgstr "Emitir solo el ruido (lo que quita el reductor)"
+
+msgid "Output panning"
+msgstr "Panorama de salida"
+
+msgid "Output phase"
+msgstr "Fase de salida"
+
+msgid "Output velocity"
+msgstr "Velocidad de salida"
+
+msgid "Output volume"
+msgstr "Volumen de salida"
+
+msgid "Overdrive band"
+msgstr "Banda de la saturación"
+
+msgid "Overdrive color"
+msgstr "Color de la saturación"
+
+msgid "Overdrive drive"
+msgstr "Saturación de la saturación"
+
+msgid "Overdrive level"
+msgstr "Nivel de la saturación"
+
+msgid "Overdrive tone"
+msgstr "Timbre de la saturación"
+
+msgid "Oversample"
+msgstr "Sobremuestrear"
+
+msgid "Oversample when required"
+msgstr "Sobremuestrear cuando haga falta"
+
+msgid "Oversampling"
+msgstr "Sobremuestreo"
+
+msgid "Oversampling factor (draft)"
+msgstr "Factor de sobremuestreo (borrador)"
+
+msgid "Oversampling factor (rendering)"
+msgstr "Factor de sobremuestreo (render)"
+
+msgid "Own choice"
+msgstr "Elección propia"
+
+msgid "Own tempo"
+msgstr "Tempo propio"
+
+msgid "PWM filter"
+msgstr "Filtro del PWM"
+
+msgid "PWM free running"
+msgstr "PWM libre"
+
+msgid "PWM phase"
+msgstr "Fase del PWM"
+
+msgid "PWM rate"
+msgstr "Velocidad del PWM"
+
+msgid "Pad key"
+msgstr "Tecla del pad"
+
+msgid "Pad panning"
+msgstr "Panorama del pad"
+
+msgid "Pad tune"
+msgstr "Afinación del pad"
+
+msgid "Pad volume"
+msgstr "Volumen del pad"
+
+msgid "Pan center"
+msgstr "Centro del panorama"
+
+msgid "Pan envelope"
+msgstr "Envolvente del panorama"
+
+msgid "Pan humanize"
+msgstr "Humanización del panorama"
+
+msgid "Pan humanize mode"
+msgstr "Modo de humanización del panorama"
+
+msgid "Pan multiply"
+msgstr "Multiplicación del panorama"
+
+msgid "Pan tension"
+msgstr "Tensión del panorama"
+
+msgid "Panning: centered"
+msgstr "Panorama: centrado"
+
+msgid "Parallel / serial process"
+msgstr "Proceso en paralelo / en serie"
+
+msgid "Pass thru"
+msgstr "Paso directo"
+
+msgid "Passes notes on, some keys higher or lower."
+msgstr "Deja pasar las notas, algunas teclas más arriba o abajo."
+
+msgid "Paste (insert)"
+msgstr "Pegar (insertar)"
+
+msgid "Paste (replace)"
+msgstr "Pegar (reemplazar)"
+
+msgid "Paste audio from clipboard"
+msgstr "Pegar audio del portapapeles"
+
+msgid "Paste insert"
+msgstr "Pegar insertando"
+
+msgid "Paste map"
+msgstr "Pegar mapa"
+
+msgid "Paste mix"
+msgstr "Pegar mezclando"
+
+msgid "Paste mix (envelope)"
+msgstr "Pegar mezclando (envolvente)"
+
+msgid "Paste oscillator settings"
+msgstr "Pegar ajustes del oscilador"
+
+msgid "Paste preset"
+msgstr "Pegar preset"
+
+msgid "Paste replace"
+msgstr "Pegar reemplazando"
+
+msgid "Path loop"
+msgstr "Bucle de ruta"
+
+msgid "Path rate"
+msgstr "Velocidad de la ruta"
+
+msgid "Path time in beats"
+msgstr "Tiempo de ruta en tiempos"
+
+msgid "Pattern number"
+msgstr "Número de patrón"
+
+msgid "Pattern shift"
+msgstr "Desplazamiento de patrón"
+
+msgid "Peak Q"
+msgstr "Q de pico"
+
+msgid "Peak frequency"
+msgstr "Frecuencia de pico"
+
+msgid "Peak gain"
+msgstr "Ganancia de pico"
+
+msgid "Peak hold"
+msgstr "Retención de pico"
+
+msgid "Peak hold: forever"
+msgstr "Retención de pico: siempre"
+
+msgid "Peak hold: none"
+msgstr "Retención de pico: ninguna"
+
+msgid "Peak meter"
+msgstr "Medidor de picos"
+
+msgid "Peaking"
+msgstr "Pico"
+
+msgid "Pentatonic blues"
+msgstr "Pentatónica de blues"
+
+msgid "Pentatonic major"
+msgstr "Pentatónica mayor"
+
+msgid "Pentatonic minor"
+msgstr "Pentatónica menor"
+
+msgid "Pentatonic neutral"
+msgstr "Pentatónica neutra"
+
+msgid "Percent"
+msgstr "Porcentaje"
+
+msgid "Personality"
+msgstr "Personalidad"
+
+msgid "Phase randomness"
+msgstr "Aleatoriedad de fase"
+
+msgid "Phase rotation"
+msgstr "Rotación de fase"
+
+msgid "Phaser center"
+msgstr "Centro del phaser"
+
+msgid "Phaser depth"
+msgstr "Profundidad del phaser"
+
+msgid "Phaser feedback"
+msgstr "Realimentación del phaser"
+
+msgid "Phaser frequency"
+msgstr "Frecuencia del phaser"
+
+msgid "Phaser mix"
+msgstr "Mezcla del phaser"
+
+msgid "Phaser offset"
+msgstr "Desplazamiento del phaser"
+
+msgid "Phaser offset LFO amount"
+msgstr "Cantidad de LFO al desplazamiento del phaser"
+
+msgid "Phaser offset motion"
+msgstr "Movimiento del desplazamiento del phaser"
+
+msgid "Phaser rate"
+msgstr "Velocidad del phaser"
+
+msgid "Phaser scale"
+msgstr "Escala del phaser"
+
+msgid "Phaser type"
+msgstr "Tipo del phaser"
+
+msgid "Phaser width"
+msgstr "Anchura del phaser"
+
+msgid "Phaser width LFO amount"
+msgstr "Cantidad de LFO a la anchura del phaser"
+
+msgid "Picture"
+msgstr "Imagen"
+
+msgid "Pinch the trace's ends"
+msgstr "Estrechar los extremos del trazo"
+
+msgid "Pitch LFO amount"
+msgstr "Cantidad de LFO del tono"
+
+msgid "Pitch bend range"
+msgstr "Rango de inflexión de tono"
+
+msgid "Pitch envelope/LFO amount"
+msgstr "Cantidad de envolvente/LFO de tono"
+
+msgid "Pitch path"
+msgstr "Ruta de tono"
+
+msgid "Pitch reference"
+msgstr "Referencia de tono"
+
+msgid "Pitch shift"
+msgstr "Desplazamiento del tono"
+
+msgid "Pitch slide"
+msgstr "Deslizamiento del tono"
+
+msgid "Pitch wheel"
+msgstr "Rueda de tono"
+
+msgid "Pivot slope"
+msgstr "Pendiente del pivote"
+
+msgid "Plain"
+msgstr "Simple"
+
+msgid "Plate"
+msgstr "Placa"
+
+msgid "Play"
+msgstr "Reproducir"
+
+msgid "Play (when not following the song)"
+msgstr "Reproducir (sin seguir la canción)"
+
+msgid "Play / pause"
+msgstr "Reproducir / pausa"
+
+msgid "Play / pause · Space"
+msgstr "Reproducir / pausa · Espacio"
+
+msgid "Play mode"
+msgstr "Modo de reproducción"
+
+msgid "Play on past the slice"
+msgstr "Seguir tras el corte"
+
+msgid "Play to end"
+msgstr "Reproducir hasta el final"
+
+msgid "Played by the generators set to File"
+msgstr "Lo usan los generadores en File"
+
+msgid "Played by the parts with FILE on"
+msgstr "Lo usan las partes con FILE activado"
+
+msgid "Plays from the loop on this computer"
+msgstr "Reproduce el bucle de este equipo"
+
+msgid "Plays the loop kept in the project"
+msgstr "Reproduce el bucle guardado en el proyecto"
+
+msgid "Pluck"
+msgstr "Punteo"
+
+msgid "Pluck decay"
+msgstr "Decaimiento del punteo"
+
+msgid "Pluck only on release"
+msgstr "Puntear solo al soltar"
+
+msgid "Pluck uses the harmonic mask"
+msgstr "El punteo usa la máscara armónica"
+
+msgid "Plucked mode"
+msgstr "Modo punteado"
+
+msgid "Points selection"
+msgstr "Selección de puntos"
+
+msgid "Popup"
+msgstr "Emergente"
+
+msgid "Portamento and legato time"
+msgstr "Tiempo de portamento y legato"
+
+msgid "Portamento limit"
+msgstr "Límite del portamento"
+
+msgid "Portamento mode"
+msgstr "Modo del portamento"
+
+msgid "Post filter"
+msgstr "Tras el filtro"
+
+msgid "Pre amp power"
+msgstr "Potencia del preamplificador"
+
+msgid "Pre band"
+msgstr "Banda previa"
+
+msgid "Pre gain"
+msgstr "Ganancia (pre)"
+
+msgid "Pre-delay"
+msgstr "Prerretardo"
+
+msgid "Pre-delay steps"
+msgstr "Pasos del prerretardo"
+
+msgid "Pre-delay sync"
+msgstr "Sincronización del prerretardo"
+
+msgid "Precision"
+msgstr "Precisión"
+
+msgid "Predelay feedback"
+msgstr "Realimentación del prerretardo"
+
+msgid "Predelay time"
+msgstr "Tiempo del prerretardo"
+
+msgid "Press"
+msgstr "Pulsar"
+
+msgid "Prev"
+msgstr "Ant."
+
+msgid "Preview only the selected stem"
+msgstr "Escuchar solo la pista seleccionada"
+
+msgid "Previous layer"
+msgstr "Capa anterior"
+
+msgid "Previous preset"
+msgstr "Preset anterior"
+
+msgid "Processing quality"
+msgstr "Calidad de procesamiento"
+
+msgid "Program"
+msgstr "Programa"
+
+msgid "Project tempo"
+msgstr "Tempo del proyecto"
+
+msgid "Pulse wave"
+msgstr "Onda del pulso"
+
+msgid "Pulse width"
+msgstr "Anchura del pulso"
+
+msgid "Pulse width source"
+msgstr "Origen del ancho de pulso"
+
+msgid "Puncher amount"
+msgstr "Cantidad del puncher"
+
+msgid "Puncher impact"
+msgstr "Impacto del puncher"
+
+msgid "Puncher preserve"
+msgstr "Conservación del puncher"
+
+msgid "Punches"
+msgstr "Impactos"
+
+msgid "Punches: none"
+msgstr "Impactos: ninguno"
+
+msgid "Put a marker at every beat of the detected tempo"
+msgstr "Poner un marcador en cada tiempo del tempo detectado"
+
+msgid "Put a marker at every hit"
+msgstr "Poner un marcador en cada golpe"
+
+msgid "Put these notes in the selected channel's piano roll"
+msgstr "Poner estas notas en el piano roll del canal seleccionado"
+
+msgid "Quarter cosine"
+msgstr "Cuarto de coseno"
+
+msgid "Quarter sine"
+msgstr "Cuarto de seno"
+
+msgid "Quick"
+msgstr "Rápido"
+
+msgid "Quick fade in"
+msgstr "Fundido de entrada rápido"
+
+msgid "Quick fade out"
+msgstr "Fundido de salida rápido"
+
+msgid "Rainbow"
+msgstr "Arcoíris"
+
+msgid "Random 1"
+msgstr "Aleatorio 1"
+
+msgid "Random 2"
+msgstr "Aleatorio 2"
+
+msgid "Random 3"
+msgstr "Aleatorio 3"
+
+msgid "Random gate"
+msgstr "Puerta aleatoria"
+
+msgid "Random grain order"
+msgstr "Orden aleatorio de granos"
+
+msgid "Random order"
+msgstr "Orden aleatorio"
+
+msgid "Random start"
+msgstr "Inicio aleatorio"
+
+msgid "Random velocity"
+msgstr "Velocidad aleatoria"
+
+msgid "Random, chord, tie, rest, normal or off; right-click brings it back"
+msgstr "Aleatorio, acorde, ligadura, silencio, normal o desactivado; clic derecho lo restablece"
+
+msgid "Randomize phases"
+msgstr "Aleatorizar fases"
+
+msgid "Randomize waveform settings"
+msgstr "Aleatorizar ajustes de forma de onda"
+
+msgid "Rate A"
+msgstr "Velocidad A"
+
+msgid "Rate B"
+msgstr "Velocidad B"
+
+msgid "Rate C"
+msgstr "Velocidad C"
+
+msgid "Rate D"
+msgstr "Velocidad D"
+
+msgid "Rate crush"
+msgstr "Reducción de frecuencia de muestreo"
+
+msgid "Reactivity"
+msgstr "Reactividad"
+
+msgid "Record the impulse that comes into this effect: from its first sound until it has died away"
+msgstr "Grabar el impulso que entra en este efecto: desde su primer sonido hasta que se apaga"
+
+msgid "Recorded"
+msgstr "Grabado"
+
+msgid "Red"
+msgstr "Rojo"
+
+msgid "Red to yellow"
+msgstr "Rojo a amarillo"
+
+msgid "Reference"
+msgstr "Referencia"
+
+msgid "Reflect / bevel"
+msgstr "Reflejo / bisel"
+
+msgid "Reflection bottom"
+msgstr "Reflejo inferior"
+
+msgid "Reflection top"
+msgstr "Reflejo superior"
+
+msgid "Regions are frozen (Regions > Freeze all)"
+msgstr "Las regiones están congeladas (Regiones > Congelar todo)"
+
+msgid "Release 2 time"
+msgstr "Tiempo de liberación 2"
+
+msgid "Release center"
+msgstr "Centro de la liberación"
+
+msgid "Release curve"
+msgstr "Curva de la liberación"
+
+msgid "Release humanize"
+msgstr "Humanización de la liberación"
+
+msgid "Release humanize mode"
+msgstr "Modo de humanización de la liberación"
+
+msgid "Release multiply"
+msgstr "Multiplicación de la liberación"
+
+msgid "Release offset"
+msgstr "Desplazamiento de la liberación"
+
+msgid "Release tension"
+msgstr "Tensión de la liberación"
+
+msgid "Release time scale"
+msgstr "Escala de tiempo de la liberación"
+
+msgid "Release velocity to release"
+msgstr "Velocidad de liberación a liberación"
+
+msgid "Release {} time"
+msgstr "Tiempo de liberación {}"
+
+msgid "Reload"
+msgstr "Recargar"
+
+msgid "Remove Gibbs phenomenon"
+msgstr "Eliminar el fenómeno de Gibbs"
+
+msgid "Remove loop"
+msgstr "Quitar bucle"
+
+msgid "Remove sample"
+msgstr "Quitar muestra"
+
+msgid "Remove selected layer"
+msgstr "Quitar la capa seleccionada"
+
+msgid "Remove source B"
+msgstr "Quitar origen B"
+
+msgid "Rename region"
+msgstr "Renombrar región"
+
+msgid "Rename the selected slice"
+msgstr "Renombrar el corte seleccionado"
+
+msgid "Render resampling"
+msgstr "Remuestreo al renderizar"
+
+msgid "Repeat 1"
+msgstr "Repetir 1"
+
+msgid "Repeat 2"
+msgstr "Repetir 2"
+
+msgid "Replace the selection with this stem as one Undo step"
+msgstr "Reemplazar la selección con esta pista como un solo paso de deshacer"
+
+msgid "Reset envelope point"
+msgstr "Restablecer punto de envolvente"
+
+msgid "Reset phases"
+msgstr "Restablecer fases"
+
+msgid "Reset the curve shown"
+msgstr "Restablecer la curva mostrada"
+
+msgid "Reset waveform settings"
+msgstr "Restablecer ajustes de forma de onda"
+
+msgid "Resonance / bandwidth"
+msgstr "Resonancia / ancho de banda"
+
+msgid "Resonance / bw / feedback"
+msgstr "Resonancia / ancho / realimentación"
+
+msgid "Resonance 1"
+msgstr "Resonancia 1"
+
+msgid "Resonance 1 feedback"
+msgstr "Realimentación de la resonancia 1"
+
+msgid "Resonance 2"
+msgstr "Resonancia 2"
+
+msgid "Resonance 2 feedback"
+msgstr "Realimentación de la resonancia 2"
+
+msgid "Resonance 3"
+msgstr "Resonancia 3"
+
+msgid "Resonance 3 feedback"
+msgstr "Realimentación de la resonancia 3"
+
+msgid "Resonance 4"
+msgstr "Resonancia 4"
+
+msgid "Resonance 4 feedback"
+msgstr "Realimentación de la resonancia 4"
+
+msgid "Resonance 5"
+msgstr "Resonancia 5"
+
+msgid "Resonance 5 feedback"
+msgstr "Realimentación de la resonancia 5"
+
+msgid "Resonance 6"
+msgstr "Resonancia 6"
+
+msgid "Resonance 6 feedback"
+msgstr "Realimentación de la resonancia 6"
+
+msgid "Resonance 7"
+msgstr "Resonancia 7"
+
+msgid "Resonance 7 feedback"
+msgstr "Realimentación de la resonancia 7"
+
+msgid "Resonance 8"
+msgstr "Resonancia 8"
+
+msgid "Resonance 8 feedback"
+msgstr "Realimentación de la resonancia 8"
+
+msgid "Resonance offset"
+msgstr "Desplazamiento de la resonancia"
+
+msgid "Resonance scale"
+msgstr "Escala de la resonancia"
+
+msgid "Resonance self-oscillation"
+msgstr "Autooscilación de la resonancia"
+
+msgid "Resonance type"
+msgstr "Tipo de la resonancia"
+
+msgid "Resonance {} feedback"
+msgstr "Realimentación de la resonancia {}"
+
+msgid "Response"
+msgstr "Respuesta"
+
+msgid "Restart on"
+msgstr "Reiniciar con"
+
+msgid "Resynthesize single-cycle audio…"
+msgstr "Resintetizar audio de un ciclo…"
+
+msgid "Resynthesize stereo cycle (left onset → right held)…"
+msgstr "Resintetizar ciclo estéreo (izquierda: ataque → derecha: sostenido)…"
+
+msgid "Reverb amount"
+msgstr "Cantidad de la reverb"
+
+msgid "Reverb color"
+msgstr "Color de la reverb"
+
+msgid "Reverb damping"
+msgstr "Amortiguación de la reverb"
+
+msgid "Reverb decay"
+msgstr "Decaimiento de la reverb"
+
+msgid "Reverb diffusion"
+msgstr "Difusión de la reverb"
+
+msgid "Reverb dry"
+msgstr "Señal directa de la reverb"
+
+msgid "Reverb high cut"
+msgstr "Corte de agudos de la reverb"
+
+msgid "Reverb high damping"
+msgstr "Amortiguación de agudos de la reverb"
+
+msgid "Reverb level"
+msgstr "Nivel de la reverb"
+
+msgid "Reverb low cut"
+msgstr "Corte de graves de la reverb"
+
+msgid "Reverb low pass"
+msgstr "Paso bajo de la reverb"
+
+msgid "Reverb mix"
+msgstr "Mezcla de la reverb"
+
+msgid "Reverb predelay"
+msgstr "Prerretardo de la reverb"
+
+msgid "Reverb room"
+msgstr "Sala de la reverb"
+
+msgid "Reverb room size"
+msgstr "Tamaño de sala de la reverb"
+
+msgid "Reverb send"
+msgstr "Envío de la reverb"
+
+msgid "Reverb size"
+msgstr "Tamaño de la reverb"
+
+msgid "Reverb type"
+msgstr "Tipo de la reverb"
+
+msgid "Reverb volume"
+msgstr "Volumen de la reverb"
+
+msgid "Reverb wet"
+msgstr "Señal procesada de la reverb"
+
+msgid "Reverb wet level"
+msgstr "Nivel procesado de la reverb"
+
+msgid "Reverb width"
+msgstr "Anchura de la reverb"
+
+msgid "Reverse / swap channels"
+msgstr "Invertir / intercambiar canales"
+
+msgid "Right channel volume"
+msgstr "Volumen del canal derecho"
+
+msgid "Right into left"
+msgstr "Derecho en izquierdo"
+
+msgid "Right side's share of the time"
+msgstr "Parte del tiempo del lado derecho"
+
+msgid "Right tap"
+msgstr "Toma derecha"
+
+msgid "Ring modulation frequency"
+msgstr "Frecuencia de la modulación en anillo"
+
+msgid "Ring modulation mix"
+msgstr "Mezcla de la modulación en anillo"
+
+msgid "Ring modulation rate"
+msgstr "Velocidad de la modulación en anillo"
+
+msgid "Rnd glide"
+msgstr "Deslizamiento aleat."
+
+msgid "Robot"
+msgstr "Robot"
+
+msgid "Rolling"
+msgstr "Desplazándose"
+
+msgid "Room"
+msgstr "Sala"
+
+msgid "Root-key transposition for multi-sample instruments"
+msgstr "Transposición de tecla raíz para instrumentos multimuestra"
+
+msgid "Rounded saw"
+msgstr "Sierra redondeada"
+
+msgid "Run this script"
+msgstr "Ejecutar este script"
+
+msgid "Safe mode (long runs left alone, tops kept near the clip level)"
+msgstr "Modo seguro (no toca tramos largos, picos cerca del nivel de recorte)"
+
+msgid "Same"
+msgstr "Igual"
+
+msgid "Sample attack"
+msgstr "Ataque de la muestra"
+
+msgid "Sample decay"
+msgstr "Decaimiento de la muestra"
+
+msgid "Sample delay (100 ms)"
+msgstr "Retardo de la muestra (100 ms)"
+
+msgid "Sample delay ({} ms)"
+msgstr "Retardo de la muestra ({} ms)"
+
+msgid "Sample end"
+msgstr "Final de la muestra"
+
+msgid "Sample end offset"
+msgstr "Desplazamiento del final de la muestra"
+
+msgid "Sample for the custom shape"
+msgstr "Muestra para la forma personalizada"
+
+msgid "Sample for the pad"
+msgstr "Muestra para el pad"
+
+msgid "Sample history"
+msgstr "Historial de muestras"
+
+msgid "Sample layers"
+msgstr "Capas de muestra"
+
+msgid "Sample low pass"
+msgstr "Paso bajo de la muestra"
+
+msgid "Sample mix"
+msgstr "Mezcla de la muestra"
+
+msgid "Sample pitch"
+msgstr "Tono de la muestra"
+
+msgid "Sample settings"
+msgstr "Ajustes de muestra"
+
+msgid "Sample start"
+msgstr "Inicio de la muestra"
+
+msgid "Sample sustain"
+msgstr "Sostenido de la muestra"
+
+msgid "Sampling ratio"
+msgstr "Relación de muestreo"
+
+msgid "Saturate"
+msgstr "Saturar"
+
+msgid "Saturation amount"
+msgstr "Cantidad de la saturación"
+
+msgid "Saturation place"
+msgstr "Lugar de la saturación"
+
+msgid "Save all four WAVs and place them together in the Playlist"
+msgstr "Guardar los cuatro WAV y colocarlos juntos en el organizador"
+
+msgid "Save all four stems as aligned floating-point WAV files"
+msgstr "Guardar las cuatro pistas como WAV alineados de coma flotante"
+
+msgid "Save loop with markers"
+msgstr "Guardar bucle con marcadores"
+
+msgid "Save loop with markers…"
+msgstr "Guardar bucle con marcadores…"
+
+msgid "Save sample as"
+msgstr "Guardar muestra como"
+
+msgid "Save sample as..."
+msgstr "Guardar muestra como..."
+
+msgid "Save slice as WAV"
+msgstr "Guardar corte como WAV"
+
+msgid "Save slice as WAV…"
+msgstr "Guardar corte como WAV…"
+
+msgid "Save state file..."
+msgstr "Guardar archivo de estado..."
+
+msgid "Saved loop with markers"
+msgstr "Bucle con marcadores guardado"
+
+msgid "Saw wave"
+msgstr "Onda de sierra"
+
+msgid "Scale step follows the scale"
+msgstr "El paso de escala sigue la escala"
+
+msgid "Scene"
+msgstr "Escena"
+
+msgid "Scroll comments"
+msgstr "Desplazar comentarios"
+
+msgid "Scroll harmonics"
+msgstr "Desplazar armónicos"
+
+msgid "Scroll left"
+msgstr "Desplazar a la izquierda"
+
+msgid "Scroll right"
+msgstr "Desplazar a la derecha"
+
+msgid "Scroll to follow playback"
+msgstr "Desplazar siguiendo la reproducción"
+
+msgid "Scrolling speed"
+msgstr "Velocidad de desplazamiento"
+
+msgid "Scrub (drag)"
+msgstr "Arrastrar para escuchar"
+
+msgid "Select after current selection"
+msgstr "Seleccionar tras la selección actual"
+
+msgid "Select audio to separate"
+msgstr "Selecciona audio para separar"
+
+msgid "Select before current selection"
+msgstr "Seleccionar antes de la selección actual"
+
+msgid "Select effects"
+msgstr "Seleccionar efectos"
+
+msgid "Select next region"
+msgstr "Seleccionar región siguiente"
+
+msgid "Select previous region"
+msgstr "Seleccionar región anterior"
+
+msgid "Select range & offset"
+msgstr "Seleccionar rango y desplazamiento"
+
+msgid "Select zoomed part"
+msgstr "Seleccionar la parte ampliada"
+
+msgid "Self-convolve"
+msgstr "Autoconvolucionar"
+
+msgid "Self-oscillation follows motion"
+msgstr "La autooscilación sigue el movimiento"
+
+msgid "Send a click through the effects after this one, for another Lemon Convolver to record"
+msgstr "Enviar un clic por los efectos siguientes para que otro Lemon Convolver lo grabe"
+
+msgid "Send slice to Sampler"
+msgstr "Enviar corte al Sampler"
+
+msgid "Send the slices to the piano roll, as they are or changed"
+msgstr "Enviar los cortes al piano roll, tal cual o modificados"
+
+msgid "Send to"
+msgstr "Enviar a"
+
+msgid "Send to arranger as audio clip"
+msgstr "Enviar al organizador como clip de audio"
+
+msgid "Send to arranger as audio clip / to selected channel"
+msgstr "Enviar al organizador como clip de audio / al canal seleccionado"
+
+msgid "Send to effect track number"
+msgstr "Enviar a la pista de efectos número"
+
+msgid "Send to new Lemon Slicer channel"
+msgstr "Enviar a un nuevo canal Lemon Slicer"
+
+msgid "Sending a slice requires Lemon Studio"
+msgstr "Enviar un corte requiere Lemon Studio"
+
+msgid "Sending needs Lemon Studio"
+msgstr "Enviar requiere Lemon Studio"
+
+msgid "Sent the four stems to the Playlist"
+msgstr "Las cuatro pistas se enviaron al organizador"
+
+msgid "Sent to a new Lemon Slicer channel"
+msgstr "Enviado a un nuevo canal Lemon Slicer"
+
+msgid "Sent to the arranger"
+msgstr "Enviado al organizador"
+
+msgid "Sent to the selected channel"
+msgstr "Enviado al canal seleccionado"
+
+msgid "Separate sources…"
+msgstr "Separar fuentes…"
+
+msgid "Separation cancelled"
+msgstr "Separación cancelada"
+
+msgid "Sequence transpose"
+msgstr "Transposición de la secuencia"
+
+msgid "Sequencer"
+msgstr "Secuenciador"
+
+msgid "Sequencer steps"
+msgstr "Pasos del secuenciador"
+
+msgid "Sequencer tempo"
+msgstr "Tempo del secuenciador"
+
+msgid "Sequencing"
+msgstr "Secuenciación"
+
+msgid "Set"
+msgstr "Definir"
+
+msgid "Set first downbeat"
+msgstr "Definir primer tiempo fuerte"
+
+msgid "Set loop"
+msgstr "Definir bucle"
+
+msgid "Set loop / remove loop"
+msgstr "Definir bucle / quitar bucle"
+
+msgid "Setting"
+msgstr "Ajuste"
+
+msgid "Several keys"
+msgstr "Varias teclas"
+
+msgid "Sextuplets"
+msgstr "Seisillos"
+
+msgid "Shape of 1 > 2"
+msgstr "Forma de 1 > 2"
+
+msgid "Shape of 2 > 1"
+msgstr "Forma de 2 > 1"
+
+msgid "Shape: pulse"
+msgstr "Forma: pulso"
+
+msgid "Shape: sine"
+msgstr "Forma: seno"
+
+msgid "Shape: triangle"
+msgstr "Forma: triángulo"
+
+msgid "Shared / retriggered LFO"
+msgstr "LFO compartido / redisparado"
+
+msgid "Shared / retriggered envelope"
+msgstr "Envolvente compartida / redisparada"
+
+msgid "Sharp"
+msgstr "Nítido"
+
+msgid "Sharp auto-slicing"
+msgstr "Corte automático nítido"
+
+msgid "Shift"
+msgstr "Desplazamiento"
+
+msgid "Shift down"
+msgstr "Desplazar abajo"
+
+msgid "Shift left"
+msgstr "Desplazar a la izquierda"
+
+msgid "Shift right"
+msgstr "Desplazar a la derecha"
+
+msgid "Shift up"
+msgstr "Desplazar arriba"
+
+msgid "Shifts the frequency balance"
+msgstr "Desplaza el equilibrio de frecuencias"
+
+msgid "Short 1"
+msgstr "Corto 1"
+
+msgid "Shortest decay, for accents"
+msgstr "Decaimiento más corto, para acentos"
+
+msgid "Show / hide left controls panel (not done yet)"
+msgstr "Mostrar / ocultar panel de controles izquierdo (aún no disponible)"
+
+msgid "Show all gain envelopes"
+msgstr "Mostrar todas las envolventes de ganancia"
+
+msgid "Show analysis & gain envelopes"
+msgstr "Mostrar análisis y envolventes de ganancia"
+
+msgid "Show band gain envelope"
+msgstr "Mostrar envolvente de ganancia de la banda"
+
+msgid "Show band level"
+msgstr "Mostrar nivel de la banda"
+
+msgid "Show block diagram"
+msgstr "Mostrar diagrama de bloques"
+
+msgid "Show info"
+msgstr "Mostrar información"
+
+msgid "Show input peaks"
+msgstr "Mostrar picos de entrada"
+
+msgid "Show level markers"
+msgstr "Mostrar marcas de nivel"
+
+msgid "Show output peaks"
+msgstr "Mostrar picos de salida"
+
+msgid "Show peaks"
+msgstr "Mostrar picos"
+
+msgid "Show the display"
+msgstr "Mostrar la pantalla"
+
+msgid "Show the envelope between the sides: right at the top, left at the bottom"
+msgstr "Mostrar la envolvente entre los lados: derecha arriba, izquierda abajo"
+
+msgid "Show the envelope of the stereo separation: one channel at the bottom, only what differs at the top"
+msgstr "Mostrar la envolvente de separación estéreo: un canal abajo, solo la diferencia arriba"
+
+msgid "Show the volume's envelope: the middle changes nothing, the top is twice as loud"
+msgstr "Mostrar la envolvente de volumen: el centro no cambia nada, arriba es el doble de fuerte"
+
+msgid "Side"
+msgstr "Lateral"
+
+msgid "Sidechain input number"
+msgstr "Número de entrada de cadena lateral"
+
+msgid "Silence"
+msgstr "Silencio"
+
+msgid "Silence trimming threshold"
+msgstr "Umbral de recorte de silencio"
+
+msgid "Sines"
+msgstr "Senos"
+
+msgid "Sing"
+msgstr "Cantar"
+
+msgid "Single curve"
+msgstr "Curva simple"
+
+msgid "Single curve 2"
+msgstr "Curva simple 2"
+
+msgid "Single curve 3"
+msgstr "Curva simple 3"
+
+msgid "Single curve {}"
+msgstr "Curva simple {}"
+
+msgid "Skew"
+msgstr "Sesgo"
+
+msgid "Slave base"
+msgstr "Base del esclavo"
+
+msgid "Slave peak"
+msgstr "Pico del esclavo"
+
+msgid "Slave phase"
+msgstr "Fase del esclavo"
+
+msgid "Slave playback to host"
+msgstr "Reproducción esclava del anfitrión"
+
+msgid "Slave slide"
+msgstr "Deslizamiento del esclavo"
+
+msgid "Slice"
+msgstr "Corte"
+
+msgid "Slice key"
+msgstr "Tecla del corte"
+
+msgid "Slice names must fit within 255 bytes on one line"
+msgstr "Los nombres de corte deben caber en 255 bytes en una línea"
+
+msgid "Slice names must fit within {} bytes on one line"
+msgstr "Los nombres de corte deben caber en {} bytes en una línea"
+
+msgid "Slice on all keys"
+msgstr "Corte en todas las teclas"
+
+msgid "Slicer slices"
+msgstr "Cortes del Slicer"
+
+msgid "Slices"
+msgstr "Cortes"
+
+msgid "Slicing"
+msgstr "Cortado"
+
+msgid "Slide succeeding markers and regions"
+msgstr "Deslizar marcadores y regiones siguientes"
+
+msgid "Slide succeeding points / regions"
+msgstr "Deslizar puntos / regiones siguientes"
+
+msgid "Slides"
+msgstr "Deslizamientos"
+
+msgid "Slope"
+msgstr "Pendiente"
+
+msgid "Slowest"
+msgstr "El más lento"
+
+msgid "Small"
+msgstr "Pequeño"
+
+msgid "Small grid-slicing"
+msgstr "Corte pequeño por rejilla"
+
+msgid "Small studio"
+msgstr "Estudio pequeño"
+
+msgid "Smart bend"
+msgstr "Inflexión inteligente"
+
+msgid "Smooth X / Y modulation"
+msgstr "Suavizar modulación X / Y"
+
+msgid "Smooth X/Y"
+msgstr "Suavizar X/Y"
+
+msgid "Smooth stairs"
+msgstr "Escalera suave"
+
+msgid "Smooth the curve"
+msgstr "Suavizar la curva"
+
+msgid "Smooth the curve between its points"
+msgstr "Suavizar la curva entre sus puntos"
+
+msgid "Smooth up (hard)"
+msgstr "Suavizar (fuerte)"
+
+msgid "Smooth up (soft)"
+msgstr "Suavizar (leve)"
+
+msgid "Smooth up modulation"
+msgstr "Suavizar modulación"
+
+msgid "Smoothness"
+msgstr "Suavidad"
+
+msgid "Snap to grid"
+msgstr "Ajustar a la rejilla"
+
+msgid "Snap to regions"
+msgstr "Ajustar a las regiones"
+
+msgid "Snap to samples"
+msgstr "Ajustar a las muestras"
+
+msgid "Snap to zero-crossing"
+msgstr "Ajustar a cruces por cero"
+
+msgid "Soft saturation ceiling"
+msgstr "Techo de saturación suave"
+
+msgid "Soften attack of lower-velocity voices"
+msgstr "Suavizar ataque de voces de baja velocidad"
+
+msgid "Solid"
+msgstr "Sólido"
+
+msgid "Solid: the floating display takes the mouse (off: clicks go through it)"
+msgstr "Sólido: la pantalla flotante recibe el ratón (desactivado: los clics la atraviesan)"
+
+msgid "Solo mode"
+msgstr "Modo solo"
+
+msgid "Song time the video starts at"
+msgstr "Tiempo de la canción en que empieza el vídeo"
+
+msgid "Sound"
+msgstr "Sonido"
+
+msgid "Sound level"
+msgstr "Nivel de sonido"
+
+msgid "Source A has assigned keys below MIDI 60. Move them before loading source B."
+msgstr "El origen A tiene teclas asignadas por debajo de MIDI 60. Muévelas antes de cargar el origen B."
+
+msgid "Source A has assigned keys below MIDI {}. Move them before loading source B."
+msgstr "El origen A tiene teclas asignadas por debajo de MIDI {}. Muévelas antes de cargar el origen B."
+
+msgid "Source B supports up to 60 slices"
+msgstr "El origen B admite hasta 60 cortes"
+
+msgid "Source B supports up to {} slices"
+msgstr "El origen B admite hasta {} cortes"
+
+msgid "Source analysis stopped"
+msgstr "Análisis de fuentes detenido"
+
+msgid "Source: General (music, drums) or Vocal (a voice, spoken or sung)"
+msgstr "Origen: General (música, batería) o Vocal (una voz, hablada o cantada)"
+
+msgid "Spare 1"
+msgstr "Reserva 1"
+
+msgid "Spare 2"
+msgstr "Reserva 2"
+
+msgid "Spare 3"
+msgstr "Reserva 3"
+
+msgid "Spectral"
+msgstr "Espectral"
+
+msgid "Spectrum"
+msgstr "Espectro"
+
+msgid "Spectrum gradient"
+msgstr "Degradado del espectro"
+
+msgid "Spectrum gradient color 1"
+msgstr "Color 1 del degradado del espectro"
+
+msgid "Spectrum gradient color 2"
+msgstr "Color 2 del degradado del espectro"
+
+msgid "Spectrum gradient color 3"
+msgstr "Color 3 del degradado del espectro"
+
+msgid "Spectrum gradient color 4"
+msgstr "Color 4 del degradado del espectro"
+
+msgid "Spectrum gradient color 5"
+msgstr "Color 5 del degradado del espectro"
+
+msgid "Spectrum gradient color {}"
+msgstr "Color {} del degradado del espectro"
+
+msgid "Spectrum precision"
+msgstr "Precisión del espectro"
+
+msgid "Spectrum view"
+msgstr "Vista de espectro"
+
+msgid "Speech"
+msgstr "Voz"
+
+msgid "Split slice here"
+msgstr "Dividir corte aquí"
+
+msgid "Spread Even"
+msgstr "Repartir por igual"
+
+msgid "Square to saw"
+msgstr "Cuadrada a sierra"
+
+msgid "Squarize"
+msgstr "Cuadrar"
+
+msgid "Stages"
+msgstr "Etapas"
+
+msgid "Stairs"
+msgstr "Escalera"
+
+msgid "Standard"
+msgstr "Estándar"
+
+msgid "Stars"
+msgstr "Estrellas"
+
+msgid "Start again from the example"
+msgstr "Volver a empezar desde el ejemplo"
+
+msgid "Start frequency"
+msgstr "Frecuencia inicial"
+
+msgid "Start phase"
+msgstr "Fase inicial"
+
+msgid "Start reaches the whole slice"
+msgstr "El inicio abarca todo el corte"
+
+msgid "Start the manual LFOs"
+msgstr "Iniciar los LFO manuales"
+
+msgid "Starting phase"
+msgstr "Fase inicial"
+
+msgid "State"
+msgstr "Estado"
+
+msgid "Steep 4"
+msgstr "Abrupto 4"
+
+msgid "Steep 6"
+msgstr "Abrupto 6"
+
+msgid "Steep 8"
+msgstr "Abrupto 8"
+
+msgid "Steeper edges of the bands, back to the softest after the steepest"
+msgstr "Bordes de banda más abruptos; tras el más abrupto vuelve al más suave"
+
+msgid "Step length"
+msgstr "Duración del paso"
+
+msgid "Steps of the scale up or down; right-click brings it back"
+msgstr "Grados de la escala arriba o abajo; clic derecho los restablece"
+
+msgid "Steps shown"
+msgstr "Pasos mostrados"
+
+msgid "Stereo delay"
+msgstr "Retardo estéreo"
+
+msgid "Stereo offset"
+msgstr "Desplazamiento estéreo"
+
+msgid "Stereo phase randomness"
+msgstr "Aleatoriedad de fase estéreo"
+
+msgid "Stereo sep."
+msgstr "Sep. estéreo"
+
+msgid "Stereo separation in"
+msgstr "Separación estéreo de entrada"
+
+msgid "Stereo separation out"
+msgstr "Separación estéreo de salida"
+
+msgid "Stereo separation: none"
+msgstr "Separación estéreo: ninguna"
+
+msgid "Stereo tremolo depth"
+msgstr "Profundidad del trémolo estéreo"
+
+msgid "Stereoized"
+msgstr "Estereofonizado"
+
+msgid "Stop the preview before acquiring a noise profile"
+msgstr "Detén la escucha antes de capturar un perfil de ruido"
+
+msgid "Stop · Space"
+msgstr "Detener · Espacio"
+
+msgid "Stream sample from hard disk when possible"
+msgstr "Leer la muestra desde el disco cuando sea posible"
+
+msgid "Stretching method"
+msgstr "Método de estiramiento"
+
+msgid "String"
+msgstr "Cuerda"
+
+msgid "String 1 damping"
+msgstr "Amortiguación de la cuerda 1"
+
+msgid "String 1 damping sharpness"
+msgstr "Nitidez de la amortiguación de la cuerda 1"
+
+msgid "String 1 decay"
+msgstr "Decaimiento de la cuerda 1"
+
+msgid "String 1 far end's damping"
+msgstr "Amortiguación del extremo de la cuerda 1"
+
+msgid "String 1 pickup feedback"
+msgstr "Realimentación de la pastilla de la cuerda 1"
+
+msgid "String 1 reflects upside down"
+msgstr "La cuerda 1 refleja invertida"
+
+msgid "String 1 second pickup"
+msgstr "Segunda pastilla de la cuerda 1"
+
+msgid "String 1 to 2"
+msgstr "Cuerda 1 a 2"
+
+msgid "String 2 damping"
+msgstr "Amortiguación de la cuerda 2"
+
+msgid "String 2 damping sharpness"
+msgstr "Nitidez de la amortiguación de la cuerda 2"
+
+msgid "String 2 decay"
+msgstr "Decaimiento de la cuerda 2"
+
+msgid "String 2 detune"
+msgstr "Desafinación de la cuerda 2"
+
+msgid "String 2 far end's damping"
+msgstr "Amortiguación del extremo de la cuerda 2"
+
+msgid "String 2 pickup feedback"
+msgstr "Realimentación de la pastilla de la cuerda 2"
+
+msgid "String 2 ratio"
+msgstr "Relación de la cuerda 2"
+
+msgid "String 2 reflects upside down"
+msgstr "La cuerda 2 refleja invertida"
+
+msgid "String 2 second pickup"
+msgstr "Segunda pastilla de la cuerda 2"
+
+msgid "String {} damping"
+msgstr "Amortiguación de la cuerda {}"
+
+msgid "String {} damping sharpness"
+msgstr "Nitidez de la amortiguación de la cuerda {}"
+
+msgid "String {} decay"
+msgstr "Decaimiento de la cuerda {}"
+
+msgid "String {} detune"
+msgstr "Desafinación de la cuerda {}"
+
+msgid "String {} far end's damping"
+msgstr "Amortiguación del extremo de la cuerda {}"
+
+msgid "String {} pickup feedback"
+msgstr "Realimentación de la pastilla de la cuerda {}"
+
+msgid "String {} ratio"
+msgstr "Relación de la cuerda {}"
+
+msgid "String {} reflects upside down"
+msgstr "La cuerda {} refleja invertida"
+
+msgid "String {} second pickup"
+msgstr "Segunda pastilla de la cuerda {}"
+
+msgid "Studio"
+msgstr "Estudio"
+
+msgid "Style"
+msgstr "Estilo"
+
+msgid "Sub"
+msgstr "Sub"
+
+msgid "Sub 1 level"
+msgstr "Nivel del sub 1"
+
+msgid "Sub 2 level"
+msgstr "Nivel del sub 2"
+
+msgid "Sub detune"
+msgstr "Desafinación del sub"
+
+msgid "Sub harmonic 1"
+msgstr "Subarmónico 1"
+
+msgid "Sub harmonic 3"
+msgstr "Subarmónico 3"
+
+msgid "Sub harmonic 4"
+msgstr "Subarmónico 4"
+
+msgid "Sub harmonic {}"
+msgstr "Subarmónico {}"
+
+msgid "Sub in phase"
+msgstr "Sub en fase"
+
+msgid "Sub inverted"
+msgstr "Sub invertido"
+
+msgid "Sub level"
+msgstr "Nivel del sub"
+
+msgid "Sub octave"
+msgstr "Octava del sub"
+
+msgid "Sub retrigger"
+msgstr "Redisparo del sub"
+
+msgid "Sub square"
+msgstr "Sub cuadrado"
+
+msgid "Sub wave"
+msgstr "Onda del sub"
+
+msgid "Sub {} level"
+msgstr "Nivel del sub {}"
+
+msgid "Sub-bass"
+msgstr "Subgrave"
+
+msgid "Subtract"
+msgstr "Restar"
+
+msgid "Sustain / loop end"
+msgstr "Sostenido / final del bucle"
+
+msgid "Sustain level offset"
+msgstr "Desplazamiento del nivel de sostenido"
+
+msgid "Sustain mode"
+msgstr "Modo de sostenido"
+
+msgid "Sustain window"
+msgstr "Ventana de sostenido"
+
+msgid "Swap channels"
+msgstr "Intercambiar canales"
+
+msgid "Sweep"
+msgstr "Barrido"
+
+msgid "Sweep decay"
+msgstr "Decaimiento del barrido"
+
+msgid "Sweep freq"
+msgstr "Frecuencia del barrido"
+
+msgid "Sweep frequency"
+msgstr "Frecuencia del barrido"
+
+msgid "Sweep level"
+msgstr "Nivel del barrido"
+
+msgid "Sweep time"
+msgstr "Tiempo del barrido"
+
+msgid "Sync frequency"
+msgstr "Frecuencia de sincronización"
+
+msgid "Sync pattern changes"
+msgstr "Sincronizar cambios de patrón"
+
+msgid "Synthesis"
+msgstr "Síntesis"
+
+msgid "Tail envelope's slope (the filled tail's fade)"
+msgstr "Pendiente de la envolvente de cola (el fundido de la cola rellenada)"
+
+msgid "Tail: a smooth fade"
+msgstr "Cola: un fundido suave"
+
+msgid "Take back the last change to these notes"
+msgstr "Deshacer el último cambio en estas notas"
+
+msgid "Target shown"
+msgstr "Destino mostrado"
+
+msgid "Tempo length"
+msgstr "Duración según tempo"
+
+msgid "Tempo multiplier"
+msgstr "Multiplicador de tempo"
+
+msgid "Tempo trigger"
+msgstr "Disparo por tempo"
+
+msgid "Tempo-based delay time"
+msgstr "Tiempo de delay según el tempo"
+
+msgid "Tempo-based predelay"
+msgstr "Prerretardo según el tempo"
+
+msgid "Tempo-based reverb predelay"
+msgstr "Prerretardo de reverb según el tempo"
+
+msgid "Tempo-based time"
+msgstr "Tiempo según el tempo"
+
+msgid "Tempo: a number of beats per minute"
+msgstr "Tempo: un número de tiempos por minuto"
+
+msgid "Tempo: {} BPM ({} beats)"
+msgstr "Tempo: {} BPM ({} tiempos)"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "The chord of the major scale on each key"
+msgstr "El acorde de la escala mayor en cada tecla"
+
+msgid "The envelope tools work in an envelope mode (the bottom bar)"
+msgstr "Las herramientas de envolvente funcionan en un modo de envolvente (la barra inferior)"
+
+msgid "The equalizer alone, linear in phase: turn Dry down"
+msgstr "Solo el ecualizador, con fase lineal: baja Dry"
+
+msgid "The first and last points stay (drag them up or down)"
+msgstr "El primer y el último punto se quedan (arrástralos arriba o abajo)"
+
+msgid "The first and last points stay (drag them, or double-click to reset)"
+msgstr "El primer y el último punto se quedan (arrástralos o doble clic para restablecer)"
+
+msgid "The groove Quantize follows. Click for the next, right-click for the one before."
+msgstr "El groove que sigue Cuantizar. Clic para el siguiente, clic derecho para el anterior."
+
+msgid "The groove could not be kept: {}"
+msgstr "No se pudo guardar el groove: {}"
+
+msgid "The loop file is unavailable"
+msgstr "El archivo de bucle no está disponible"
+
+msgid "The loop has no audio markers"
+msgstr "El bucle no tiene marcadores de audio"
+
+msgid "The loop's tempo (0: found)"
+msgstr "El tempo del bucle (0: detectado)"
+
+msgid "The loop's tempo ({}: found)"
+msgstr "El tempo del bucle ({}: detectado)"
+
+msgid "The noise profile, and the threshold over it"
+msgstr "El perfil de ruido y el umbral sobre él"
+
+msgid "The note of the chord each step plays; right-click brings it back"
+msgstr "La nota del acorde que toca cada paso; clic derecho la restablece"
+
+msgid "The pattern of a new instance"
+msgstr "El patrón de una instancia nueva"
+
+msgid "The piano roll takes notes only in Lemon Studio"
+msgstr "El piano roll solo recibe notas en Lemon Studio"
+
+msgid "The recording could not be saved: {}"
+msgstr "No se pudo guardar la grabación: {}"
+
+msgid "The sample changed. Open Separate sources again."
+msgstr "La muestra cambió. Vuelve a abrir Separar fuentes."
+
+msgid "The sample changed. Open Tune notes again."
+msgstr "La muestra cambió. Vuelve a abrir Afinar notas."
+
+msgid "The sample changed. Open Warp markers again."
+msgstr "La muestra cambió. Vuelve a abrir Marcadores de warp."
+
+msgid "The scale that notes snap to"
+msgstr "La escala a la que se ajustan las notas"
+
+msgid "The script did not come to an end within 5 seconds, so it was stopped"
+msgstr "El script no terminó en 5 segundos, así que se detuvo"
+
+msgid "The script did not come to an end within {} seconds, so it was stopped"
+msgstr "El script no terminó en {} segundos, así que se detuvo"
+
+msgid "The script is not running"
+msgstr "El script no se está ejecutando"
+
+msgid "The script is running"
+msgstr "El script se está ejecutando"
+
+msgid "The script says nothing of itself"
+msgstr "El script no dice nada de sí mismo"
+
+msgid "The script stopped at an error while it played: compile it to see which"
+msgstr "El script se detuvo por un error al reproducir: compílalo para ver cuál"
+
+msgid "The selected range exceeds the WAV size limit"
+msgstr "El rango seleccionado supera el límite de tamaño WAV"
+
+msgid "The selected slice has no audio"
+msgstr "El corte seleccionado no tiene audio"
+
+msgid "The stems are not ready"
+msgstr "Las pistas separadas no están listas"
+
+msgid "The venue"
+msgstr "El recinto"
+
+msgid "There is no picture in this file"
+msgstr "Este archivo no tiene imagen"
+
+msgid "There is no such file"
+msgstr "No existe ese archivo"
+
+msgid "Thickness"
+msgstr "Grosor"
+
+msgid "This build of Lemon Studio has no Python"
+msgstr "Esta versión de Lemon Studio no incluye Python"
+
+msgid "This file cannot be read"
+msgstr "No se puede leer este archivo"
+
+msgid "This is not an MP4 or QuickTime video"
+msgstr "No es un vídeo MP4 ni QuickTime"
+
+msgid "This pad cannot add or replace that sample layer"
+msgstr "Este pad no puede añadir ni reemplazar esa capa de muestra"
+
+msgid "This video is broken"
+msgstr "Este vídeo está dañado"
+
+msgid "This video is broken, or streamed in pieces"
+msgstr "Este vídeo está dañado o se transmite por partes"
+
+msgid "This video is {}; only H.264 plays here"
+msgstr "Este vídeo es {}; aquí solo se reproduce H.264"
+
+msgid "Threshold over the noise profile"
+msgstr "Umbral sobre el perfil de ruido"
+
+msgid "Tie"
+msgstr "Ligadura"
+
+msgid "Timbre"
+msgstr "Timbre"
+
+msgid "Timbre EQ band 1"
+msgstr "Banda 1 del EQ de timbre"
+
+msgid "Timbre EQ band 2"
+msgstr "Banda 2 del EQ de timbre"
+
+msgid "Timbre EQ band 3"
+msgstr "Banda 3 del EQ de timbre"
+
+msgid "Timbre EQ band 4"
+msgstr "Banda 4 del EQ de timbre"
+
+msgid "Timbre EQ band 5"
+msgstr "Banda 5 del EQ de timbre"
+
+msgid "Timbre EQ band 6"
+msgstr "Banda 6 del EQ de timbre"
+
+msgid "Timbre EQ band {}"
+msgstr "Banda {} del EQ de timbre"
+
+msgid "Timbre EQ shifting"
+msgstr "Desplazamiento del EQ de timbre"
+
+msgid "Timbre decay EQ"
+msgstr "EQ del decaimiento del timbre"
+
+msgid "Timbre decay time"
+msgstr "Tiempo de decaimiento del timbre"
+
+msgid "Timbre equalization"
+msgstr "Ecualización del timbre"
+
+msgid "Timbre forced harmonics"
+msgstr "Armónicos forzados del timbre"
+
+msgid "Timbre fullness"
+msgstr "Plenitud del timbre"
+
+msgid "Timbre impulse EQ"
+msgstr "EQ del impulso del timbre"
+
+msgid "Timbre mix"
+msgstr "Mezcla del timbre"
+
+msgid "Timbre morphing"
+msgstr "Morfado del timbre"
+
+msgid "Timbre pre-decay"
+msgstr "Predecaimiento del timbre"
+
+msgid "Timbre release EQ"
+msgstr "EQ de la liberación del timbre"
+
+msgid "Timbre release time"
+msgstr "Tiempo de liberación del timbre"
+
+msgid "Timbre richness"
+msgstr "Riqueza del timbre"
+
+msgid "Timbre rotation"
+msgstr "Rotación del timbre"
+
+msgid "Timbre seed 1"
+msgstr "Semilla de timbre 1"
+
+msgid "Timbre seed 2"
+msgstr "Semilla de timbre 2"
+
+msgid "Timbre seed {}"
+msgstr "Semilla de timbre {}"
+
+msgid "Time (length)"
+msgstr "Tiempo (duración)"
+
+msgid "Time format"
+msgstr "Formato de tiempo"
+
+msgid "Time mix"
+msgstr "Mezcla de tiempo"
+
+msgid "Time shown"
+msgstr "Tiempo mostrado"
+
+msgid "Time slot"
+msgstr "Ranura de tiempo"
+
+msgid "Time smoothing"
+msgstr "Suavizado de tiempo"
+
+msgid "Time stretch"
+msgstr "Estirar tiempo"
+
+msgid "Time stretch (multiplicator)"
+msgstr "Estirar tiempo (multiplicador)"
+
+msgid "Time stretch (time)"
+msgstr "Estirar tiempo (tiempo)"
+
+msgid "Time stretch / pitch shift..."
+msgstr "Estirar tiempo / cambiar tono..."
+
+msgid "Time stretch / pitch shift... / drum(loop) stretch..."
+msgstr "Estirar tiempo / cambiar tono... / estirar (bucle de) batería..."
+
+msgid "To next filter"
+msgstr "Al siguiente filtro"
+
+msgid "To piano roll"
+msgstr "Al piano roll"
+
+msgid "Too close to the end of the note to cut it"
+msgstr "Demasiado cerca del final de la nota para cortarla"
+
+msgid "Too many markers for WAV"
+msgstr "Demasiados marcadores para WAV"
+
+msgid "Top"
+msgstr "Arriba"
+
+msgid "Track origin"
+msgstr "Pista de origen"
+
+msgid "Transient grain hold"
+msgstr "Mantener granos en transitorios"
+
+msgid "Transient source"
+msgstr "Origen de transitorios"
+
+msgid "Transpose octaves"
+msgstr "Octavas de transposición"
+
+msgid "Transpose one octave up"
+msgstr "Transponer una octava arriba"
+
+msgid "Treble"
+msgstr "Agudos"
+
+msgid "Trim"
+msgstr "Recortar"
+
+msgid "Trim all noise & slice up"
+msgstr "Recortar todo el ruido y cortar"
+
+msgid "Trim side noise"
+msgstr "Recortar ruido lateral"
+
+msgid "Trim side noise / gate noise"
+msgstr "Recortar ruido lateral / puerta de ruido"
+
+msgid "Triplets"
+msgstr "Tresillos"
+
+msgid "True Stereo"
+msgstr "Estéreo real"
+
+msgid "Truncate"
+msgstr "Truncar"
+
+msgid "Tube"
+msgstr "Válvula"
+
+msgid "Tune all regions to their nearest notes"
+msgstr "Afinar todas las regiones a sus notas más cercanas"
+
+msgid "Tune notes…"
+msgstr "Afinar notas…"
+
+msgid "Tuning"
+msgstr "Afinación"
+
+msgid "Tunnel"
+msgstr "Túnel"
+
+msgid "Twice as many bands"
+msgstr "El doble de bandas"
+
+msgid "Two sequences of 32 steps"
+msgstr "Dos secuencias de 32 pasos"
+
+msgid "Two sequences of {} steps"
+msgstr "Dos secuencias de {} pasos"
+
+msgid "Typing piano"
+msgstr "Piano de teclado"
+
+msgid "Undo / undo history"
+msgstr "Deshacer / historial"
+
+msgid "Undo mix (envelope)"
+msgstr "Mezcla de deshacer (envolvente)"
+
+msgid "Undo mix (spectral) needs an aligned history step and Undo enabled"
+msgstr "Mezcla de deshacer (espectral) necesita un paso de historial alineado y Deshacer activado"
+
+msgid "Unison detune"
+msgstr "Desafinación del unísono"
+
+msgid "Unison distribution"
+msgstr "Distribución del unísono"
+
+msgid "Unison envelope variation"
+msgstr "Variación de la envolvente del unísono"
+
+msgid "Unison for oscillators only"
+msgstr "Unísono solo para osciladores"
+
+msgid "Unison order"
+msgstr "Orden del unísono"
+
+msgid "Unison panning"
+msgstr "Panorama del unísono"
+
+msgid "Unison pitch thickness"
+msgstr "Grosor del tono del unísono"
+
+msgid "Unison retrigger"
+msgstr "Redisparo del unísono"
+
+msgid "Unison stereo"
+msgstr "Estéreo del unísono"
+
+msgid "Unison sub level"
+msgstr "Nivel sub del unísono"
+
+msgid "Unison type"
+msgstr "Tipo del unísono"
+
+msgid "Unison variation"
+msgstr "Variación del unísono"
+
+msgid "Unison voices"
+msgstr "Voces del unísono"
+
+msgid "Unison volume"
+msgstr "Volumen del unísono"
+
+msgid "Unused"
+msgstr "Sin usar"
+
+msgid "Unused 6"
+msgstr "Sin usar 6"
+
+msgid "Unused 7"
+msgstr "Sin usar 7"
+
+msgid "Unused 8"
+msgstr "Sin usar 8"
+
+msgid "Up"
+msgstr "Arriba"
+
+msgid "Up/Down"
+msgstr "Arriba/Abajo"
+
+msgid "Update A"
+msgstr "Actualizar A"
+
+msgid "Update A and B"
+msgstr "Actualizar A y B"
+
+msgid "Update B"
+msgstr "Actualizar B"
+
+msgid "Upsample to mixing frequency"
+msgstr "Sobremuestrear a la frecuencia de mezcla"
+
+msgid "Use blue"
+msgstr "Usar azul"
+
+msgid "Use envelope"
+msgstr "Usar envolvente"
+
+msgid "Use filter unit 1 as input for envelope follower"
+msgstr "Usar la unidad de filtro 1 como entrada del seguidor de envolvente"
+
+msgid "Use filter unit {} as input for envelope follower"
+msgstr "Usar la unidad de filtro {} como entrada del seguidor de envolvente"
+
+msgid "Use regions"
+msgstr "Usar regiones"
+
+msgid "Use sample built-in slicing"
+msgstr "Usar los cortes integrados de la muestra"
+
+msgid "Use sample loop points"
+msgstr "Usar los puntos de bucle de la muestra"
+
+msgid "Use the clipboard as the impulse"
+msgstr "Usar el portapapeles como impulso"
+
+msgid "Variable portamento time"
+msgstr "Tiempo de portamento variable"
+
+msgid "Variable time"
+msgstr "Tiempo variable"
+
+msgid "Vectorscope"
+msgstr "Vectorscopio"
+
+msgid "Vectorscope ruler"
+msgstr "Regla del vectorscopio"
+
+msgid "Velocity center"
+msgstr "Centro de la velocidad"
+
+msgid "Velocity curve"
+msgstr "Curva de la velocidad"
+
+msgid "Velocity humanize"
+msgstr "Humanización de la velocidad"
+
+msgid "Velocity humanize mode"
+msgstr "Modo de humanización de la velocidad"
+
+msgid "Velocity mapping"
+msgstr "Asignación de la velocidad"
+
+msgid "Velocity multiply"
+msgstr "Multiplicación de la velocidad"
+
+msgid "Velocity offset"
+msgstr "Desplazamiento de la velocidad"
+
+msgid "Velocity sensitivity"
+msgstr "Sensibilidad de la velocidad"
+
+msgid "Velocity to attack"
+msgstr "Velocidad → ataque"
+
+msgid "Velocity to cutoff"
+msgstr "Velocidad → corte"
+
+msgid "Velocity to filter"
+msgstr "Velocidad → filtro"
+
+msgid "Velocity to filter envelope"
+msgstr "Velocidad → envolvente del filtro"
+
+msgid "Velocity to hardness"
+msgstr "Velocidad → dureza"
+
+msgid "Velocity to harmonizer width"
+msgstr "Velocidad → anchura del armonizador"
+
+msgid "Velocity to level"
+msgstr "Velocidad → nivel"
+
+msgid "Velocity to muffle"
+msgstr "Velocidad → sordina"
+
+msgid "Velocity to noise"
+msgstr "Velocidad → ruido"
+
+msgid "Velocity to path rate"
+msgstr "Velocidad → velocidad de la ruta"
+
+msgid "Velocity to pluck decay"
+msgstr "Velocidad → decaimiento del punteo"
+
+msgid "Velocity to portamento"
+msgstr "Velocidad → portamento"
+
+msgid "Velocity to unison pitch"
+msgstr "Velocidad → tono del unísono"
+
+msgid "Velocity to volume"
+msgstr "Velocidad → volumen"
+
+msgid "Vibration"
+msgstr "Vibración"
+
+msgid "Vibrato amount"
+msgstr "Cantidad del vibrato"
+
+msgid "Vibrato depth"
+msgstr "Profundidad del vibrato"
+
+msgid "Vibrato speed"
+msgstr "Velocidad del vibrato"
+
+msgid "View band tokens"
+msgstr "Ver marcas de banda"
+
+msgid "View noise threshold mark"
+msgstr "Ver marca del umbral de ruido"
+
+msgid "View regions / markers / loop"
+msgstr "Ver regiones / marcadores / bucle"
+
+msgid "Violet"
+msgstr "Violeta"
+
+msgid "Violet to yellow"
+msgstr "Violeta a amarillo"
+
+msgid "Visible"
+msgstr "Visible"
+
+msgid "Visual"
+msgstr "Visual"
+
+msgid "Visualization"
+msgstr "Visualización"
+
+msgid "Vocal"
+msgstr "Vocal"
+
+msgid "Vocal denoise / isolator..."
+msgstr "Reducción de ruido / aislador de voz..."
+
+msgid "Voice 1 pan"
+msgstr "Panorama de la voz 1"
+
+msgid "Voice 2 pan"
+msgstr "Panorama de la voz 2"
+
+msgid "Voice 3 pan"
+msgstr "Panorama de la voz 3"
+
+msgid "Voice 4 pan"
+msgstr "Panorama de la voz 4"
+
+msgid "Voice mode"
+msgstr "Modo de voces"
+
+msgid "Voice {} pan"
+msgstr "Panorama de la voz {}"
+
+msgid "Volume after the effects"
+msgstr "Volumen tras los efectos"
+
+msgid "Volume attack"
+msgstr "Ataque de volumen"
+
+msgid "Volume decay"
+msgstr "Decaimiento de volumen"
+
+msgid "Volume envelope"
+msgstr "Envolvente de volumen"
+
+msgid "Volume from"
+msgstr "Volumen desde"
+
+msgid "Volume hold"
+msgstr "Retención de volumen"
+
+msgid "Volume into the effects"
+msgstr "Volumen hacia los efectos"
+
+msgid "Volume mix"
+msgstr "Mezcla de volumen"
+
+msgid "Volume release"
+msgstr "Liberación de volumen"
+
+msgid "Volume slot"
+msgstr "Ranura de volumen"
+
+msgid "Volume smoothing"
+msgstr "Suavizado de volumen"
+
+msgid "Volume sustain"
+msgstr "Sostenido de volumen"
+
+msgid "Vowels"
+msgstr "Vocales"
+
+msgid "WAV files"
+msgstr "Archivos WAV"
+
+msgid "WAVs saved. The host did not accept the Playlist transfer."
+msgstr "WAV guardados. El anfitrión no aceptó la transferencia al organizador."
+
+msgid "Warmer"
+msgstr "Más cálido"
+
+msgid "Warp amount"
+msgstr "Cantidad de la deformación"
+
+msgid "Warp asymmetry"
+msgstr "Asimetría de la deformación"
+
+msgid "Warp drive"
+msgstr "Saturación de la deformación"
+
+msgid "Warp markers…"
+msgstr "Marcadores de warp…"
+
+msgid "Warp mode"
+msgstr "Modo de la deformación"
+
+msgid "Warp split"
+msgstr "División de la deformación"
+
+msgid "Warp threshold"
+msgstr "Umbral de la deformación"
+
+msgid "Wave"
+msgstr "Onda"
+
+msgid "Wave brightness"
+msgstr "Brillo de la onda"
+
+msgid "Wave spacing"
+msgstr "Espaciado de la onda"
+
+msgid "Wave spacing LFO depth"
+msgstr "Profundidad del LFO del espaciado"
+
+msgid "Wave spacing LFO speed"
+msgstr "Velocidad del LFO del espaciado"
+
+msgid "Waveform"
+msgstr "Forma de onda"
+
+msgid "Waveshaper mix"
+msgstr "Mezcla del waveshaper"
+
+msgid "Waveshaper pre amp"
+msgstr "Preamplificador del waveshaper"
+
+msgid "Wet (the reverb)"
+msgstr "Wet (la reverb)"
+
+msgid "Wet gain"
+msgstr "Ganancia de la señal procesada"
+
+msgid "Wet only"
+msgstr "Solo señal procesada"
+
+msgid "Wet separation"
+msgstr "Separación de la señal procesada"
+
+msgid "What compiling printed, and errors"
+msgstr "Lo que mostró la compilación, y los errores"
+
+msgid "What the script says of itself"
+msgstr "Lo que el script dice de sí mismo"
+
+msgid "When / what to record"
+msgstr "Cuándo / qué grabar"
+
+msgid "Whispered"
+msgstr "Susurrado"
+
+msgid "White"
+msgstr "Blanco"
+
+msgid "Widen"
+msgstr "Ensanchar"
+
+msgid "Widen stereo"
+msgstr "Ensanchar estéreo"
+
+msgid "Window"
+msgstr "Ventana"
+
+msgid "Windowing"
+msgstr "Ventana de análisis"
+
+msgid "Woman"
+msgstr "Mujer"
+
+msgid "X / Y modulation"
+msgstr "Modulación X / Y"
+
+msgid "X modulation"
+msgstr "Modulación X"
+
+msgid "Y modulation"
+msgstr "Modulación Y"
+
+msgid "Yellow"
+msgstr "Amarillo"
+
+msgid "Zero-cross check all regions"
+msgstr "Comprobar cruces por cero de todas las regiones"
+
+msgid "Zero-cross check slices"
+msgstr "Comprobar cruces por cero de los cortes"
+
+msgid "Zone 1 absolute velocity"
+msgstr "Velocidad absoluta de la zona 1"
+
+msgid "Zone 1 random"
+msgstr "Aleatorio de la zona 1"
+
+msgid "Zone 1 transpose"
+msgstr "Transposición de la zona 1"
+
+msgid "Zone 10 absolute velocity"
+msgstr "Velocidad absoluta de la zona 10"
+
+msgid "Zone 10 random"
+msgstr "Aleatorio de la zona 10"
+
+msgid "Zone 10 transpose"
+msgstr "Transposición de la zona 10"
+
+msgid "Zone 11 absolute velocity"
+msgstr "Velocidad absoluta de la zona 11"
+
+msgid "Zone 11 random"
+msgstr "Aleatorio de la zona 11"
+
+msgid "Zone 11 transpose"
+msgstr "Transposición de la zona 11"
+
+msgid "Zone 12 absolute velocity"
+msgstr "Velocidad absoluta de la zona 12"
+
+msgid "Zone 12 random"
+msgstr "Aleatorio de la zona 12"
+
+msgid "Zone 12 transpose"
+msgstr "Transposición de la zona 12"
+
+msgid "Zone 13 absolute velocity"
+msgstr "Velocidad absoluta de la zona 13"
+
+msgid "Zone 13 random"
+msgstr "Aleatorio de la zona 13"
+
+msgid "Zone 13 transpose"
+msgstr "Transposición de la zona 13"
+
+msgid "Zone 14 absolute velocity"
+msgstr "Velocidad absoluta de la zona 14"
+
+msgid "Zone 14 random"
+msgstr "Aleatorio de la zona 14"
+
+msgid "Zone 14 transpose"
+msgstr "Transposición de la zona 14"
+
+msgid "Zone 15 absolute velocity"
+msgstr "Velocidad absoluta de la zona 15"
+
+msgid "Zone 15 random"
+msgstr "Aleatorio de la zona 15"
+
+msgid "Zone 15 transpose"
+msgstr "Transposición de la zona 15"
+
+msgid "Zone 16 absolute velocity"
+msgstr "Velocidad absoluta de la zona 16"
+
+msgid "Zone 16 random"
+msgstr "Aleatorio de la zona 16"
+
+msgid "Zone 16 transpose"
+msgstr "Transposición de la zona 16"
+
+msgid "Zone 2 absolute velocity"
+msgstr "Velocidad absoluta de la zona 2"
+
+msgid "Zone 2 random"
+msgstr "Aleatorio de la zona 2"
+
+msgid "Zone 2 transpose"
+msgstr "Transposición de la zona 2"
+
+msgid "Zone 3 absolute velocity"
+msgstr "Velocidad absoluta de la zona 3"
+
+msgid "Zone 3 random"
+msgstr "Aleatorio de la zona 3"
+
+msgid "Zone 3 transpose"
+msgstr "Transposición de la zona 3"
+
+msgid "Zone 4 absolute velocity"
+msgstr "Velocidad absoluta de la zona 4"
+
+msgid "Zone 4 random"
+msgstr "Aleatorio de la zona 4"
+
+msgid "Zone 4 transpose"
+msgstr "Transposición de la zona 4"
+
+msgid "Zone 5 absolute velocity"
+msgstr "Velocidad absoluta de la zona 5"
+
+msgid "Zone 5 random"
+msgstr "Aleatorio de la zona 5"
+
+msgid "Zone 5 transpose"
+msgstr "Transposición de la zona 5"
+
+msgid "Zone 6 absolute velocity"
+msgstr "Velocidad absoluta de la zona 6"
+
+msgid "Zone 6 random"
+msgstr "Aleatorio de la zona 6"
+
+msgid "Zone 6 transpose"
+msgstr "Transposición de la zona 6"
+
+msgid "Zone 7 absolute velocity"
+msgstr "Velocidad absoluta de la zona 7"
+
+msgid "Zone 7 random"
+msgstr "Aleatorio de la zona 7"
+
+msgid "Zone 7 transpose"
+msgstr "Transposición de la zona 7"
+
+msgid "Zone 8 absolute velocity"
+msgstr "Velocidad absoluta de la zona 8"
+
+msgid "Zone 8 random"
+msgstr "Aleatorio de la zona 8"
+
+msgid "Zone 8 transpose"
+msgstr "Transposición de la zona 8"
+
+msgid "Zone 9 absolute velocity"
+msgstr "Velocidad absoluta de la zona 9"
+
+msgid "Zone 9 random"
+msgstr "Aleatorio de la zona 9"
+
+msgid "Zone 9 transpose"
+msgstr "Transposición de la zona 9"
+
+msgid "Zone shown"
+msgstr "Zona mostrada"
+
+msgid "Zone {} absolute velocity"
+msgstr "Velocidad absoluta de la zona {}"
+
+msgid "Zone {} random"
+msgstr "Aleatorio de la zona {}"
+
+msgid "Zone {} transpose"
+msgstr "Transposición de la zona {}"
+
+msgid "Zoom on left of selection"
+msgstr "Ampliar la izquierda de la selección"
+
+msgid "Zoom on right of selection"
+msgstr "Ampliar la derecha de la selección"
+
+msgid "Zoom out full"
+msgstr "Alejar del todo"
+
+msgid "Copy the picture, to change it in another program"
+msgstr "Copiar la imagen, para cambiarla en otro programa"
+
+msgid "Take the picture on the clipboard"
+msgstr "Usar la imagen del portapapeles"
+
+msgid "Back to the picture a new instrument has"
+msgstr "Volver a la imagen de un instrumento nuevo"
+
+msgid "{} x {} pixels"
+msgstr "{} x {} píxeles"
+
+msgid "The project keeps the picture. Click to choose another, or drop one here"
+msgstr "El proyecto guarda la imagen. Haz clic para elegir otra o suelta una aquí"
+
+msgid "Bezier"
+msgstr "Bézier"
+
+msgid "Bezier, locked"
+msgstr "Bézier, bloqueada"
+
+msgid "Key to edit"
+msgstr "Tecla que se edita"
+
+msgid "Curve to edit"
+msgstr "Curva que se edita"
+
+msgid "There and back"
+msgstr "Ida y vuelta"
+
+msgid "Click to add a point and drag it; right-click a point to delete it, or a curve to change its kind"
+msgstr "Clic para añadir un punto y arrastrarlo; clic derecho en un punto para eliminarlo, o en una curva para cambiar su tipo"
+
+msgid "Drag to mute parts of the phrase; right-drag to hear them again"
+msgstr "Arrastra para silenciar partes de la frase; arrastra con el botón derecho para volver a oírlas"
+
+msgid "Where the key's part of the sample starts; right-click resets it"
+msgstr "Dónde empieza la parte de la muestra de esta tecla; clic derecho lo restablece"
+
+msgid "Where the key's part of the sample ends: before the start, it plays backwards"
+msgstr "Dónde termina la parte de la muestra de esta tecla: si es antes del inicio, suena al revés"
+
+msgid "The phrase's length in steps, or its speed beside the sample's own"
+msgstr "La duración de la frase en pasos, o su velocidad respecto a la de la muestra"
+
+msgid "The time the key fades in"
+msgstr "El tiempo de fundido de entrada de la tecla"
+
+msgid "The time the key fades out"
+msgstr "El tiempo de fundido de salida de la tecla"
+
+msgid "The phrase's length follows the song's tempo, or the sample's own speed"
+msgstr "La duración de la frase sigue el tempo de la canción o la velocidad de la muestra"
+
+msgid "The next of the twelve patches a new instance has"
+msgstr "El siguiente de los doce patches de una instancia nueva"
+
+msgid "Copy the key's patch, for another key"
+msgstr "Copiar el patch de la tecla para otra"
+
+msgid "Give the key the patch copied last"
+msgstr "Dar a la tecla el último patch copiado"
+
+msgid "Stretch the curve to its whole height"
+msgstr "Estirar la curva a toda la altura"
+
+msgid "Stretch the curve to half its height"
+msgstr "Estirar la curva a media altura"
+
+msgid "Click a key to hear and edit its patch; a dot marks the keys with one of their own"
+msgstr "Haz clic en una tecla para oír y editar su patch; un punto marca las que tienen uno propio"
+
+msgid "Its own patch"
+msgstr "Patch propio"
+
+msgid "Recent project 1"
+msgstr "Proyecto reciente 1"
+
+msgid "Recent project 2"
+msgstr "Proyecto reciente 2"
+
+msgid "Recent project 3"
+msgstr "Proyecto reciente 3"
+
+msgid "Recent project 4"
+msgstr "Proyecto reciente 4"
+
+msgid "Recent project 5"
+msgstr "Proyecto reciente 5"
+
+msgid "Recent project 6"
+msgstr "Proyecto reciente 6"
+
+msgid "Recent project 7"
+msgstr "Proyecto reciente 7"
+
+msgid "Recent project 8"
+msgstr "Proyecto reciente 8"
+
+msgid "Recent project 9"
+msgstr "Proyecto reciente 9"
+
+msgid "Recent project 10"
+msgstr "Proyecto reciente 10"
+
+msgid "Mute channel 1"
+msgstr "Silenciar canal 1"
+
+msgid "Mute channel 2"
+msgstr "Silenciar canal 2"
+
+msgid "Mute channel 3"
+msgstr "Silenciar canal 3"
+
+msgid "Mute channel 4"
+msgstr "Silenciar canal 4"
+
+msgid "Mute channel 5"
+msgstr "Silenciar canal 5"
+
+msgid "Mute channel 6"
+msgstr "Silenciar canal 6"
+
+msgid "Mute channel 7"
+msgstr "Silenciar canal 7"
+
+msgid "Mute channel 8"
+msgstr "Silenciar canal 8"
+
+msgid "Mute channel 9"
+msgstr "Silenciar canal 9"
+
+msgid "Mute channel 10"
+msgstr "Silenciar canal 10"
+
+msgid "Solo channel 1"
+msgstr "Solo del canal 1"
+
+msgid "Solo channel 2"
+msgstr "Solo del canal 2"
+
+msgid "Solo channel 3"
+msgstr "Solo del canal 3"
+
+msgid "Solo channel 4"
+msgstr "Solo del canal 4"
+
+msgid "Solo channel 5"
+msgstr "Solo del canal 5"
+
+msgid "Solo channel 6"
+msgstr "Solo del canal 6"
+
+msgid "Solo channel 7"
+msgstr "Solo del canal 7"
+
+msgid "Solo channel 8"
+msgstr "Solo del canal 8"
+
+msgid "Solo channel 9"
+msgstr "Solo del canal 9"
+
+msgid "Solo channel 10"
+msgstr "Solo del canal 10"

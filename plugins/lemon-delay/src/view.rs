@@ -220,7 +220,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
     lemon::plug_well(ui.c, well, 6.0);
     if !hint.is_empty() {
         let lh = ui.c.line_height(HINT);
-        ui.c.text_clip(HINT, well.x + 8.0, (well.cy() - lh / 2.0).round(), well.w - 16.0, brand::TEXT, hint);
+        ui.c.text_clip(HINT, well.x + 8.0, (well.cy() - lh / 2.0).round(), well.w - 16.0, brand::TEXT, &os_ui::lang::made(hint));
     }
     ui.hits
 }

@@ -93,6 +93,12 @@ impl Template {
             rest = after;
         }
         values.push(rest);
+        // One word and a value (`"Envelope {}"`) is no template for a longer label that only starts with that word
+        // (`"Envelope smoothing"`): half of it would stay English.
+        let label = |v: &str| v.split([':', '\t']).next().unwrap_or(v).chars().all(|c| c.is_ascii_lowercase() || c == ' ');
+        if self.fixed.iter().flat_map(|f| f.split_whitespace()).count() == 1 && values.iter().any(|v| label(v)) {
+            return None;
+        }
         values.iter().all(|v| !v.is_empty()).then_some(values)
     }
 }

@@ -376,6 +376,7 @@ fn well(ui: &mut Ui, look: &Look, hint: &str) {
         }
     }
     if !hint.is_empty() {
+        let hint = &*os_ui::lang::made(hint);
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
         let s = if right.is_empty() { left.to_string() } else { format!("{left}  ({right})") };
         let s = fit_hint(ui.c, SMALL, &s, WAVE.w - 12.0);

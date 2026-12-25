@@ -560,14 +560,14 @@ fn draw_slider(c: &mut Canvas, r: Rect, b: &[u8], v: &[i32], n: usize) {
     c.fill_rect(bar, plug::TICK);
     c.fill_rect(Rect { w: bar.w * x.clamp(0.0, 1.0), ..bar }, brand::MAIN);
     let y = r.y + 3.0;
-    c.text(LABEL, r.x + 8.0, y, plug::DIM, name);
+    c.text(LABEL, r.x + 8.0, y, plug::DIM, os_ui::lang::t(name));
     c.text_right(LABEL, r.right() - 8.0, y, brand::TEXT, &words);
 }
 
 fn draw_curve(c: &mut Canvas, r: Rect, b: &[u8], v: &[i32], mouse: Option<(f32, f32)>) {
     let mut p = patch_of(state::text(b, SIZE), key(v));
     graph_grid(c, r, &std::array::from_fn::<_, 9, _>(|k| k as f32 / 8.0), &[0.0, 0.5, 1.0]);
-    let name = (0..KIT.len()).find(|k| own(*k) == p).map_or("Its own patch", |k| KIT[k].0);
+    let name = (0..KIT.len()).find(|k| own(*k) == p).map_or(os_ui::lang::t("Its own patch"), |k| KIT[k].0);
     c.text(LABEL, r.x + 10.0, r.y + 10.0, plug::DIM, &format!("{}  {name}", crate::def::text(&Traveler::defs()[KEY], v[KEY])));
     let faint = if v[SHOWS] == 0 { p.volume.clone() } else { p.path.clone() };
     graph_line(c, r, plug::TICK, |x| height(&faint, x));
@@ -591,7 +591,7 @@ fn draw_curve(c: &mut Canvas, r: Rect, b: &[u8], v: &[i32], mouse: Option<(f32, 
     }
     if let Some((x, _)) = mouse {
         let after = curve.partition_point(|p| p.x <= x).clamp(1, curve.len() - 1) - 1;
-        let name = BOWS.iter().find(|b| b.0 == curve[after].bow).map_or("", |b| b.1);
+        let name = BOWS.iter().find(|b| b.0 == curve[after].bow).map_or("", |b| os_ui::lang::t(b.1));
         c.text_right(LABEL, r.right() - 10.0, r.y + 10.0, plug::DIM, name);
     }
 }

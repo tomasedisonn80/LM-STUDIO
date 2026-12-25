@@ -506,7 +506,7 @@ fn words(ui: &mut Ui, hint: &str) {
         ui.c.text_clip(LABEL, x, (y - lh / 2.0).round(), w, col, l.trim_start_matches('\n'));
     }
     if !hint.is_empty() {
-        let plain = hint.replace('\t', "   ");
+        let plain = os_ui::lang::made(hint).replace('\t', "   ");
         ui.c.text_clip(LABEL, x, (76.0 - lh / 2.0).round(), w, ACCENT, &plain);
     }
 }

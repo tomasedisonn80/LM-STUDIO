@@ -348,6 +348,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, sv: &Sa
         tab_strip(&mut ui);
         if !hint.is_empty() {
             let lh = ui.c.line_height(LABEL);
+            let hint = &*os_ui::lang::made(hint);
             let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
             ui.c.text_clip(LABEL, 100.0, (y(48.0) - lh / 2.0).round(), 300.0, plug::DIM, left);
             if !right.is_empty() {
