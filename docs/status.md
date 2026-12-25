@@ -110,8 +110,8 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 - An audio clip's menu extracts its sample's stems onto tracks below it with a trained model, downloaded on first use.
   Four stems (vocals, drums, bass, instruments) use Open-Unmix UMX-HQ (143 MB) and take a fraction of the sample's
   length. Six stems add guitar and piano with MVSep Mega 53 (188 MB), which takes several times the sample's length.
-- The menu also opens the sample in Tesla for pitch correction or time warping, detects its tempo, fits it to the song's,
-  swaps the clip's source, and chops the clip at its hits.
+- The menu also opens the sample in Tesla for pitch correction, time warping, or to remove reverb or noise. It detects the
+  sample's tempo, fits it to the song's, swaps the clip's source, and chops the clip at its hits.
   Reverse mirrors the source window for trimmed samples with compatible processing. Track height can be set per row.
 - Chop follows the grid. Merge joins compatible adjacent clips. Make unique copies an automation clip and its curve.
 - **Slice and insert space** (Ctrl+Alt+Insert) splits clips that cross the time selection start and moves their

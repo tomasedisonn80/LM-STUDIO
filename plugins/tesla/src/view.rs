@@ -223,7 +223,7 @@ pub enum WarpCtl {
     /// How far the markers go to the grid.
     Amount,
     Groove,
-    CopyGroove,
+    KeepGroove,
     Preview,
     Apply,
     Cancel,
@@ -240,6 +240,8 @@ pub enum TuneCtl {
     Cut,
     Join,
     Undo,
+    /// Sends the notes to the piano roll.
+    Score,
     Snap,
     Preview,
     Apply,
@@ -1593,7 +1595,7 @@ fn warp_panel(ui: &mut Ui, l: &Look, lay: &Layout, warp: &crate::warp::Draft) {
         (WarpCtl::Clear, "Clear", any),
         (WarpCtl::Amount, "", any),
         (WarpCtl::Groove, l.st.groove.name.as_str(), true),
-        (WarpCtl::CopyGroove, "Copy groove", any),
+        (WarpCtl::KeepGroove, "Keep groove", any),
     ].into_iter().enumerate() {
         let r = Rect::new(p.x + 20.0 + (amount.w + 6.0) * i as f32, amount.y, amount.w, amount.h);
         if ctl == WarpCtl::Amount {
@@ -1661,9 +1663,9 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
     lemon::outlined(ui.c, p, 10.0, Color::rgb(0x15181c), plug::PANEL_LINE);
     ui.c.text(TITLE, p.x + 20.0, p.y + 13.0, brand::TEXT, os_ui::lang::t("Tune notes"));
     ui.c.text_clip(LABEL, p.x + 20.0, p.y + 38.0, p.w - 40.0, plug::DIM,
-        os_ui::lang::t("Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset."));
+        os_ui::lang::t("Drag a note to change its pitch and place, or its ends to change its length. Alt: no snapping. Shift+click: cut. Right-click: reset. Wheel: zoom, with Shift: scroll."));
     ui.c.fill_rect(grid, Color::rgb(0x23292f));
-    let x = |frame: usize| grid.x + grid.w * (frame - draft.start) as f32 / (draft.end - draft.start) as f32;
+    let x = |frame: usize| draft.x(grid, frame);
     let y = |note: f32| grid.bottom() - (note - low) * step;
     for note in low as i32..=(low + grid.h / step) as i32 {
         let y = y(note as f32);
@@ -1699,9 +1701,13 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         if draft.picked == Some(i) {
             ui.c.stroke_rrect(Rect::new(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0), 4.0, 1.5, brand::TEXT);
         }
-        ui.hit(r, t);
-        if r.w >= 22.0 {
-            ui.c.text_clip(SMALL, r.x + 4.0, r.y + 1.0, r.w - 8.0, Color::rgb(0x132023),
+        let on = Rect::new(r.x.max(grid.x), r.y, r.right().min(grid.right()) - r.x.max(grid.x), r.h);
+        if on.w > 0.0 {
+            ui.hit(on, t);
+        }
+        let first = r.x.max(grid.x);
+        if r.right() - first >= 22.0 {
+            ui.c.text_clip(SMALL, first + 4.0, r.y + 1.0, r.right() - first - 8.0, Color::rgb(0x132023),
                 &os_dsp::pitch::note_name(i32::from(note.target.unwrap_or_else(|| note.nearest()))));
         }
     }
@@ -1711,7 +1717,9 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         let (a, b) = (x(from), x(to));
         let per_px = (to - from) as f64 / f64::from((b - a).max(1.0));
         let mut last = None;
-        for px in 0..(b - a) as usize / 2 {
+        // Only what the zoom shows.
+        let seen = |x: f32| ((x - a) / 2.0).clamp(0.0, ((b - a) / 2.0).floor()) as usize;
+        for px in seen(grid.x)..seen(grid.right() + 4.0) {
             let at = y(draft.pitch_at(i, from as f64 + px as f64 * 2.0 * per_px) as f32);
             let here = (a + px as f32 * 2.0, at);
             if let Some((lx, ly)) = last {
@@ -1728,6 +1736,12 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
         ui.c.line(x, grid.y, x, grid.bottom(), 1.0, brand::TEXT);
     }
     ui.c.pop_clip();
+    if draft.shown != (draft.start, draft.end) {
+        // Which part of the range the zoom shows.
+        let at = |frame: usize| grid.w * (frame - draft.start) as f32 / (draft.end - draft.start) as f32;
+        let (a, b) = (at(draft.shown.0), at(draft.shown.1));
+        ui.c.fill_rect(Rect::new(grid.x + a, grid.bottom() + 2.0, (b - a).max(4.0), 3.0), plug::DIM);
+    }
 
     let one = draft.picked.is_some();
     let who = draft.picked.map_or("All notes".to_string(), |i| format!("Note {}", i + 1));
@@ -1745,10 +1759,11 @@ fn tune_panel(ui: &mut Ui, l: &Look, lay: &Layout, draft: &crate::tune::Draft) {
     for (ctl, label, w, on) in [
         (TuneCtl::Snap, "Snap all", 62.0, any),
         (TuneCtl::Root, root.trim_end_matches('0'), 30.0, true),
-        (TuneCtl::Scale, crate::tune::SCALES[draft.scale].0, 106.0, true),
+        (TuneCtl::Scale, crate::tune::SCALES[draft.scale].0, 90.0, true),
         (TuneCtl::Cut, "Cut", 38.0, one),
         (TuneCtl::Join, "Join next", 64.0, draft.picked.is_some_and(|i| i + 1 < draft.regions.len())),
         (TuneCtl::Undo, "Undo", 44.0, draft.can_undo()),
+        (TuneCtl::Score, "To piano roll", 74.0, any),
     ] {
         let r = Rect::new(left, p.bottom() - 40.0, w, 27.0);
         left += w + 4.0;
@@ -2085,7 +2100,7 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Warp(WarpCtl::Clear) => "Delete all markers".into(),
         Target::Warp(WarpCtl::Amount) => "Drag: move the markers toward the quarter-beat grid".into(),
         Target::Warp(WarpCtl::Groove) => "The groove Quantize follows. Click for the next, right-click for the one before.".into(),
-        Target::Warp(WarpCtl::CopyGroove) => "Take the timing of these markers as a groove for other samples".into(),
+        Target::Warp(WarpCtl::KeepGroove) => "Keep the timing of these markers as a groove for other samples and for the piano roll's Quantize".into(),
         Target::Tune(TuneCtl::Grid) => "Click to pick no note: the controls then set every note".into(),
         Target::Tune(TuneCtl::Param(p)) => format!("{}: drag, or right-click to reset", p.name(false)),
         Target::Tune(TuneCtl::Root) => "The key's root note".into(),
@@ -2093,6 +2108,7 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Tune(TuneCtl::Cut) => "Cut the picked note in the middle. Shift+click a note to cut it there.".into(),
         Target::Tune(TuneCtl::Join) => "Join the picked note with the next one".into(),
         Target::Tune(TuneCtl::Undo) => "Take back the last change to these notes".into(),
+        Target::Tune(TuneCtl::Score) => "Put these notes in the selected channel's piano roll".into(),
         Target::Tune(TuneCtl::Note(_)) => "Drag to tune this note. Right-click to reset.".into(),
         Target::Tune(TuneCtl::Snap) => "Tune all regions to their nearest notes".into(),
         Target::Tune(TuneCtl::Preview) => "Audition the tuned notes".into(),

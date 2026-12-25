@@ -6500,6 +6500,7 @@ dependencies = [
  "os-dsp",
  "os-engine",
  "os-hostlink",
+ "os-paths",
  "os-plugkit",
  "os-theme",
  "os-ui",

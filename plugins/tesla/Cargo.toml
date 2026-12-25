@@ -22,6 +22,7 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-featur
 os-dsp.workspace = true
 os-engine.workspace = true
 os-hostlink.workspace = true
+os-paths.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
 os-ui = { path = "../../crates/os-ui" }
 os-theme = { path = "../../crates/os-theme" }

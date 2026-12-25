@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The audio clip menu's work on the clip's sample: Pitch correct and Time warp (Tesla opens with the tool), its
+//! The audio clip menu's work on the clip's sample: Pitch correct, Time warp, Remove reverb and Remove noise (Tesla opens with the tool), its
 //! tempo, and which sample the clip plays.
 
 use os_model::ClipSource;
@@ -16,6 +16,10 @@ use crate::playlist::{Cmd, Mark, PItem, PickKind};
 pub enum Do {
     PitchCorrect,
     TimeWarp,
+    /// Takes the room out of the sample.
+    Deverb,
+    /// Keeps the voice, or the rest.
+    Denoise,
     /// Tells the sample's tempo.
     DetectTempo,
     /// The song takes the sample's tempo.
@@ -51,6 +55,8 @@ pub fn menu_items(s: &State, i: usize) -> Vec<PItem> {
     vec![
         item("Pitch correct sample...", Do::PitchCorrect),
         item("Time warp sample...", Do::TimeWarp),
+        item("Remove reverb from sample...", Do::Deverb),
+        item("Remove noise from sample...", Do::Denoise),
         PItem::sub("Tempo", vec![
             item("Detect tempo", Do::DetectTempo),
             item("Fit to song tempo", Do::FitToTempo),
@@ -76,6 +82,8 @@ pub fn run(app: &mut App, i: usize, what: Do) -> Option<String> {
     let tool = match what {
         Do::PitchCorrect => Some(tesla::editor::OpenWith::Tune),
         Do::TimeWarp => Some(tesla::editor::OpenWith::Warp),
+        Do::Deverb => Some(tesla::editor::OpenWith::Deverb),
+        Do::Denoise => Some(tesla::editor::OpenWith::Denoise),
         _ => None,
     };
     if let Some(tool) = tool {
@@ -179,7 +187,7 @@ mod tests {
         crate::history_ui::undo(&mut app.state);
         assert_ne!(pl::clips(&app.state.session)[i].source, ClipSource::Channel(b));
         let labels: Vec<_> = menu_items(&app.state, i).iter().map(|m| m.label.to_string()).collect();
-        assert_eq!(labels, ["Pitch correct sample...", "Time warp sample...", "Tempo", "Change source"]);
+        assert_eq!(labels, ["Pitch correct sample...", "Time warp sample...", "Remove reverb from sample...", "Remove noise from sample...", "Tempo", "Change source"]);
         for p in [path, other] {
             std::fs::remove_file(p).unwrap();
         }

@@ -412,6 +412,8 @@ impl Key {
 pub enum OpenWith {
     Tune,
     Warp,
+    Deverb,
+    Denoise,
 }
 
 static OPEN_NEXT: std::sync::Mutex<Option<(String, OpenWith)>> = std::sync::Mutex::new(None);
@@ -420,9 +422,6 @@ static OPEN_NEXT: std::sync::Mutex<Option<(String, OpenWith)>> = std::sync::Mute
 pub fn open_next_with(path: String, tool: OpenWith) {
     *OPEN_NEXT.lock().unwrap() = Some((path, tool));
 }
-
-/// Copied in one Tesla, offered in all of them.
-static COPIED_GROOVE: std::sync::Mutex<Option<crate::warp::Groove>> = std::sync::Mutex::new(None);
 
 /// What of a note a drag holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -910,13 +909,18 @@ impl Logic {
                     self.quantize_warp();
                 }
             }
-            (Btn::Left, Target::Warp(WarpCtl::CopyGroove)) => {
+            (Btn::Left, Target::Warp(WarpCtl::KeepGroove)) => {
                 let (origin, step) = self.warp_grid();
+                let name = self.doc(|d| std::path::Path::new(&d.path).file_stem().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
                 if let Some(draft) = &self.view.warp {
                     let inner = &draft.markers[1..draft.markers.len() - 1];
                     if let Some(groove) = crate::warp::Groove::of(inner.iter().map(|m| m.target), origin, step) {
-                        *COPIED_GROOVE.lock().unwrap() = Some(groove);
-                        self.hint = "Copied the groove. Pick it as \"Copied\" in any Tesla.".into();
+                        let kept = crate::warp::Groove::folder().ok_or_else(|| "there is no user folder".to_string())
+                            .and_then(|folder| groove.keep(&folder, &name).map_err(|e| e.to_string()));
+                        self.hint = match kept {
+                            Ok(groove) => format!("Kept the groove as \"{}\", for any sample", groove.name),
+                            Err(e) => format!("The groove could not be kept: {e}"),
+                        };
                     }
                 }
             }
@@ -928,9 +932,10 @@ impl Logic {
         vec![Act::Repaint]
     }
 
-    /// The straight grooves and swings, and the one copied from a sample.
+    /// The straight grooves and swings, and those kept from samples.
     fn grooves() -> Vec<crate::warp::Groove> {
-        crate::warp::Groove::built_in().into_iter().chain(COPIED_GROOVE.lock().unwrap().clone()).collect()
+        crate::warp::Groove::built_in().into_iter()
+            .chain(crate::warp::Groove::folder().map(|f| crate::warp::Groove::kept(&f)).unwrap_or_default()).collect()
     }
 
     /// The downbeat and a quarter beat in frames.
@@ -1009,6 +1014,21 @@ impl Logic {
                 }
                 return vec![Act::Repaint];
             }
+            TuneCtl::Score => {
+                if btn != Btn::Left {
+                    return vec![Act::Repaint];
+                }
+                let Some(draft) = &self.view.tune else { return vec![Act::Repaint] };
+                let bpm = self.score_tempo();
+                let beats = |t: f64| t * bpm / 60.0;
+                let notes: Vec<_> = self.doc(|d| draft.notes(&d.sample)).into_iter()
+                    .map(|n| os_hostlink::NoteOut { start: beats(n.start), end: beats(n.end), ..n }).collect();
+                if notes.is_empty() {
+                    self.hint = "No notes after the first downbeat".into();
+                    return vec![Act::Repaint];
+                }
+                return vec![Act::Repaint, Act::Score(notes)];
+            }
             TuneCtl::Grid => {}
             _ => self.stop_tune_preview(),
         }
@@ -1020,17 +1040,15 @@ impl Logic {
         match (btn, ctl) {
             (Btn::Left, TuneCtl::Note(index)) => {
                 let (_, grid, ..) = view::tune_parts(&lay, draft);
-                let frames = (draft.end - draft.start) as f32;
                 draft.picked = Some(index);
                 if m.shift {
-                    let at = draft.start + ((x - grid.x) / grid.w * frames).max(0.0) as usize;
+                    let at = draft.frame(f64::from((x - grid.x) / grid.w));
                     if !draft.cut(at) {
                         self.hint = "Too close to the end of the note to cut it".into();
                     }
                 } else {
                     let (from, to) = draft.placed(index);
-                    let px = |frame: usize| grid.x + grid.w * (frame - draft.start) as f32 / frames;
-                    let (left, right) = (px(from), px(to));
+                    let (left, right) = (draft.x(grid, from), draft.x(grid, to));
                     const END: f32 = 5.0;
                     let part = if right - left < 6.0 * END {
                         NotePart::Body
@@ -1574,7 +1592,7 @@ impl Logic {
                 let rate = self.doc(|d| d.sample.rate);
                 if let Some(draft) = &mut self.view.tune {
                     let (_, grid, low, height) = view::tune_parts(&lay, &before);
-                    let by = (f64::from((x - from_x) / grid.w) * (draft.end - draft.start) as f64) as i64;
+                    let by = (f64::from((x - from_x) / grid.w) * (draft.shown.1 - draft.shown.0) as f64) as i64;
                     *draft = (*before).clone();
                     let (a, b) = draft.placed(index);
                     let moved = |frame: usize| (frame as i64 + by).max(0) as usize;
@@ -1674,6 +1692,17 @@ impl Logic {
                 self.amp_changed();
             }
             _ if self.view.amp.is_some() => {}
+            Some(Target::Tune(TuneCtl::Grid | TuneCtl::Note(_))) if self.drag.is_none() => {
+                let lay = self.layout();
+                if let Some(draft) = &mut self.view.tune {
+                    let (_, grid, ..) = view::tune_parts(&lay, draft);
+                    if m.shift {
+                        draft.scroll(-0.1 * f64::from(notches));
+                    } else {
+                        draft.zoom(0.8f64.powf(f64::from(notches)), f64::from((x - grid.x) / grid.w));
+                    }
+                }
+            }
             Some(Target::Wave | Target::Flag(_) | Target::LoopFlag | Target::Scroll) => {
                 if m.shift {
                     self.scroll_by(-notches * 60.0);
@@ -3416,7 +3445,12 @@ impl Logic {
         }
         let wanted = OPEN_NEXT.lock().unwrap().take_if(|(path, _)| self.doc(|d| d.frames() > 0 && d.path == *path));
         if let Some((_, tool)) = wanted {
-            self.run_tool(if tool == OpenWith::Tune { ToolCmd::Tune } else { ToolCmd::Warp });
+            self.run_tool(match tool {
+                OpenWith::Tune => ToolCmd::Tune,
+                OpenWith::Warp => ToolCmd::Warp,
+                OpenWith::Deverb => ToolCmd::Deverb,
+                OpenWith::Denoise => ToolCmd::VocalIsolate,
+            });
         }
         let playing = self.shared.playing.load(Ordering::Relaxed);
         if playing && self.drag.is_none() {
@@ -5725,6 +5759,28 @@ mod tests {
         click(&mut editor, Target::Tune(TuneCtl::Scale), Btn::Left, plain);
         click(&mut editor, Target::Tune(TuneCtl::Snap), Btn::Left, plain);
         picture(&mut editor, "tune");
+        // The wheel zooms in around the pointer, and Shift scrolls.
+        let (x, y) = centre(&editor, Target::Tune(TuneCtl::Note(0)));
+        let whole = editor.view.tune.as_ref().unwrap().shown;
+        editor.wheel(x, y, 5.0, plain);
+        paint(&mut editor);
+        let zoomed = editor.view.tune.as_ref().unwrap().shown;
+        assert!(zoomed.1 - zoomed.0 < (whole.1 - whole.0) / 2 && zoomed.0 >= whole.0 && zoomed.1 <= whole.1);
+        assert!((centre(&editor, Target::Tune(TuneCtl::Note(0))).1 - y).abs() < 1.0);
+        picture(&mut editor, "tune-zoom");
+        editor.wheel(x, y, -1.0, Mods { shift: true, ..plain });
+        assert!(editor.view.tune.as_ref().unwrap().shown.0 > zoomed.0);
+        editor.wheel(x, y, -20.0, plain);
+        assert_eq!(editor.view.tune.as_ref().unwrap().shown, whole);
+        paint(&mut editor);
+        // The notes as edited go to the piano roll.
+        let (x, y) = centre(&editor, Target::Tune(TuneCtl::Score));
+        let acts = editor.down(x, y, Btn::Left, plain, false);
+        editor.up(Btn::Left);
+        let Some(Act::Score(notes)) = acts.into_iter().find(|a| matches!(a, Act::Score(_))) else { panic!("no notes") };
+        let draft = editor.view.tune.as_ref().unwrap();
+        assert_eq!(notes.iter().map(|n| n.key).collect::<Vec<_>>(), draft.regions.iter().map(|r| r.target.unwrap()).collect::<Vec<_>>());
+        assert!(notes.iter().all(|n| n.end > n.start && n.velocity > 1));
         click(&mut editor, Target::Tune(TuneCtl::Apply), Btn::Left, plain);
         assert_eq!(editor.hint, "Applied note tuning");
 
@@ -5741,6 +5797,12 @@ mod tests {
         paint(&mut editor);
         assert!(editor.view.quantize == 1.0 && editor.view.warp.as_ref().unwrap().changed());
         picture(&mut editor, "warp");
+        click(&mut editor, Target::Warp(WarpCtl::KeepGroove), Btn::Left, plain);
+        assert!(editor.hint.starts_with("Kept the groove as "), "{}", editor.hint);
+        click(&mut editor, Target::Warp(WarpCtl::Groove), Btn::Right, plain);
+        click(&mut editor, Target::Warp(WarpCtl::Groove), Btn::Right, plain);
+        assert!(!editor.view.groove.name.starts_with("Swing"), "a kept one: {}", editor.view.groove.name);
+        std::fs::remove_dir_all(crate::warp::Groove::folder().unwrap()).unwrap();
         click(&mut editor, Target::Warp(WarpCtl::Clear), Btn::Left, plain);
         assert_eq!(editor.view.warp.as_ref().unwrap().markers.len(), 2);
     }
@@ -5759,6 +5821,12 @@ mod tests {
         wanted.key(Key::Escape, Mods::default());
         wanted.poll();
         assert!(wanted.view.tune.is_none(), "once");
+        for tool in [OpenWith::Deverb, OpenWith::Denoise] {
+            open_next_with("/take/Voice.wav".into(), tool);
+            wanted.poll();
+            let panel = wanted.view.amp.take().unwrap();
+            assert_eq!((panel.deverb.is_some(), panel.voice.is_some()), (tool == OpenWith::Deverb, tool == OpenWith::Denoise));
+        }
     }
 
     #[test]

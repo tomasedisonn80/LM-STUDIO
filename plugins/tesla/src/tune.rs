@@ -7,6 +7,7 @@
 use crate::sample::Sample;
 use crate::warp::{Draft as Warp, Marker};
 use os_dsp::stretch::Shape;
+use os_ui::Rect;
 
 /// A detected note and what is asked of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -181,6 +182,8 @@ pub(crate) struct Draft {
     /// The key's root, 0 = C, and its place in [`SCALES`].
     pub root: u8,
     pub scale: usize,
+    /// The frames in view.
+    pub shown: (usize, usize),
     /// The sample's frames per second.
     rate: f64,
     undo: Vec<(Vec<Region>, Warp, f64)>,
@@ -238,7 +241,60 @@ impl Draft {
             time.insert(region.end);
         }
         Self { version, start, end, regions, previewing: false, time, track, picked: None, center: 0.0, root: 0, scale: 0,
-            rate: f64::from(sample.rate), undo: Vec::new() }
+            shown: (start, end), rate: f64::from(sample.rate), undo: Vec::new() }
+    }
+
+    /// Where a frame is across `grid`.
+    pub fn x(&self, grid: Rect, frame: usize) -> f32 {
+        let (from, to) = self.shown;
+        grid.x + ((frame as f64 - from as f64) / (to - from) as f64) as f32 * grid.w
+    }
+
+    /// The frame that is `share` of the way across the view, from 0 to 1.
+    pub fn frame(&self, share: f64) -> usize {
+        let (from, to) = self.shown;
+        from + (share.clamp(0.0, 1.0) * (to - from) as f64) as usize
+    }
+
+    /// Shows `factor` times as much, and what is `share` of the way across the view stays there. Down to 50 ms.
+    pub fn zoom(&mut self, factor: f64, share: f64) {
+        let whole = self.end - self.start;
+        let at = self.frame(share);
+        let now = (self.shown.1 - self.shown.0) as f64;
+        let width = ((now * factor).round().max(self.rate / 20.0) as usize).min(whole);
+        self.show(at as i64 - (share.clamp(0.0, 1.0) * width as f64) as i64, width);
+    }
+
+    /// Moves the view by a share of its width.
+    pub fn scroll(&mut self, share: f64) {
+        let width = self.shown.1 - self.shown.0;
+        self.show(self.shown.0 as i64 + (share * width as f64) as i64, width);
+    }
+
+    fn show(&mut self, from: i64, width: usize) {
+        let from = from.clamp(self.start as i64, (self.end - width) as i64) as usize;
+        self.shown = (from, from + width);
+    }
+
+    /// The notes for the piano roll, in seconds from the sample's first downbeat; those that start before it are left
+    /// out. As loud as the sample is there.
+    pub fn notes(&self, sample: &Sample) -> Vec<os_hostlink::NoteOut> {
+        let second = |frame: usize| (frame - sample.downbeat) as f64 / self.rate;
+        self.regions.iter().enumerate().filter_map(|(i, r)| {
+            let (from, to) = self.placed(i);
+            if from < sample.downbeat || to <= from {
+                return None;
+            }
+            let peak = sample.ch.iter().flat_map(|c| &c[r.start..r.end]).fold(0.0f32, |m, v| m.max(v.abs()));
+            Some(os_hostlink::NoteOut {
+                start: second(from),
+                end: second(to),
+                key: r.target.unwrap_or_else(|| r.nearest()),
+                velocity: (127.0 * peak.min(1.0).sqrt()).round().clamp(1.0, 127.0) as u8,
+                cents: if r.target.is_some() { r.cents.round() as i16 } else { 0 },
+                ..Default::default()
+            })
+        }).collect()
     }
 
     /// The nearest note of the chosen key.
