@@ -14038,6 +14038,66 @@ msgstr "Impossible de lire le préréglage : {}"
 msgid "The preset can't be saved: {}"
 msgstr "Impossible d'enregistrer le préréglage : {}"
 
+msgid "The project is saved, but {} of its audio files could not be copied to its folder. They stay where they are."
+msgstr "Le projet est enregistré, mais {} de ses fichiers audio n'ont pas pu être copiés dans son dossier. Ils restent où ils sont."
+
+msgid "Channel pitch: {} cents"
+msgstr "Hauteur du canal : {} cents"
+
+msgid "Browser: drag to a side of the window, or anywhere to undock it"
+msgstr "Navigateur : glissez vers un côté de la fenêtre, ou n'importe où pour le détacher"
+
+msgid "Key range: drag to set the keys the layer answers, right-click for all"
+msgstr "Plage de touches : glissez pour définir les touches auxquelles la couche répond, clic droit pour toutes"
+
+msgid "Click to play the layer, right-click to set its root key"
+msgstr "Cliquez pour jouer la couche, clic droit pour définir sa touche fondamentale"
+
+msgid "piano electric piano rhodes keyboard"
+msgstr "piano électrique electrique rhodes clavier"
+
+msgid "presets piano keyboard organ strings pads bass leads plucks bells brass"
+msgstr "préréglages prereglages piano clavier orgue cordes nappes basse leads plucks cloches cuivres"
+
+msgid "multisample sampler sfz piano strings orchestra"
+msgstr "multi-échantillon multi-echantillon échantillonneur echantillonneur sfz piano cordes orchestre"
+
+msgid "kick drum 808"
+msgstr "grosse caisse kick 808"
+
+msgid "drums kick snare hihat hat clap tom cymbal percussion"
+msgstr "batterie grosse caisse claire charleston hihat clap tom cymbale percussions"
+
+msgid "bass guitar electric bass"
+msgstr "basse électrique electrique guitare"
+
+msgid "bass acid 303 bassline"
+msgstr "basse acid 303 ligne"
+
+msgid "guitar plucked strings harp"
+msgstr "guitare cordes pincées pincees harpe"
+
+msgid "strings violin cello guitar plucked bowed"
+msgstr "cordes violon violoncelle guitare pincées pincees archet"
+
+msgid "fm synth bells electric piano bass"
+msgstr "fm synthé synthe synthétiseur synthetiseur cloches piano électrique electrique basse"
+
+msgid "additive synth organ pads"
+msgstr "synthé synthe synthétiseur synthetiseur additif orgue nappes"
+
+msgid "analog synth lead bass pads"
+msgstr "synthé synthe synthétiseur synthetiseur analogique lead basse nappes"
+
+msgid "loop slicer breakbeat drums chop"
+msgstr "boucle loop découper decouper breakbeat batterie"
+
+msgid "granular pads texture"
+msgstr "granulaire nappes texture"
+
+msgid "voice vocal speech robot text"
+msgstr "voix vocal parole robot texte"
+
 msgid "Save and back up"
 msgstr "Enregistrer et sauvegarder"
 

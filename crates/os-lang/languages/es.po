@@ -14048,6 +14048,66 @@ msgstr "No se puede leer el preajuste: {}"
 msgid "The preset can't be saved: {}"
 msgstr "No se puede guardar el preajuste: {}"
 
+msgid "The project is saved, but {} of its audio files could not be copied to its folder. They stay where they are."
+msgstr "El proyecto está guardado, pero {} de sus archivos de audio no se pudieron copiar a su carpeta. Se quedan donde están."
+
+msgid "Channel pitch: {} cents"
+msgstr "Tono del canal: {} cents"
+
+msgid "Browser: drag to a side of the window, or anywhere to undock it"
+msgstr "Navegador: arrastra a un lado de la ventana, o a cualquier sitio para desacoplarlo"
+
+msgid "Key range: drag to set the keys the layer answers, right-click for all"
+msgstr "Rango de teclas: arrastra para definir las teclas a las que responde la capa, clic derecho para todas"
+
+msgid "Click to play the layer, right-click to set its root key"
+msgstr "Clic para tocar la capa, clic derecho para fijar su tecla raíz"
+
+msgid "piano electric piano rhodes keyboard"
+msgstr "piano eléctrico electrico rhodes teclado"
+
+msgid "presets piano keyboard organ strings pads bass leads plucks bells brass"
+msgstr "preajustes piano teclado órgano organo cuerdas pads bajo leads plucks campanas metales"
+
+msgid "multisample sampler sfz piano strings orchestra"
+msgstr "multimuestra sampler sfz piano cuerdas orquesta"
+
+msgid "kick drum 808"
+msgstr "bombo 808"
+
+msgid "drums kick snare hihat hat clap tom cymbal percussion"
+msgstr "batería bateria bombo caja charles hihat palmada tom platillo percusión percusion"
+
+msgid "bass guitar electric bass"
+msgstr "bajo eléctrico electrico guitarra"
+
+msgid "bass acid 303 bassline"
+msgstr "bajo acid 303 línea linea"
+
+msgid "guitar plucked strings harp"
+msgstr "guitarra cuerdas pulsadas arpa"
+
+msgid "strings violin cello guitar plucked bowed"
+msgstr "cuerdas violín violin violonchelo guitarra pulsadas arco"
+
+msgid "fm synth bells electric piano bass"
+msgstr "fm sintetizador campanas piano eléctrico electrico bajo"
+
+msgid "additive synth organ pads"
+msgstr "sintetizador aditivo órgano organo pads"
+
+msgid "analog synth lead bass pads"
+msgstr "sintetizador analógico analogico lead bajo pads"
+
+msgid "loop slicer breakbeat drums chop"
+msgstr "bucle loop cortar breakbeat batería bateria"
+
+msgid "granular pads texture"
+msgstr "granular pads textura"
+
+msgid "voice vocal speech robot text"
+msgstr "voz vocal habla robot texto"
+
 msgid "Save and back up"
 msgstr "Guardar y hacer copia de seguridad"
 

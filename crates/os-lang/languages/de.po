@@ -14038,6 +14038,66 @@ msgstr "Das Preset kann nicht gelesen werden: {}"
 msgid "The preset can't be saved: {}"
 msgstr "Das Preset kann nicht gespeichert werden: {}"
 
+msgid "The project is saved, but {} of its audio files could not be copied to its folder. They stay where they are."
+msgstr "Das Projekt ist gespeichert, aber {} seiner Audiodateien konnten nicht in seinen Ordner kopiert werden. Sie bleiben, wo sie sind."
+
+msgid "Channel pitch: {} cents"
+msgstr "Kanaltonhöhe: {} Cent"
+
+msgid "Browser: drag to a side of the window, or anywhere to undock it"
+msgstr "Browser: an eine Fensterseite ziehen, oder irgendwohin, um ihn abzulösen"
+
+msgid "Key range: drag to set the keys the layer answers, right-click for all"
+msgstr "Tastenbereich: ziehen, um die Tasten festzulegen, auf die der Layer reagiert, Rechtsklick für alle"
+
+msgid "Click to play the layer, right-click to set its root key"
+msgstr "Klicken, um den Layer zu spielen, Rechtsklick legt seinen Grundton fest"
+
+msgid "piano electric piano rhodes keyboard"
+msgstr "klavier piano e-piano elektrisches rhodes keyboard tasten"
+
+msgid "presets piano keyboard organ strings pads bass leads plucks bells brass"
+msgstr "presets klavier keyboard orgel streicher flächen flaechen bass leads plucks glocken bläser blaeser"
+
+msgid "multisample sampler sfz piano strings orchestra"
+msgstr "multisample sampler sfz klavier streicher orchester"
+
+msgid "kick drum 808"
+msgstr "bassdrum kick 808"
+
+msgid "drums kick snare hihat hat clap tom cymbal percussion"
+msgstr "schlagzeug drums kick snare hihat clap tom becken percussion"
+
+msgid "bass guitar electric bass"
+msgstr "bassgitarre e-bass bass gitarre"
+
+msgid "bass acid 303 bassline"
+msgstr "bass acid 303 basslinie"
+
+msgid "guitar plucked strings harp"
+msgstr "gitarre gezupfte saiten harfe"
+
+msgid "strings violin cello guitar plucked bowed"
+msgstr "streicher saiten geige violine cello gitarre gezupft gestrichen"
+
+msgid "fm synth bells electric piano bass"
+msgstr "fm synthesizer glocken e-piano elektrisches klavier bass"
+
+msgid "additive synth organ pads"
+msgstr "additiver synthesizer orgel flächen flaechen"
+
+msgid "analog synth lead bass pads"
+msgstr "analoger synthesizer lead bass flächen flaechen"
+
+msgid "loop slicer breakbeat drums chop"
+msgstr "loop schleife slicer schneiden breakbeat schlagzeug"
+
+msgid "granular pads texture"
+msgstr "granular flächen flaechen textur"
+
+msgid "voice vocal speech robot text"
+msgstr "stimme gesang sprache roboter text"
+
 msgid "Save and back up"
 msgstr "Speichern und sichern"
 

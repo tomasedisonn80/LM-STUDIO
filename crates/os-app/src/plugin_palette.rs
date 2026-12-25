@@ -170,7 +170,8 @@ fn format_text(e: &Entry) -> &'static str {
     e.format.as_str()
 }
 
-/// What a built-in instrument is good for, in the words somebody new to its name would search with.
+/// What a built-in instrument is good for, in the words somebody new to its name would search with. The
+/// catalogs hold each list in their language, accented words also without their accents; `rank` searches both.
 fn sound_words(name: &str) -> &'static str {
     match name {
         "Lemon Keys" => "piano electric piano rhodes keyboard",
@@ -197,7 +198,8 @@ fn sound_words(name: &str) -> &'static str {
 fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
     let label = e.label.to_lowercase();
     let sounds = if e.builtin { sound_words(&e.name) } else { "" };
-    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e), sounds];
+    let local = if sounds.is_empty() { String::new() } else { os_lang::t(sounds).to_lowercase() };
+    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e), sounds, &local];
     if !words.iter().all(|w| fields.iter().any(|f| f.contains(w))) {
         return None;
     }
@@ -207,7 +209,7 @@ fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
         1
     } else if label.contains(q) {
         2
-    } else if sounds.starts_with(q) {
+    } else if sounds.starts_with(q) || local.starts_with(q) {
         3
     } else {
         4
@@ -761,5 +763,21 @@ mod tests {
         app.key(&Key::Character("a".into()), true, false);
         app.key(&Key::Named(NamedKey::Backspace), false, false);
         assert!(app.state.palette.query.is_empty());
+    }
+
+    /// Sounds are found in the interface's language, with or without accents, and still in English.
+    #[test]
+    fn sounds_are_found_in_the_language() {
+        for (tag, words) in [("es", ["violín", "violin"]), ("fr", ["violon", "violin"]), ("de", ["Geige", "violin"]), ("zh-CN", ["小提琴", "violin"])] {
+            for word in words {
+                let mut app = app();
+                os_lang::set_for_this_thread(os_lang::find(tag));
+                app.open_plugin_palette(Target::All, (100.0, 100.0), None);
+                type_text(&mut app, word);
+                let found = labels(&app);
+                os_lang::set_for_this_thread(None);
+                assert_eq!(found, ["Lemon String"], "{tag} {word}");
+            }
+        }
     }
 }

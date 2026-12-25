@@ -14038,6 +14038,66 @@ msgstr "无法读取预设：{}"
 msgid "The preset can't be saved: {}"
 msgstr "无法保存预设：{}"
 
+msgid "The project is saved, but {} of its audio files could not be copied to its folder. They stay where they are."
+msgstr "工程已保存，但有 {} 个音频文件无法复制到其文件夹。它们仍保留在原位置。"
+
+msgid "Channel pitch: {} cents"
+msgstr "通道音高：{} 音分"
+
+msgid "Browser: drag to a side of the window, or anywhere to undock it"
+msgstr "浏览器：拖到窗口一侧停靠，或拖到任意位置取消停靠"
+
+msgid "Key range: drag to set the keys the layer answers, right-click for all"
+msgstr "键范围：拖动以设置该层响应的琴键，右键选择全部"
+
+msgid "Click to play the layer, right-click to set its root key"
+msgstr "单击以演奏该层，右键设置其根音键"
+
+msgid "piano electric piano rhodes keyboard"
+msgstr "钢琴 电钢琴 键盘"
+
+msgid "presets piano keyboard organ strings pads bass leads plucks bells brass"
+msgstr "预设 钢琴 键盘 风琴 弦乐 铺底 贝斯 主音 拨弦 钟琴 铜管"
+
+msgid "multisample sampler sfz piano strings orchestra"
+msgstr "多重采样 采样器 sfz 钢琴 弦乐 管弦乐"
+
+msgid "kick drum 808"
+msgstr "底鼓 大鼓 808"
+
+msgid "drums kick snare hihat hat clap tom cymbal percussion"
+msgstr "鼓 底鼓 军鼓 踩镲 拍手 通鼓 镲片 打击乐"
+
+msgid "bass guitar electric bass"
+msgstr "贝斯 电贝斯 吉他"
+
+msgid "bass acid 303 bassline"
+msgstr "贝斯 酸性 303 低音线"
+
+msgid "guitar plucked strings harp"
+msgstr "吉他 拨弦 竖琴"
+
+msgid "strings violin cello guitar plucked bowed"
+msgstr "弦乐 小提琴 大提琴 吉他 拨弦 拉弦"
+
+msgid "fm synth bells electric piano bass"
+msgstr "fm 合成器 钟琴 电钢琴 贝斯"
+
+msgid "additive synth organ pads"
+msgstr "加法 合成器 风琴 铺底"
+
+msgid "analog synth lead bass pads"
+msgstr "模拟 合成器 主音 贝斯 铺底"
+
+msgid "loop slicer breakbeat drums chop"
+msgstr "循环 切片 碎拍 鼓"
+
+msgid "granular pads texture"
+msgstr "颗粒 铺底 质感"
+
+msgid "voice vocal speech robot text"
+msgstr "人声 语音 说话 机器人 文本"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 
