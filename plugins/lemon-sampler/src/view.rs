@@ -129,7 +129,7 @@ pub enum Target {
     /// Loop marker on the waveform: 0 start, 1 end.
     LoopHandle(u8),
     EnvMenu,
-    /// Envelope graph point: 0 attack end, 1 hold end, 2 sustain, 3 release end.
+    /// Envelope graph point: the end of stage 0 delay, 1 attack, 2 hold, 3 decay (and the sustain level), 4 release.
     EnvPoint(u8),
     ReverbAb,
 }
@@ -155,7 +155,7 @@ pub struct Hit {
 }
 
 /// The name of a control that does nothing yet, `None` for the ones that work: the Content toggles (resample, load
-/// regions, load slice markers: nothing reads them) and the envelope presets menu (no presets yet).
+/// regions, load slice markers: nothing reads them).
 /// Greyed-out controls draw their disabled look and the editor only names them.
 pub fn off_name(t: &Target) -> Option<&'static str> {
     match t {

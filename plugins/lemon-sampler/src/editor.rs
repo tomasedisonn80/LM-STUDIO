@@ -260,16 +260,13 @@ fn env_files() -> Vec<PathBuf> {
 
 /// Envelope time knobs (the ones with the Set ▸ steps submenu).
 fn is_time_knob(id: &str) -> bool {
-    id.starts_with("env") && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att"].iter().any(|s| id.ends_with(s))
+    id.starts_with("env") && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att", "_lfo_speed"].iter().any(|s| id.ends_with(s))
 }
 
-/// Knob position of an envelope time knob for `secs` seconds (inverse of the envelope time law).
-pub fn time_knob_norm(secs: f64, falling: bool) -> f32 {
-    let s = if falling { (secs - 0.009).max(0.0) } else { secs.max(0.0) };
-    let g100 = 2f64.powf(100.0 / 6553.6);
-    let g = s / 0.063922 + g100;
-    let field = 6553.6 * g.log2();
-    (field / 65536.0).clamp(0.0, 1.0) as f32
+/// Knob position of an envelope or LFO time knob that follows the tempo, for `n` steps (the inverse of
+/// `os_dsp::articulator::knob_ticks`; a step is a quarter beat).
+pub fn step_knob_norm(n: i32) -> f32 {
+    ((1.0 + f64::from(n) * 48.0 / 24.576).ln() / 1001f64.ln()) as f32
 }
 
 /// Parses a typed value into a knob position (spec §2.2 "Type in value").
@@ -1193,10 +1190,7 @@ impl Logic {
             Cmd::Automate => return vec![Act::Automate(id)],
             Cmd::Reset => self.reset(&id),
             Cmd::Steps(n) => {
-                // A step is a 16th of a bar (4 per beat).
-                let secs = f64::from(n) * 60.0 / self.shared.tempo() / 4.0;
-                let falling = id.ends_with("_dec") || id.ends_with("_rel");
-                self.edit(&id, time_knob_norm(secs, falling));
+                self.edit(&id, step_knob_norm(n));
                 // A length in steps keeps to the tempo (FL Studio's manual, "Tempo").
                 let part = if id.contains("_lfo_") { "lfo_tempo" } else { "tempo" };
                 if let Some((env, _)) = id.split_once('_') {
