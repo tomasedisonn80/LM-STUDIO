@@ -734,7 +734,10 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   samples, and save back unchanged. It is in the generator list too. Pads play their layers by velocity through
   Lemon Sampler's voices with the original's level, pan and tune laws, cut groups, mute, solo and layers taking
   turns, measured from FL Studio 2026's renders. Load a sample with LOAD or drop it on a pad. Volume and pan
-  envelopes apply per voice, and pad output offsets route to mixer buses.
+  envelopes apply per voice, and pad output offsets route to mixer buses. MUTE and SOLO are on the pad's card; menus
+  rename and color pads, learn their keys, order layers, lock their velocity ranges, let them take turns, and save the
+  kit as SFZ with its samples. Not here: random instead of cycling layers, and reversed layers (how FL stores them is
+  not public), DirectWave import, and FPC's own pattern list.
 - SoundFont player: a project's Fruity Soundfont Player channels (FL 12's and FL 2026's) open as Lemon SoundFont
   Player (VST3 and CLAP, Pith editor laid out after the original: font, patch, bank and preset, reverb and chorus,
   the envelope sliders, LFO, cutoff and modulation) and save back unchanged. It plays SoundFont 2 files in two modes,

@@ -16,7 +16,7 @@ use os_ui::kit::lemon::{self, plug};
 use os_ui::kit::{inst, State as Kst};
 use os_ui::{Canvas, Color, Font, Rect};
 
-use crate::state::{Pad, State};
+use crate::state::{Pad, State, SW_MUTE, SW_SOLO};
 
 /// Editor size in logical pixels.
 pub const W: u32 = 618;
@@ -56,7 +56,9 @@ const BOX_X: [f32; 3] = [384.0, 474.0, 564.0];
 const KNOB_X: [f32; 3] = [384.0, 474.0, 564.0];
 const KNOB_R: f32 = 17.0;
 /// The pad's name and the layer's sample fields; the layer's arrows and its load button.
-pub const NAME: Rect = edges(COL.0 + 8.0, COL.1 - 8.0, HEAD.1 + GAP + BAND + 6.0, HEAD.1 + GAP + BAND + 24.0);
+pub const NAME: Rect = edges(COL.0 + 8.0, COL.1 - 116.0, HEAD.1 + GAP + BAND + 6.0, HEAD.1 + GAP + BAND + 24.0);
+pub const MUTE: Rect = edges(COL.1 - 110.0, COL.1 - 62.0, HEAD.1 + GAP + BAND + 5.0, HEAD.1 + GAP + BAND + 25.0);
+pub const SOLO: Rect = edges(COL.1 - 56.0, COL.1 - 8.0, HEAD.1 + GAP + BAND + 5.0, HEAD.1 + GAP + BAND + 25.0);
 pub const PREV: Rect = edges(COL.0 + 6.0, COL.0 + 30.0, 199.0, 198.0 + BAND);
 pub const NEXT: Rect = edges(COL.1 - 30.0, COL.1 - 6.0, 199.0, 198.0 + BAND);
 pub const SAMPLE: Rect = edges(COL.0 + 8.0, 534.0, 198.0 + BAND + 6.0, 198.0 + BAND + 24.0);
@@ -159,6 +161,10 @@ pub enum Target {
     Next,
     Load,
     LayerActions,
+    /// The pad's name: a click renames it.
+    Name,
+    Mute,
+    Solo,
     Logo,
 }
 
@@ -176,6 +182,8 @@ pub struct ViewState {
     pub bank: usize,
     pub pad: usize,
     pub layer: usize,
+    /// The pads wait for keys to be played (drawn on the pad's card).
+    pub learning: bool,
 }
 
 /// What a paint shows besides the state.
@@ -381,10 +389,20 @@ fn knob(ui: &mut Ui, cx: f32, cy: f32, f: Field, v: Option<i32>, caption: &str) 
 
 /// The chosen pad: its name, key and cut groups, and its volume, pan and tune.
 fn pad_card(ui: &mut Ui, pad: Option<&Pad>, n: usize) {
-    titled(ui, PAD_CARD, &os_ui::lang::tr!("PAD {}", format!("{}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1)));
+    let id = format!("{}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1);
+    let title = if ui.st.learning { os_ui::lang::tr!("PLAY A KEY FOR PAD {}", id) } else { os_ui::lang::tr!("PAD {}", id) };
+    titled(ui, PAD_CARD, &title);
     lemon::field(ui.c, NAME, Kst { disabled: pad.is_none(), ..Kst::NORMAL });
     let name = pad.map(|p| p.name.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "(no name)".into());
     ui.c.text_center(LABEL, NAME, if pad.is_some_and(|p| !p.name.is_empty()) { brand::TEXT } else { plug::FAINT }, &name);
+    ui.hit(NAME, Target::Name);
+    for (r, t, bit, label) in [(MUTE, Target::Mute, SW_MUTE, "MUTE"), (SOLO, Target::Solo, SW_SOLO, "SOLO")] {
+        let mut kst = ui.state(r, &t);
+        kst.on = pad.is_some_and(|p| p.switches & bit != 0);
+        let ink = lemon::plug_button(ui.c, r, 6.0, kst);
+        ui.c.text_center(PILL, r, ink, os_ui::lang::t(label));
+        ui.hit(r, t);
+    }
     let v = |f: Field| pad.and_then(|p| value(p, 0, f));
     for (x, field, label) in [(376.0, Field::Key, "KEY"), (442.0, Field::Cut, "CUT"), (508.0, Field::CutBy, "CUT BY"), (574.0, Field::PadOutput, "OUTPUT")] {
         value_box(ui, x, PAD_BOX_Y, field, v(field), label);

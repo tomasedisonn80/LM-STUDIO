@@ -11,7 +11,7 @@ doctest = false
 [dependencies]
 citrus = { path = "../../plugins/citrus", default-features = false, features = ["linked"] }
 lemon-instruments = { path = "../../plugins/lemon-instruments" }
-lemon-drum-sampler = { path = "../../plugins/lemon-drum-sampler", default-features = false, features = ["linked"] }
+lemon-drum-sampler = { path = "../../plugins/lemon-drum-sampler", default-features = false, features = ["linked", "editor"] }
 lemon-sampler = { path = "../../plugins/lemon-sampler", features = ["linked"] }
 lemon-slicer = { path = "../../plugins/lemon-slicer", default-features = false, features = ["linked"] }
 lemon-small-fx = { path = "../../plugins/lemon-small-fx", default-features = false }

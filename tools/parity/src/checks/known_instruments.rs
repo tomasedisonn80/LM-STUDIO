@@ -6,7 +6,9 @@
 //! Lemon Studio reads. All but 3x Osc are measured in a project, as a file would play them.
 
 use citrus::state::State;
+use lemon_drum_sampler::editor::{Logic, MenuReq};
 use lemon_drum_sampler::state as fpc;
+use lemon_drum_sampler::view::Field;
 use lemon_slicer::state as slicer;
 use lemon_soundfont::state as sf;
 use os_model::{ChannelKind, Note};
@@ -327,6 +329,58 @@ pub fn checks() -> Vec<Check> {
         };
         let (free, cut) = (of(-1)?, of(1)?);
         Ok(Outcome { pass: free > -40.0 && cut < free - 40.0, measured: format!("the first pad {free:.0} dB, then {cut:.0} dB once the other one plays") })
+    });
+
+    add(c, "fpc-layers-in-turn", FPC, "FPC's overlapping layers can play one after another", |lab| {
+        let other = lab.sine(900.0, 1.0)?;
+        let state = fpc(lab, |s| {
+            s.load_layer(0, 1, &other);
+            s.set_pad(0, fpc::PAD_SWITCHES, fpc::SW_TAKE_TURNS);
+        })?;
+        let a = plays(lab, "FPC", state, &[(0.0, 0.1, 37), (1.0, 0.1, 37)])?;
+        Ok(all_near(&[hz(&a, 0.1, 0.6)?, hz(&a, 1.1, 1.6)?], &[300.0, 900.0], 3.0, "Hz"))
+    });
+    add(c, "fpc-learn", FPC, "FPC's pads learn their keys: one pad, or a bank's pads one after another", |_| {
+        let mut l = Logic::new(Default::default(), Default::default());
+        let key = MenuReq::Value(Field::Key);
+        l.pick(&key, l.menu(&key).find("Learn from the next key").ok_or("no Learn")?, 0.0, 0.0);
+        l.shared.played(90);
+        l.tick();
+        let one = l.value(Field::Key);
+        l.pick(&key, l.menu(&key).find("Learn keys for the whole bank").ok_or("no Learn for the bank")?, 0.0, 0.0);
+        (60..76).for_each(|k| l.shared.played(k));
+        l.tick();
+        let bank: Vec<i32> = l.params.state().pads()[..16].iter().map(|p| p.key).collect();
+        Ok(Outcome { pass: one == Some(90) && bank == (60..76).collect::<Vec<_>>(), measured: format!("one pad: {one:?}, a bank: {bank:?}") })
+    });
+    add(c, "fpc-lock-layers", FPC, "FPC's Lock layers moves the ends of neighboring velocity ranges together", |lab| {
+        let mut l = Logic::new(Default::default(), Default::default());
+        let state = fpc(lab, |s| {
+            s.load_layer(0, 1, "other.wav");
+            s.spread_even(0);
+        })?;
+        l.params.set_raw(state);
+        l.set(Field::VelHi, 40);
+        let free = l.params.state().pads()[0].layers[1].vel_lo;
+        l.set(Field::VelHi, free);
+        l.pick(&MenuReq::Layers, l.menu(&MenuReq::Layers).find("Lock neighboring velocity ranges").ok_or("no Lock")?, 0.0, 0.0);
+        l.set(Field::VelHi, 40);
+        let locked = l.params.state().pads()[0].layers[1].vel_lo;
+        Ok(Outcome { pass: free == 64 && locked == 40, measured: format!("the next layer begins at {free}, then at {locked} once locked") })
+    });
+    add(c, "fpc-sfz", FPC, "FPC saves a kit as an SFZ file with its samples", |lab| {
+        let mut l = Logic::new(Default::default(), Default::default());
+        l.params.set_raw(fpc(lab, |_| {})?);
+        let dir = std::env::temp_dir().join(format!("lemon-parity-sfz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        l.save_sfz(&dir.join("Kit.sfz"));
+        let text = std::fs::read_to_string(dir.join("Kit.sfz")).unwrap_or_default();
+        let regions: Vec<&str> = text.lines().filter_map(|l| l.split_once("sample=")).map(|(_, f)| f).collect();
+        let there = regions.iter().filter(|f| dir.join(f).is_file()).count();
+        let measured = format!("{} regions, {there} with their sample", regions.len());
+        let pass = regions.len() == 3 && there == 3 && text.contains("key=37") && text.contains("key=42");
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(Outcome { pass, measured })
     });
 
     const SLICER: &str = "Fruity%20Slicer";

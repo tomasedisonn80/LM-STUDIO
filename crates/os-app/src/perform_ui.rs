@@ -774,17 +774,10 @@ mod tests {
     fn quantized_back_jump_to_an_evicted_performance_pad() {
         use crate::device::sim;
         use std::time::{Duration, Instant};
-        struct Restore(Option<sim::Config>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                sim::set(self.0);
-            }
-        }
-        let _restore = Restore(sim::config());
         const RATE: u32 = 48_000;
         const START: u32 = 3072;
         const TARGET: u32 = START + 144;
-        sim::set(Some(sim::Config { rate: RATE, block: 128 }));
+        let _restore = sim::hold(sim::Config { rate: RATE, block: 128 });
         let dir = std::env::temp_dir().join(format!("lemon-performance-quantized-repro-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut app = app();

@@ -12,6 +12,8 @@ A pad machine: a different sample on each pad, played by keys, pads or steps.
 
 Drop samples on the pads. A pad can hold several layers that change with how hard you play. Put the open and closed hat in the same cut group, so that one stops the other.
 
+Menus have the rest. On **KEY**: learn a key by playing it, or the keys of a whole bank. On a pad: a name, a color, and saving the kit as an SFZ file for other samplers. On **LAYERS**: the order, and layers that take turns, so that repeated hits don't sound like a machine.
+
 ## Lemon SoundFont Player
 @ Samplers | Fruity Soundfont Player | yes
 Plays SoundFont files (.sf2), which hold whole instruments recorded key by key.

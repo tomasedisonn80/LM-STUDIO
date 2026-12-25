@@ -14,13 +14,14 @@ pub mod dsp;
 #[cfg(feature = "editor")]
 pub mod editor;
 pub mod params;
+pub mod sfz;
 pub mod state;
 pub mod view;
 
 use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
@@ -39,6 +40,9 @@ pub struct Shared {
     pub kit_version: AtomicU64,
     /// Samples opened, by file (also the ones that could not be read: `None`).
     cache: Mutex<HashMap<String, Option<Arc<Sample>>>>,
+    /// The last keys the host played, round and round, and how many there were: what the editor learns pads' keys from.
+    keys: [AtomicU8; 32],
+    keys_played: AtomicU64,
     /// Set while an editor is open.
     pub editor_open: AtomicBool,
 }
@@ -95,6 +99,24 @@ impl Shared {
     /// Whether pad `i`'s layer `j` has a sample that opened.
     pub fn loaded(&self, i: usize, j: usize) -> bool {
         self.kit.lock().ok().and_then(|k| k.as_ref().and_then(|k| k.pads.get(i)).and_then(|p| p.layers.get(j)).map(|l| l.sample.is_some())).unwrap_or(false)
+    }
+
+    /// The host played `key`.
+    pub fn played(&self, key: u8) {
+        let n = self.keys_played.load(Ordering::Relaxed);
+        self.keys[n as usize % self.keys.len()].store(key, Ordering::Relaxed);
+        self.keys_played.store(n + 1, Ordering::Release);
+    }
+
+    /// How many keys the host has played.
+    pub fn keys_played(&self) -> u64 {
+        self.keys_played.load(Ordering::Acquire)
+    }
+
+    /// Key number `n` of those played (the last 32 are kept).
+    pub fn key_played(&self, n: u64) -> Option<u8> {
+        let played = self.keys_played();
+        (n < played && played - n <= self.keys.len() as u64).then(|| self.keys[n as usize % self.keys.len()].load(Ordering::Relaxed))
     }
 
     /// The first sample pad `i` plays (for its picture).
@@ -248,7 +270,10 @@ impl Plugin for LemonDrumSampler {
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { channel, note, velocity, voice_id, .. } => self.engine.note_on(channel, note, velocity, voice_id),
+                NoteEvent::NoteOn { channel, note, velocity, voice_id, .. } => {
+                    self.shared.played(note);
+                    self.engine.note_on(channel, note, velocity, voice_id);
+                }
                 NoteEvent::NoteOff { channel, note, voice_id, .. } => self.engine.note_off(channel, note, voice_id),
                 NoteEvent::Choke { channel, note, voice_id, .. } => self.engine.choke(channel, note, voice_id),
                 NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),

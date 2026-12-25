@@ -23128,14 +23128,7 @@ mod tests {
         use os_model::{Clip, ClipSource};
         use std::time::{Duration, Instant};
 
-        struct RestoreDevice(Option<sim::Config>);
-        impl Drop for RestoreDevice {
-            fn drop(&mut self) {
-                sim::set(self.0);
-            }
-        }
-        let _restore = RestoreDevice(sim::config());
-        sim::set(Some(sim::STANDARD));
+        let _restore = sim::hold(sim::STANDARD);
         let (mut app, mut canvas) = piano_with_note(64);
         let row = app.state.selected_channel;
         let ch = piano::channel(&app.state).unwrap();
@@ -28082,6 +28075,7 @@ mod tests {
 
         let root = std::env::temp_dir().join(format!("lemon-beta-filter-render-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
+        let _rate = crate::device::sim::hold(crate::device::sim::STANDARD);
         let wave = root.join("Signal.wav");
         let tone = (0..24_000).flat_map(|frame| {
             let signal = (std::f32::consts::TAU * 2_000.0 / 48_000.0 * frame as f32).sin();
@@ -33975,14 +33969,7 @@ mod tests {
         use os_model::{Clip, ClipSource};
         use std::time::{Duration, Instant};
 
-        struct RestoreDevice(Option<sim::Config>);
-        impl Drop for RestoreDevice {
-            fn drop(&mut self) {
-                sim::set(self.0);
-            }
-        }
-        let _restore = RestoreDevice(sim::config());
-        sim::set(Some(sim::STANDARD));
+        let _restore = sim::hold(sim::STANDARD);
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         let beat = u32::from(app.state.session.project.ppq);

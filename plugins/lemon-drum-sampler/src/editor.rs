@@ -105,12 +105,28 @@ pub enum Cmd {
     AddLayer,
     RemoveLayer,
     SpreadEven,
+    /// Swaps the chosen layer with its neighbour.
+    MoveLayer(isize),
+    /// Neighbouring velocity ranges move together.
+    LockLayers,
+    Switch(i32),
+    Rename,
+    Colors,
+    Color(u32),
+    /// The next key played goes to the chosen pad; `true`: and the keys after it to the bank's other pads.
+    Learn(bool),
+    StopLearning,
+    LastKey,
+    /// Every pad back on a new kit's key.
+    NewKeys,
+    SaveSfz,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuReq {
     Value(Field),
     Pad,
+    Colors,
     Layers,
     About,
 }
@@ -124,6 +140,8 @@ pub enum Act {
     Menu(MenuReq, f32, f32),
     TypeIn(Field, f32, f32),
     OpenDialog { append: bool },
+    Rename(f32, f32),
+    SaveSfz,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -154,7 +172,17 @@ pub struct Logic {
     made: std::cell::Cell<u64>,
     told: u64,
     lit: Vec<u8>,
+    /// Waiting for keys: how many had been played when it began, and whether the whole bank learns.
+    learning: Option<(u64, bool)>,
+    /// Neighbouring velocity ranges move together.
+    lock_layers: bool,
 }
+
+/// Colors for pads (0x00bbggrr, as the state stores them).
+const COLORS: [(&str, u32); 9] = [
+    ("No color", 0), ("Red", 0x4a55d9), ("Orange", 0x3f8fe8), ("Yellow", 0x45cbe8), ("Green", 0x5bb85c),
+    ("Teal", 0xa19145), ("Blue", 0xd98a4a), ("Purple", 0xc865a0), ("Pink", 0xa878e6),
+];
 
 impl Logic {
     /// The parameters, for a write to the state from the editor: counted for the host (`take_edit`).
@@ -174,7 +202,7 @@ impl Logic {
     }
 
     pub fn new(params: Arc<DrumParams>, shared: Arc<Shared>) -> Self {
-        Logic { params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), hosted: false, made: std::cell::Cell::new(0), told: 0, lit: vec![0; state::PADS] }
+        Logic { params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), hosted: false, made: std::cell::Cell::new(0), told: 0, lit: vec![0; state::PADS], learning: None, lock_layers: false }
     }
 
     pub fn dragging(&self) -> bool {
@@ -203,6 +231,17 @@ impl Logic {
         }
         let mut st = self.state();
         let (p, l) = (self.view.pad, self.view.layer);
+        if self.lock_layers && matches!(f, Field::VelLo | Field::VelHi) {
+            // The layers that met this one's end keep meeting it.
+            let old = self.value(f);
+            for (j, other) in st.pad(p).map(|p| p.layers).unwrap_or_default().iter().enumerate().filter(|(j, _)| *j != l) {
+                match f {
+                    Field::VelHi if Some(other.vel_lo) == old => st.set_layer(p, j, state::L_VEL_LO, v),
+                    Field::VelLo if Some(other.vel_hi) == old => st.set_layer(p, j, state::L_VEL_HI, v),
+                    _ => {}
+                }
+            }
+        }
         match f {
             Field::Key => st.set_pad(p, state::PAD_KEY, v),
             Field::Cut => st.set_pad(p, state::PAD_CUT, v),
@@ -246,6 +285,10 @@ impl Logic {
             },
             Some(Target::Bank(b)) => format!("Bank {}", if *b == 0 { "A" } else { "B" }),
             Some(Target::Value(f)) => match self.value(*f) {
+                Some(v) if *f == Field::Key => match os_engine::gm::drum_name(v) {
+                    Some(drum) => format!("{}: {} ({drum})", f.name(), f.text(v)),
+                    None => format!("{}: {}", f.name(), f.text(v)),
+                },
                 Some(v) => format!("{}: {}", f.name(), f.text(v)),
                 None => f.name().into(),
             },
@@ -253,6 +296,9 @@ impl Logic {
             Some(Target::Next) => "Next layer".into(),
             Some(Target::Load) => "Load a sample into the selected layer".into(),
             Some(Target::LayerActions) => "Add, remove or spread sample layers".into(),
+            Some(Target::Name) => "Rename pad".into(),
+            Some(Target::Mute) => "Mute pad".into(),
+            Some(Target::Solo) => "Solo pad".into(),
             Some(Target::Logo) => "Lemon Drum Sampler".into(),
             None => String::new(),
         }
@@ -283,6 +329,7 @@ impl Logic {
                     self.view.layer = 0;
                 }
                 self.view.pad = *n;
+                self.learning = None;
                 self.view.pressed = Some(t.clone());
                 self.play(*n, y);
             }
@@ -306,6 +353,10 @@ impl Logic {
                 }
             }
             (Target::Value(f), Btn::Right) => acts.push(Act::Menu(MenuReq::Value(*f), x, y)),
+            (Target::Name, Btn::Left) => acts.push(Act::Rename(x, y)),
+            (Target::Name, Btn::Right) => acts.push(Act::Menu(MenuReq::Pad, x, y)),
+            (Target::Mute, Btn::Left) => self.switch(state::SW_MUTE),
+            (Target::Solo, Btn::Left) => self.switch(state::SW_SOLO),
             (Target::Prev, Btn::Left) => self.view.layer = self.view.layer.saturating_sub(1),
             (Target::Next, Btn::Left) => self.view.layer += 1,
             (Target::Load, Btn::Left) => acts.push(Act::OpenDialog { append: false }),
@@ -318,6 +369,59 @@ impl Logic {
         self.clamp_layer();
         self.hint = self.hint_for(Some(&t));
         acts
+    }
+
+    /// Turns one of the chosen pad's switches (`state::SW_*`).
+    fn switch(&mut self, bit: i32) {
+        let mut st = self.state();
+        let Some(p) = st.pad(self.view.pad) else { return };
+        st.set_pad(self.view.pad, state::PAD_SWITCHES, p.switches ^ bit);
+        self.shared.set_state(self.raw(), &st);
+    }
+
+    /// The chosen pad's name.
+    pub fn name(&self) -> String {
+        self.state().pad(self.view.pad).map(|p| p.name).unwrap_or_default()
+    }
+
+    pub fn rename(&mut self, name: &str) {
+        let name = name.trim();
+        if name != self.name() {
+            let mut st = self.state();
+            st.set_name(self.view.pad, name);
+            self.shared.set_state(self.raw(), &st);
+        }
+    }
+
+    /// Gives the keys played since `Cmd::Learn` to the pads waiting for them.
+    fn learn(&mut self) -> bool {
+        let mut any = false;
+        while let Some((n, bank)) = self.learning
+            && n < self.shared.keys_played()
+        {
+            let Some(key) = self.shared.key_played(n) else {
+                self.learning = Some((n + 1, bank));
+                continue;
+            };
+            self.set(Field::Key, i32::from(key));
+            self.learning = (bank && self.view.pad % 16 < 15).then(|| {
+                self.view.pad += 1;
+                self.view.layer = 0;
+                (n + 1, bank)
+            });
+            any = true;
+        }
+        any
+    }
+
+    /// Saves the kit as an SFZ file at `path`, with its samples in a folder beside it.
+    pub fn save_sfz(&mut self, path: &std::path::Path) {
+        self.hint = match crate::sfz::save(&self.params, path) {
+            Ok(0) => "Kit saved".into(),
+            Ok(1) => "Kit saved without 1 sample that is missing".into(),
+            Ok(n) => format!("Kit saved without {n} samples that are missing"),
+            Err(e) => format!("The kit was not saved: {e}"),
+        };
     }
 
     fn clamp_layer(&mut self) {
@@ -382,16 +486,37 @@ impl Logic {
                 m.head(f.name(), Cmd::None);
                 m.add(MenuItem::item("Reset"), Cmd::Reset(*f));
                 m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(*f));
+                if *f == Field::Key {
+                    if self.learning.is_some() {
+                        m.add(MenuItem::item("Stop learning"), Cmd::StopLearning);
+                    } else {
+                        m.add(MenuItem::item("Learn from the next key"), Cmd::Learn(false));
+                        m.add(MenuItem::item("Learn keys for the whole bank"), Cmd::Learn(true));
+                    }
+                    m.add(MenuItem::item("Use the last key played").enabled(self.shared.keys_played() > 0), Cmd::LastKey);
+                    m.add(MenuItem::item("Put all pads on a new kit's keys"), Cmd::NewKeys);
+                }
             }
             MenuReq::Pad => {
                 let n = self.view.pad;
                 m.head(&format!("Pad {}{}", if n >= 16 { "B" } else { "A" }, n % 16 + 1), Cmd::None);
                 let pad = self.state().pad(n);
                 let has = pad.as_ref().is_some_and(|p| p.sounding().next().is_some());
+                m.add(MenuItem::item("Rename pad...").enabled(pad.is_some()), Cmd::Rename);
+                m.add(MenuItem::item("Change color...").enabled(pad.is_some()), Cmd::Colors);
                 m.add(MenuItem::item("Clear pad").enabled(has), Cmd::Clear);
                 for (index, name) in ["Volume envelope", "Pan envelope"].into_iter().enumerate() {
                     let enabled = pad.as_ref().and_then(|p| p.envelopes[index].as_ref()).is_some_and(|c| c.enabled);
                     m.add(MenuItem::item(name).mark(Mark::Check(enabled)).enabled(pad.is_some()), Cmd::Envelope(index));
+                }
+                let any = self.state().pads().iter().any(|p| p.sounding().next().is_some());
+                m.add(MenuItem::item("Save kit as SFZ...").enabled(any), Cmd::SaveSfz);
+            }
+            MenuReq::Colors => {
+                m.head("Pad color", Cmd::None);
+                let now = self.state().pad(self.view.pad).map(|p| p.color);
+                for (name, color) in COLORS {
+                    m.add(MenuItem::item(name).mark(Mark::Check(now == Some(color))), Cmd::Color(color));
                 }
             }
             MenuReq::Layers => {
@@ -403,6 +528,11 @@ impl Logic {
                 m.add(MenuItem::item("Add sample layer...").enabled(pad.is_some() && count < state::MAX_LAYERS), Cmd::AddLayer);
                 m.add(MenuItem::item("Remove selected layer").enabled(count > 1 || has_sample), Cmd::RemoveLayer);
                 m.add(MenuItem::item("Spread Even").enabled((2..=state::MAX_LAYERS).contains(&sounding)), Cmd::SpreadEven);
+                m.add(MenuItem::item("Move layer up").enabled(self.view.layer > 0), Cmd::MoveLayer(-1));
+                m.add(MenuItem::item("Move layer down").enabled(self.view.layer + 1 < count), Cmd::MoveLayer(1));
+                m.add(MenuItem::item("Lock neighboring velocity ranges").mark(Mark::Check(self.lock_layers)), Cmd::LockLayers);
+                let turns = pad.as_ref().is_some_and(|p| p.switches & state::SW_TAKE_TURNS != 0);
+                m.add(MenuItem::item("Play overlapping layers in turn").mark(Mark::Check(turns)).enabled(pad.is_some()), Cmd::Switch(state::SW_TAKE_TURNS));
             }
             MenuReq::About => {
                 m.head("Lemon Drum Sampler", Cmd::None);
@@ -425,6 +555,43 @@ impl Logic {
                 self.shared.set_state(self.raw(), &st);
             }
             Cmd::AddLayer => return vec![Act::OpenDialog { append: true }],
+            Cmd::Rename => return vec![Act::Rename(x, y)],
+            Cmd::Colors => return vec![Act::Menu(MenuReq::Colors, x, y)],
+            Cmd::SaveSfz => return vec![Act::SaveSfz],
+            Cmd::Color(color) => {
+                let mut st = self.state();
+                st.set_pad(self.view.pad, state::PAD_COLOR, color as i32);
+                self.shared.set_state(self.raw(), &st);
+            }
+            Cmd::Switch(bit) => self.switch(bit),
+            Cmd::LockLayers => self.lock_layers = !self.lock_layers,
+            Cmd::Learn(bank) => {
+                self.learning = Some((self.shared.keys_played(), bank));
+                if bank {
+                    self.view.pad -= self.view.pad % 16;
+                    self.view.layer = 0;
+                }
+            }
+            Cmd::StopLearning => self.learning = None,
+            Cmd::LastKey => {
+                if let Some(key) = self.shared.keys_played().checked_sub(1).and_then(|n| self.shared.key_played(n)) {
+                    self.set(Field::Key, i32::from(key));
+                }
+            }
+            Cmd::NewKeys => {
+                let mut st = self.state();
+                for (i, key) in state::NEW_KEYS.into_iter().enumerate() {
+                    st.set_pad(i, state::PAD_KEY, key);
+                }
+                self.shared.set_state(self.raw(), &st);
+            }
+            Cmd::MoveLayer(by) => {
+                let mut st = self.state();
+                if st.move_layer(self.view.pad, self.view.layer, by) {
+                    self.shared.set_state(self.raw(), &st);
+                    self.view.layer = self.view.layer.saturating_add_signed(by);
+                }
+            }
             Cmd::RemoveLayer | Cmd::SpreadEven => {
                 let mut st = self.state();
                 let changed = if cmd == Cmd::RemoveLayer {
@@ -505,9 +672,9 @@ impl Logic {
         }
     }
 
-    /// Timer: the lit pads fade; true when something changed.
+    /// Timer: the lit pads fade and pads take the keys they wait for; true when something changed.
     pub fn tick(&mut self) -> bool {
-        let mut any = false;
+        let mut any = self.learn();
         for l in self.lit.iter_mut().filter(|l| **l > 0) {
             *l -= 1;
             any = true;
@@ -519,6 +686,7 @@ impl Logic {
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let st = self.state();
         self.view.bank = self.view.bank.min(1);
+        self.view.learning = self.learning.is_some();
         self.clamp_layer();
         let loaded: Vec<bool> = st.pads().iter().enumerate().map(|(i, p)| p.sounding().any(|(j, _)| self.shared.loaded(i, j))).collect();
         let lit: Vec<bool> = self.lit.iter().map(|&l| l > 0).collect();
@@ -601,7 +769,7 @@ mod win32 {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_OVERWRITEPROMPT, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, HDROP};
@@ -883,6 +1051,19 @@ mod win32 {
                         }
                         repaint = true;
                     }
+                    Act::Rename(x, y) => {
+                        let (sx, sy) = self.screen(x, y);
+                        if let Some(t) = pw::type_in(self.hwnd, sx, sy, &self.logic.name(), self.scale) {
+                            self.logic.rename(&t);
+                        }
+                        repaint = true;
+                    }
+                    Act::SaveSfz => {
+                        if let Some(path) = save_dialog(self.hwnd) {
+                            self.logic.save_sfz(&path);
+                        }
+                        repaint = true;
+                    }
                     Act::OpenDialog { append } => {
                         if let Some(path) = file_dialog(self.hwnd) {
                             self.logic.load_with(None, &path, append);
@@ -955,6 +1136,34 @@ mod win32 {
         }
         let end = file.iter().position(|&c| c == 0).unwrap_or(file.len());
         Some(String::from_utf16_lossy(&file[..end]))
+    }
+
+    /// Where to save the kit; `None` when cancelled.
+    fn save_dialog(owner: HWND) -> Option<std::path::PathBuf> {
+        use std::os::windows::ffi::OsStringExt;
+        if os_plugkit::no_modal() {
+            return None;
+        }
+        let mut file = vec![0u16; 1024];
+        let name = pw::wide("Kit.sfz");
+        file[..name.len()].copy_from_slice(&name);
+        let filter: Vec<u16> = "SFZ files\0*.sfz\0\0".encode_utf16().collect();
+        let (title, ext) = (pw::wide("Save kit as SFZ"), pw::wide("sfz"));
+        // SAFETY: every pointer is to a buffer that outlives the call.
+        let confirmed = unsafe {
+            let mut ofn: OPENFILENAMEW = std::mem::zeroed();
+            ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+            ofn.hwndOwner = owner;
+            ofn.lpstrFilter = filter.as_ptr();
+            ofn.lpstrFile = file.as_mut_ptr();
+            ofn.nMaxFile = file.len() as u32;
+            ofn.lpstrTitle = title.as_ptr();
+            ofn.lpstrDefExt = ext.as_ptr();
+            ofn.Flags = OFN_NOCHANGEDIR | OFN_OVERWRITEPROMPT;
+            GetSaveFileNameW(&mut ofn) != 0
+        };
+        let end = file.iter().position(|&c| c == 0).unwrap_or(file.len());
+        confirmed.then(|| std::ffi::OsString::from_wide(&file[..end]).into())
     }
 }
 
@@ -1122,6 +1331,19 @@ mod gui {
                         }
                         self.dirty = true;
                     }
+                    Act::Rename(x, y) => {
+                        let (sx, sy) = self.screen(x, y);
+                        if let Some(t) = self.win.type_in(sx, sy, &self.logic.name(), self.scale) {
+                            self.logic.rename(&t);
+                        }
+                        self.dirty = true;
+                    }
+                    Act::SaveSfz => {
+                        if let Some(path) = save_dialog(&self.win) {
+                            self.logic.save_sfz(&path);
+                        }
+                        self.dirty = true;
+                    }
                     Act::OpenDialog { append } => {
                         if let Some(path) = file_dialog(&self.win) {
                             self.logic.load_with(None, &path, append);
@@ -1153,6 +1375,14 @@ mod gui {
                 .pick_file()
         });
         path.flatten().map(|p| p.to_string_lossy().into_owned())
+    }
+
+    /// Where to save the kit; `None` when cancelled.
+    fn save_dialog(win: &Window) -> Option<std::path::PathBuf> {
+        if os_plugkit::no_modal() {
+            return None;
+        }
+        win.dialog(|| rfd::FileDialog::new().set_title("Save kit as SFZ").set_file_name("Kit.sfz").add_filter("SFZ files", &["sfz"]).save_file()).flatten()
     }
 }
 
@@ -1317,6 +1547,64 @@ mod tests {
         let l = logic();
         let m = l.menu(&MenuReq::Value(Field::PadTune));
         assert_eq!(m.find("Enter value..."), Some(Cmd::TypeIn(Field::PadTune)));
+    }
+
+    /// Pads take the keys played: one, or a bank's one after another.
+    #[test]
+    fn pads_learn_keys() {
+        let mut l = logic();
+        l.shared.played(90);
+        l.view.pad = 5;
+        l.pick(&MenuReq::Value(Field::Key), Cmd::Learn(false), 0.0, 0.0);
+        assert!(!l.tick(), "the key played before does not count");
+        l.shared.played(61);
+        assert!(l.tick() && l.take_edit());
+        l.shared.played(62);
+        assert!(!l.tick());
+        assert_eq!((l.view.pad, l.value(Field::Key)), (5, Some(61)));
+        l.pick(&MenuReq::Value(Field::Key), Cmd::LastKey, 0.0, 0.0);
+        assert_eq!(l.value(Field::Key), Some(62));
+        l.pick(&MenuReq::Value(Field::Key), Cmd::Learn(true), 0.0, 0.0);
+        for key in 40..60 {
+            l.shared.played(key);
+        }
+        l.tick();
+        assert_eq!(l.state().pads()[..16].iter().map(|p| p.key).collect::<Vec<_>>(), (40..56).collect::<Vec<_>>());
+        assert_eq!(l.state().pad(16), State::default().pad(16));
+        assert!(l.menu(&MenuReq::Value(Field::Key)).find("Stop learning").is_none());
+    }
+
+    /// Mute, solo, layers in turn, names, colors, the order of layers and locked ranges.
+    #[test]
+    fn pads_and_layers_are_set_up() {
+        let mut l = logic();
+        for (t, bit) in [(Target::Mute, state::SW_MUTE), (Target::Solo, state::SW_SOLO)] {
+            let (x, y) = centre(&l, &t);
+            l.down(x, y, Btn::Left, Mods::default(), false);
+            assert_eq!(l.state().pad(0).unwrap().switches, bit);
+            l.down(x, y, Btn::Left, Mods::default(), false);
+        }
+        l.pick(&MenuReq::Layers, Cmd::Switch(state::SW_TAKE_TURNS), 0.0, 0.0);
+        l.pick(&MenuReq::Colors, Cmd::Color(0x4a55d9), 0.0, 0.0);
+        l.rename(" Boom ");
+        let p = l.state().pad(0).unwrap();
+        assert_eq!((p.switches, p.color, p.name.as_str()), (state::SW_TAKE_TURNS, 0x4a55d9, "Boom"));
+        let mut st = l.state();
+        for (j, path) in ["a.wav", "b.wav"].into_iter().enumerate() {
+            st.load_layer(0, j, path);
+        }
+        st.spread_even(0);
+        l.shared.set_state(&l.params, &st);
+        let ranges = |l: &Logic| l.state().pad(0).unwrap().layers.iter().map(|y| (y.path.clone(), y.vel_lo, y.vel_hi)).collect::<Vec<_>>();
+        l.set(Field::VelHi, 50);
+        assert_eq!(ranges(&l), [("a.wav".into(), 0, 50), ("b.wav".into(), 64, 127)]);
+        l.set(Field::VelHi, 64);
+        l.pick(&MenuReq::Layers, Cmd::LockLayers, 0.0, 0.0);
+        l.set(Field::VelHi, 50);
+        assert_eq!(ranges(&l), [("a.wav".into(), 0, 50), ("b.wav".into(), 50, 127)]);
+        l.pick(&MenuReq::Layers, Cmd::MoveLayer(1), 0.0, 0.0);
+        assert_eq!(l.view.layer, 1);
+        assert_eq!(ranges(&l), [("b.wav".into(), 50, 127), ("a.wav".into(), 0, 50)]);
     }
 
     fn pixels(l: &mut Logic) -> Vec<u32> {

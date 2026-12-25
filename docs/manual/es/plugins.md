@@ -10,6 +10,8 @@ Una máquina de pads: una muestra distinta en cada pad, tocada con teclas, pads 
 
 Suelta muestras en los pads. Un pad admite varias capas que cambian según la fuerza con que tocas. Pon el charles abierto y el cerrado en el mismo grupo de corte para que uno pare al otro.
 
+El resto está en los menús. En **KEY**: aprender una tecla al tocarla, o las de todo un banco. En un pad: nombre, color y guardar el kit como archivo SFZ para otros samplers. En **LAYERS**: el orden y las capas que se turnan, para que los golpes repetidos no suenen a máquina.
+
 ## Lemon SoundFont Player
 Toca archivos SoundFont (.sf2), que contienen instrumentos enteros grabados tecla a tecla.
 

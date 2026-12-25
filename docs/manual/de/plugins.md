@@ -10,6 +10,8 @@ Eine Pad-Maschine: ein anderes Sample auf jedem Pad, gespielt mit Tasten, Pads o
 
 Ziehe Samples auf die Pads. Ein Pad kann mehrere Ebenen haben, die je nach Anschlag wechseln. Lege die offene und die geschlossene Hi-Hat in dieselbe Cut-Gruppe, damit die eine die andere anhält.
 
+Der Rest steht in den Menüs. Bei **KEY**: eine Taste durch Spielen lernen, oder die Tasten einer ganzen Bank. Auf einem Pad: Name, Farbe und das Speichern des Kits als SFZ-Datei für andere Sampler. Bei **LAYERS**: die Reihenfolge und Ebenen, die sich abwechseln, damit wiederholte Schläge nicht mechanisch klingen.
+
 ## Lemon SoundFont Player
 Spielt SoundFont-Dateien (.sf2), die ganze Instrumente Taste für Taste aufgenommen enthalten.
 

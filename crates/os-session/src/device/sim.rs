@@ -61,6 +61,28 @@ pub fn set(c: Option<Config>) {
     }
 }
 
+/// Holds the simulated device at `c` until dropped, then puts back what was set. Whoever else asks to hold it waits, so
+/// tests side by side don't change each other's rate.
+pub fn hold(c: Config) -> Hold {
+    static HELD: Mutex<()> = Mutex::new(());
+    let lock = HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let before = config();
+    set(Some(c));
+    Hold { before, _lock: lock }
+}
+
+/// See [`hold`].
+pub struct Hold {
+    before: Option<Config>,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        set(self.before);
+    }
+}
+
 /// A counter the device reads after every block while recording.
 pub struct Probe {
     pub name: String,

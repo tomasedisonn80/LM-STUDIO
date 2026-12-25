@@ -1859,14 +1859,7 @@ mod tests {
         use os_session::device::sim;
         use std::time::{Duration, Instant};
 
-        struct RestoreSim(Option<sim::Config>);
-        impl Drop for RestoreSim {
-            fn drop(&mut self) {
-                sim::set(self.0);
-            }
-        }
-        let _restore = RestoreSim(sim::config());
-        sim::set(Some(sim::Config { block: 256, rate: 48_000 }));
+        let _restore = sim::hold(sim::Config { block: 256, rate: 48_000 });
 
         let dir = std::env::temp_dir().join(format!("lemon-surface-feedback-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -24,6 +24,7 @@ pub mod effects;
 pub mod engine;
 pub mod envelope;
 pub mod formula;
+pub mod gm;
 pub mod instrument;
 pub mod laws;
 pub mod metronome;

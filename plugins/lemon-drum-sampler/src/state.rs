@@ -433,6 +433,16 @@ impl State {
         true
     }
 
+    /// Swaps layer `layer` with the one before (`by` = -1) or after it (1).
+    pub fn move_layer(&mut self, pad: usize, layer: usize, by: isize) -> bool {
+        let Some(kids) = self.pad_nodes_mut().nth(pad) else { return false };
+        let at: Vec<usize> = kids.iter().enumerate().filter(|(_, n)| matches!(n, Node::Tree(P_LAYER, _))).map(|(i, _)| i).collect();
+        let to = layer.checked_add_signed(by).and_then(|l| at.get(l));
+        let (Some(&a), Some(&b)) = (at.get(layer), to) else { return false };
+        kids.swap(a, b);
+        true
+    }
+
     /// Split the velocity span among assigned samples without overlaps or gaps. A high end of 127 includes the top
     /// velocity, while every interior high end is exclusive.
     pub fn spread_even(&mut self, pad: usize) -> bool {
