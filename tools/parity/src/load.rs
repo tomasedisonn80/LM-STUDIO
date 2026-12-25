@@ -200,7 +200,9 @@ pub fn lost(before: &BTreeMap<usize, Held>, after: &BTreeMap<usize, Held>, whole
 /// How playing went.
 pub struct Played {
     pub seconds: f64,
-    /// The time each buffer took, as a share of how long it sounds.
+    /// How long it took until the first sound.
+    pub starting: Duration,
+    /// The time each buffer after that took, as a share of how long it sounds.
     pub buffers: Vec<f64>,
     pub peak: f32,
     /// Seconds into the song of the first value that is no number.
@@ -238,6 +240,10 @@ pub fn play(s: &Session) -> Played {
     let (mut buffers, mut peak, mut broken) = (Vec::new(), 0.0f32, None);
     let (mut frames, mut held, mut spent) = (0usize, 0usize, Duration::ZERO);
     let most = e.length() as usize + RATE as usize;
+    // The first tick also makes what delay compensation leaves out of the start: seconds of sound behind slow plugins.
+    let begin = Instant::now();
+    frames += e.next_tick().map_or(0, |t| t.0.len() / 2);
+    let starting = begin.elapsed();
     let meters: Vec<_> = s.plugins.hosted.iter().filter_map(|(k, h)| Some((*k, h.meter.clone()?))).collect();
     let mut last: Vec<u64> = meters.iter().map(|m| m.1.busy_ns()).collect();
     let mut slowest: Vec<(f64, f64, usize, f64)> = Vec::new();
@@ -278,7 +284,7 @@ pub fn play(s: &Session) -> Played {
     slowest.truncate(10);
     let name = |k| s.plugins.hosted.get(&k).map_or(String::new(), |h| h.plugin.lock().unwrap().desc().name.clone());
     let slowest = slowest.into_iter().map(|(at, share, k, most)| (at, share, name(k), most)).collect();
-    Played { seconds, buffers, peak, broken, costs, slowest }
+    Played { seconds, starting, buffers, peak, broken, costs, slowest }
 }
 
 /// The whole trial, told on standard output, with the settings of each seed (0: as new). False when something is lost or breaks.
@@ -309,10 +315,8 @@ pub fn run(out: &Path, bars: u32, seeds: &[u32]) -> Result<bool, String> {
             println!("LOST THE SECOND TIME {l}");
             good = false;
         }
-        let first = play(&again);
-        println!("the first time it plays, the first buffer takes {:.0} %", first.buffers[0] * 100.0);
         let p = play(&again);
-        println!("the second time, {:.0} %", p.buffers[0] * 100.0);
+        println!("playing starts after {:.0} ms", p.starting.as_secs_f64() * 1000.0);
         println!(
             "{:.0} s played: load {:.0} % on average, {:.0} % at worst, {} of {} buffers late, peak {:.1}",
             p.seconds,

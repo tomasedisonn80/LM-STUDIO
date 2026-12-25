@@ -98,3 +98,10 @@ file `<name>.parity` beside the pair sets what it needs to pass:
 `.github/workflows/ci.yml` builds and tests every push to `main` and `codex-dex` and every pull request, on Windows,
 Linux and macOS. `.github/workflows/parity.yml` runs the parity checks on their own, which is quicker, and puts the
 report on the run's page. The hosted machines have no reference exports, so they check the documented part only.
+
+## Under load
+
+`cargo run -p parity -- --load` puts every built-in instrument and effect in one project, saves it, opens it again and
+plays it as playing live does. It says what was lost, whether the sound broke and how much of the time the plugins take.
+`--load 0` has the plugins as they come, `--load 5,6` turns every setting to a random place, another one for each number.
+How long things take depends on the computer, so it does not run by itself.
