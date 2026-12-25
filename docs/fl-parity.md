@@ -105,3 +105,12 @@ report on the run's page. The hosted machines have no reference exports, so they
 plays it as playing live does. It says what was lost, whether the sound broke and how much of the time the plugins take.
 `--load 0` has the plugins as they come, `--load 5,6` turns every setting to a random place, another one for each number.
 How long things take depends on the computer, so it does not run by itself.
+
+## A heavy song
+
+`cargo run -p parity -- --song` makes a song as people make them: drums, twelve synths with factory presets and eight
+audio clips on 26 mixer tracks, with effects, a reverb and a delay to send to, a mastering chain and automation. It
+plays through the app's own playback on a simulated sound device, at buffers of 64 to 1024 samples, first on one thread
+and then with the mixing threads, and tells the dropouts, the load and what each thread did. `--edit 1200` plays it for
+that many seconds while it adds notes, turns faders, moves clips, adds and removes effects, jumps, undoes and saves, and
+tells the memory in use every half minute. Let nothing else run meanwhile: every other program can cause dropouts.

@@ -20,7 +20,7 @@ use std::sync::{Arc, RwLock};
 use nih_plug::prelude::*;
 use os_plugkit::live::LiveEdits;
 
-use crate::{Spec, MAX};
+use crate::Spec;
 
 /// How near (a share of the range) a drag has to come to a magnet to land on it.
 pub const MAGNET_ZONE: f32 = 0.015;
@@ -58,17 +58,22 @@ impl FxParams {
         self.live.value(&self.p[k])
     }
 
-    /// The settings the sound plays (the first `n` of `MAX`): settings whose stored value still means the same keep
-    /// it (values outside a setting's range are used as they are).
-    pub fn settings(&self, raw: &[u8]) -> [i32; MAX] {
-        std::array::from_fn(|k| {
-            if k >= self.p.len() {
-                return 0;
-            }
+    /// The settings the sound plays: settings whose stored value still means the same keep it (values outside a
+    /// setting's range are used as they are).
+    pub fn settings(&self, raw: &[u8]) -> Vec<i32> {
+        let mut out = Vec::new();
+        self.settings_into(raw, &mut out);
+        out
+    }
+
+    /// [`Self::settings`] into a list that already has its size on the audio thread, so that nothing is allocated.
+    pub fn settings_into(&self, raw: &[u8], out: &mut Vec<i32>) {
+        out.resize(self.p.len(), 0);
+        for (k, out) in out.iter_mut().enumerate() {
             let v = self.v(k);
             let s = setting(self.spec, raw, k);
-            if decode(self.spec, k, s) == v { s } else { v }
-        })
+            *out = if decode(self.spec, k, s) == v { s } else { v };
+        }
     }
 
     pub fn set_raw(&self, b: Vec<u8>) {

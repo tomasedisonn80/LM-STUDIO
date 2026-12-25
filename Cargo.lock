@@ -4509,6 +4509,7 @@ dependencies = [
  "os-script",
  "os-session",
  "os-ui",
+ "serde_json",
  "smith",
 ]
 

@@ -28,4 +28,5 @@ os-library.workspace = true
 os-script = { path = "../../crates/os-script" }
 os-ui = { path = "../../crates/os-ui" }
 os-session = { path = "../../crates/os-session", default-features = false }
+serde_json = "1"
 smith = { path = "../../plugins/smith", default-features = false, features = ["linked"] }

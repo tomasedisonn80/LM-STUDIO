@@ -134,6 +134,8 @@ pub struct Player<I: Instrument> {
     voices: Option<Voices<I>>,
     raw: Vec<u8>,
     raw_seen: u64,
+    /// The settings now, in a list that keeps its size.
+    now: Vec<i32>,
     /// The text the bank was asked for.
     text: String,
     /// The choice it was asked for ([`Instrument::choice`]).
@@ -163,6 +165,7 @@ impl<I: Instrument> Default for Player<I> {
             voices: None,
             raw: state::blank::<I>(),
             raw_seen: u64::MAX,
+            now: vec![0; I::spec().settings.len()],
             text: String::new(),
             choice: 0,
             ringing: 0,
@@ -262,15 +265,15 @@ impl<I: Instrument> Plugin for Player<I> {
 
     fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         let named = self.read_raw() && state::text(&self.raw, I::defs().len()) != self.text;
-        let settings = self.params.settings(&self.raw);
-        let choice = I::choice(&settings[..I::defs().len()]);
+        self.params.settings_into(&self.raw, &mut self.now);
+        let choice = I::choice(&self.now[..I::defs().len()]);
         if named || choice != self.choice {
             self.text = state::text(&self.raw, I::defs().len()).to_string();
             self.choice = choice;
             ctx.execute_background(Load(self.wanted()));
         }
         self.take_bank();
-        let v = &settings[..I::defs().len()];
+        let v = &self.now[..I::defs().len()];
         let Some(voices) = &mut self.voices else { return ProcessStatus::Normal };
         voices.tempo = ctx.transport().tempo.unwrap_or(140.0).max(1.0) as f32;
         self.editor.tempo.store((voices.tempo * 100.0).round() as u32, Ordering::Relaxed);

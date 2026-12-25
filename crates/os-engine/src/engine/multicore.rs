@@ -438,7 +438,10 @@ impl Multicore {
     /// workers (no deadline, and the sooner the better).
     pub fn note_tick(&mut self, spent: f32, length: f32, offline: bool) {
         self.offline = offline;
-        self.gate.note(spent, length);
+        // Without workers to try it would find that they do not help, and leave them unused once there are some.
+        if self.pool.as_ref().is_some_and(|p| p.workers() > 0) {
+            self.gate.note(spent, length);
+        }
     }
 
     /// The gate of the engine this one takes over from (an edit swaps engines while playing).
@@ -1177,7 +1180,7 @@ const _: () = {
 #[cfg(test)]
 pub(super) mod tests {
     use super::super::*;
-    use super::LoadGate;
+    use super::{LoadGate, Multicore};
     use crate::effects;
     use crate::parallel::Pool;
     use os_model::{Channel, MixerTrack, Note, Pattern, SlotPlugin};
@@ -1457,6 +1460,21 @@ pub(super) mod tests {
         assert!(g.is_open(), "the calm starts over");
         run(&mut g, 0.1, 6.0);
         assert!(!g.is_open(), "a long calm: back to one thread");
+    }
+
+    /// A load with no workers there says nothing about them.
+    #[test]
+    fn the_load_gate_waits_for_workers_to_try() {
+        let mut m = Multicore::new(None);
+        for _ in 0..2000 {
+            m.note_tick(0.8 * TICK, TICK, false);
+        }
+        assert!(!m.gate.is_open());
+        m.set_pool(Some(Pool::new(1, None)), true);
+        for _ in 0..500 {
+            m.note_tick(0.8 * TICK, TICK, false);
+        }
+        assert!(m.gate.is_open(), "a second and a half later they are used");
     }
 
     /// A project the workers do not speed up goes back to one thread, and is tried again only after a while.

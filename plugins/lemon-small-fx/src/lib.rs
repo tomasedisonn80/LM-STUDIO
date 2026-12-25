@@ -478,6 +478,8 @@ pub struct SmallFx<K: Kind> {
     raw_seen: u64,
     /// The `raw_seen` whose state the sound has.
     raw_set: u64,
+    /// The settings now, in a list that keeps its size.
+    now: Vec<i32>,
     /// The latency the host was told.
     latency: u32,
     /// The controller outputs last sent.
@@ -494,6 +496,7 @@ impl<K: Kind> Default for SmallFx<K> {
             raw: params::default_state(K::SPEC),
             raw_seen: u64::MAX,
             raw_set: u64::MAX,
+            now: vec![0; K::SPEC.settings.len()],
             latency: 0,
             sent: [None; OUTPUTS],
             kind: PhantomData,
@@ -522,10 +525,11 @@ impl<K: Kind> SmallFx<K> {
         }
     }
 
-    /// The settings the sound plays (the first `n` values; no allocation).
-    fn settings(&mut self) -> [i32; MAX] {
+    /// The settings the sound plays, which stay in `now` (no allocation).
+    fn settings(&mut self) -> &[i32] {
         self.read_raw();
-        self.params.settings(&self.raw)
+        self.params.settings_into(&self.raw, &mut self.now);
+        &self.now
     }
 }
 
@@ -557,8 +561,8 @@ impl<K: Kind> Plugin for SmallFx<K> {
         let rate = config.sample_rate.round() as u32;
         self.shared.rate.store(rate, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
-        let s = self.settings();
-        let v = &s[..K::SPEC.settings.len()];
+        self.settings();
+        let v = &self.now;
         self.sent = [None; OUTPUTS];
         match &mut self.dsp {
             Some(d) => {
@@ -584,10 +588,10 @@ impl<K: Kind> Plugin for SmallFx<K> {
     }
 
     fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
-        let s = self.settings();
+        self.settings();
         self.send_raw();
         let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
-        dsp.set(&s[..K::SPEC.settings.len()]);
+        dsp.set(&self.now);
         if K::USES_TRANSPORT {
             dsp.follow_transport(ctx.transport());
         }

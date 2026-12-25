@@ -333,6 +333,46 @@ fn lerp(table: &[f32], x: f32) -> f32 {
     }
 }
 
+/// The weights of the two tables, eight at a time: the same operations in the same order as one by one, so the same
+/// values.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn table_weights_avx2(sinc: &[f32], win: &[f32], u0: f32, su: f32, wu: f32, scale: f32, w: &mut [f32]) {
+    use std::arch::x86_64::*;
+    #[target_feature(enable = "avx2")]
+    unsafe fn lerp8(table: &[f32], x: __m256) -> __m256 {
+        let i = _mm256_cvttps_epi32(x);
+        let within = _mm256_cmpgt_epi32(_mm256_set1_epi32(table.len() as i32 - 1), i);
+        let mask = _mm256_castsi256_ps(within);
+        // SAFETY: only lanes with 0 <= i and i + 1 < the table's length are read (positions are never negative).
+        let (a, b) = unsafe {
+            (
+                _mm256_mask_i32gather_ps::<4>(_mm256_setzero_ps(), table.as_ptr(), i, mask),
+                _mm256_mask_i32gather_ps::<4>(_mm256_setzero_ps(), table.as_ptr().add(1), i, mask),
+            )
+        };
+        _mm256_add_ps(a, _mm256_mul_ps(_mm256_sub_ps(b, a), _mm256_sub_ps(x, _mm256_cvtepi32_ps(i))))
+    }
+    let sign = _mm256_set1_ps(-0.0);
+    let eights = _mm256_setr_ps(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0);
+    let (chunks, rest) = w.as_chunks_mut::<8>();
+    let done = chunks.len() * 8;
+    for (c, w) in chunks.iter_mut().enumerate() {
+        let i = _mm256_add_ps(_mm256_set1_ps((c * 8) as f32), eights);
+        let u = _mm256_andnot_ps(sign, _mm256_sub_ps(_mm256_set1_ps(u0), i));
+        // SAFETY: the caller's processor has AVX2; the chunk has eight floats.
+        unsafe {
+            let s = lerp8(sinc, _mm256_mul_ps(u, _mm256_set1_ps(su)));
+            let h = lerp8(win, _mm256_mul_ps(u, _mm256_set1_ps(wu)));
+            _mm256_storeu_ps(w.as_mut_ptr(), _mm256_mul_ps(_mm256_mul_ps(s, _mm256_set1_ps(scale)), h));
+        }
+    }
+    for (i, w) in rest.iter_mut().enumerate() {
+        let u = (u0 - (done + i) as f32).abs();
+        *w = lerp(sinc, u * su) * scale * lerp(win, u * wu);
+    }
+}
+
 /// The `2 n` weights of a read at fraction `f` (0 <= f < 1) past frame `k0`, for ratio `ratio`.
 /// Weight `t` belongs to frame `k0 - n + 1 + t`.
 pub fn weights(f: f64, ratio: f64, n: usize, quality: Quality, w: &mut [f32]) {
@@ -353,9 +393,21 @@ pub fn weights(f: f64, ratio: f64, n: usize, quality: Quality, w: &mut [f32]) {
             let (su, wu) = ((SINC_RES as f64 / r) as f32, (WIN_RES as f64 / n as f64) as f32);
             let scale = (1.0 / r) as f32;
             let u0 = (f + (n - 1) as f64) as f32;
-            for (i, w) in w.iter_mut().enumerate() {
-                let u = (u0 - i as f32).abs();
-                *w = lerp(sinc, u * su) * scale * lerp(win, u * wu);
+            #[cfg(target_arch = "x86_64")]
+            let wide = std::arch::is_x86_feature_detected!("avx2");
+            #[cfg(not(target_arch = "x86_64"))]
+            let wide = false;
+            if wide {
+                // SAFETY: the processor has AVX2.
+                #[cfg(target_arch = "x86_64")]
+                unsafe {
+                    table_weights_avx2(sinc, win, u0, su, wu, scale, w)
+                };
+            } else {
+                for (i, w) in w.iter_mut().enumerate() {
+                    let u = (u0 - i as f32).abs();
+                    *w = lerp(sinc, u * su) * scale * lerp(win, u * wu);
+                }
             }
         }
         Quality::Exact => {
@@ -1198,6 +1250,32 @@ pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, at: impl Fn(u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Eight weights at a time are the ones made one by one, to the bit.
+    #[test]
+    fn table_weights_are_the_same_eight_at_a_time() {
+        for n in [16, 17, 32, 61, 128, 256] {
+            for ratio in [0.5, 1.0, 1.37, 4.0] {
+                for f in [0.0, 1e-9, 0.25, 0.5, 0.7331, 0.999_999] {
+                    let mut got = vec![0.0; 2 * n];
+                    weights(f, ratio, n, Quality::Sinc(1), &mut got);
+                    if n == N_MIN && ratio <= 1.0 {
+                        continue;
+                    }
+                    let r = f64::max(ratio, 1.0);
+                    let (su, wu) = ((SINC_RES as f64 / r) as f32, (WIN_RES as f64 / n as f64) as f32);
+                    let u0 = (f + (n - 1) as f64) as f32;
+                    let mut one: Vec<f32> = (0..2 * n)
+                        .map(|i| (u0 - i as f32).abs())
+                        .map(|u| lerp(sinc_table(), u * su) * (1.0 / r) as f32 * lerp(win_table(), u * wu))
+                        .collect();
+                    let scale = one.iter().sum::<f32>().recip();
+                    one.iter_mut().for_each(|w| *w *= scale);
+                    assert_eq!(got, one, "{n} {ratio} {f}");
+                }
+            }
+        }
+    }
 
     fn exact(f: f64, ratio: f64) -> Vec<f64> {
         let n = half_width(ratio);

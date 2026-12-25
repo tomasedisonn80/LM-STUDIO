@@ -23,7 +23,7 @@ use os_plugkit::linked::LinkedPlugin;
 use os_ui::Rect;
 
 use crate::params::{self, FxParams};
-use crate::{live, Shared, Sound, Spec, MAX};
+use crate::{live, Shared, Sound, Spec};
 
 /// Events kept of a block, each way.
 const EVENTS: usize = 2048;
@@ -286,6 +286,8 @@ pub struct NoteTool<K: Kind> {
     tool: Box<dyn Tool>,
     raw: Vec<u8>,
     raw_seen: u64,
+    /// The settings now, in a list that keeps its size.
+    now: Vec<i32>,
     rate: f32,
     offline: bool,
     input: Events,
@@ -301,6 +303,7 @@ impl<K: Kind> Default for NoteTool<K> {
             tool: K::tool(),
             raw: params::default_state(K::SPEC),
             raw_seen: u64::MAX,
+            now: vec![0; K::SPEC.settings.len()],
             rate: 44100.0,
             offline: false,
             input: Vec::with_capacity(EVENTS),
@@ -319,8 +322,8 @@ impl<K: Kind> NoteTool<K> {
             self.raw_seen = v;
             self.tool.set_state(&self.raw);
         }
-        let s: [i32; MAX] = self.params.settings(&self.raw);
-        self.tool.set(&s[..K::SPEC.settings.len()]);
+        self.params.settings_into(&self.raw, &mut self.now);
+        self.tool.set(&self.now);
     }
 
     /// Takes a note's levels into its start when they come with it.

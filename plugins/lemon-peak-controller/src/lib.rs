@@ -22,7 +22,7 @@ use lemon_small_fx::params::FxParams;
 use lemon_small_fx::peak_controller::{self as pc, SPEC};
 #[cfg(feature = "editor")]
 use lemon_small_fx::editor;
-use lemon_small_fx::{Shared, MAX};
+use lemon_small_fx::Shared;
 use nih_plug::prelude::*;
 use os_engine::effects::peak_ctrl::{Core, OUTPUTS};
 
@@ -34,6 +34,8 @@ pub struct LemonPeakController {
     shared: Arc<Shared>,
     raw: Vec<u8>,
     raw_seen: u64,
+    /// The settings as last read, in a list that keeps its size.
+    values: Vec<i32>,
     core: Core,
     /// The largest sample magnitude since the current tick began.
     peak: f64,
@@ -52,6 +54,7 @@ impl Default for LemonPeakController {
             shared: Arc::new(Shared::default()),
             raw: lemon_small_fx::params::default_state(SPEC),
             raw_seen: u64::MAX,
+            values: vec![0; SPEC.settings.len()],
             core: Core::new(pc::settings(&SPEC.start())),
             peak: 0.0,
             ticks: Ticks::new(44100, 120.0),
@@ -65,7 +68,7 @@ impl Default for LemonPeakController {
 impl LemonPeakController {
     /// The settings it plays (an editor edit the host has not confirmed yet wins; stored values out of a knob's range
     /// play as stored).
-    fn settings(&mut self) -> [i32; MAX] {
+    fn settings(&mut self) -> os_engine::effects::peak_ctrl::Settings {
         let v = self.params.raw_version.load(Ordering::Acquire);
         if v != self.raw_seen {
             if let Ok(b) = self.params.raw.try_read() {
@@ -73,7 +76,8 @@ impl LemonPeakController {
                 self.raw_seen = v;
             }
         }
-        self.params.settings(&self.raw)
+        self.params.settings_into(&self.raw, &mut self.values);
+        pc::settings(&self.values)
     }
 
     /// Sends the outputs that changed since they were last sent, at `timing`.
@@ -109,8 +113,7 @@ impl Plugin for LemonPeakController {
     fn initialize(&mut self, _layout: &AudioIOLayout, config: &BufferConfig, _ctx: &mut impl InitContext<Self>) -> bool {
         self.shared.rate.store(config.sample_rate.round() as u32, Ordering::Relaxed);
         self.raw_seen = u64::MAX;
-        let s = self.settings();
-        self.core = Core::new(pc::settings(&s));
+        self.core = Core::new(self.settings());
         self.sent = [None; OUTPUTS];
         true
     }
@@ -123,8 +126,7 @@ impl Plugin for LemonPeakController {
     }
 
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
-        let s = self.settings();
-        let settings = pc::settings(&s);
+        let settings = self.settings();
         self.core.set(settings);
         let rate = self.shared.rate.load(Ordering::Relaxed).max(1);
         let t = ctx.transport();

@@ -17,6 +17,7 @@ pub mod load;
 pub mod player;
 pub mod references;
 pub mod report;
+pub mod song;
 
 /// Gives the session a settings folder of its own under `out`, so that a render does not depend on this machine's
 /// settings. Call it before any render and before starting threads.

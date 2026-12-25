@@ -34,6 +34,8 @@ pub struct LemonFormulaController {
     shared: Arc<Shared>,
     raw: Vec<u8>,
     raw_seen: u64,
+    /// The settings as last read, in a list that keeps its size.
+    values: Vec<i32>,
     core: Core,
     /// The song's ticks (they run on while the song is stopped).
     ticks: Ticks,
@@ -54,6 +56,7 @@ impl Default for LemonFormulaController {
             core: Core::new(fc::settings(&raw, &SPEC.start())),
             raw,
             raw_seen: u64::MAX,
+            values: vec![0; SPEC.settings.len()],
             ticks: Ticks::new(44100, 120.0),
             tempo: 120.0,
             playing: false,
@@ -72,11 +75,12 @@ impl LemonFormulaController {
             if let Ok(b) = self.params.raw.try_read() {
                 self.raw.clone_from(&b);
                 self.raw_seen = v;
-                let s = self.params.settings(&self.raw);
-                self.core.set(fc::settings(&self.raw, &s[..3]));
+                self.params.settings_into(&self.raw, &mut self.values);
+                self.core.set(fc::settings(&self.raw, &self.values[..3]));
             }
         }
-        let s = self.params.settings(&self.raw);
+        self.params.settings_into(&self.raw, &mut self.values);
+        let s = &self.values;
         self.core.set_knobs([s[0], s[1], s[2]]);
     }
 

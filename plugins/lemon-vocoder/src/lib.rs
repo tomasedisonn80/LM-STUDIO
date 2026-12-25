@@ -23,7 +23,7 @@ use lemon_small_fx::params::FxParams;
 use lemon_small_fx::vocoder::{self as vc, SPEC};
 #[cfg(feature = "editor")]
 use lemon_small_fx::editor;
-use lemon_small_fx::{Shared, MAX};
+use lemon_small_fx::Shared;
 use nih_plug::prelude::*;
 use os_engine::effects::vocoder::{Settings, Vocoder};
 
@@ -55,6 +55,8 @@ pub struct LemonVocoder {
     raw: Vec<u8>,
     raw_settings: Settings,
     raw_seen: u64,
+    /// The settings as last read, in a list that keeps its size.
+    values: Vec<i32>,
     rate: u32,
     dsp: Option<Vocoder>,
     /// What the vocoder plays (kept to see changes without rebuilding it).
@@ -69,6 +71,7 @@ impl Default for LemonVocoder {
             shared: Arc::new(Shared::default()),
             raw: lemon_small_fx::params::default_state(SPEC),
             raw_seen: u64::MAX,
+            values: vec![0; SPEC.settings.len()],
             raw_settings: now,
             rate: 44100,
             dsp: None,
@@ -99,8 +102,8 @@ impl LemonVocoder {
                 self.raw_seen = v;
             }
         }
-        let s: [i32; MAX] = self.params.settings(&self.raw);
-        vc::apply_settings(self.raw_settings, &s[..SPEC.settings.len()])
+        self.params.settings_into(&self.raw, &mut self.values);
+        vc::apply_settings(self.raw_settings, &self.values)
     }
 
     fn apply(&mut self) {

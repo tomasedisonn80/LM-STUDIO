@@ -28,12 +28,13 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<bool, String> {
-    let usage = "usage: parity [--references DIR] [--out DIR] [--only NAMES] [--update-gaps] | parity --load [SEED,...]";
+    let usage = "usage: parity [--references DIR] [--out DIR] [--only NAMES] [--update-gaps] | parity --load [SEED,...] | parity --song [SECONDS] | parity --edit [SECONDS]";
     let mut folder = std::env::var_os(references::FOLDER_VARIABLE).map(PathBuf::from);
     let mut out = PathBuf::from("target/parity");
     let mut update = false;
     let mut only = None;
     let mut load = None;
+    let (mut song, mut edit) = (None, None);
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().map(PathBuf::from).ok_or(usage);
@@ -43,6 +44,8 @@ fn run() -> Result<bool, String> {
             Some("--only") => only = Some(value()?),
             Some("--update-gaps") => update = true,
             Some("--load") => load = Some(args.next().map_or(vec![0, 1, 2], |a| a.to_string_lossy().split(',').filter_map(|s| s.parse().ok()).collect::<Vec<u32>>())),
+            Some("--song") => song = Some(seconds(args.next(), 10)),
+            Some("--edit") => edit = Some(seconds(args.next(), 60)),
             _ => return Err(usage.into()),
         }
     }
@@ -50,6 +53,12 @@ fn run() -> Result<bool, String> {
     parity::own_settings(&out);
     if let Some(seeds) = load {
         return parity::load::run(&out, 4, &seeds);
+    }
+    if let Some(seconds) = song {
+        return parity::song::run(&lab, &out, seconds);
+    }
+    if let Some(seconds) = edit {
+        return parity::song::edited(&lab, &out, seconds);
     }
     if let Some(names) = only {
         return Ok(some(&lab, &names.to_string_lossy()));
@@ -76,6 +85,10 @@ fn run() -> Result<bool, String> {
     let passed = report.rows.iter().filter(|r| r.pass).count();
     println!("{passed} of {} documented checks pass. Report: {}", report.rows.len(), path.display());
     Ok((update || regressions.is_empty()) && wrong.is_empty())
+}
+
+fn seconds(arg: Option<std::ffi::OsString>, usual: u64) -> u64 {
+    arg.and_then(|a| a.to_str()?.parse().ok()).unwrap_or(usual)
 }
 
 /// Runs the checks whose names start with one of `names` (separated by commas) and says what each found.

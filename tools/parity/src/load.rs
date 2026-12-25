@@ -43,7 +43,7 @@ pub struct Held {
     pub values: Vec<(String, f64)>,
 }
 
-fn session(tracks: u16) -> Session {
+pub fn session(tracks: u16) -> Session {
     let st = SettingsStore::memory();
     let mut project = os_session::projects::empty_project(&st);
     project.mixer = (0..tracks + 2).map(MixerTrack::new).collect();
@@ -128,7 +128,7 @@ fn turn(s: &Session, seed: u32) {
 }
 
 /// Lets the session load and start what it still has to, and the plugins take their settings.
-fn settle(s: &mut Session) -> Result<(), String> {
+pub fn settle(s: &mut Session) -> Result<(), String> {
     let start = Instant::now();
     let (mut last, mut same) = (usize::MAX, 0);
     while same < 5 {
