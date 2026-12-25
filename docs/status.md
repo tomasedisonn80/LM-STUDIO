@@ -620,6 +620,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - After an interrupted session, startup can recover an autosave from that session. Recovery opens it as an unsaved
   project with its captured state. Other running instances keep their own autosaves.
   Started with a project file, only that project's own autosave is offered
+- The Save as form's Move and Copy take recordings and rendered audio made before the first save into the project's
+  Recorded and Rendered folders. With Move, a recording's old file is deleted when the project is closed, so undo
+  works until then. Audio rendered before the first save goes to the user folder's Rendered, not the temporary folder
 - A recording that a crash or a full disk cuts off keeps its audio. The next start makes a WAV file of it and says where
   it is; it is not placed in the arranger. Recording stops with a message when its disk is full
 - A project that can't be saved or opened, a failing autosave and a cut-off recording open a message box. A project cut

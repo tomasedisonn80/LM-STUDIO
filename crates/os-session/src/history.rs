@@ -350,7 +350,7 @@ pub(crate) fn remember_recorded_files(s: &mut crate::session::Session, paths: im
     }
 }
 
-pub(crate) fn recorded_file(s: &crate::session::Session, path: &Path) -> bool {
+pub fn recorded_file(s: &crate::session::Session, path: &Path) -> bool {
     s.history.steps.iter().flat_map(|step| &step.recorded_files).any(|file| file.path == path)
 }
 

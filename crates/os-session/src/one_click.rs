@@ -330,3 +330,12 @@ mod tests {
     static RECORDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 }
+
+/// A recording made in this session, placed in the arranger (tests).
+#[cfg(any(test, feature = "test-util"))]
+pub fn place_for_test(s: &mut Session, path: std::path::PathBuf) {
+    let clip = crate::control::command::Command::AddAudioClip { path: path.to_string_lossy().into_owned(), track: 1, position: 0, mixer: None };
+    crate::control::apply_then_in(s, &crate::control::By::User, RECORDED, vec![clip], |_, _| Vec::new()).unwrap();
+    crate::history::remember_recorded_files(s, [path]);
+}
+

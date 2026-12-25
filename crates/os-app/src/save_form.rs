@@ -34,6 +34,8 @@ pub const AUTO: &str = "Auto";
 pub const CHECKS: [&str; 3] = ["Create new project folder", "Copy used samples to the project folder", "Don't show this in the future"];
 /// What to do with the files created for the project, and the words after the combo.
 pub const FILES: [&str; 3] = ["Move", "Copy", "Don't move or copy"];
+const FILES_MOVE: u8 = 0;
+const FILES_STAY: u8 = 2;
 pub const FILES_TEXT: &str = "files created for this project to the folder";
 pub const INFO: &str = "Information...";
 /// The Information fields, by their places after the name (`FHit::Field(1..=4)`): the Info page's.
@@ -393,7 +395,8 @@ impl App {
     }
 
     /// Save / Create (spec §7): the folder is made, the form's information (and New project's time settings) go into
-    /// the project, the samples it uses are copied to `<folder>/Samples` while Copy is ticked, event 202 names the
+    /// the project, the samples it uses are copied to `<folder>/Samples` while Copy is ticked, the audio
+    /// made for it goes to the folder's Recorded and Rendered (Move, Copy), event 202 names the
     /// folder (the Data folder choice stays as it was), and the project is saved as `<folder>/<name>.lemon`. The root
     /// folder, Copy and Move are kept for the next form.
     fn save_form_save(&mut self, f: SaveForm) {
@@ -414,7 +417,7 @@ impl App {
         use crate::data_folder_ui::{self, SampleCopies};
         use crate::views::settings::InfoField;
 
-        let copies = if f.copy { SampleCopies::prepare(&mut self.state, dir) } else { SampleCopies::default() };
+        let copies = SampleCopies::prepare_for(&mut self.state, dir, f.copy, f.files != FILES_STAY);
         let values = f.info.each_ref().map(|field| field.text.trim());
         let folder = df::folder_text(dir);
         let bar = (f.num, 16 / f.den.max(1));
@@ -449,6 +452,13 @@ impl App {
         copies.adopt(&mut self.state);
         data_folder_ui::put(&mut self.state, None, Some(folder.clone()));
         data_folder_ui::reread(&self.state);
+        if copies.failed() > 0 {
+            let n = copies.failed();
+            self.state.warnings.push(format!("The project is saved, but {n} of its audio files could not be copied to its folder. They stay where they are."));
+        }
+        if f.files == FILES_MOVE {
+            copies.drop_originals(&mut self.state);
+        }
         // The common writer marked the committed pattern as saved. Update just the staged fields in that baseline
         // so any live piano preview remains outside the saved project.
         apply(&mut self.state.session.saved.0);
@@ -909,6 +919,43 @@ mod tests {
         let r = app.state.dialogs.last().unwrap().rect.get();
         assert_eq!((r.w, r.h), (485.0, 504.0));
         assert!(hint(&app, FHit::Skip).is_none() && hint(&app, FHit::Combo(3)).is_some());
+        done(&dir);
+    }
+
+    /// Move takes a recording made in this session into the project's folder. The old file goes when the project is
+    /// left, unless the project still plays it; Copy keeps it, and the last choice leaves it where it is.
+    #[test]
+    fn recordings_move_into_the_project_folder() {
+        let dir = scratch("move-recordings");
+        for (files, copied, stays) in [(0u8, true, false), (1, true, true), (2, false, true)] {
+            let user = dir.join(format!("user{files}"));
+            let take = user.join("Recorded").join("Take.wav");
+            std::fs::create_dir_all(take.parent().unwrap()).unwrap();
+            os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&take).unwrap(), 44100, &[0.25; 8192]).unwrap();
+            crate::user_dir::THEME_DIR.with(|d| *d.borrow_mut() = Some(user.clone()));
+            {
+                let mut app = App::new(None);
+                app.state.session.project = crate::locked::Locked::new(crate::projects::empty_project(&app.state.session.settings));
+                app.state.session.plugins.available = crate::plugins::builtin();
+                let row = app.state.session.project.channels.len();
+                os_session::one_click::place_for_test(&mut app.state.session, take.clone());
+                app.act(Action::MenuItem(0, crate::views::menus::FILE_SAVE_AS));
+                type_text(&mut app, &format!("Song {files}"));
+                if let Some(Body::Project(Form::Save(f))) = app.state.dialogs.last_mut().map(|d| &mut d.body) {
+                    f.files = files;
+                    f.copy = false;
+                }
+                click(&mut app, FHit::Main);
+                let folder = dir.join("Projects").join(format!("Song {files}"));
+                let want = if copied { folder.join("Recorded").join("Take.wav") } else { take.clone() };
+                assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), want.to_str());
+                assert!(want.is_file() && take.is_file(), "undo can still need the old file");
+                app.empty_project();
+                assert_eq!(take.is_file(), stays, "choice {files}");
+                assert!(want.is_file());
+            }
+            crate::user_dir::THEME_DIR.with(|d| *d.borrow_mut() = None);
+        }
         done(&dir);
     }
 }

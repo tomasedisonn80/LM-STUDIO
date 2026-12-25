@@ -92,6 +92,9 @@ pub struct Session {
     /// The project, tempo and Lemon Studio's own saved state (`lemon_state::saved_form`) as last opened, saved or
     /// created: anything else has unsaved changes.
     pub saved: (os_model::Project, f64, Vec<u8>),
+    /// Recordings the Save as form put in the project's folder, and where they were: the old files go once the project
+    /// is left (`data_folder::finish_moves`).
+    pub moved_files: Vec<crate::data_folder::Moved>,
     /// The Autosave timer and the last backup (spec: ui/settings-choices.md "Backup files").
     pub backup: crate::backup::Backup,
     /// Performance mode's launched clips (spec: ui/performance-mode.md): what plays besides the arrangement.
@@ -235,6 +238,7 @@ impl Session {
             export: None,
             pattern_render: None,
             saved: (os_model::Project::default(), 0.0, Vec::new()),
+            moved_files: Vec::new(),
             backup: Default::default(),
             rpc_server: None,
             perform: Default::default(),

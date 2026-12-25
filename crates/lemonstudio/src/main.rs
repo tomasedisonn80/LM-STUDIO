@@ -817,6 +817,7 @@ impl ApplicationHandler for Shell {
     fn exiting(&mut self, _el: &ActiveEventLoop) {
         // An update to install: the updater waits for this process to end (`update`).
         self.app.updates.on_exit();
+        os_session::data_folder::finish_moves(&mut self.app.state.session);
         if let Some(window) = self.window.clone() {
             self.follow_frame(&window);
         }
@@ -2113,7 +2114,8 @@ pub fn run() {
     }
     #[cfg(windows)]
     name_taskbar_button();
-    let path = args.first().map(std::path::PathBuf::from);
+    // Whole, as the file dialogs give it: the project's folder is worked out from it.
+    let path = args.first().map(|a| std::path::absolute(a).unwrap_or_else(|_| a.into()));
     let mut builder = EventLoop::<()>::with_user_event();
     #[cfg(target_os = "linux")]
     if use_x11() {

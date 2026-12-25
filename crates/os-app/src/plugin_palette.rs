@@ -71,6 +71,8 @@ pub struct PaletteUi {
     /// The mixer track a container's pick goes to (the container window's), else the selected one.
     pub track: Option<u16>,
     pub query: String,
+    /// The whole search is selected (Ctrl+A): the next character typed replaces it.
+    pub all: bool,
     pub kind: Kind,
     /// The highlighted row (an index into `rows`).
     pub sel: usize,
@@ -80,7 +82,7 @@ pub struct PaletteUi {
 
 impl Default for PaletteUi {
     fn default() -> Self {
-        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), kind: Kind::All, sel: 0, scroll: 0.0 }
+        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), all: false, kind: Kind::All, sel: 0, scroll: 0.0 }
     }
 }
 
@@ -168,11 +170,34 @@ fn format_text(e: &Entry) -> &'static str {
     e.format.as_str()
 }
 
-/// How well `e` matches the search (§6.3): `None` when a word is missing; else 0 (the label starts with the text) to 3
-/// (only another field holds it).
+/// What a built-in instrument is good for, in the words somebody new to its name would search with.
+fn sound_words(name: &str) -> &'static str {
+    match name {
+        "Lemon Keys" => "piano electric piano rhodes keyboard",
+        "Lemon Flow" => "presets piano keyboard organ strings pads bass leads plucks bells brass",
+        "Lemon Zones" => "multisample sampler sfz piano strings orchestra",
+        "Lemon Kick" | "Lemon Bass Drum" => "kick drum 808",
+        "Lemon Drum Synth" | "Lemon Drumhead" | "Lemon Drumpad" => "drums kick snare hihat hat clap tom cymbal percussion",
+        "Lemon Bass" => "bass guitar electric bass",
+        "Lemon Acid" => "bass acid 303 bassline",
+        "Lemon Pluck" => "guitar plucked strings harp",
+        "Lemon String" => "strings violin cello guitar plucked bowed",
+        "Lemon FM" | "Lemon Matrix" => "fm synth bells electric piano bass",
+        "Lemon Morph" | "Lemon Harmonics" | "Lemon Prism" => "additive synth organ pads",
+        "Lemon Analog" | "Lemon Mini" | "Lemon Saw" | "Lemon Duo" | "Lemon Six" | "Lemon Twelve" | "Lemon Groove" => "analog synth lead bass pads",
+        "Lemon Chop" | "Lemon Loop Cutter" => "loop slicer breakbeat drums chop",
+        "Lemon Grains" => "granular pads texture",
+        "Lemon Speech" => "voice vocal speech robot text",
+        _ => "",
+    }
+}
+
+/// How well `e` matches the search (§6.3): `None` when a word is missing; else 0 (the label starts with the text) to 4
+/// (only another field holds it); 3 is a sound the instrument is mainly for.
 fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
     let label = e.label.to_lowercase();
-    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e)];
+    let sounds = if e.builtin { sound_words(&e.name) } else { "" };
+    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e), sounds];
     if !words.iter().all(|w| fields.iter().any(|f| f.contains(w))) {
         return None;
     }
@@ -182,8 +207,10 @@ fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
         1
     } else if label.contains(q) {
         2
-    } else {
+    } else if sounds.starts_with(q) {
         3
+    } else {
+        4
     })
 }
 
@@ -348,6 +375,7 @@ pub fn reset(s: &mut State) {
     let rows = rows(s);
     s.palette.sel = first(&rows);
     s.palette.scroll = 0.0;
+    s.palette.all = false;
 }
 
 /// The list scrolled to keep the highlighted row in view (a heading right above it comes into view with it).
@@ -534,15 +562,26 @@ impl App {
                 p.query.clear();
                 reset(s);
             }
+            Key::Named(NamedKey::Backspace) if p.all => {
+                p.query.clear();
+                reset(s);
+            }
             Key::Named(NamedKey::Backspace) => {
                 p.query.pop();
                 reset(s);
             }
+            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("a") => p.all = !p.query.is_empty(),
             Key::Named(NamedKey::Space) if typing => {
+                if std::mem::take(&mut p.all) {
+                    p.query.clear();
+                }
                 p.query.push(' ');
                 reset(s);
             }
             Key::Character(c) if typing && !c.chars().any(char::is_control) => {
+                if std::mem::take(&mut p.all) {
+                    p.query.clear();
+                }
                 p.query.push_str(c);
                 reset(s);
             }
@@ -705,5 +744,22 @@ mod tests {
         app.key(&Key::Named(NamedKey::End), false, false);
         app.palette_wheel(-1000.0);
         assert!(app.state.palette.scroll > 0.0);
+    }
+
+    /// A word for a sound finds the built-in instruments that make it, and Ctrl+A selects the search.
+    #[test]
+    fn sounds_find_instruments_and_ctrl_a_selects() {
+        let mut app = app();
+        app.open_plugin_palette(Target::All, (100.0, 100.0), None);
+        type_text(&mut app, "piano");
+        assert!(labels(&app).iter().any(|l| l == "Lemon Keys"), "{:?}", labels(&app));
+        app.key(&Key::Character("a".into()), true, false);
+        assert!(app.state.palette.all);
+        type_text(&mut app, "violin");
+        assert_eq!(app.state.palette.query, "violin");
+        assert_eq!(labels(&app), ["Lemon String"]);
+        app.key(&Key::Character("a".into()), true, false);
+        app.key(&Key::Named(NamedKey::Backspace), false, false);
+        assert!(app.state.palette.query.is_empty());
     }
 }

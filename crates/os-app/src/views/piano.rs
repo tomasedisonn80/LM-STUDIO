@@ -127,6 +127,9 @@ pub fn chord_name(s: &State) -> Option<String> {
     crate::chord_stamp::name_of(&picked)
 }
 
+/// Where the title starts: clear of the toolbar's last button.
+const TITLE_X: f32 = 382.0;
+
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
     let channel = s.session.project.channels.get(s.selected_channel);
@@ -137,10 +140,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     window_body(ui, r);
     let outer = r;
     let floating = !s.wins[Win::PianoRoll.slot().unwrap_or(0)].maxed && r.h >= 2.0 * crate::app::TITLE_H;
-    let (r, _) = super::framed(ui, s, Win::PianoRoll, r, title, 365.0, true);
+    let (r, _) = super::framed(ui, s, Win::PianoRoll, r, title, TITLE_X, true);
     // The target channel: name and arrow, orange with a ▾ while hovered (spec: ui/piano-target-channel.md §1).
     let font = Font::new(17);
-    let nx = r.x + 365.0 + ui.c.text_width(font, title);
+    let nx = r.x + TITLE_X + ui.c.text_width(font, title);
     let nw = ui.c.text_width(font, &name);
     if !after.is_empty() {
         ui.c.text(font, nx + nw + 20.0, r.y + 1.0, t.text, after);
@@ -544,7 +547,6 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         };
         icons::draw(ui.c, icon, b, c);
     }
-    icons::draw(ui.c, Icon::Speaker, Rect::new(ox + 547.0, r.y + 3.0, 15.0, 15.0), t.text);
 }
 
 fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], ch: Option<u16>) {

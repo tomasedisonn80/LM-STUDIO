@@ -90,11 +90,19 @@ pub fn reread(s: &State) {
 #[derive(Default)]
 pub(crate) struct SampleCopies {
     entries: Vec<(usize, String, bool)>,
+    /// Files made in this session, and their copies.
+    made: Vec<crate::data_folder::Moved>,
     failed: usize,
 }
 
 impl SampleCopies {
     pub(crate) fn prepare(s: &mut State, dir: &Path) -> Self {
+        Self::prepare_for(s, dir, true, false)
+    }
+
+    /// Copies the files made for the project (`created_dir`) into the folder of the same name in `dir` with `created`,
+    /// and the other samples into its Samples folder with `samples`.
+    pub(crate) fn prepare_for(s: &mut State, dir: &Path, samples: bool, created: bool) -> Self {
         // Copying can start before the host tick that would apply a relink, Undo, or Redo.
         crate::control::host::sample_loads(&mut s.session);
         let identity = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
@@ -110,10 +118,14 @@ impl SampleCopies {
         let mut by_source = HashMap::<&PathBuf, PathBuf>::new();
         let mut copies = Self::default();
         for (row, key, src, hosted) in &sources {
+            let made = if created { crate::data_folder::created_dir(src) } else { None };
+            if made.is_none() && !samples {
+                continue;
+            }
             let target = if let Some(path) = by_source.get(key) {
                 Ok(path.clone())
             } else {
-                copy_sample_reusing(src, dir, |candidate| {
+                copy_into_reusing(src, &dir.join(made.unwrap_or(SAMPLES_DIR)), |candidate| {
                     let candidate = identity(candidate);
                     candidate == *key || !(in_use.contains(&candidate) || reserved.contains(&candidate))
                 })
@@ -121,6 +133,9 @@ impl SampleCopies {
             match target {
                 Ok(path) => {
                     reserved.insert(identity(&path));
+                    if made.is_some() && by_source.insert(key, path.clone()).is_none() && crate::history::recorded_file(&s.session, src) {
+                        copies.made.push(crate::data_folder::Moved { from: src.clone(), to: path.clone() });
+                    }
                     by_source.insert(key, path.clone());
                     let path = path.to_string_lossy().into_owned();
                     let reload = hosted.as_deref().is_some_and(|p| p != path);
@@ -162,6 +177,15 @@ impl SampleCopies {
             }
             put_sample_path(s, row, path);
         }
+    }
+
+    /// The recordings among the copies move: their old files go once the project is left.
+    pub(crate) fn drop_originals(&self, s: &mut State) {
+        s.session.moved_files.extend(self.made.iter().cloned());
+    }
+
+    pub(crate) fn failed(&self) -> usize {
+        self.failed
     }
 }
 

@@ -123,8 +123,12 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
         let cut = shown.char_indices().nth(1).map_or(shown.len(), |(i, _)| i);
         shown = &shown[cut..];
     }
+    if keys && p.all {
+        let w = ui.c.text_width(f, shown);
+        ui.c.fill_rect(Rect::new(tx - 1.0, ty, w + 2.0, lh), t.accent.with_alpha(90));
+    }
     let w = ui.c.text(f, tx, ty, t.text, shown);
-    if keys {
+    if keys && !p.all {
         ui.c.fill_rect(Rect::new((tx + w + 1.0).round(), ty + 2.0, 1.0, lh - 4.0), t.glyph);
     }
     let clear = Rect::new(field.right() - 25.0, field.cy() - 8.0, 16.0, 16.0);

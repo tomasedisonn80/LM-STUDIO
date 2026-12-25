@@ -203,17 +203,56 @@ pub fn copy_sample(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
 
 /// Copies a sample, reusing an identical existing destination only when `can_reuse` accepts that file.
 pub fn copy_sample_reusing(src: &Path, dir: &Path, can_reuse: impl Fn(&Path) -> bool) -> std::io::Result<PathBuf> {
-    let samples = dir.join(SAMPLES_DIR);
+    copy_into_reusing(src, &dir.join(SAMPLES_DIR), can_reuse)
+}
+
+/// `copy_sample_reusing` into `samples` itself.
+pub fn copy_into_reusing(src: &Path, samples: &Path, can_reuse: impl Fn(&Path) -> bool) -> std::io::Result<PathBuf> {
     loop {
-        let Some((to, copy)) = copy_target_reusing(src, &samples, &can_reuse) else { return Err(std::io::ErrorKind::NotFound.into()) };
+        let Some((to, copy)) = copy_target_reusing(src, samples, &can_reuse) else { return Err(std::io::ErrorKind::NotFound.into()) };
         if !copy {
             return Ok(to);
         }
-        std::fs::create_dir_all(&samples)?;
+        std::fs::create_dir_all(samples)?;
         match copy_keeping_times(src, &to) {
             Ok(()) => return Ok(to),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
+        }
+    }
+}
+
+/// The folders in a project's folder for what is made while working on it.
+const CREATED_DIRS: [&str; 2] = ["Recorded", "Rendered"];
+
+/// The folder name (`Recorded`, `Rendered`) when `path` was made by a project without a folder of its own: it is right
+/// in that folder of the user's.
+pub fn created_dir(path: &Path) -> Option<&'static str> {
+    let parent = path.parent()?;
+    let roots = [crate::user_dir::theme_dir(), Some(std::env::temp_dir()), Some(std::env::temp_dir().join("Lemon Studio"))];
+    CREATED_DIRS.into_iter().find(|name| roots.iter().flatten().any(|root| root.join(name) == parent))
+}
+
+/// A file the Save as form's Move put in the project's folder.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moved {
+    pub from: PathBuf,
+    pub to: PathBuf,
+}
+
+/// The project is being left: the old files of `Session::moved_files` go. Until now Undo could still bring them back.
+/// One stays when the project, open or as last saved, still plays it, or when its copy is not the same any more.
+pub fn finish_moves(s: &mut crate::session::Session) {
+    let moved = std::mem::take(&mut s.moved_files);
+    if moved.is_empty() {
+        return;
+    }
+    let mut used = crate::project_files::media_files(s);
+    used.extend(s.saved.0.channels.iter().filter_map(|c| c.sample_path.as_deref()).map(PathBuf::from));
+    for Moved { from, to } in moved {
+        let same = || File::open(&from).and_then(|a| same_contents(a, File::open(&to)?)).unwrap_or(false);
+        if from != to && !used.contains(&from) && same() {
+            let _ = std::fs::remove_file(&from);
         }
     }
 }

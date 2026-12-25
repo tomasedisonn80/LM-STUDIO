@@ -337,9 +337,8 @@ pub fn pending_plugin(ses: &mut crate::session::Session) -> Option<usize> {
             ses.hosted_rows.push(row);
             ses.transport.set_instruments(ses.plugins.instruments());
             ses.dirty = true;
-            let format = ses.plugins.descriptor(row).map_or("", |d| crate::plugins::format_name(d.format));
             ses.pending_open = Some(row);
-            format!("Added {name} (hosted {format} plugin)")
+            format!("Added {name}")
         }
         Err(e) => format!("Plugin: {e}"),
     };

@@ -331,6 +331,7 @@ pub fn reset_hosted(ses: &mut Session) {
 /// plugins stop, and what the session remembers of the old project goes: a recording take (unwritten), what
 /// performance mode launched, the playback positions, the history and the control plane.
 pub fn leave_in(ses: &mut Session) {
+    crate::data_folder::finish_moves(ses);
     // A pending ZIP import can no longer choose the active project after another project has taken its place.
     if ses.zipping.as_ref().is_some_and(|zip| zip.job == crate::zipped::Job::Import) {
         ses.zipping = None;

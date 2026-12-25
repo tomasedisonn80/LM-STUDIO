@@ -210,7 +210,7 @@ pub mod tests {
         let key = crate::views::browser::channel_presets_key();
         assert!(app.state.show_browser && app.state.browser_open.contains(&key));
         let rows = crate::views::browser::rows(&app.state);
-        assert!(rows.iter().any(|r| r.label == "Snare top.oschannel" && r.item == crate::views::browser::Item::Preset(file.to_string_lossy().into_owned())), "{:?}", rows.iter().map(|r| &r.label).collect::<Vec<_>>());
+        assert!(rows.iter().any(|r| r.label == "Snare top" && r.item == crate::views::browser::Item::Preset(file.to_string_lossy().into_owned())), "{:?}", rows.iter().map(|r| &r.label).collect::<Vec<_>>());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

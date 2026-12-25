@@ -70,7 +70,7 @@ const HOVER_IN: f64 = 0.120;
 const HOVER_OUT: f64 = 0.200;
 /// A menu behind its open submenu shows at this opacity (General ▸ Display ▸ Transparent menus, spec: ui/animations.md
 /// §4.2), going there and back in this time.
-const MENU_BEHIND: f32 = 0.7;
+const MENU_BEHIND: f32 = 0.88;
 const MENU_BEHIND_TIME: f64 = 0.120;
 /// With General ▸ Display ▸ Transparent windows on, a window that isn't the active one shows at this opacity, going
 /// there and back in this time (spec: ui/animations.md §4.9).

@@ -6397,7 +6397,12 @@ pub(crate) fn render_job(s: &State, dir: &Path, name: &str, a: u32, b: u32, mast
 }
 
 pub(crate) fn render_dir(s: &State) -> PathBuf {
-    s.session.path.as_ref().and_then(|p| p.parent()).map(|d| d.join("Rendered")).unwrap_or_else(|| std::env::temp_dir().join("Lemon Studio").join("Rendered"))
+    s.session.path.as_ref().and_then(|p| p.parent()).map(|d| d.join("Rendered")).unwrap_or_else(unsaved_render_dir)
+}
+
+/// Where a project never saved renders: the user's folder, since the system empties the temporary one.
+fn unsaved_render_dir() -> PathBuf {
+    crate::user_dir::theme_dir().unwrap_or_else(|| std::env::temp_dir().join("Lemon Studio")).join("Rendered")
 }
 
 fn automation_source(project: &os_model::Project, source: ClipSource) -> bool {

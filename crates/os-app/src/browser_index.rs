@@ -141,11 +141,11 @@ pub fn is_audio_file(name: &str) -> bool {
     matches!(ext.as_str(), "wav" | "mp3" | "ogg" | "flac" | "aif" | "aiff" | "m4a" | "rx2" | "rex" | "rcy" | "ds")
 }
 
-/// How a disk entry is labelled in the tree (spec §6): audio files and presets without their extension, other files
+/// How a disk entry is labelled in the tree (spec §6): audio files, presets and channel presets without their extension, other files
 /// and folders by their whole name.
 pub fn disk_label(name: &str, path: &Path, dir: bool) -> String {
     let stem = || name.rsplit_once('.').map_or(name, |(a, _)| a).to_string();
-    if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path)) {
+    if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path) || crate::channel_states::is_state_file(path)) {
         stem()
     } else {
         name.to_string()

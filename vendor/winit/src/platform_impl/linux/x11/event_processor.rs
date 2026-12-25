@@ -1084,6 +1084,9 @@ impl EventProcessor {
             // those. In practice, even clicky scroll wheels appear to be reported by
             // evdev (and XInput2 in turn) as axis motion, so we don't otherwise
             // special-case these button presses.
+            // Pointers without scroll axes (remote desktops, simple mice) do arrive here: a notch is a press and a
+            // release, and counts once.
+            4..=7 if state == ElementState::Released => return,
             4..=7 => WindowEvent::MouseWheel {
                 device_id,
                 delta: match event.detail {
