@@ -10,6 +10,11 @@
 //! out byte for byte (spec: plugins/3x-osc.md §1). The custom shape's sample file is persisted as `sample-path`, as
 //! Lemon Sampler's (the original keeps it as the channel's sample, outside its state).
 //!
+//! One parameter more is Lemon Studio's own: the output level. The original has none (its presets sum three full
+//! oscillators and leave the rest to the channel's volume), so a preset can only be made as loud as others with it. In a
+//! project's 3x Osc state it lies after the original's fields, and only when it is not 0 dB: a state that does not use
+//! it is the original's to the byte.
+//!
 // spec: plugins/3x-osc.md §1, plugins/lemon-3x-osc.md §4 (hint texts), §6 (custom shape)
 
 use std::collections::BTreeMap;
@@ -58,6 +63,10 @@ pub const HQ: usize = 22;
 pub const CUTOFF: usize = 110;
 pub const RESONANCE: usize = 111;
 pub const FILTER: usize = 113;
+/// Lemon Studio's own output level, in tenths of a dB.
+pub const LEVEL: usize = COUNT;
+/// What stands before the level after the original's fields.
+const LEVEL_TAG: &[u8; 4] = b"LMlv";
 
 // Record parameters: offsets from `rec(t)`.
 pub const R_FLAGS: usize = 0;
@@ -114,6 +123,8 @@ pub enum Text {
     Filter,
     /// 0..256 as %.
     Quarter,
+    /// Tenths of a dB.
+    Level,
 }
 
 /// One parameter: id, name, stored range, default, text, hidden (not shown to hosts' automation lists).
@@ -131,9 +142,9 @@ pub struct Def {
 /// Default record (spec §1.2), in parameter units (use envelope 0 = off).
 const RECORD_DEFAULT: [i32; 17] = [0, 0, 100, 20000, 20000, 30000, 50, 20000, 0, 100, 20000, 0, 32950, 0, 0, 0, 0];
 
-/// The 114 parameters in the original's order.
+/// The 114 parameters in the original's order, then the level.
 pub fn defs() -> Vec<Def> {
-    let mut v = Vec::with_capacity(COUNT);
+    let mut v = Vec::with_capacity(COUNT + 1);
     let d = |id: String, name: String, min: i32, max: i32, default: i32, text: Text| Def { id, name, min, max, default, text, hidden: false };
     for n in 0..3 {
         let o = n + 1;
@@ -182,6 +193,7 @@ pub fn defs() -> Vec<Def> {
     v.push(Def { hidden: true, ..d("x112".into(), "Spare 3".into(), 0, 65536, 0, Text::Raw) });
     v.push(d("filter".into(), "Filter type".into(), 0, 7, 0, Text::Filter));
     debug_assert_eq!(v.len(), COUNT);
+    v.push(d("level".into(), "Level".into(), -240, 240, 0, Text::Level));
     v
 }
 
@@ -213,6 +225,7 @@ pub fn value_text(t: Text, v: i32) -> String {
         Text::LfoShape => LFO_SHAPES.get(v.clamp(0, 2) as usize).copied().unwrap_or("").into(),
         Text::Filter => FILTERS.get(v.clamp(0, 7) as usize).copied().unwrap_or("").into(),
         Text::Quarter => pct(f64::from(v) / 256.0),
+        Text::Level => format!("{:+.1} dB", f64::from(v) / 10.0),
     }
 }
 
@@ -245,6 +258,7 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32) -> Option<i32> {
         Text::Mix | Text::Sustain | Text::Amount => 128.0 / 100.0,
         Text::Time => 65536.0 / 100.0,
         Text::Quarter => 256.0 / 100.0,
+        Text::Level => 10.0,
         _ => 1.0,
     };
     Some(((x * scale).round() as i32).clamp(min, max))
@@ -431,7 +445,7 @@ pub fn encode(k: usize, v: i32) -> i32 {
 pub fn default_state() -> Vec<u8> {
     let mut b = vec![0u8; STATE_LEN];
     set_field(&mut b, 0, STATE_VERSION);
-    for (k, d) in defs().iter().enumerate() {
+    for (k, d) in defs().iter().enumerate().take(COUNT) {
         set_field(&mut b, k + 1, encode(k, d.default));
     }
     b
@@ -451,13 +465,29 @@ pub fn to_fl(vals: &[i32], raw: &[u8]) -> Vec<u8> {
             set_field(&mut b, k + 1, encode(k, v));
         }
     }
+    if let Some(&level) = vals.get(LEVEL) {
+        if level_of(&b).is_some() {
+            b.truncate(b.len() - 8);
+        }
+        if level != 0 {
+            b.extend_from_slice(LEVEL_TAG);
+            b.extend_from_slice(&level.to_le_bytes());
+        }
+    }
     b
+}
+
+/// The level a saved state ends with.
+fn level_of(fl: &[u8]) -> Option<i32> {
+    let (_, end) = fl.get(STATE_LEN..)?.split_last_chunk::<8>()?;
+    end.starts_with(LEVEL_TAG).then(|| i32::from_le_bytes([end[4], end[5], end[6], end[7]]))
 }
 
 /// Parameter values of a saved state.
 pub fn values_of(fl: &[u8]) -> Vec<i32> {
     let defs = defs();
-    (0..COUNT).map(|k| decode(&defs, k, field(fl, k + 1))).collect()
+    let level = level_of(fl).unwrap_or(0).clamp(defs[LEVEL].min, defs[LEVEL].max);
+    (0..COUNT).map(|k| decode(&defs, k, field(fl, k + 1))).chain([level]).collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -537,7 +567,7 @@ mod tests {
     #[test]
     fn parameter_order_follows_the_original() {
         let d = defs();
-        assert_eq!(d.len(), COUNT);
+        assert_eq!((d.len(), d[LEVEL].name.as_str()), (COUNT + 1, "Level"));
         assert_eq!(d[0].name, "Osc 1 panning");
         assert_eq!(d[6].name, "Osc 2 mix level");
         assert_eq!(d[13].name, "Osc 3 mix level");
@@ -556,7 +586,7 @@ mod tests {
         let mut ids: Vec<&str> = d.iter().map(|x| x.id.as_str()).collect();
         ids.sort();
         ids.dedup();
-        assert_eq!(ids.len(), COUNT);
+        assert_eq!(ids.len(), COUNT + 1);
     }
 
     #[test]
@@ -617,6 +647,23 @@ mod tests {
         assert_eq!(*q.sample_path.read().unwrap(), "C:\\samples\\Cycle \"A\".wav");
         // The original's state does not hold it.
         assert_eq!(fl_from_plugin_state(&plugin_state_from_fl(&default_state())), Some(default_state()));
+    }
+
+    /// The level is kept after the original's fields, and leaves no trace at 0 dB.
+    #[test]
+    fn the_level_is_kept_beside_the_originals_state() {
+        let fl = default_state();
+        let mut vals = values_of(&fl);
+        vals[LEVEL] = -95;
+        let louder = to_fl(&vals, &fl);
+        assert_eq!((louder.len(), &louder[..STATE_LEN]), (STATE_LEN + 8, &fl[..]));
+        assert_eq!(values_of(&louder)[LEVEL], -95);
+        assert_eq!(fl_from_plugin_state(&plugin_state_from_fl(&louder)), Some(louder.clone()));
+        vals[LEVEL] = 30;
+        assert_eq!(values_of(&to_fl(&vals, &louder))[LEVEL], 30);
+        vals[LEVEL] = 0;
+        assert_eq!(to_fl(&vals, &louder), fl);
+        assert_eq!((value_text(Text::Level, -95), parse_text(Text::Level, "-9.5 dB", -240, 240)), ("-9.5 dB".into(), Some(-95)));
     }
 
     #[test]

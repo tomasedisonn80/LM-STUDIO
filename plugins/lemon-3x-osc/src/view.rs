@@ -479,6 +479,8 @@ fn osc_page(ui: &mut Ui) {
     dark_knob(ui, "rand", 168.0, BAND_Y, 17.0);
     bowtie(ui.c, 206.0, by, plug::DIM);
     inst::label(ui.c, t, 214.0, by, "PHASE RAND", false);
+    dark_knob(ui, "level", 322.0, BAND_Y, 17.0);
+    inst::label(ui.c, t, 350.0, by, "LEVEL", false);
     wordmark(ui.c, 552.5, y(BAND_Y - 20.0));
 }
 
@@ -493,13 +495,13 @@ fn wordmark(c: &mut Canvas, right: f32, top: f32) {
     lemon::spaced(c, big, x0, top + 5.0, plug::WORDMARK, "TRIO", 3.0);
 }
 
-/// The phase-randomness knob.
+/// A knob of the bottom band.
 fn dark_knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32) {
     let cy = y(cy);
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - r - 6.0, cy - r - 6.0, 2.0 * r + 12.0, 2.0 * r + 12.0);
     let st = ui.state(hr, &target);
-    lemon::dial(ui.c, cx, cy, r + 3.0, 2.6, ui.m.norm(id), false, brand::MAIN, st);
+    lemon::dial(ui.c, cx, cy, r + 3.0, 2.6, ui.m.norm(id), id == "level", brand::MAIN, st);
     ui.hit(hr, target);
 }
 

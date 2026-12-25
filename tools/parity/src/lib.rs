@@ -15,6 +15,7 @@ pub mod desk;
 pub mod lab;
 pub mod load;
 pub mod player;
+pub mod presets;
 pub mod references;
 pub mod report;
 pub mod song;

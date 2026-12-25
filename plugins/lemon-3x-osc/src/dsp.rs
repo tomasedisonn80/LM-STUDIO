@@ -143,6 +143,8 @@ pub struct Block {
     pub resonance: f64,
     /// Pitch bend in cents.
     pub bend: f64,
+    /// The output's gain.
+    pub level: f64,
 }
 
 impl Default for Block {
@@ -160,6 +162,7 @@ impl Default for Block {
             cutoff: 256.0,
             resonance: 0.0,
             bend: 0.0,
+            level: 1.0,
         }
     }
 }
@@ -768,7 +771,7 @@ impl Engine {
         let t = n as f64 / sr;
         let off = v.off.map(|o| o as f64 / sr);
         let vol = &b.targets[T_VOL];
-        let mut g = v.vel;
+        let mut g = v.vel * b.level;
         if let Some(e) = vol.env {
             g *= e.level(t, off)?;
         }

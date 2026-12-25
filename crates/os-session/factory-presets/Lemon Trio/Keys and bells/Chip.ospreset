@@ -116,3 +116,5 @@ Filter frequency (modulation X) = 178
 Filter bandwidth (modulation Y) = 0
 Spare 3 = 0
 Filter type = 0
+# Levelled to the other presets' loudness (-2.4 dB).
+Level = 216

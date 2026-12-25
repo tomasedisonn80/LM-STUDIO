@@ -19,3 +19,5 @@ Volume envelope - Hold time = 3800
 Volume envelope - Decay time = 15200
 Volume envelope - Sustain level = 91
 Volume envelope - Release time = 12100
+# Levelled to the other presets' loudness (-1.3 dB).
+Level = 227

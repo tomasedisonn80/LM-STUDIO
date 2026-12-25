@@ -49,6 +49,13 @@ impl Lab {
         Ok(path.to_string_lossy().into_owned())
     }
 
+    /// A folder of its own for a check that needs many files.
+    pub fn folder(&self, name: &str) -> Result<PathBuf, String> {
+        let dir = self.dir.join(name);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        Ok(dir)
+    }
+
     /// Writes any other file beside the samples and gives its path.
     pub fn file(&self, name: &str, bytes: &[u8]) -> Result<String, String> {
         let path = self.dir.join("samples").join(name);

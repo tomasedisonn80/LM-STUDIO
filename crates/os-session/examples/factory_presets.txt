@@ -136,7 +136,7 @@ Bells | Star Dust Bell | C6 | pre 30 ; dec 4200 ; rel 4800 ; full 260 ; morph 70
 Bells | Temple Bowl | C4 | pre 60 ; dec 7600 ; rel 7000 ; full 560 ; morph 300 ; seed 3301 71 ; rich 9 ; att 30 ; tone 7.7 ; dcy 0.8 0.3
 Bells | Broken Clock | C4 | pre 5 ; dec 3600 ; rel 3800 ; full 500 ; morph 900 ; seed 615 8080 ; rich 12 ; tone 5.9 ; dcy 0.6 0.35
 Bells | Cold Chime | C5 | pre 15 ; dec 5000 ; rel 5400 ; full 640 ; morph 250 ; seed 9001 17 ; rich 11 ; tone 5.3 ; dcy 0.7 0.35 ; del 144 40
-Keys | Dust Piano | C4 | pre 260 ; dec 3000 ; rel 1500 ; full -500 ; morph 120 ; seed 210 640 ; rich 6 ; tone 9.8 ; dcy 0.66 0.18
+Keys | Dust Piano | C4 | pre 260 ; dec 3000 ; rel 1500 ; full -500 ; morph 120 ; seed 5655 10293 ; rich 6 ; tone 9.8 ; dcy 0.66 0.18
 Keys | Thin Ice Keys | C5 | pre 120 ; dec 2600 ; rel 1800 ; full -100 ; morph 300 ; seed 55 1701 ; rich 6 ; tone 8.1 ; dcy 0.62 0.25
 Keys | Copper Keys | C4 | pre 180 ; dec 2700 ; rel 1300 ; full 150 ; morph 220 ; seed 730 12 ; rich 6 ; tone 8.7 ; dcy 0.64 0.22
 Keys | Dream Piano | C4 | pre 300 ; dec 3800 ; rel 3200 ; full -400 ; morph 160 ; seed 1234 4321 ; rich 6 ; uni 3 12 ; tone 9.7 ; dcy 0.68 0.2 ; rev 30 40
@@ -144,31 +144,31 @@ Keys | Hollow Rhodium | C4 | pre 90 ; dec 3200 ; rel 1400 ; full 380 ; morph 90 
 Keys | Glass Clav | C4 | pre 140 ; dec 1900 ; rel 700 ; full -250 ; morph 350 ; seed 2020 303 ; rich 6 ; tone 7 ; dcy 0.55 0.3
 Plucks | Silk String | C4 | pre 220 ; dec 2300 ; rel 1600 ; full -500 ; morph 140 ; seed 808 119 ; rich 6 ; tone 9 ; dcy 0.65 0.15
 Plucks | Marble Drop | C5 | pre 40 ; dec 1700 ; rel 1500 ; full 450 ; morph 420 ; seed 34 5005 ; rich 6 ; tone 8.4 ; dcy 0.6 0.3
-Plucks | Harp Wire | C4 | pre 160 ; dec 3300 ; rel 2800 ; full -450 ; morph 200 ; seed 777 1212 ; rich 6 ; tone 8.7 ; dcy 0.68 0.2 ; rev 22 30
+Plucks | Harp Wire | C4 | pre 160 ; dec 3300 ; rel 2800 ; full -450 ; morph 200 ; seed 7086 12912 ; rich 6 ; tone 8.7 ; dcy 0.68 0.2 ; rev 22 30
 Plucks | Rust Pluck | C3 | pre 200 ; dec 1600 ; rel 900 ; full -350 ; morph 500 ; seed 4711 90 ; rich 7 ; tone 8.1 ; dcy 0.6 0.2
 Plucks | Pebble | C5 | pre 10 ; dec 900 ; rel 900 ; full 600 ; morph 330 ; seed 18 2600 ; rich 6 ; tone 9 ; dcy 0.55 0.3
 Plucks | Echo Koto | C4 | pre 190 ; dec 2400 ; rel 1700 ; full -500 ; morph 260 ; seed 3100 415 ; rich 6 ; tone 7.9 ; dcy 0.64 0.18 ; del 144 45
-Plucks | Mandolin Mist | C5 | pre 170 ; dec 1900 ; rel 1500 ; full -480 ; morph 240 ; seed 640 8 ; rich 6 ; uni 2 18 ; tone 7.7 ; dcy 0.6 0.2 ; rev 20 26
-Pads | Silver Choir | C4 | pre 350 ; dec 9000 ; rel 5200 ; full -450 ; morph 420 ; seed 1101 77 ; rich 6 ; uni 5 30 ; att 700 ; tone 9.2 ; dcy 0.6 0.5 ; rev 34 45
+Plucks | Mandolin Mist | C5 | pre 170 ; dec 1900 ; rel 1500 ; full -480 ; morph 240 ; seed 2104 3794 ; rich 6 ; uni 2 18 ; tone 7.7 ; dcy 0.6 0.2 ; rev 20 26
+Pads | Silver Choir | C4 | pre 350 ; dec 9000 ; rel 5200 ; full -450 ; morph 420 ; seed 4277 7771 ; rich 6 ; uni 5 30 ; att 700 ; tone 9.2 ; dcy 0.6 0.5 ; rev 34 45
 Pads | Northern Air | C5 | pre 260 ; dec 9000 ; rel 5800 ; full 60 ; morph 520 ; seed 2222 3141 ; rich 6 ; uni 5 34 ; att 1100 ; tone 8.1 ; dcy 0.6 0.5 ; rev 40 55
 Pads | Soft Machine Hum | C3 | pre 420 ; dec 9500 ; rel 4800 ; full -500 ; morph 200 ; seed 5 1999 ; rich 6 ; uni 3 24 ; att 600 ; tone 10.1 ; dcy 0.6 0.5
 Pads | Crystal Drift | C5 | pre 60 ; dec 8600 ; rel 6200 ; full 420 ; morph 640 ; seed 7331 246 ; rich 7 ; uni 5 26 ; att 900 ; tone 8.1 ; dcy 0.62 0.45 ; rev 44 60
 Pads | Paper Lantern | C4 | pre 300 ; dec 9000 ; rel 4200 ; full -200 ; morph 340 ; seed 868 5309 ; rich 6 ; uni 4 28 ; att 450 ; tone 9.4 ; dcy 0.6 0.5 ; cut 170 40
 Pads | Underwater Light | C4 | pre 240 ; dec 9200 ; rel 5400 ; full 200 ; morph 720 ; seed 31 4242 ; rich 6 ; uni 5 38 ; att 1300 ; tone 9.3 ; dcy 0.6 0.5 ; cut 140 60 ; rev 36 50
-Strings | Glass Strings | C4 | pre 380 ; dec 9500 ; rel 2600 ; full -500 ; morph 160 ; seed 1500 26 ; rich 6 ; uni 5 26 ; att 260 ; tone 8.2 ; dcy 0.6 0.5 ; rev 24 34
+Strings | Glass Strings | C4 | pre 380 ; dec 9500 ; rel 2600 ; full -500 ; morph 160 ; seed 3853 6995 ; rich 6 ; uni 5 26 ; att 260 ; tone 8.2 ; dcy 0.6 0.5 ; rev 24 34
 Strings | Bowed Metal | C4 | pre 200 ; dec 9500 ; rel 2800 ; full 100 ; morph 380 ; seed 404 7007 ; rich 6 ; uni 3 16 ; att 340 ; tone 8.1 ; dcy 0.6 0.5
-Strings | Thin Ensemble | C5 | pre 420 ; dec 9500 ; rel 2400 ; full -500 ; morph 80 ; seed 90 3600 ; rich 6 ; uni 7 34 ; att 200 ; tone 8 ; dcy 0.6 0.5 ; rev 22 32
-Bass | Iron Sub | C2 | pre 260 ; dec 4200 ; rel 900 ; full -500 ; morph 110 ; seed 12 600 ; rich 6 ; tone 10.7 ; dcy 0.66 0.2
+Strings | Thin Ensemble | C5 | pre 420 ; dec 9500 ; rel 2400 ; full -500 ; morph 80 ; seed 9789 17859 ; rich 6 ; uni 7 34 ; att 200 ; tone 8 ; dcy 0.6 0.5 ; rev 22 32
+Bass | Iron Sub | C2 | pre 260 ; dec 4200 ; rel 900 ; full -500 ; morph 110 ; seed 2846 5152 ; rich 6 ; tone 10.7 ; dcy 0.66 0.2
 Bass | Gravel Bass | C2 | pre 380 ; dec 5200 ; rel 800 ; full -200 ; morph 480 ; seed 2718 281 ; rich 6 ; tone 9.7 ; dcy 0.62 0.3
 Bass | Hollow Log Bass | C2 | pre 80 ; dec 3000 ; rel 1000 ; full 250 ; morph 180 ; seed 47 11 ; rich 6 ; tone 11 ; dcy 0.68 0.15
-Bass | Steel Rope Bass | C2 | pre 240 ; dec 3600 ; rel 1000 ; full -480 ; morph 240 ; seed 640 1080 ; rich 6 ; tone 8.8 ; dcy 0.66 0.2
+Bass | Steel Rope Bass | C2 | pre 240 ; dec 3600 ; rel 1000 ; full -480 ; morph 240 ; seed 4277 7771 ; rich 6 ; tone 8.8 ; dcy 0.66 0.2
 Bass | Piston Bass | C2 | pre 320 ; dec 2400 ; rel 600 ; full -350 ; morph 600 ; seed 911 119 ; rich 6 ; tone 9.4 ; dcy 0.6 0.2 ; cut 150 90
-Leads | Plasma Line | C5 | pre 500 ; dec 9800 ; rel 1100 ; full -500 ; morph 260 ; seed 1984 2 ; rich 6 ; uni 3 20 ; att 8 ; tone 8.1 ; dcy 0.6 0.5 ; del 144 34
+Leads | Plasma Line | C5 | pre 500 ; dec 9800 ; rel 1100 ; full -500 ; morph 260 ; seed 6662 12136 ; rich 6 ; uni 3 20 ; att 8 ; tone 8.1 ; dcy 0.6 0.5 ; del 144 34
 Leads | Wire Voice | C5 | pre 400 ; dec 9800 ; rel 1200 ; full -300 ; morph 420 ; seed 611 1337 ; rich 6 ; uni 2 14 ; att 20 ; tone 8.4 ; dcy 0.6 0.5 ; rev 20 26
 Leads | Burnt Saw | C4 | pre 600 ; dec 9800 ; rel 900 ; full -600 ; morph 150 ; seed 0 73 ; rich 6 ; uni 5 30 ; att 4 ; tone 7.9 ; dcy 0.6 0.5
-Leads | Nasal Prism | C5 | pre 450 ; dec 9800 ; rel 1000 ; full -350 ; morph 800 ; seed 45 5678 ; rich 6 ; att 10 ; tone 8.2 ; dcy 0.6 0.5 ; cut 180 110
-Synths | Lattice Stab | C4 | pre 260 ; dec 1700 ; rel 1200 ; full -420 ; morph 350 ; seed 321 123 ; rich 7 ; uni 4 26 ; tone 7.9 ; dcy 0.6 0.25
-Synths | Vapour Chord | C4 | pre 300 ; dec 5200 ; rel 3600 ; full -300 ; morph 280 ; seed 8800 441 ; rich 7 ; uni 5 30 ; att 60 ; tone 9.2 ; dcy 0.62 0.3 ; rev 28 38
+Leads | Nasal Prism | C5 | pre 450 ; dec 9800 ; rel 1000 ; full -350 ; morph 800 ; seed 3641 6607 ; rich 6 ; att 10 ; tone 8.2 ; dcy 0.6 0.5 ; cut 180 110
+Synths | Lattice Stab | C4 | pre 260 ; dec 1700 ; rel 1200 ; full -420 ; morph 350 ; seed 3747 6801 ; rich 7 ; uni 4 26 ; tone 7.9 ; dcy 0.6 0.25
+Synths | Vapour Chord | C4 | pre 300 ; dec 5200 ; rel 3600 ; full -300 ; morph 280 ; seed 7086 12912 ; rich 7 ; uni 5 30 ; att 60 ; tone 9.2 ; dcy 0.62 0.3 ; rev 28 38
 Synths | Static Bloom | C4 | pre 500 ; dec 7000 ; rel 3800 ; full 0 ; morph 950 ; seed 6174 495 ; rich 9 ; uni 3 22 ; att 220 ; tone 7.8 ; dcy 0.6 0.4
 Synths | Magnet Sequence | C4 | pre 120 ; dec 1400 ; rel 1000 ; full 300 ; morph 500 ; seed 256 512 ; rich 7 ; tone 7.8 ; dcy 0.6 0.25 ; del 144 40
 Effects | Metal Rain | C6 | pre 5 ; dec 5200 ; rel 5200 ; full 750 ; morph 850 ; seed 3999 1 ; rich 14 ; uni 5 60 ; tone 5.3 ; dcy 0.65 0.45 ; rev 40 50 ; del 96 50
@@ -184,7 +184,7 @@ Shape | Plucked long | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hol
 Shape | Tight gate | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hold = 0.0015 ; Volume decay = 0.0015 ; Volume sustain = 1 ; Volume release = 0.05
 Shape | Long tail | Volume envelope = 1 ; Volume attack = 0.0015 ; Volume hold = 0.0015 ; Volume decay = 0.3 ; Volume sustain = 1 ; Volume release = 0.7
 Shape | Organ hold | Volume envelope = 1 ; Volume attack = 0.05 ; Volume hold = 0.0015 ; Volume decay = 0.0015 ; Volume sustain = 1 ; Volume release = 0.12
-Motion | Tremolo | Volume LFO amount = 0.6 ; Volume LFO speed = 0.55
+Motion | Tremolo | Volume LFO amount = 0.8 ; Volume LFO speed = 0.55
 Motion | Vibrato | Pitch LFO amount = 0.52 ; Pitch LFO speed = 0.55
 Motion | Auto pan | Panning LFO amount = 0.9 ; Panning LFO speed = 0.45
 Tone | Dark | Filter frequency (modulation X) = 0.35

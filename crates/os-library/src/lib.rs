@@ -22,7 +22,7 @@ pub use loops::{Loop, LOOPS};
 pub const LICENCE: &str = "Made by code for Lemon Studio. CC0 1.0 (public domain).";
 
 /// Changes whenever a sound, a name or the set of them does, so an installed library is made again.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// What a WAV file says about itself beside its audio.
 #[derive(Clone, Copy, Default)]

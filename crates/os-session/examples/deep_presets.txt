@@ -15,7 +15,7 @@ Arps | Commuter Arp | C4 | arpeggio on ; arpeggio_mode Up & down ; arpeggio_rang
 
 [Lemon Duo]
 Leads | Twin Kite | C5 | a_sync off ; b_detune 0.12 ; filter_cutoff 6kHz ; unison 5 ; unison_detune 30 ; mono on ; glide 60ms ; delay_on on ; delay_wet 25
-Leads | Hard Tail | C5 | a_sync on ; b_pitch 7 ; env_dest Freq A ; env_amount 60 ; env: 0ms 700ms 10 200ms ; filter_cutoff 9kHz ; osc_balance 15 ; mono on
+Leads | Hard Tail | C5 | a_sync on ; env_dest Freq A ; env_amount 60 ; env: 0ms 700ms 10 200ms ; filter_cutoff 9kHz ; osc_balance 15 ; mono on
 Leads | Ring Road | C5 | a_ring on ; b_pitch 7 ; filter_cutoff 5kHz ; amp: 5ms 800ms 70 250ms ; delay_on on ; delay_wet 30
 Bass | Kerbstone | C2 | filter_cutoff 220Hz ; filter_resonance 40 ; env_amount 45 ; env: 0ms 220ms 0 100ms ; amp: 0ms 500ms 60 80ms ; b_pitch -12 ; mono on
 Bass | Wide Load | C2 | a_pulse on ; b_pulse on ; a_pw 60 ; b_pw 70 ; b_detune 0.2 ; filter_cutoff 700Hz ; env_amount 20 ; unison 3 ; unison_pan 40

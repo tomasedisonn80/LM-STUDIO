@@ -238,6 +238,16 @@ pub fn factory_by_category(plugin: &str) -> Vec<(&'static str, PathBuf)> {
     v
 }
 
+/// Every factory preset: the plugin's folder, the category (empty for one that lies in none) and the path.
+pub fn factory_files() -> Vec<(&'static str, &'static str, PathBuf)> {
+    let of = |e| {
+        let rel = factory_rel(e);
+        let (plugin, rest) = rel.split_once('/')?;
+        Some((plugin, rest.split_once('/').map_or("", |(category, _)| category), rel.split('/').fold(PathBuf::from(FACTORY_ROOT), |p, part| p.join(part))))
+    };
+    FACTORY_INDEX.iter().filter_map(of).collect()
+}
+
 /// The plugin folders that have factory presets.
 pub fn factory_plugins() -> Vec<&'static str> {
     let mut v: Vec<&str> = FACTORY_INDEX.iter().filter_map(|e| factory_rel(e).split('/').next()).collect();

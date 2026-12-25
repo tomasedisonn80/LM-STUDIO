@@ -153,6 +153,7 @@ pub fn block(p: &Osc3Params, bend: f64, tick: f64) -> dsp::Block {
         cutoff: f(CUTOFF),
         resonance: f(RESONANCE),
         bend,
+        level: 10f64.powf(f(LEVEL) / 200.0),
     }
 }
 

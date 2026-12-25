@@ -312,7 +312,7 @@ fn bands(x: &[f32], rate: u32) -> Vec<f64> {
 }
 
 /// An in-place radix-2 FFT; the length is a power of two.
-fn fft(re: &mut [f64], im: &mut [f64]) {
+pub(crate) fn fft(re: &mut [f64], im: &mut [f64]) {
     let n = re.len();
     let bits = n.trailing_zeros();
     for i in 0..n {

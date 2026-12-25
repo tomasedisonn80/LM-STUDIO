@@ -9,6 +9,7 @@ use os_engine::instrument::{Instrument, TransportInfo};
 use os_host::{Plugin, SharedPlugin};
 use os_session::instruments;
 use os_session::plugins::Plugins;
+use os_session::presets;
 
 use crate::compare::Audio;
 
@@ -77,6 +78,37 @@ impl Player {
         let index = plugins.index_of(own).ok_or_else(|| format!("no built-in instrument {own}"))?;
         plugins.create_with(0, index, state.as_deref())?;
         Player::hosted(plugins, 0)
+    }
+
+    /// The built-in plugin `name` with the preset file at `path` loaded, as its preset menu does. `sample` is what Lemon
+    /// Sampler plays: its presets keep the sample that is there.
+    pub fn preset(name: &str, path: &std::path::Path, sample: &str) -> Result<Player, String> {
+        let mut plugins = Plugins::builtins();
+        plugins.set_rate(RATE);
+        if let Some(index) = plugins.index_of(name) {
+            plugins.create_with(0, index, None)?;
+        } else {
+            let index = plugins.effect_index(name).ok_or_else(|| format!("no built-in plugin {name}"))?;
+            plugins.create_effect(0, 0, index, None)?;
+        }
+        let key = *plugins.hosted.keys().next().ok_or("the plugin is not hosted")?;
+        if name == "Lemon Sampler" && !plugins.load_sample(key, sample) {
+            return Err("Lemon Sampler does not take the sample".into());
+        }
+        let d = plugins.descriptor(key).ok_or("the plugin is not hosted")?;
+        let taken = match presets::load(path, &d.uid())?.1 {
+            presets::Body::State(state) => plugins.set_state(key, &state),
+            presets::Body::Params(list) => plugins.apply_params(key, &list).is_some_and(|missing| missing.is_empty()),
+        };
+        if !taken {
+            return Err(format!("{name} does not take the preset"));
+        }
+        Player::hosted(plugins, key)
+    }
+
+    /// Whether it is played with notes.
+    pub fn is_instrument(&self) -> bool {
+        self.plugin.lock().unwrap().desc().is_instrument()
     }
 
     /// The built-in effect `name`.

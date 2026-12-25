@@ -16,6 +16,7 @@ mod levels;
 mod more_effects;
 mod newer_effects;
 mod platforms;
+mod presets;
 mod sampler;
 mod timing;
 mod windows;
@@ -128,5 +129,6 @@ pub fn all() -> Vec<Check> {
     checks.extend(windows::checks());
     checks.extend(cloud::checks());
     checks.extend(platforms::checks());
+    checks.extend(presets::checks());
     checks
 }

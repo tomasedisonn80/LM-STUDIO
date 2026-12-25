@@ -106,6 +106,17 @@ plays it as playing live does. It says what was lost, whether the sound broke an
 `--load 0` has the plugins as they come, `--load 5,6` turns every setting to a random place, another one for each number.
 How long things take depends on the computer, so it does not run by itself.
 
+## Presets and demos
+
+`cargo run -p parity -- --presets` plays all 702 factory presets (an instrument's with a note, an effect's with a short
+piece of music), the demo projects and the templates, and lists for each its loudness, its peak, what is left ten seconds
+later, how far off the key it is and which presets sound the same. The checks `presets.*` hold them to limits: heard,
+about equally loud, under full scale, silent after the note, in tune, no copies. This is not taken from FL Studio's manual.
+What is off on purpose is listed with its reason in `tools/parity/src/checks/presets.rs`. Nobody has judged them by ear.
+
+Lemon Trio's **Level** is Lemon Studio's own: FL's 3x Osc has no output level, and its presets differ by up to 40 dB
+without one. A project's 3x Osc state holds it after FL's own fields, and only when it is not 0 dB.
+
 ## A heavy song
 
 `cargo run -p parity -- --song` makes a song as people make them: drums, twelve synths with factory presets and eight
