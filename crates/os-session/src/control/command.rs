@@ -1914,7 +1914,7 @@ impl Command {
             | Command::SetEq { track, .. } | Command::SetSlot { track, .. } => {
                 Taken::Track(Box::new(p.mixer[track_place_including_current(p, *track)?].clone()))
             }
-            Command::SetTrack { track, .. } | Command::ResetTrack { track }
+            Command::SetTrack { track, .. }
             | Command::SetSlotMainInput { track, .. }
             | Command::SetSlotMidiInput { track, .. }
             | Command::SetSlotAuxInput { track, .. } => {
@@ -1924,7 +1924,7 @@ impl Command {
             | Command::InsertContainerPreset { target: crate::container_preset::Target::Effect { track, .. }, .. } => {
                 Taken::EffectTrack(Box::new(p.mixer[track_place_including_current(p, *track)?].clone()), p.controller_links.clone())
             }
-            Command::LoadTrackState { track, .. } => {
+            Command::LoadTrackState { track, .. } | Command::ResetTrack { track } => {
                 Taken::EffectTrack(Box::new(p.mixer[track_place(p, *track)?].clone()), p.controller_links.clone())
             }
             Command::SetSend { from, .. } => Taken::Track(Box::new(p.mixer[track_place(p, *from)?].clone())),
@@ -2936,6 +2936,7 @@ impl Command {
             Command::ResetTrack { track } => {
                 let n = track_number(&s.project, track)?;
                 crate::edit::mixer::reset_track(s, n);
+                crate::edit::automation::remove_controller_sources(s.project.get_mut(), n, None);
                 none
             }
             Command::SetAutoBypass { on } => {

@@ -921,6 +921,21 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, _: &FrameInfo, 
     ui.c.fill_rect(Rect::new(sx - 1.0, by - 145.0, 2.0, 9.0), if master { ui.t.h(0x7a3c08) } else { ui.t.s(0x23272a) });
     ui.off(Rect::new(sx - 8.0, by - 148.0, 16.0, 18.0), "Track audio input");
     ui.veil(Rect::new(sx - 9.0, by - 149.0, 18.0, 20.0), body);
+    // The effects master switch, where the strip is tall enough: lit while the track's effects are on, dark without any.
+    let fx_y = by - 162.0;
+    let above = ly.y(TRACK_Y0) + if s.mixer.extra { RING_Y - TRACK_Y0 + 11.0 } else { 0.0 };
+    if fx_y - 7.0 > above {
+        let filled = track.is_some_and(|m| m.slots.iter().any(Option::is_some));
+        let area = Rect::new(sx - 9.0, fx_y - 7.0, 18.0, 14.0);
+        let hov = ui.hit_in(clip, area, Action::Mix(MHit::Effects(n)), "Enable / disable all effects  (right click: open / close them)");
+        let ink = match track {
+            _ if !filled => ui.t.s(0x4d5357),
+            Some(m) if m.slots_enabled => ui.t.accent,
+            _ => ui.t.tx(0xb7c3ca),
+        };
+        let ink = if filled { ui.hover_ink(hov, area, ink, ui.t.tx(0xffffff)) } else { ink };
+        ui.c.text_center(Font::new(12), area, ink, "FX");
+    }
     // Orange on the master and on a track with a latency setting (spec: ui/mixer.md §4).
     let lat = track.map_or(0.0, |m| m.latency_out);
     let clock = Rect::new(sx - 8.0, by - 125.0, 16.0, 16.0);

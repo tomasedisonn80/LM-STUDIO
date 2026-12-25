@@ -30,7 +30,17 @@ fn slot_at(app: &App, x: f32, y: f32) -> Option<u8> {
 
 /// While the slot menu's "Save preset as..." is pressed (`armed`), the mouse leaving its row starts the drag of slot
 /// `key`: the menu closes and the hint names the plugin (§2). True when it started (the press is then disarmed).
+///
+/// The mouse leaving a pressed effect slot starts moving the effect in the track's stack (`drop_move`).
 pub fn arm_move(app: &mut App, armed: Option<Action>) -> bool {
+    if let Some(Action::Mix(MHit::SlotName(slot))) = armed {
+        let filled = slot_name(&app.state.session, app.state.selected_mixer, slot).is_some();
+        let start = filled && slot_at(app, app.mouse.0, app.mouse.1) != Some(slot);
+        if start {
+            app.drag = Some(Drag::SlotMove { slot });
+        }
+        return start;
+    }
     let Some(Action::PlPopup(i)) = armed else { return false };
     let Some(item) = app.state.playlist.popup.as_ref().and_then(|p| p.items.get(i)) else { return false };
     let crate::playlist::Cmd::Preset(crate::presets::PCmd::SaveAs(key)) = item.cmd else { return false };
@@ -102,6 +112,17 @@ pub fn drop_slot(app: &mut App, t: u16, k: u8) -> Option<String> {
         effect_made(s, to, slot, index, Some(state.clone()));
     }
     None
+}
+
+/// Slot `k` of the current track dragged onto another row: its effect takes that place in the stack and the ones between
+/// move by one. One undo step.
+pub fn drop_move(app: &mut App, k: u8) -> Option<String> {
+    let to = slot_at(app, app.mouse.0, app.mouse.1).filter(|&to| to != k)?;
+    let s = &mut app.state;
+    track_ids(s);
+    let track = id_of(s, s.selected_mixer)?;
+    let steps: Vec<(u8, u8)> = if to > k { (k..to).map(|i| (i, i + 1)).collect() } else { (to..k).rev().map(|i| (i + 1, i)).collect() };
+    apply(s, "Move effect", steps.into_iter().map(|(slot, to)| Command::MoveEffect { track, slot, to }).collect())
 }
 
 /// A browser sample dropped on strip `n` (§3): a new sampler channel at the end of the rack, named after the file,

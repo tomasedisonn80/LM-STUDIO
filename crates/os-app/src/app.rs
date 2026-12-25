@@ -1084,6 +1084,8 @@ pub enum Drag {
     Fader { track: u16, y0: f32, v0: f64, level: f64, others: Vec<(u16, f64)>, rate: f64, same: bool },
     /// A press on a track's equaliser graph `g`: band `band` follows the cursor.
     EqGraph { track: u16, band: u8, g: Rect },
+    /// The same with the right button: the bandwidth from its value at the press.
+    EqWidth { track: u16, band: u8, g: Rect, from: (f32, f32) },
     /// The Limit dialog's keys held (either button): the key under the mouse becomes the green key; its name strip held:
     /// range end `high` (else the low one) follows; its scroll bar's handle held `dx` px right of its left edge (spec:
     /// ui/piano-limit.md §1, §5).
@@ -1099,6 +1101,8 @@ pub enum Drag {
     /// The mixer slot menu's "Save preset as..." dragged out of the menu: a copy of slot `slot` of track `track` goes
     /// where it is released (spec: ui/mixer-selection.md §2, `crate::mixer::slot_drag`).
     SlotCopy { track: u16, slot: u8 },
+    /// Effect slot `slot` of the current track dragged to another place in the track's stack (`arm_move`).
+    SlotMove { slot: u8 },
     Tempo { y0: f32, t0: f64, step: f64 },
     /// The song position slider's handle (`dx` = grab offset from its centre), or the button held on its track (the
     /// next step is due at `next`) (spec: ui/song-position-slider.md §3).
@@ -7126,7 +7130,7 @@ impl App {
         if let Some(d) = self.drag.clone() {
             match d {
                 Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
-                Drag::SlotCopy { .. } => self.invalidate(),
+                Drag::SlotCopy { .. } | Drag::SlotMove { .. } => self.invalidate(),
                 Drag::Pl(d) => {
                     if let Some(g) = self.pl_grid {
                         crate::playlist::drag_move(self, d, g);
@@ -7535,6 +7539,12 @@ impl App {
                     self.invalidate();
                 }
                 Drag::LimitScroll { dx } => self.limit_scroll_handle(x - dx),
+                Drag::EqWidth { track, band, g, from } => {
+                    crate::mixer::eq_graph_width(&mut self.state, track, band, g, from, (x, y));
+                    self.hint = Cow::Owned(self.state.knob_text(crate::knobs::KnobId::Eq(track, band, 2)));
+                    self.damage_eq();
+                    self.damage_band(HINT_RECT);
+                }
                 Drag::EqGraph { track, band, g } => {
                     crate::mixer::eq_graph_drag(&mut self.state, track, band, g, (x, y));
                     self.hint = Cow::Owned(crate::mixer::eq_graph_hint(&self.state, g, x));
@@ -7736,7 +7746,7 @@ impl App {
             Action::Mix(MHit::SlotName(i)) => crate::edit::mixer::slot_name(&self.state.session, self.state.selected_mixer, *i).is_some(),
             Action::Mix(h) => matches!(
                 h,
-                MHit::Led(_) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_)
+                MHit::Led(_) | MHit::Effects(_) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_)
             ),
             Action::Dlg(h) => matches!(
                 h,
@@ -8388,6 +8398,15 @@ impl App {
                 return self.invalidate();
             }
         }
+        if action == Some(Action::Mix(crate::mixer::MHit::EqGraph)) {
+            if let Some(g) = self.top_hit(x, y).map(|h| h.rect) {
+                let (track, band) = (self.state.selected_mixer, crate::mixer::eq_band_at(&self.state, g, x));
+                crate::control::edit_press(&mut self.state.session, "Mixer track equalizer", crate::control::command::Region::Track(track));
+                let width = self.state.knob(crate::knobs::KnobId::Eq(track, band, 2));
+                self.drag = Some(Drag::EqWidth { track, band, g, from: (x, width) });
+            }
+            return;
+        }
         if let Some(Action::Mix(h)) = action {
             if crate::mixer::right(self, h) {
                 return self.invalidate();
@@ -8597,6 +8616,13 @@ impl App {
             self.drag = None;
             self.hint = std::borrow::Cow::Borrowed("");
             self.state.message = crate::mixer::slot_drag::drop_slot(self, track, slot);
+            return self.invalidate();
+        }
+        if let Some(Drag::SlotMove { slot }) = self.drag.clone() {
+            self.drag = None;
+            if let Some(message) = crate::mixer::slot_drag::drop_move(self, slot) {
+                self.state.message = Some(message);
+            }
             return self.invalidate();
         }
         if let Some(Drag::Pl(d)) = self.drag.clone() {
@@ -9626,7 +9652,7 @@ impl App {
         if shift && dy + dx != 0.0 {
             use crate::mixer::MHit;
             let track = match area {
-                Some(Action::Fader(t) | Action::Mix(MHit::Strip(t) | MHit::Led(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Arm(t) | MHit::Latency(t))) => Some(t),
+                Some(Action::Fader(t) | Action::Mix(MHit::Strip(t) | MHit::Led(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Arm(t) | MHit::Effects(t) | MHit::Latency(t))) => Some(t),
                 _ => None,
             };
             if let Some(t) = track {

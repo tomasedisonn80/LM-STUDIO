@@ -126,7 +126,9 @@ pub enum MHit {
     Output,
     /// A strip's disk-record button: arms / disarms the track.
     Arm(u16),
-    /// A strip's track latency clock (selects; right click: the latency menu), and the current track's input clock and
+    /// A strip's effects master switch: all the track's effects on or off; right click: their windows.
+    Effects(u16),
+    /// A strip's track latency clock (a click opens the latency menu), and the current track's input clock and
     /// track latency combo in the right panel (spec: audio/track-io.md §2.6).
     Latency(u16),
     InLatency,
@@ -227,6 +229,9 @@ pub enum MCmd {
     Input(u16, i32),
     Output(u16, i32),
     RecSource(u16, u8),
+    /// The input (true) or output menu's right click: Auto map and Reset mapping.
+    AutoMap(bool),
+    ResetMapping(bool),
     Monitor(u16, u8),
     /// Arm selected track(s) (true) / Disarm selected track(s) for disk recording (spec: audio/track-io.md §2.5).
     Arm(u16, bool),
@@ -714,11 +719,20 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             }
             None
         }
+        MHit::SlotLed(i) if ctrl || app.alt => {
+            solo_slot(s, i);
+            None
+        }
         MHit::SlotLed(i) => {
             let t = s.selected_mixer;
             track_ids(s);
             let on = !track(&s.session, t)?.slot_on[usize::from(i)];
             apply(s, SLOT, vec![Command::SetSlot { track: id_of(s, t)?, slot: i, enabled: Some(on), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }])
+        }
+        // FL Studio's manual, "Mixer": Alt+click resets the mapping.
+        MHit::Input | MHit::Output if app.alt => {
+            reset_mapping(s, h == MHit::Input);
+            None
         }
         MHit::Input => {
             s.playlist.popup = input_menu(s, at.0, at.1 + 10.0);
@@ -736,8 +750,13 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             let on = !track(&s.session, n)?.armed;
             app.arm_tracks(&[n], on)
         }
+        MHit::Effects(n) => {
+            effects_switch(s, n);
+            None
+        }
         MHit::Latency(n) => {
             select(s, n, ctrl);
+            s.playlist.popup = Some(latency_menu(&s.session, n, false, at.0, at.1));
             None
         }
         MHit::InLatency => {
@@ -911,6 +930,12 @@ pub fn eq_graph_drag(s: &mut State, t: u16, band: u8, g: os_ui::Rect, (x, y): (f
     s.set_knob(KnobId::Eq(t, band, 0), (eq_graph_db(g, y) / 18.0 + 1.0) / 2.0);
 }
 
+/// Dragging on the graph with the right button: across the bandwidth, from `v0` at `x0`, and up and down the gain.
+pub fn eq_graph_width(s: &mut State, t: u16, band: u8, g: os_ui::Rect, (x0, v0): (f32, f32), (x, y): (f32, f32)) {
+    s.set_knob(KnobId::Eq(t, band, 2), (v0 + (x - x0) / g.w).clamp(0.0, 1.0));
+    s.set_knob(KnobId::Eq(t, band, 0), (eq_graph_db(g, y) / 18.0 + 1.0) / 2.0);
+}
+
 /// Right click on a mixer control. Returns false when it is not handled here (knob menus).
 pub fn right(app: &mut App, h: MHit) -> bool {
     let at = app.mouse;
@@ -925,6 +950,11 @@ pub fn right(app: &mut App, h: MHit) -> bool {
         MHit::Add => s.playlist.popup = Some(track_menu(s, s.selected_mixer, at.0, at.1)),
         // The file and folder of the track's next recording (spec: audio/disk-recording.md §3).
         MHit::Arm(n) => app.choose_rec_file(n),
+        MHit::AddAfter => s.playlist.popup = Some(add_menu(s, at.0, at.1)),
+        MHit::Effects(n) => effect_windows(app, n),
+        // FL Studio's manual, "Mixer": Ctrl+right click unmutes all.
+        MHit::Led(_) if app.ctrl => unmute_all(s),
+        MHit::Input | MHit::Output => s.playlist.popup = Some(mapping_menu(h == MHit::Input, at.0, at.1)),
         MHit::Led(n) => selection::led_right(s, n),
         MHit::Route(dst) => {
             let items = vec![
@@ -964,17 +994,7 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             }
         }
         MHit::SlotLed(i) => {
-            // Solo the slot: the track's other slots are bypassed (§7).
-            let t = s.selected_mixer;
-            track_ids(s);
-            if let (Some(m), Some(id)) = (track(&s.session, t), id_of(s, t)) {
-                let n = m.slots_shown();
-                let only = (0..n).all(|k| m.slot_on[k] == (k == usize::from(i)));
-                let c = (0..n as u8).map(|k| Command::SetSlot { track: id, slot: k, enabled: Some(only || k == i), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }).collect();
-                if let Some(e) = apply(s, SLOT, c) {
-                    s.message = Some(e);
-                }
-            }
+            solo_slot(s, i);
         }
         MHit::Polarity(n) | MHit::Swap(n) => select(s, n, false),
         MHit::Latency(n) => {
@@ -988,9 +1008,107 @@ pub fn right(app: &mut App, h: MHit) -> bool {
     true
 }
 
-/// Middle click: rename a filled slot (§7).
+/// Solos the slot: the current track's other slots are bypassed (§7); again: all on.
+fn solo_slot(s: &mut State, i: u8) {
+    let t = s.selected_mixer;
+    track_ids(s);
+    if let (Some(m), Some(id)) = (track(&s.session, t), id_of(s, t)) {
+        let n = m.slots_shown();
+        let only = (0..n).all(|k| m.slot_on[k] == (k == usize::from(i)));
+        let c = (0..n as u8).map(|k| Command::SetSlot { track: id, slot: k, enabled: Some(only || k == i), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }).collect();
+        if let Some(e) = apply(s, SLOT, c) {
+            s.message = Some(e);
+        }
+    }
+}
+
+/// The effects master switch of track `n`, of all the selected tracks when it is one of them. A track without effects
+/// has nothing to switch.
+fn effects_switch(s: &mut State, n: u16) {
+    let has_effects = |s: &State, t: u16| track(&s.session, t).is_some_and(|m| m.slots.iter().any(Option::is_some));
+    if !has_effects(s, n) {
+        return;
+    }
+    let tracks = if in_group(s, n) { selected(s) } else { vec![n] };
+    track_ids(s);
+    let Some(on) = track(&s.session, n).map(|m| !m.slots_enabled) else { return };
+    let c = tracks.into_iter().filter(|&t| has_effects(s, t)).filter_map(|t| set_track!(s, t, effects_enabled: on)).collect();
+    if let Some(e) = apply(s, "Mixer track effects", c) {
+        s.message = Some(e);
+    }
+}
+
+/// Opens the windows of all the effects on track `n`, or closes them when one is open.
+fn effect_windows(app: &mut App, n: u16) {
+    let s = &mut app.state;
+    let filled: Vec<u8> = track(&s.session, n).map_or(vec![], |m| (0..).zip(m.slots.iter()).filter(|(_, p)| p.is_some()).map(|(k, _)| k).collect());
+    let mut closed = false;
+    for &k in &filled {
+        closed |= s.editor_host.close_if_open(&mut s.session.plugins, crate::plugins::fx_key(n, k));
+    }
+    if !closed {
+        s.session.fx_requests.extend(filled.into_iter().map(|slot| FxReq::Show { track: n, slot }));
+    }
+}
+
+fn unmute_all(s: &mut State) {
+    track_ids(s);
+    let muted: Vec<u16> = s.session.project.mixer.iter().filter(|m| !m.enabled && !m.mute_lock).map(|m| m.index).collect();
+    let c = muted.into_iter().filter_map(|t| set_track!(s, t, enabled: true)).collect();
+    apply_quietly(s, c);
+    changed(&mut s.session);
+}
+
+/// The title bar's "+", right click: the ways to add tracks after the current one.
+fn add_menu(s: &State, x: f32, y: f32) -> Popup {
+    let next = s.selected_mixer + 1;
+    let items = vec![
+        PItem::new("Add one", Cmd::Mixer(MCmd::InsertOne(next))),
+        PItem::new("Add multiple...", Cmd::Mixer(MCmd::InsertMultiple(next))),
+        PItem::sub("Add from state", state_items(|p| Cmd::Mixer(MCmd::InsertState(next, p)))),
+    ];
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// The input or output menu's right click.
+fn mapping_menu(input: bool, x: f32, y: f32) -> Popup {
+    let items = vec![
+        PItem::new("Auto map", Cmd::Mixer(MCmd::AutoMap(input))),
+        PItem::new("Reset mapping", Cmd::Mixer(MCmd::ResetMapping(input))).key("Alt+click"),
+    ];
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// Auto map: the device's stereo inputs or outputs to one track after the other, from the current one on.
+fn auto_map(s: &mut State, input: bool) {
+    let pairs: Vec<i32> = if input {
+        input_choices(crate::device::input_source().as_ref()).0.into_iter().map(|c| c.0).collect()
+    } else {
+        output_choices(crate::device::last().as_ref()).into_iter().map(|c| c.0).collect()
+    };
+    track_ids(s);
+    let first = s.selected_mixer.max(1);
+    let tracks = first..=inserts(&s.session);
+    let c = tracks.zip(pairs).filter_map(|(t, v)| if input { set_track!(s, t, audio_in: v) } else { set_track!(s, t, audio_out: v) }).collect();
+    s.message = apply(s, "Mixer track settings", c);
+}
+
+/// Reset mapping: no track keeps an input, or an output but the master's.
+fn reset_mapping(s: &mut State, input: bool) {
+    track_ids(s);
+    let mapped: Vec<u16> = s.session.project.mixer.iter().filter(|m| if input { m.audio_in >= 0 } else { m.audio_out >= 0 && m.index != 0 }).map(|m| m.index).collect();
+    let c = mapped.into_iter().filter_map(|t| if input { set_track!(s, t, audio_in: -1) } else { set_track!(s, t, audio_out: -1) }).collect();
+    s.message = apply(s, "Mixer track settings", c);
+}
+
+/// Middle click: rename a track or a filled slot (§7).
 pub fn middle(app: &mut App, h: MHit) -> bool {
     let (t, i) = match h {
+        MHit::Strip(n) => {
+            select(&mut app.state, n, false);
+            start_rename(&mut app.state, n, app.mouse);
+            return true;
+        }
         MHit::SlotName(i) => (app.state.selected_mixer, i),
         MHit::StripEffect(t, i) => (t, i),
         _ => return false,
@@ -1494,7 +1612,7 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
             "File",
             vec![
                 PItem::sub("Open mixer track state", state_items(|p| mx(MCmd::OpenState(n, p)))),
-                PItem::new("Save mixer track state", mx(MCmd::SaveState(n))),
+                PItem::new("Save mixer track state", mx(MCmd::SaveState(n))).key("Shift+Ctrl+S"),
                 PItem::sep(),
                 PItem::new("Render to wave file...", mx(MCmd::RenderWave(n))),
             ],
@@ -2047,6 +2165,14 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             set_io(s, t, set_track!(s, t, audio_out: v));
             None
         }
+        MCmd::AutoMap(input) => {
+            auto_map(s, input);
+            return None;
+        }
+        MCmd::ResetMapping(input) => {
+            reset_mapping(s, input);
+            return None;
+        }
         MCmd::RecSource(t, v) => {
             set_io(s, t, set_track!(s, t, rec_source: v));
             None
@@ -2389,6 +2515,12 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
                 run(app, MCmd::RouteChannels { dst: n, spread })
             }
             Key::Character(c) if letter(c, "a") && !alt => run(app, MCmd::SelectAll),
+            Key::Character(c) if letter(c, "s") && !alt && app.shift => run(app, MCmd::SaveState(n)),
+            Key::Character(c) if letter(c, "e") && !alt && !app.shift => run(app, MCmd::AudioEditor(n)),
+            Key::Named(NamedKey::Enter) if !alt && !app.shift => {
+                view_opts::run(view_opts::Opt::Inspector);
+                None
+            }
             _ => return false,
         };
         if msg.is_some() {
@@ -2404,6 +2536,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         // Disk recording: Alt+R renders the armed tracks, Shift+Alt+R the selected ones (spec: audio/disk-recording.md §2).
         Key::Character(c) if alt && letter(c, "r") && app.shift => run(app, MCmd::RenderWave(n)),
         Key::Character(c) if alt && letter(c, "r") => run(app, MCmd::RenderArmed),
+        Key::Character(c) if !alt && app.shift && letter(c, "e") => run(app, MCmd::AudioEditorRecord(n)),
         Key::Named(NamedKey::F2) => run(app, MCmd::Rename(n)),
         Key::Named(NamedKey::Delete) => run(app, MCmd::Delete(n)),
         Key::Named(NamedKey::ArrowLeft) if alt => run(app, MCmd::MoveLeft(n)),

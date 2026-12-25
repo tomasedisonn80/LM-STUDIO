@@ -538,11 +538,17 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
     new_of
 }
 
-/// Back to a fresh track (name, colour, levels, slots kept out), routed to the master (§6.1 Reset).
+/// Back to a fresh track without effects, routed to the master (FL Studio's manual, "Mixer menu": Reset selected
+/// track(s) to default).
 pub fn reset_track(s: &mut crate::session::Session, n: u16) {
+    for k in 0..MAX_FX_SLOTS as u8 {
+        if track(s, n).is_some_and(|m| m.slots[usize::from(k)].is_some()) {
+            clear_slot(s, n, k);
+        }
+    }
     if let Some(m) = track_mut(s, n) {
-        let (id, slots, slot_count, origin) = (m.id, m.slots.clone(), m.slot_count, m.origin);
-        *m = MixerTrack { id, slots, slot_count, origin, ..MixerTrack::new(n) };
+        let (id, slot_count, origin) = (m.id, m.slot_count, m.origin);
+        *m = MixerTrack { id, slot_count, origin, ..MixerTrack::new(n) };
     }
     changed(s);
 }
