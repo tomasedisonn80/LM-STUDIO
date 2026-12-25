@@ -277,9 +277,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("os_projfiles_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        // macOS's temporary folder is behind a link (/var is /private/var), and opening a project resolves links.
-        #[cfg(unix)]
-        let dir = dir.canonicalize().unwrap();
         dir
     }
 
@@ -416,7 +413,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_project_file_link_uses_the_targets_media_on_open_and_save_as() {
-        let dir = scratch("linked-project-media");
+        // macOS's temporary folder is behind a link (/var is /private/var), and opening a linked project resolves it.
+        let dir = scratch("linked-project-media").canonicalize().unwrap();
         let package = dir.join("Package");
         let links = dir.join("Shortcuts");
         std::fs::create_dir(&package).unwrap();
@@ -490,7 +488,8 @@ mod tests {
         use crate::dialog::{Body, DHit};
         use crate::views::menus::{FILE_OPEN, FILE_SAVE};
 
-        let dir = scratch("linked-flp-save");
+        // macOS's temporary folder is behind a link (/var is /private/var), and opening a linked project resolves it.
+        let dir = scratch("linked-flp-save").canonicalize().unwrap();
         let package = dir.join("Original");
         let chooser = dir.join("Shortcuts");
         std::fs::create_dir(&package).unwrap();
