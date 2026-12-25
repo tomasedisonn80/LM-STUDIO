@@ -13142,6 +13142,318 @@ msgstr "Convertir en partitura: {} nota en el piano roll del canal seleccionado"
 msgid "Convert to score: {} notes in the selected channel's piano roll"
 msgstr "Convertir en partitura: {} notas en el piano roll del canal seleccionado"
 
+msgid "Mixer track effects"
+msgstr "Efectos de la pista del mezclador"
+
+msgid "Add multiple..."
+msgstr "Añadir varios..."
+
+msgid "Add from state"
+msgstr "Añadir desde estado"
+
+msgid "Auto map"
+msgstr "Asignar automáticamente"
+
+msgid "Mixer track settings"
+msgstr "Ajustes de la pista del mezclador"
+
+msgid "Enable / disable all effects  (right click: open / close them)"
+msgstr "Activar / desactivar todos los efectos  (clic derecho: abrirlos / cerrarlos)"
+
+msgid "First deck only"
+msgstr "Solo el primer deck"
+
+msgid "Side by side"
+msgstr "Uno junto al otro"
+
+msgid "White and black keys"
+msgstr "Teclas blancas y negras"
+
+msgid "Both"
+msgstr "Ambos"
+
+msgid "Both, evened out"
+msgstr "Ambos, igualados"
+
+msgid "By modulation X"
+msgstr "Por modulación X"
+
+msgid "By modulation Y"
+msgstr "Por modulación Y"
+
+msgid "Either, by chance"
+msgstr "Uno de ellos, al azar"
+
+msgid "In turns"
+msgstr "Por turnos"
+
+msgid "Balanced"
+msgstr "Equilibrado"
+
+msgid "Unbalanced"
+msgstr "Desequilibrado"
+
+msgid "Adding"
+msgstr "Sumando"
+
+msgid "What the decks play"
+msgstr "Qué tocan los decks"
+
+msgid "Crossfade between the decks"
+msgstr "Fundido cruzado entre los decks"
+
+msgid "Deck to edit"
+msgstr "Deck que se edita"
+
+msgid "Slice to edit"
+msgstr "Corte que se edita"
+
+msgid "Stretched length"
+msgstr "Duración estirada"
+
+msgid "Grain length"
+msgstr "Duración del grano"
+
+msgid "Grain smoothing"
+msgstr "Suavizado de los granos"
+
+msgid "Note colors 15 and 16 play backwards"
+msgstr "Los colores de nota 15 y 16 suenan al revés"
+
+msgid "Envelope to draw"
+msgstr "Envolvente que se dibuja"
+
+msgid "Point of the envelope"
+msgstr "Punto de la envolvente"
+
+msgid "The second deck is empty"
+msgstr "El segundo deck está vacío"
+
+msgid "The second deck's loop"
+msgstr "El bucle del segundo deck"
+
+msgid "Not found on this computer: the second deck is empty"
+msgstr "No está en este equipo: el segundo deck está vacío"
+
+msgid "Choose a loop for the second deck"
+msgstr "Elige un bucle para el segundo deck"
+
+msgid "The chosen slice's level in decibels; right-click undoes a change"
+msgstr "El nivel del corte elegido en decibelios; clic derecho deshace el cambio"
+
+msgid "The slice's place between left and right"
+msgstr "La posición del corte entre izquierda y derecha"
+
+msgid "The slice's pitch in semitones"
+msgstr "El tono del corte en semitonos"
+
+msgid "The slice's pitch in cents"
+msgstr "El tono del corte en cents"
+
+msgid "The slice's own low pass filter, before the one for all"
+msgstr "El filtro paso bajo propio del corte, antes del general"
+
+msgid "The resonance of the slice's own filter"
+msgstr "La resonancia del filtro propio del corte"
+
+msgid "Where in the slice it starts"
+msgstr "En qué punto del corte empieza"
+
+msgid "The time before the slice sounds"
+msgstr "El tiempo antes de que suene el corte"
+
+msgid "The time the slice fades out after its key"
+msgstr "El tiempo de fundido del corte tras soltar la tecla"
+
+msgid "A slice ends those that play in its cut group; 0 is none"
+msgstr "Un corte detiene los que suenan en su grupo de corte; 0 es ninguno"
+
+msgid "The output the slice goes to; 0 is the main one"
+msgstr "La salida a la que va el corte; 0 es la principal"
+
+msgid "Plays the slice backwards"
+msgstr "Reproduce el corte al revés"
+
+msgid "Plays on past the slice's end"
+msgstr "Sigue sonando tras el final del corte"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. Beside the volume, the middle moves nothing"
+msgstr "Arrastra un punto, o una línea para curvarla; clic derecho añade o quita un punto. Salvo en el volumen, el centro no mueve nada"
+
+msgid "The envelope waits at the chosen point until the key is let go"
+msgstr "La envolvente espera en el punto elegido hasta soltar la tecla"
+
+msgid "Takes the drawn envelope away"
+msgstr "Quita la envolvente dibujada"
+
+msgid "Click a slice to hear and edit it; drag a marker; Ctrl-click adds one, right-click removes it; the wheel zooms"
+msgstr "Clic en un corte para oírlo y editarlo; arrastra un marcador; Ctrl+clic añade uno, clic derecho lo quita; la rueda amplía"
+
+msgid "Send the deck's slices to the piano roll, as they are or changed"
+msgstr "Enviar los cortes del deck al piano roll, tal cual o modificados"
+
+msgid "An audio file whose whole length is one cycle: the timbre Custom plays its harmonics"
+msgstr "Un archivo de audio cuya duración entera es un ciclo: el timbre Custom toca sus armónicos"
+
+msgid "Played by the timbre Custom"
+msgstr "Lo toca el timbre Custom"
+
+msgid "There is no such file: the timbre Custom plays a saw"
+msgstr "No existe ese archivo: el timbre Custom toca una sierra"
+
+msgid "Arpeggio octaves"
+msgstr "Octavas del arpegio"
+
+msgid "Arpeggio note length"
+msgstr "Duración de nota del arpegio"
+
+msgid "A sound's name or its kind: bass, keys, pad, lead, soft, bright, plucked, sampled"
+msgstr "El nombre de un sonido o su tipo (en inglés): bass, keys, pad, lead, soft, bright, plucked, sampled"
+
+msgid "No sound fits all of these words"
+msgstr "Ningún sonido encaja con todas estas palabras"
+
+msgid "Found: {}"
+msgstr "Encontrados: {}"
+
+msgid "A program for each note color"
+msgstr "Un programa para cada color de nota"
+
+msgid "Stretch to the song's beats"
+msgstr "Estirar a los tiempos de la canción"
+
+msgid "Length in quarters of a beat"
+msgstr "Duración en cuartos de tiempo"
+
+msgid "Zone to edit"
+msgstr "Zona que se edita"
+
+msgid "Click a zone to hear and edit it, again for the one under it; drag its edges to give it other keys and velocities; right-click undoes that"
+msgstr "Clic en una zona para oírla y editarla, otra vez para la de debajo; arrastra sus bordes para cambiar teclas y velocidades; clic derecho lo deshace"
+
+msgid "The key that plays the zone as it was recorded; right-click undoes a change"
+msgstr "La tecla que toca la zona tal como se grabó; clic derecho deshace el cambio"
+
+msgid "The zone's pitch in semitones"
+msgstr "El tono de la zona en semitonos"
+
+msgid "The zone's pitch in cents"
+msgstr "El tono de la zona en cents"
+
+msgid "How far the zone's pitch follows the keys"
+msgstr "Cuánto sigue a las teclas el tono de la zona"
+
+msgid "The zone's level in decibels, beside its file's"
+msgstr "El nivel de la zona en decibelios, además del de su archivo"
+
+msgid "The zone's place between left and right"
+msgstr "La posición de la zona entre izquierda y derecha"
+
+msgid "Where in the recording the zone starts"
+msgstr "En qué punto de la grabación empieza la zona"
+
+msgid "The zone's own filter, before the two for all zones"
+msgstr "El filtro propio de la zona, antes de los dos generales"
+
+msgid "The resonance of the zone's own filter"
+msgstr "La resonancia del filtro propio de la zona"
+
+msgid "The time the zone fades in"
+msgstr "El tiempo de fundido de entrada de la zona"
+
+msgid "The time the zone fades out after its key"
+msgstr "El tiempo de fundido de la zona tras soltar la tecla"
+
+msgid "Zones of one trigger group take turns; 0 is none"
+msgstr "Las zonas de un mismo grupo se turnan; 0 es ninguno"
+
+msgid "How the zones of a trigger group take turns"
+msgstr "Cómo se turnan las zonas de un grupo"
+
+msgid "How often the zone plays when it is asked"
+msgstr "Con qué frecuencia suena la zona cuando se activa"
+
+msgid "A zone ends those that play in its mute group; 0 is none"
+msgstr "Una zona detiene las que suenan en su grupo de silencio; 0 es ninguno"
+
+msgid "Cycle"
+msgstr "Ciclo"
+
+msgid "No repeats"
+msgstr "Sin repeticiones"
+
+msgid "An audio file for the drums whose sample is File"
+msgstr "Un archivo de audio para los sonidos cuya muestra es File"
+
+msgid "Heard in the drums whose sample is File, by their MIX"
+msgstr "Se oye en los sonidos cuya muestra es File, según su MIX"
+
+msgid "Save the key's patch as a file, or give the key one that was saved"
+msgstr "Guardar el patch de la tecla como archivo, o darle uno guardado"
+
+msgid "Lemon Traveler patch"
+msgstr "Patch de Lemon Traveler"
+
+msgid "Traveler patches"
+msgstr "Patches de Traveler"
+
+msgid "Save this patch"
+msgstr "Guardar este patch"
+
+msgid "This file holds no patch"
+msgstr "Este archivo no contiene ningún patch"
+
+msgid "The patch was not saved: {}"
+msgstr "No se guardó el patch: {}"
+
+msgid "Saved as {}"
+msgstr "Guardado como {}"
+
+msgid "Aftertouch"
+msgstr "Aftertouch"
+
+msgid "Mod Z"
+msgstr "Mod. Z"
+
+msgid "LOW KEY"
+msgstr "TECLA MÍN."
+
+msgid "HIGH KEY"
+msgstr "TECLA MÁX."
+
+msgid "SOFTEST"
+msgstr "VEL. MÍN."
+
+msgid "LOUDEST"
+msgstr "VEL. MÁX."
+
+msgid "ROOT"
+msgstr "RAÍZ"
+
+msgid "KEY TRACK"
+msgstr "SEG. TECLA"
+
+msgid "GROUP"
+msgstr "GRUPO"
+
+msgid "TURNS"
+msgstr "TURNOS"
+
+msgid "CHANCE"
+msgstr "PROB."
+
+msgid "MUTE GROUP"
+msgstr "GR. SILENCIO"
+
+msgid "CUT GROUP"
+msgstr "GR. CORTE"
+
+msgid "SEMI"
+msgstr "SEMI"
+
+msgid "GAIN"
+msgstr "GANANCIA"
+
 msgid "Save and back up"
 msgstr "Guardar y hacer copia de seguridad"
 

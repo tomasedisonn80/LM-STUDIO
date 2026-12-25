@@ -13132,6 +13132,318 @@ msgstr "转换为乐谱：选中通道的钢琴卷帘中有 {} 个音符"
 msgid "Convert to score: {} notes in the selected channel's piano roll"
 msgstr "转换为乐谱：选中通道的钢琴卷帘中有 {} 个音符"
 
+msgid "Mixer track effects"
+msgstr "混音轨道效果"
+
+msgid "Add multiple..."
+msgstr "添加多个..."
+
+msgid "Add from state"
+msgstr "从状态添加"
+
+msgid "Auto map"
+msgstr "自动映射"
+
+msgid "Mixer track settings"
+msgstr "混音轨道设置"
+
+msgid "Enable / disable all effects  (right click: open / close them)"
+msgstr "启用 / 禁用所有效果  （右键：打开 / 关闭）"
+
+msgid "First deck only"
+msgstr "仅第一卡座"
+
+msgid "Side by side"
+msgstr "并列"
+
+msgid "White and black keys"
+msgstr "白键和黑键"
+
+msgid "Both"
+msgstr "两者"
+
+msgid "Both, evened out"
+msgstr "两者，均衡"
+
+msgid "By modulation X"
+msgstr "按调制 X"
+
+msgid "By modulation Y"
+msgstr "按调制 Y"
+
+msgid "Either, by chance"
+msgstr "随机其一"
+
+msgid "In turns"
+msgstr "轮流"
+
+msgid "Balanced"
+msgstr "均衡"
+
+msgid "Unbalanced"
+msgstr "不均衡"
+
+msgid "Adding"
+msgstr "叠加"
+
+msgid "What the decks play"
+msgstr "卡座播放方式"
+
+msgid "Crossfade between the decks"
+msgstr "卡座间交叉淡化"
+
+msgid "Deck to edit"
+msgstr "要编辑的卡座"
+
+msgid "Slice to edit"
+msgstr "要编辑的切片"
+
+msgid "Stretched length"
+msgstr "拉伸后的长度"
+
+msgid "Grain length"
+msgstr "颗粒长度"
+
+msgid "Grain smoothing"
+msgstr "颗粒平滑"
+
+msgid "Note colors 15 and 16 play backwards"
+msgstr "音符颜色 15 和 16 反向播放"
+
+msgid "Envelope to draw"
+msgstr "要绘制的包络"
+
+msgid "Point of the envelope"
+msgstr "包络的点"
+
+msgid "The second deck is empty"
+msgstr "第二卡座为空"
+
+msgid "The second deck's loop"
+msgstr "第二卡座的循环"
+
+msgid "Not found on this computer: the second deck is empty"
+msgstr "此电脑上未找到：第二卡座为空"
+
+msgid "Choose a loop for the second deck"
+msgstr "为第二卡座选择循环"
+
+msgid "The chosen slice's level in decibels; right-click undoes a change"
+msgstr "所选切片的电平（分贝）；右键撤回更改"
+
+msgid "The slice's place between left and right"
+msgstr "切片的左右位置"
+
+msgid "The slice's pitch in semitones"
+msgstr "切片音高（半音）"
+
+msgid "The slice's pitch in cents"
+msgstr "切片音高（音分）"
+
+msgid "The slice's own low pass filter, before the one for all"
+msgstr "切片自身的低通滤波器，位于总滤波器之前"
+
+msgid "The resonance of the slice's own filter"
+msgstr "切片自身滤波器的共振"
+
+msgid "Where in the slice it starts"
+msgstr "切片内的起始位置"
+
+msgid "The time before the slice sounds"
+msgstr "切片发声前的时间"
+
+msgid "The time the slice fades out after its key"
+msgstr "松键后切片淡出的时间"
+
+msgid "A slice ends those that play in its cut group; 0 is none"
+msgstr "切片会停止其切断组中正在播放的切片；0 为无"
+
+msgid "The output the slice goes to; 0 is the main one"
+msgstr "切片的输出；0 为主输出"
+
+msgid "Plays the slice backwards"
+msgstr "反向播放切片"
+
+msgid "Plays on past the slice's end"
+msgstr "越过切片结尾继续播放"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. Beside the volume, the middle moves nothing"
+msgstr "拖动点，或拖动线条使其弯曲；右键添加或移除点。除音量外，中间位置无变化"
+
+msgid "The envelope waits at the chosen point until the key is let go"
+msgstr "包络停在所选点直到松键"
+
+msgid "Takes the drawn envelope away"
+msgstr "移除绘制的包络"
+
+msgid "Click a slice to hear and edit it; drag a marker; Ctrl-click adds one, right-click removes it; the wheel zooms"
+msgstr "点击切片试听并编辑；拖动标记；Ctrl+点击添加，右键移除；滚轮缩放"
+
+msgid "Send the deck's slices to the piano roll, as they are or changed"
+msgstr "将卡座的切片发送到钢琴卷帘，原样或更改后"
+
+msgid "An audio file whose whole length is one cycle: the timbre Custom plays its harmonics"
+msgstr "整个文件为一个周期的音频文件：音色 Custom 播放其谐波"
+
+msgid "Played by the timbre Custom"
+msgstr "由音色 Custom 播放"
+
+msgid "There is no such file: the timbre Custom plays a saw"
+msgstr "没有此文件：音色 Custom 播放锯齿波"
+
+msgid "Arpeggio octaves"
+msgstr "琶音八度"
+
+msgid "Arpeggio note length"
+msgstr "琶音音符长度"
+
+msgid "A sound's name or its kind: bass, keys, pad, lead, soft, bright, plucked, sampled"
+msgstr "音色名称或类型（英文）：bass、keys、pad、lead、soft、bright、plucked、sampled"
+
+msgid "No sound fits all of these words"
+msgstr "没有符合所有这些词的音色"
+
+msgid "Found: {}"
+msgstr "找到：{}"
+
+msgid "A program for each note color"
+msgstr "每种音符颜色一个程序"
+
+msgid "Stretch to the song's beats"
+msgstr "拉伸到歌曲的拍"
+
+msgid "Length in quarters of a beat"
+msgstr "长度（四分之一拍）"
+
+msgid "Zone to edit"
+msgstr "要编辑的区域"
+
+msgid "Click a zone to hear and edit it, again for the one under it; drag its edges to give it other keys and velocities; right-click undoes that"
+msgstr "点击区域试听并编辑，再次点击选择其下方的区域；拖动边缘更改键和力度范围；右键撤回"
+
+msgid "The key that plays the zone as it was recorded; right-click undoes a change"
+msgstr "以录制原音播放区域的键；右键撤回更改"
+
+msgid "The zone's pitch in semitones"
+msgstr "区域音高（半音）"
+
+msgid "The zone's pitch in cents"
+msgstr "区域音高（音分）"
+
+msgid "How far the zone's pitch follows the keys"
+msgstr "区域音高跟随琴键的程度"
+
+msgid "The zone's level in decibels, beside its file's"
+msgstr "区域电平（分贝），在文件自身电平之外"
+
+msgid "The zone's place between left and right"
+msgstr "区域的左右位置"
+
+msgid "Where in the recording the zone starts"
+msgstr "区域在录音中的起始位置"
+
+msgid "The zone's own filter, before the two for all zones"
+msgstr "区域自身的滤波器，位于两个总滤波器之前"
+
+msgid "The resonance of the zone's own filter"
+msgstr "区域自身滤波器的共振"
+
+msgid "The time the zone fades in"
+msgstr "区域淡入时间"
+
+msgid "The time the zone fades out after its key"
+msgstr "松键后区域淡出的时间"
+
+msgid "Zones of one trigger group take turns; 0 is none"
+msgstr "同一触发组的区域轮流播放；0 为无"
+
+msgid "How the zones of a trigger group take turns"
+msgstr "触发组中区域的轮流方式"
+
+msgid "How often the zone plays when it is asked"
+msgstr "区域被触发时的播放概率"
+
+msgid "A zone ends those that play in its mute group; 0 is none"
+msgstr "区域会停止其静音组中正在播放的区域；0 为无"
+
+msgid "Cycle"
+msgstr "循环"
+
+msgid "No repeats"
+msgstr "不重复"
+
+msgid "An audio file for the drums whose sample is File"
+msgstr "用于采样设为 File 的鼓的音频文件"
+
+msgid "Heard in the drums whose sample is File, by their MIX"
+msgstr "在采样设为 File 的鼓中可听到，由其 MIX 决定"
+
+msgid "Save the key's patch as a file, or give the key one that was saved"
+msgstr "将此键的音色存为文件，或为其载入已保存的音色"
+
+msgid "Lemon Traveler patch"
+msgstr "Lemon Traveler 音色"
+
+msgid "Traveler patches"
+msgstr "Traveler 音色"
+
+msgid "Save this patch"
+msgstr "保存此音色"
+
+msgid "This file holds no patch"
+msgstr "此文件不含音色"
+
+msgid "The patch was not saved: {}"
+msgstr "音色未保存：{}"
+
+msgid "Saved as {}"
+msgstr "已保存为 {}"
+
+msgid "Aftertouch"
+msgstr "触后"
+
+msgid "Mod Z"
+msgstr "调制 Z"
+
+msgid "LOW KEY"
+msgstr "最低键"
+
+msgid "HIGH KEY"
+msgstr "最高键"
+
+msgid "SOFTEST"
+msgstr "最小力度"
+
+msgid "LOUDEST"
+msgstr "最大力度"
+
+msgid "ROOT"
+msgstr "根音"
+
+msgid "KEY TRACK"
+msgstr "键跟踪"
+
+msgid "GROUP"
+msgstr "组"
+
+msgid "TURNS"
+msgstr "轮流"
+
+msgid "CHANCE"
+msgstr "概率"
+
+msgid "MUTE GROUP"
+msgstr "静音组"
+
+msgid "CUT GROUP"
+msgstr "切断组"
+
+msgid "SEMI"
+msgstr "半音"
+
+msgid "GAIN"
+msgstr "增益"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 
