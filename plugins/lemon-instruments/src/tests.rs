@@ -222,6 +222,7 @@ fn a_block_from_before_reads() {
     check::<flow::Flow>();
     check::<zones::Zones>();
     check::<chop::Chop>();
+    check::<more::cutter::LoopCutter>();
 }
 
 #[test]

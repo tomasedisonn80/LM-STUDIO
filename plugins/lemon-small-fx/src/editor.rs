@@ -350,6 +350,7 @@ impl Logic {
             Some(crate::Picked::Notes(_)) => self.hint = "The piano roll takes notes only in Lemon Studio".into(),
             Some(crate::Picked::State(raw)) => self.raw().set_raw(raw),
             Some(crate::Picked::Wait) => self.hint = "Loading...".into(),
+            Some(crate::Picked::Said(say)) => self.hint = say,
             Some(crate::Picked::Nothing) | None => {}
         }
         vec![Act::Repaint]

@@ -28,8 +28,13 @@ added from the channel rack's plugin picker.
   channel goes back to FL Studio as it came. Changed settings are added after those bytes, where only Lemon Studio reads
   them; whether FL Studio passes over them is not tested.
 
-- **Not here yet:** Harmless' custom timbres and the effect of a note's release velocity; DrumSynth Live's samples, its
-  morphing between drums and its sends.
+## Lemon Harmonics and Lemon Drum Synth
+
+- **Lemon Harmonics** has a timbre called Custom: its harmonics are measured from an audio file you choose. How fast a
+  key is let go shortens the note's release.
+- **Lemon Drum Synth** can mix a recording into each drum's noise (24 from the starter library, or a file of yours), morph
+  a drum into another, and send a share of it to one of ten outputs. Morphing leaves a drum's own cut group, pan, volume
+  and send as they are.
 
 ## Lemon Zones and DirectWave
 
@@ -43,10 +48,15 @@ its editor, or drop a file on it.
   Recordings without a key lie side by side from key 36, like a drum kit.
 - **When nothing is found**, an instrument of the starter library with a like name plays instead (a piano for a program
   called "Grand Piano").
-- **SFZ files** give their recordings, ranges, tuning, levels, loops and round robins. Their filters, envelopes,
-  controllers and macros are not read.
-- **Not here yet:** settings for each zone, time stretching, sixteen programs at once, and recordings bundled in the
-  project itself.
+- **SFZ files** give their recordings, ranges, tuning, levels, loops, round robins, filters, envelopes and mute groups.
+  Their controllers and macros are not read.
+- **Each zone** has settings of its own on the ZONES page: click it on the map of keys and velocities, drag its edges, or
+  use the sliders below. Right-click undoes a change. The recordings and the files they come from are never changed.
+- **Time stretching** keeps a recording's length on every key, or fits it to a number of beats.
+- **Programs:** a folder of folders, or a SoundFont, holds several. **BY COLOR** plays the one after the chosen for each
+  note color, sixteen at once.
+- **Not here yet:** recordings bundled in the project itself. A project saved as a zip file doesn't hold them either, so
+  keep the folder beside it.
 
 ## Lemon Flow and FLEX
 
@@ -55,7 +65,8 @@ space and air), and an edit page with FLEX's panels: pitch, filter, envelopes, m
 
 FLEX's packs are Image-Line's and can't be read, so a FLEX channel does not sound as it did. If its data names a preset
 such as "Deep Reese", a sound of that kind plays; otherwise the piano does. The macros
-are not the ones the FLEX preset had. There is no pack store, no search and no arpeggiator.
+are not the ones the FLEX preset had. The page has a search
+over the sounds' names and kinds, and an arpeggiator. There is no pack store.
 
 ## Lemon Chop and Slicex
 
@@ -70,8 +81,16 @@ found in it, or from equal parts.
   that message still copies its notes to Lemon Slicer with a loop you choose.
 - **Not read:** Slicex's master knobs (their place is known, their scale is not), its articulators and curves, and the
   keys given to slices.
-- **Not here yet:** the second deck and its layers and crossfades, settings for each slice, drawn envelopes, time
-  stretching, and sending the slices to the piano roll (Lemon Slicer does that).
+- **A second deck** holds another loop: choose deck B under EDIT, then a file. DECKS says how the two share the notes:
+  side by side on the keys, white and black keys, note color, both at once, by velocity, by a modulation knob with a
+  crossfade, by chance or in turns. The shapes of the crossfades are Lemon Studio's own. Slicex's layering by the song's
+  time is not here.
+- **Each slice** has its own level, pan, pitch, filter, start, delay, release, cut group, output (eight beside the main
+  one), direction and playing on. Click a slice in the picture to hear and edit it. Markers can be moved, added and
+  removed there. Slicex's eight articulators are not here as such.
+- **Envelopes** for volume, cutoff, speed and pan can be drawn, and hold at a point or follow the beat.
+- **Time stretching** changes a slice's length without its pitch. Notes of colors 15 and 16 can play backwards.
+- **To piano roll** sends the slices as notes, as they are or in one of fourteen variations.
 
 ## Where this comes from
 

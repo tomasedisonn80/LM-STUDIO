@@ -61,6 +61,8 @@ Every key has a patch of its own. Click a key on the small keyboard to hear and 
 - **The bar under the curve** mutes parts of the phrase: drag to mute, right-drag to hear them again.
 - **Start** and **End** choose the part of the sample. Right-click a slider to reset it.
 - **Tempo** makes the phrase last a number of steps. Without it the phrase plays at a speed beside the sample's own.
+- **Files** saves the key's patch as a file, and lists the saved ones to give to a key. They lie in **Presets/Traveler
+  patches** in Lemon Studio's user folder, so you can rename them or pass them on.
 - **Preset** steps through the twelve patches Lemon Studio comes with. **Copy** and **Paste** move a patch to another key,
   and **100 %** and **50 %** stretch the curve to its whole height or half of it.
 
@@ -90,8 +92,6 @@ A loop you choose in the window is sent by itself once it has loaded. Untick **D
 
 | Instrument | Missing |
 |---|---|
-| Lemon Loop Cutter | Slices after the 32nd share the last pad's settings |
-| Lemon Traveler | Saving a patch as a file of its own |
 | Lemon Speech | Languages other than English. FL Studio's manual names no others either |
 | Lemon Roulette | Ogun's sounds: what sound a number is isn't public, so a number sounds different here |
 

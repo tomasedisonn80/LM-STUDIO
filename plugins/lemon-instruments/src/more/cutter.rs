@@ -4,9 +4,8 @@
 
 //! Lemon Loop Cutter: a loop in slices, one to a key, each with settings of its own.
 //!
-//! It plays the channels of FL's Fruity Slicer 2, whose manual page its controls follow. The first 32 slices have a pad
-//! each; those after them share the last pad's settings. The saved state's layout is not public: a file's bytes are kept
-//! and its sample is found by its name. Slices are the file's own markers, detected or even, until one is moved, added or
+//! It plays the channels of FL's Fruity Slicer 2, whose manual page its controls follow. Every slice has a pad.
+//! The saved state's layout is not public: a file's bytes are kept and its sample is found by its name. Slices are the file's own markers, detected or even, until one is moved, added or
 //! removed in the editor: then they are kept, in frames of the file, on a line after its path. They go with the choice of
 //! slicing they were made from, so that another choice slices anew.
 
@@ -27,7 +26,7 @@ use crate::instrument;
 use crate::parts::{semitones, Svf, Tuned};
 use crate::voices::{Ctx, Mode, Note, Sound};
 
-const PADS: usize = 32;
+const PADS: usize = MOST;
 
 const CUT: usize = 0;
 const BPM: usize = 1;
@@ -57,6 +56,8 @@ const REVERSE: usize = 11;
 const EACH: usize = 12;
 
 const COUNT: usize = OWN + PADS * EACH;
+/// It had 32 pads, and slices after them shared the last.
+const BEFORE: usize = OWN + 32 * EACH;
 
 const CUTS: [&str; 10] = ["Built-in", "Dull", "Medium", "Sharp", "1/6", "1/4", "1/3", "1/2", "Beat", "None"];
 
@@ -101,10 +102,21 @@ static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
 });
 
 const SECS: [Sec; 3 + PADS] = {
-    const TABS: [&str; PADS / 4] = ["1 - 4", "5 - 8", "9 - 12", "13 - 16", "17 - 20", "21 - 24", "25 - 28", "29 - 32"];
+    const TABS: [&str; PADS / 4] = [
+        "1 - 4", "5 - 8", "9 - 12", "13 - 16", "17 - 20", "21 - 24", "25 - 28", "29 - 32",
+        "33 - 36", "37 - 40", "41 - 44", "45 - 48", "49 - 52", "53 - 56", "57 - 60", "61 - 64",
+        "65 - 68", "69 - 72", "73 - 76", "77 - 80", "81 - 84", "85 - 88", "89 - 92", "93 - 96",
+        "97 - 100", "101 - 104", "105 - 108", "109 - 112", "113 - 116", "117 - 120", "121 - 124", "125 - 128",
+    ];
     const NAMES: [&str; PADS] = [
-        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
-        "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
+        "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48",
+        "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64",
+        "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "80",
+        "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96",
+        "97", "98", "99", "100", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111", "112",
+        "113", "114", "115", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "126", "127", "128",
     ];
     let mut all = [const { sec("", 1, 0) }; 3 + PADS];
     all[0] = tab("LOOP", "SLICING", 2, 2);
@@ -587,6 +599,7 @@ fn defs() -> Vec<Def> {
 }
 
 instrument!(LoopCutter, Cutter, PAGE, defs(), "lemon-loop-cutter", b"LemonStudioCuttr", [Sampler], &["Fruity Slicer 2"],
+    const WAS: &'static [usize] = &[BEFORE];,
     const FILE_SAMPLE: bool = true;,
     const WAVE: Option<crate::def::Wave> = Some(crate::def::Wave {
         id: "slices",

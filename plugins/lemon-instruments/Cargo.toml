@@ -19,6 +19,7 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-featur
 lemon-small-fx = { path = "../lemon-small-fx", default-features = false }
 lemon-soundfont = { path = "../lemon-soundfont", default-features = false, features = ["linked"] }
 lemon-slicer = { path = "../lemon-slicer", default-features = false, features = ["linked"] }
+os-paths.workspace = true
 os-dsp.workspace = true
 os-engine.workspace = true
 os-hostlink.workspace = true

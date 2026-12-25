@@ -209,6 +209,8 @@ pub type MenuPick = fn(&[u8], &[i32], usize, f64) -> Picked;
 /// What a line of a [`Control::Menu`] does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Picked {
+    /// Something else was done: the editor's hint line says so.
+    Said(String),
     /// These notes go to the channel's piano roll.
     Notes(Vec<os_hostlink::NoteOut>),
     /// The new saved state.

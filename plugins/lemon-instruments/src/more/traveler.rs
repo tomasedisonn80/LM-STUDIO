@@ -12,12 +12,13 @@
 //! The state's text is the sample's path, then a line for every key that was changed: its number and its
 //! [`Patch::line`].
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::SystemTime;
 
 use lemon_small_fx::live::Live;
 use lemon_small_fx::view::{graph_grid, graph_line, graph_xy};
-use lemon_small_fx::{Card, Control, Stroke};
+use lemon_small_fx::{Card, Control, Picked, Stroke};
 use os_theme::design::lemon as brand;
 use os_ui::kit::lemon::plug;
 use os_ui::{Canvas, Font, Rect};
@@ -379,6 +380,15 @@ const AREA: Area = Area {
         }, never),
         button(4, "full", "100 %", "Stretch the curve to its whole height", |b, v| stretched(b, v, 1.0), never),
         button(5, "half", "50 %", "Stretch the curve to half its height", |b, v| stretched(b, v, 0.5), never),
+        Control::Menu {
+            id: "patch_files",
+            rect: Rect::new(16.0 + 6.0 * (BUTTON + 6.0), 374.0, BUTTON, 22.0),
+            caption: "FILES",
+            help: "Save the key's patch as a file, or give the key one that was saved",
+            items: |_| files(patches().as_deref()).into_iter().map(|(name, _)| (name, None)).collect(),
+            pick: |b, v, line, _| pick_file(patches().as_deref(), b, v, line),
+            auto: None,
+        },
         Control::Graph {
             id: "keys",
             rect: Rect::new(16.0, 434.0, INNER, 32.0),
@@ -400,8 +410,11 @@ type Act = fn(&[u8], &[i32]) -> Option<Vec<u8>>;
 
 const SLIDER: f32 = (INNER - 4.0 * 6.0) / 5.0;
 
+/// Seven buttons in a row.
+const BUTTON: f32 = (INNER - 6.0 * 6.0) / 7.0;
+
 const fn button(n: usize, id: &'static str, caption: &'static str, help: &'static str, act: Act, on: fn(&[u8]) -> bool) -> Control {
-    let w = (INNER - 5.0 * 6.0) / 6.0;
+    let w = BUTTON;
     Control::Button { id, rect: Rect::new(16.0 + n as f32 * (w + 6.0), 374.0, w, 22.0), caption, help, on, act }
 }
 
@@ -410,6 +423,69 @@ fn never(_: &[u8]) -> bool {
 }
 
 static COPIED: Mutex<Option<Patch>> = Mutex::new(None);
+
+/// The ending of a patch's file, and its first line.
+const ENDING: &str = "lemonpatch";
+const HEAD: &str = "Lemon Traveler patch";
+
+/// The folder the patches' files are in.
+fn patches() -> Option<PathBuf> {
+    os_paths::user_dir().map(|d| d.join("Presets").join("Traveler patches"))
+}
+
+/// The menu's lines: saving first, then the files there, by name.
+fn files(folder: Option<&Path>) -> Vec<(&'static str, Option<PathBuf>)> {
+    /// The names shown so far: a menu's are kept for good, each once.
+    static SHOWN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut found: Vec<PathBuf> = folder.and_then(|f| std::fs::read_dir(f).ok()).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    found.retain(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ENDING)));
+    found.sort();
+    let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut lasting = |name: String| match shown.iter().find(|n| **n == name) {
+        Some(n) => *n,
+        None => {
+            shown.push(made(name));
+            shown[shown.len() - 1]
+        }
+    };
+    let saved = found.into_iter().map(|p| (lasting(p.file_stem().unwrap_or_default().to_string_lossy().into_owned()), Some(p)));
+    std::iter::once(("Save this patch", None)).chain(saved).collect()
+}
+
+fn pick_file(folder: Option<&Path>, b: &[u8], v: &[i32], line: usize) -> Picked {
+    match files(folder).into_iter().nth(line) {
+        Some((_, Some(file))) => {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            let patch = text.strip_prefix(HEAD).and_then(|t| Patch::read(t.trim()));
+            match patch {
+                Some(p) => change(b, v, |to| *to = p).map_or(Picked::Nothing, Picked::State),
+                None => Picked::Said("This file holds no patch".into()),
+            }
+        }
+        Some((_, None)) => {
+            let saved = || {
+                let folder = folder.ok_or_else(|| std::io::Error::other("no folder for it"))?;
+                std::fs::create_dir_all(folder)?;
+                // The first number that is free; a file that is there is never written over.
+                let mut n = 1;
+                loop {
+                    let path = folder.join(format!("Patch {n}.{ENDING}"));
+                    match std::fs::File::create_new(&path) {
+                        Ok(mut f) => {
+                            use std::io::Write;
+                            writeln!(f, "{HEAD}\n{}", patch_of(state::text(b, SIZE), key(v)).line())?;
+                            return Ok(path);
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+                        Err(e) => return Err(e),
+                    }
+                }
+            };
+            Picked::Said(saved().map_or_else(|e| format!("The patch was not saved: {e}"), |p| format!("Saved as {}", p.display())))
+        }
+        None => Picked::Nothing,
+    }
+}
 
 fn key(v: &[i32]) -> usize {
     (v[KEY].max(0) as usize).min(KEYS - 1)
@@ -920,5 +996,26 @@ mod tests {
                 assert!((slid(&p, n).1 - 0.62).abs() < 0.02, "{n}");
             }
         }
+    }
+
+    #[test]
+    fn a_patch_goes_through_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("patches");
+        let names = || files(Some(&folder)).into_iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(names(), ["Save this patch"]);
+        let mut p = own(60);
+        (p.start, p.mute) = (0.25, 0xf0);
+        let v = [60, 0, 800];
+        let raw = with_patch(&state::blank::<Traveler>(), 60, &p).unwrap();
+        for _ in 0..2 {
+            assert!(matches!(pick_file(Some(&folder), &raw, &v, 0), Picked::Said(s) if s.starts_with("Saved")));
+        }
+        assert_eq!(names(), ["Save this patch", "Patch 1", "Patch 2"]);
+        // Another key takes it.
+        let Picked::State(raw) = pick_file(Some(&folder), &raw, &[72, 0, 800], 1) else { panic!() };
+        assert_eq!(patch_of(state::text(&raw, SIZE), 72).line(), p.line());
+        std::fs::write(folder.join("Patch 1.lemonpatch"), "something else").unwrap();
+        assert!(matches!(pick_file(Some(&folder), &raw, &v, 1), Picked::Said(_)));
     }
 }
