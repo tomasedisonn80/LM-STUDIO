@@ -76,6 +76,7 @@ pub const SPEC: &Spec = &Spec {
     fields: &[],
     tail: &dsp::DISPLAY,
     blank: None,
+    older: None,
     locate: None,
     size: (560, 200),
     cards: &CARDS,

@@ -74,6 +74,42 @@ pub fn with_text(b: &[u8], n: usize, text: &str) -> Vec<u8> {
     }
 }
 
+/// A piece of a text of several: `""` its first line, another name the rest of the line that starts with it and a `=`.
+pub fn piece<'a>(text: &'a str, name: &str) -> &'a str {
+    if name.is_empty() {
+        return text.split('\n').next().unwrap_or("");
+    }
+    text.split('\n').skip(1).find_map(|l| l.strip_prefix(name)?.strip_prefix('=')).unwrap_or("")
+}
+
+/// The text with another piece; an empty one is left out.
+pub fn put_piece(text: &str, name: &str, to: &str) -> String {
+    let to = to.replace(['\n', '\r'], " ");
+    let to = to.trim().trim_matches('"');
+    let mut out = String::from(if name.is_empty() { to } else { piece(text, "") });
+    let mut add = |line: &str| {
+        out.push('\n');
+        out.push_str(line);
+    };
+    let own = |l: &str| !name.is_empty() && l.strip_prefix(name).is_some_and(|l| l.starts_with('='));
+    text.split('\n').skip(1).filter(|l| !own(l)).for_each(&mut add);
+    if !name.is_empty() && !to.is_empty() {
+        add(&format!("{name}={to}"));
+    }
+    out
+}
+
+/// The block with another piece of its text.
+pub fn with_piece(b: &[u8], n: usize, name: &str, to: &str) -> Vec<u8> {
+    match Block::read(b, n) {
+        Some(mut block) => {
+            block.text = put_piece(&block.text, name, to);
+            block.to_bytes()
+        }
+        None => b.to_vec(),
+    }
+}
+
 pub fn int(b: &[u8], at: usize) -> Option<i32> {
     b.get(at..at + 4).map(|s| i32::from_le_bytes(s.try_into().unwrap()))
 }
@@ -175,6 +211,22 @@ pub fn blank<I: Instrument>() -> Vec<u8> {
     Block { values: starts::<I>(), ..Default::default() }.to_bytes()
 }
 
+/// The block of now for one saved before the instrument's newest settings ([`Instrument::WAS`]). Where they would be,
+/// such a block has its text and the file's bytes: too few of them, or numbers no setting has.
+pub fn older<I: Instrument>(raw: &[u8]) -> Option<Vec<u8>> {
+    let (defs, was) = (I::defs(), I::WAS?);
+    let fits = |k: usize| int(raw, 4 * k).is_some_and(|v| (defs[k].range.0..=defs[k].range.1).contains(&v));
+    let whole = |n: usize| {
+        let len = int(raw, 4 * n).and_then(|l| usize::try_from(l).ok());
+        len.is_some_and(|l| l <= raw.len().saturating_sub(4 * n + 4))
+    };
+    if (was..defs.len()).all(fits) && whole(defs.len()) || !whole(was) {
+        return None;
+    }
+    let block = Block::read(raw, was)?;
+    Some(Block { values: fitted::<I>(block.values), ..block }.to_bytes())
+}
+
 /// What a file's state sounds like: read where the layout is public, guessed from its words where it is not.
 fn heard<I: Instrument>(own: &[u8]) -> (Vec<i32>, String) {
     let mut v = starts::<I>();
@@ -221,5 +273,9 @@ pub fn to_fl<I: Instrument>(raw: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let was = heard::<I>(&block.original);
-    Some(if was == (values.clone(), block.text.clone()) { block.original } else { append(&block.original, &values, &block.text) })
+    Some(if was == (values.clone(), block.text.clone()) {
+        block.original
+    } else {
+        append(&block.original, &values, &block.text)
+    })
 }

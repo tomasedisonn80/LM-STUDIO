@@ -206,6 +206,7 @@ pub fn state_len(spec: &Spec) -> usize {
 /// A readable saved state as it is (longer ones keep their tail); a short one, or one of a later version (unless every
 /// version is read), gives the start.
 pub fn normalized(spec: &Spec, b: Vec<u8>) -> Vec<u8> {
+    let b = spec.older.and_then(|f| f(&b)).unwrap_or(b);
     let version_read = spec.any_version || spec.version.is_none_or(|v| field(&b, 0) <= v);
     let whole = base(spec, &b).is_some_and(|o| b.len() >= o + 4 * ints(spec));
     if whole && b.len() >= state_len(spec) && version_read { b } else { default_state(spec) }

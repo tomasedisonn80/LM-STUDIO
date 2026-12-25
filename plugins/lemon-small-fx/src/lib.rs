@@ -47,6 +47,7 @@ pub mod midi_synth;
 pub mod multiband_delay;
 pub mod notebook;
 pub mod page;
+pub use page::moved;
 pub mod morph_eq;
 pub mod notes;
 pub mod multiband;
@@ -110,6 +111,8 @@ pub const MAX: usize = 3360;
 
 /// The id of a [`Control::File`] that takes a sampled instrument: its dialog also lists SoundFonts and the like.
 pub const PROGRAM_FILE: &str = "sounds";
+/// The [`Control::File`] of this name is a picture's.
+pub const PICTURE: &str = "picture";
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).
@@ -380,6 +383,8 @@ pub struct Spec {
     /// A new instance's whole saved state, when the description makes it (Vocodex's, with its curves and the ints no
     /// setting covers); `None`: the version, the settings' starts and the tail.
     pub blank: Option<fn() -> Vec<u8>>,
+    /// Gives a state saved before the plugin gained settings the form it has now; `None` for one that has it.
+    pub older: Option<fn(&[u8]) -> Option<Vec<u8>>>,
     /// Where the settings' ints start in a stored state, for a state whose part before them varies in length
     /// (Vocodex's curves): `None` from it when the state cannot be read. `None` here: right after the version.
     pub locate: Option<fn(&[u8]) -> Option<usize>>,

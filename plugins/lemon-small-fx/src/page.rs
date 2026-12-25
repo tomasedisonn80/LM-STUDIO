@@ -273,6 +273,7 @@ pub const fn moved(control: Control, dx: f32, dy: f32) -> Control {
         Control::Pad { id, x, y, rect, off } => Control::Pad { id, x, y, rect: shifted(rect, dx, dy), off },
         Control::Picture { rect, draw } => Control::Picture { rect: shifted(rect, dx, dy), draw },
         Control::Label { x, y, text } => Control::Label { x: x + dx, y: y + dy, text },
+        Control::Cells { id, rect, cols, name } => Control::Cells { id, rect: shifted(rect, dx, dy), cols, name },
         // What it holds is already where it goes on the page.
         Control::When { .. } => control,
         _ => panic!("not laid out by a page"),
@@ -309,6 +310,7 @@ pub(crate) const PLAIN: Spec = Spec {
     fields: &[],
     tail: &[],
     blank: None,
+    older: None,
     locate: None,
     size: (0, 0),
     cards: &[],

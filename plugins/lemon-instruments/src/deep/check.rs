@@ -48,6 +48,23 @@ impl Heard {
     }
 }
 
+/// A mono audio file of 44.1 kHz with these samples, there as long as it is kept.
+pub(crate) fn wav(x: &[f32]) -> tempfile::NamedTempFile {
+    let mut b = b"RIFF".to_vec();
+    b.extend((36 + 2 * x.len() as u32).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend([1u16, 1].into_iter().flat_map(u16::to_le_bytes));
+    b.extend([44100u32, 88200].into_iter().flat_map(u32::to_le_bytes));
+    b.extend([2u16, 16].into_iter().flat_map(u16::to_le_bytes));
+    b.extend(b"data");
+    b.extend((2 * x.len() as u32).to_le_bytes());
+    b.extend(x.iter().flat_map(|x| ((x * 32767.0) as i16).to_le_bytes()));
+    let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    std::fs::write(file.path(), b).unwrap();
+    file
+}
+
 pub(crate) fn play<I: Instrument>(
     set: &[(&str, i32)],
     text: &str,

@@ -11,7 +11,8 @@
 //!
 //! A line is `category | name | key | setting ; setting ...`. A setting is an id of the instrument's table and its
 //! value as the editor shows it (`filter_cutoff 1.2kHz`), `x: 5ms 1s 80 300ms` the attack, decay, sustain and release
-//! whose ids start with `x_` (or with nothing), or `text ...`, the line of text of the instruments that have one.
+//! whose ids start with `x_` (or with nothing), `text ...`, the line of text of the instruments that have one, or `text+ name=...`, a stored piece beside it (a
+//! program, a drawn curve).
 //! Every preset is played once and its volume set so that they are about equally loud.
 
 use std::path::Path;
@@ -19,7 +20,7 @@ use std::sync::Arc;
 
 use lemon_instruments::deep::{acid, drumhead, duo, matrix, morph, prism, saw, six, strings};
 use lemon_instruments::more::{bassdrum, drumpad, fm, speech, twelve};
-use lemon_instruments::state::Block;
+use lemon_instruments::state::{put_piece, Block};
 use lemon_instruments::voices::{Sound, Voices};
 use lemon_instruments::{def, Instrument};
 use os_session::presets::{encode, Header};
@@ -45,7 +46,10 @@ fn read<I: Instrument>(name: &str, spec: &str) -> (Vec<i32>, String) {
     for w in spec.split(';').map(str::trim) {
         let (id, x) = w.split_once(' ').unwrap_or_else(|| panic!("{name}: {w}"));
         if id == "text" {
-            text = x.trim().into();
+            text = put_piece(&text, "", x);
+        } else if id == "text+" {
+            let (piece, x) = x.split_once('=').unwrap_or_else(|| panic!("{name}: {w}"));
+            text = put_piece(&text, piece.trim(), x);
         } else if let Some(env) = id.strip_suffix(':') {
             for (stage, x) in ["attack", "decay", "sustain", "release"].iter().zip(x.split_whitespace()) {
                 let own = format!("{env}_{stage}");
@@ -96,15 +100,16 @@ fn write<I: Instrument>(volume: &str, check: bool) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("factory-presets").join(I::NAME);
     let own = SPECS.split("\n[").find_map(|s| s.strip_prefix(I::NAME)?.strip_prefix(']')).expect(I::NAME);
     for line in own.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let part: Vec<&str> = line.split('|').map(str::trim).collect();
+        let part: Vec<&str> = line.splitn(4, '|').map(str::trim).collect();
         let [category, name, key, spec] = part[..] else { panic!("{line}") };
         let (mut v, text) = read::<I>(name, spec);
         // C5 is key 60 in Lemon Studio.
         let key = 12 * key[1..].parse::<u8>().unwrap();
-        let slow = I::defs().iter().zip(&v).filter(|(d, _)| d.id.ends_with("attack")).filter_map(|(d, v)| match d.unit {
-            def::Unit::Time(seconds) => Some(seconds(*v)),
-            _ => None,
-        });
+        let slow =
+            I::defs().iter().zip(&v).filter(|(d, _)| d.id.ends_with("attack")).filter_map(|(d, v)| match d.unit {
+                def::Unit::Time(seconds) => Some(seconds(*v)),
+                _ => None,
+            });
         let seconds = 2.6 + 2.0 * slow.fold(0.0, f64::max) as f32;
         // An instrument with no volume of its own ("") plays as it is.
         let volume = (!volume.is_empty()).then(|| place::<I>(name, volume));

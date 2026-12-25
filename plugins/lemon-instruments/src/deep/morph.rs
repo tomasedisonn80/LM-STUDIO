@@ -12,6 +12,7 @@
 
 use std::sync::{Arc, LazyLock};
 
+use super::drawn;
 use super::partials::{Bank, Partials};
 use super::{adsr, patch_of, room_time, sides, suit, Echoes, Echoing, Graphic, Hall, Ladder, Pass, Patch, Rung};
 use crate::def::{line, made, sec, tab, Def, Page, Unit};
@@ -19,6 +20,8 @@ use crate::instrument;
 use crate::parts::{drive, key_hz, Chorus, Env, Noise};
 use crate::state;
 use crate::voices::{Ctx, Mode, Note, Sound, STEP};
+use lemon_small_fx::{Control, Stroke};
+use os_ui::{Canvas, Rect};
 
 const GENS: usize = 4;
 const WIDE: usize = 128;
@@ -73,9 +76,23 @@ const DELAY: usize = CHORUS + 4;
 const REVERB: usize = DELAY + 6;
 const EQ: usize = REVERB + 4;
 const ROUTES: usize = EQ + 9;
-const COUNT: usize = ROUTES + 3 * 12;
+// What the drawing page shows.
+const E_GEN: usize = ROUTES + 3 * 12;
+const E_ZONE: usize = E_GEN + 1;
+const E_POINT: usize = E_GEN + 2;
+const E_KIND: usize = E_GEN + 3;
+const E_TOOL: usize = E_GEN + 4;
+const E_MODEL: usize = E_GEN + 5;
+const COUNT: usize = E_GEN + 6;
 
-const SPECTRA: [&str; 21] = [
+/// The most zones of a generator, and the most breakpoints of a zone.
+const ZONES: usize = 16;
+const POINTS: usize = 32;
+const KINDS: [&str; 3] = ["Level", "Detune", "Pan"];
+/// Which partials a stroke draws beside the one under the pointer.
+const TOOLS: [&str; 7] = ["One", "Odd", "Even", "3rds", "4ths", "5ths", "All"];
+
+const SPECTRA: [&str; 22] = [
     "Sine",
     "Saw",
     "Square",
@@ -97,8 +114,20 @@ const SPECTRA: [&str; 21] = [
     "Piano",
     "Metal",
     "File",
+    "Drawn",
 ];
-const FILE: usize = SPECTRA.len() - 1;
+const FILE: usize = 20;
+const DRAWN: usize = 21;
+/// The spectra a drawn one can start from.
+const MODELS: [&str; FILE] = {
+    let mut to = [""; FILE];
+    let mut k = 0;
+    while k < FILE {
+        to[k] = SPECTRA[k];
+        k += 1;
+    }
+    to
+};
 const LOOPS: [&str; 4] = ["Off", "Forward", "Backward", "Ping-Pong"];
 const SOURCES: [&str; 9] =
     ["None", "Mod wheel", "Pitch wheel", "Velocity", "Key", "Envelope 1", "Envelope 2", "Envelope 3", "Envelope 4"];
@@ -232,6 +261,12 @@ static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
         add(format!("route{n}_amount"), format!("Route {n} amount"), "AMNT", mid(if n == 1 { 1000 } else { 0 }));
         add(format!("route{n}_dest"), format!("Route {n} destination"), "", list(&TARGETS, [1, 0][usize::from(n > 1)]));
     }
+    add(s("draw_generator"), s("Generator to draw"), "", list(&GEN_NAMES, 0));
+    add(s("draw_zone"), s("Zone to draw"), "", list(&NUMBERS.1, 0));
+    add(s("draw_point"), s("Breakpoint to draw"), "", list(&NUMBERS.0, 0));
+    add(s("draw_kind"), s("What is drawn"), "", list(&KINDS, 0));
+    add(s("draw_tool"), s("Partials drawn together"), "", list(&TOOLS, 0));
+    add(s("draw_model"), s("Spectrum to start from"), "", list(&MODELS, 5));
     assert_eq!(t.len(), COUNT);
     t
 });
@@ -266,13 +301,14 @@ const PAGE: Page = Page {
         tab("MATRIX", "1-4", 1, 12),
         line("5-8", 1, 12),
         line("9-12", 1, 12),
+        tab("DRAWN", "ZONES, BREAKPOINTS AND PARTIALS OF A GENERATOR SET TO DRAWN", 6, 6).panel(WIDTH, &DRAWING),
     ],
     picture: None,
     text: Some(crate::def::Line {
         id: "file",
         heading: "SOUND FILE",
         show: |b| {
-            let text = state::text(b, COUNT);
+            let text = state::piece(state::text(b, COUNT), "");
             let status = if text.is_empty() {
                 "The path of an audio file: a generator set to File plays its partials".into()
             } else if std::path::Path::new(text).is_file() {
@@ -282,18 +318,475 @@ const PAGE: Page = Page {
             };
             (text.into(), status)
         },
-        edit: |b, t| state::with_text(b, COUNT, t),
+        edit: |b, t| state::with_piece(b, COUNT, "", t),
     }),
 };
+
+const GEN_NAMES: [&str; GENS] = ["A", "B", "C", "D"];
+/// Numbers for the breakpoints, and the first of them for the zones.
+const NUMBERS: ([&str; POINTS], [&str; ZONES]) = {
+    const ALL: [&str; POINTS] = [
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+        "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
+    ];
+    let mut few = [""; ZONES];
+    let mut k = 0;
+    while k < ZONES {
+        few[k] = ALL[k];
+        k += 1;
+    }
+    (ALL, few)
+};
+
+/// A snapshot of the partials as it is drawn: steps of [`drawn`]'s rows.
+#[derive(Clone, Debug, PartialEq)]
+struct Point {
+    t: f32,
+    /// Its own volume, 0..1.
+    volume: f32,
+    /// By [`KINDS`].
+    rows: [[u8; WIDE]; 3],
+}
+
+/// What partials a generator plays from a key up to the next zone's.
+#[derive(Clone, Debug, PartialEq)]
+struct Zone {
+    from: u8,
+    volume: f32,
+    /// The points the loop runs between.
+    around: (usize, usize),
+    points: Vec<Point>,
+}
+
+impl Point {
+    const RESTS: [u8; 3] = [0, drawn::MIDDLE, drawn::MIDDLE];
+
+    /// Between two points.
+    fn between(a: &Point, b: &Point, t: f32) -> Point {
+        let f = ((t - a.t) / (b.t - a.t).max(1e-6)).clamp(0.0, 1.0);
+        let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * f).round() as u8;
+        Point {
+            t,
+            volume: a.volume + (b.volume - a.volume) * f,
+            rows: std::array::from_fn(|r| std::array::from_fn(|k| mix(a.rows[r][k], b.rows[r][k]))),
+        }
+    }
+}
+
+impl Zone {
+    /// One that plays a spectrum there is.
+    fn of(from: u8, volume: f32, which: usize) -> Zone {
+        let s = &BUILT[which];
+        let points: Vec<Point> = (0..s.times.len())
+            .map(|p| Point {
+                t: s.times[p],
+                volume: 1.0,
+                rows: std::array::from_fn(|r| {
+                    std::array::from_fn(|k| match r {
+                        0 => drawn::step(s.levels[p][k]),
+                        1 => {
+                            let d = s.detune[0][k];
+                            let far = neighbour(k, d.signum());
+                            drawn::share_step(if far == 0.0 { 0.0 } else { d / far.abs() })
+                        }
+                        _ => drawn::share_step(s.pan[0][k]),
+                    })
+                }),
+            })
+            .collect();
+        let place = |t: f32| points.iter().position(|p| p.t >= t).unwrap_or(points.len() - 1);
+        Zone { from, volume, around: (place(s.around.0), place(s.around.1)), points }
+    }
+
+    fn read(line: &str) -> Option<Zone> {
+        let mut parts = line.split('|');
+        let mut head = parts.next()?.split_whitespace();
+        let mut next = || head.next()?.parse::<f32>().ok().filter(|x| x.is_finite());
+        let (from, volume, a, b) = (next()?, next()?, next()?, next()?);
+        let mut points: Vec<Point> = parts
+            .take(POINTS)
+            .map(|p| {
+                let mut words = p.split_whitespace();
+                let mut next = || words.next()?.parse::<f32>().ok().filter(|x| x.is_finite());
+                let (t, volume) = (next()?.clamp(0.0, drawn::LONGEST), next()?.clamp(0.0, 1.0));
+                let mut rows = words.next().unwrap_or("").split('/');
+                Some(Point {
+                    t,
+                    volume,
+                    rows: std::array::from_fn(|r| drawn::row(rows.next().unwrap_or(""), Self::REST[r])),
+                })
+            })
+            .collect::<Option<_>>()?;
+        points.sort_by(|a, b| a.t.total_cmp(&b.t));
+        let last = points.len().checked_sub(1)?;
+        let (a, b) = ((a.max(0.0) as usize).min(last), (b.max(0.0) as usize).min(last));
+        Some(Zone {
+            from: from.clamp(0.0, 127.0) as u8,
+            volume: volume.clamp(0.0, 1.0),
+            around: (a.min(b), a.max(b)),
+            points,
+        })
+    }
+    const REST: [u8; 3] = Point::RESTS;
+
+    fn write(&self) -> String {
+        let mut out = format!("{} {:.3} {} {}", self.from, self.volume, self.around.0, self.around.1);
+        for p in &self.points {
+            let rows: Vec<String> = (0..3).map(|r| drawn::letters(&p.rows[r], Self::REST[r])).collect();
+            out.push_str(&format!("|{:.3} {:.3} {}", p.t, p.volume, rows.join("/")));
+        }
+        out
+    }
+
+    fn spectrum(&self) -> Spectrum {
+        let mut levels: Vec<[f32; WIDE]> =
+            self.points.iter().map(|p| std::array::from_fn(|k| drawn::level(p.rows[0][k]) * p.volume)).collect();
+        // Many loud partials together are not louder than a whole spectrum.
+        let most = levels.iter().map(|l| l.iter().map(|x| x * x).sum::<f32>().sqrt()).fold(1.0, f32::max);
+        levels.iter_mut().flatten().for_each(|x| *x *= self.volume / most);
+        Spectrum {
+            times: self.points.iter().map(|p| p.t).collect(),
+            levels,
+            detune: self
+                .points
+                .iter()
+                .map(|p| {
+                    std::array::from_fn(|k| {
+                        let x = drawn::share(p.rows[1][k]);
+                        neighbour(k, x) * x.abs()
+                    })
+                })
+                .collect(),
+            pan: self.points.iter().map(|p| std::array::from_fn(|k| drawn::share(p.rows[2][k]))).collect(),
+            around: (self.points[self.around.0].t, self.points[self.around.1].t),
+        }
+    }
+}
+
+/// Semitones from partial `k` (from 0) to the one above or below it; the lowest goes down an octave.
+fn neighbour(k: usize, way: f32) -> f32 {
+    let m = (k + 1) as f32;
+    match way {
+        w if w > 0.0 => 12.0 * ((m + 1.0) / m).log2(),
+        w if w < 0.0 && k == 0 => -12.0,
+        w if w < 0.0 => 12.0 * ((m - 1.0) / m).log2(),
+        _ => 0.0,
+    }
+}
+
+/// The zones of generator `g`, by key, the first from the lowest; one that was never drawn has a saw's partials.
+fn zones(text: &str, g: usize) -> Vec<Zone> {
+    let name = |z: usize| format!("zone_{}{z}", GEN_NAMES[g].to_lowercase());
+    let mut all: Vec<Zone> = (1..=ZONES).filter_map(|z| Zone::read(state::piece(text, &name(z)))).collect();
+    if all.is_empty() {
+        all.push(Zone::of(0, 1.0, 1));
+    }
+    all.sort_by_key(|z| z.from);
+    all[0].from = 0;
+    all
+}
+
+fn with_zones(raw: &[u8], g: usize, all: &[Zone]) -> Vec<u8> {
+    (0..ZONES).fold(raw.to_vec(), |raw, z| {
+        let line = all.get(z).map_or(String::new(), Zone::write);
+        state::with_piece(&raw, COUNT, &format!("zone_{}{}", GEN_NAMES[g].to_lowercase(), z + 1), &line)
+    })
+}
+
+/// What the page shows: the generator, its zones, and the chosen zone and point.
+fn shown(raw: &[u8], v: &[i32]) -> (usize, Vec<Zone>, usize, usize) {
+    let g = v[E_GEN] as usize;
+    let all = zones(state::text(raw, COUNT), g);
+    let z = (v[E_ZONE] as usize).min(all.len() - 1);
+    let p = (v[E_POINT] as usize).min(all[z].points.len() - 1);
+    (g, all, z, p)
+}
+
+fn chosen(raw: &[u8], zone: usize, point: usize) -> Option<Vec<u8>> {
+    drawn::with_values(raw, COUNT, &[(E_ZONE, zone as i32), (E_POINT, point as i32)])
+}
+
+const WIDTH: f32 = 700.0;
+
+macro_rules! button {
+    ($at:literal, $id:literal, $caption:literal, $help:literal, $act:expr) => {
+        Control::Button {
+            id: $id,
+            rect: Rect::new(100.0 * $at as f32, 376.0, 94.0, 20.0),
+            caption: $caption,
+            help: $help,
+            on: |_| false,
+            act: $act,
+        }
+    };
+}
+
+const DRAWING: [Control; 16] = [
+    Control::List { id: "draw_generator", rect: Rect::new(0.0, 0.0, 60.0, 20.0), names: &GEN_NAMES },
+    Control::List { id: "draw_zone", rect: Rect::new(66.0, 0.0, 60.0, 20.0), names: &NUMBERS.1 },
+    Control::List { id: "draw_point", rect: Rect::new(132.0, 0.0, 60.0, 20.0), names: &NUMBERS.0 },
+    Control::List { id: "draw_kind", rect: Rect::new(210.0, 0.0, 90.0, 20.0), names: &KINDS },
+    Control::List { id: "draw_tool", rect: Rect::new(306.0, 0.0, 90.0, 20.0), names: &TOOLS },
+    Control::List { id: "draw_model", rect: Rect::new(414.0, 0.0, 130.0, 20.0), names: &MODELS },
+    Control::Button {
+        id: "copy_model",
+        rect: Rect::new(550.0, 0.0, 150.0, 20.0),
+        caption: "COPY INTO ZONE",
+        help: "Give the zone the partials of the spectrum chosen beside this",
+        on: |_| false,
+        act: |b, v| {
+            let (g, mut all, z, _) = shown(b, v);
+            all[z] = Zone::of(all[z].from, all[z].volume, v[E_MODEL] as usize);
+            chosen(&with_zones(b, g, &all), z, 0)
+        },
+    },
+    Control::Graph {
+        id: "zones",
+        rect: Rect::new(0.0, 28.0, WIDTH, 50.0),
+        help: "Zones over the keys: drag a zone's start and volume, right-click to add a zone or remove one at its start",
+        draw: draw_zones,
+        edit: edit_zones,
+    },
+    Control::Graph {
+        id: "points",
+        rect: Rect::new(0.0, 84.0, WIDTH, 90.0),
+        help: "Breakpoints over 20 seconds: drag one to its time and level, right-click to add or remove one",
+        draw: draw_points,
+        edit: edit_points,
+    },
+    Control::Graph {
+        id: "partials",
+        rect: Rect::new(0.0, 180.0, WIDTH, 188.0),
+        help: "The breakpoint's 128 partials: draw their levels, detuning or panning; right-click resets",
+        draw: draw_partials,
+        edit: edit_partials,
+    },
+    button!(0, "loop_from", "LOOP FROM", "The loop starts at the chosen breakpoint", |b, v| looped(b, v, true)),
+    button!(1, "loop_to", "LOOP TO", "The loop ends at the chosen breakpoint", |b, v| looped(b, v, false)),
+    button!(2, "normalize", "NORMALIZE", "Make the zone's loudest partial as loud as it goes", |b, v| {
+        let (g, mut all, z, p) = shown(b, v);
+        let points = &mut all[z].points;
+        let most =
+            points.iter().flat_map(|p| p.rows[0].iter().map(|x| drawn::level(*x) * p.volume)).fold(0.0, f32::max);
+        if most <= 0.0 {
+            return None;
+        }
+        for x in points.iter_mut().flat_map(|p| {
+            let gain = p.volume / most;
+            p.volume = 1.0;
+            p.rows[0].iter_mut().map(move |x| (x, gain))
+        }) {
+            *x.0 = drawn::step(drawn::level(*x.0) * x.1);
+        }
+        chosen(&with_zones(b, g, &all), z, p)
+    }),
+    button!(3, "clear_point", "CLEAR POINT", "Silence the chosen breakpoint", |b, v| {
+        let (g, mut all, z, p) = shown(b, v);
+        (0..3).for_each(|r| all[z].points[p].rows[r] = [Zone::REST[r]; WIDE]);
+        chosen(&with_zones(b, g, &all), z, p)
+    }),
+    button!(4, "copy_zones", "COPY TO NEXT", "Give the generator after this one the same zones", |b, v| {
+        let (g, all, ..) = shown(b, v);
+        Some(with_zones(b, (g + 1) % GENS, &all))
+    }),
+    button!(5, "reset_zones", "RESET", "One zone with one breakpoint again", |b, v| {
+        let g = v[E_GEN] as usize;
+        chosen(&with_zones(b, g, &[]), 0, 0)
+    }),
+];
+
+fn looped(raw: &[u8], v: &[i32], start: bool) -> Option<Vec<u8>> {
+    let (g, mut all, z, p) = shown(raw, v);
+    let around = &mut all[z].around;
+    *around = if start { (p, around.1.max(p)) } else { (around.0.min(p), p) };
+    Some(with_zones(raw, g, &all))
+}
+
+/// Near enough to a marker to take it.
+const NEAR: f32 = 0.012;
+
+fn draw_zones(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], _: Option<(f32, f32)>) {
+    let (lemon, dim) = (os_theme::design::lemon::MAIN, os_theme::Color::rgb(0xffffff).with_alpha(70));
+    let (_, all, chosen, _) = shown(raw, v);
+    let at = |k: u8| r.x + r.w * f32::from(k) / 128.0;
+    for k in (0..128u8).filter(|k| [1, 3, 6, 8, 10].contains(&(k % 12))) {
+        c.fill_rect(Rect::span(at(k), at(k + 1), r.y, r.y + r.h), dim.with_alpha(12));
+    }
+    for (n, z) in all.iter().enumerate() {
+        let (x0, x1) = (at(z.from), all.get(n + 1).map_or(r.x + r.w, |z| at(z.from)));
+        let y = r.y + r.h * (1.0 - z.volume);
+        let col = if n == chosen { lemon } else { dim };
+        c.fill_rect(Rect::span(x0 + 1.0, x1, y, r.y + r.h), col.with_alpha(if n == chosen { 60 } else { 30 }));
+        c.fill_rect(Rect::span(x0 + 1.0, x1, y, (y + 2.0).min(r.y + r.h)), col);
+        c.fill_rect(Rect::span(x0, x0 + 6.0, (y - 3.0).max(r.y), (y + 4.0).min(r.y + r.h)), col);
+    }
+}
+
+fn edit_zones(raw: &[u8], v: &[i32], s: &mut Stroke) -> Option<Vec<u8>> {
+    let (g, mut all, _, _) = shown(raw, v);
+    let key = (s.to.0 * 128.0).clamp(0.0, 127.0) as u8;
+    if s.first {
+        let marker = (0..all.len()).find(|&z| (f32::from(all[z].from) / 128.0 - s.to.0 + 0.004).abs() < NEAR);
+        let inside = all.iter().rposition(|z| z.from <= key).unwrap_or(0);
+        s.held = usize::MAX;
+        return match (s.right, marker) {
+            // The lowest zone stays.
+            (true, Some(z)) if z > 0 => {
+                all.remove(z);
+                chosen(&with_zones(raw, g, &all), z - 1, 0)
+            }
+            (true, None) if all.len() < ZONES => {
+                let mut new = all[inside].clone();
+                new.from = key;
+                all.insert(inside + 1, new);
+                chosen(&with_zones(raw, g, &all), inside + 1, 0)
+            }
+            (false, Some(z)) => {
+                s.held = z;
+                chosen(raw, z, 0)
+            }
+            (false, None) => chosen(raw, inside, 0),
+            _ => None,
+        };
+    }
+    let z = s.held;
+    if z >= all.len() {
+        return None;
+    }
+    if z > 0 {
+        let top = all.get(z + 1).map_or(127, |n| n.from.saturating_sub(1));
+        all[z].from = key.clamp((all[z - 1].from + 1).min(top), top);
+    }
+    all[z].volume = s.to.1.clamp(0.0, 1.0);
+    Some(with_zones(raw, g, &all))
+}
+
+fn draw_points(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], _: Option<(f32, f32)>) {
+    let (lemon, white) = (os_theme::design::lemon::MAIN, os_theme::Color::rgb(0xffffff));
+    let (_, all, z, p) = shown(raw, v);
+    let zone = &all[z];
+    let place = |p: &Point| (r.x + r.w * drawn::ruler(p.t), r.y + r.h * (1.0 - p.volume));
+    let bottom = r.y + r.h;
+    for t in [0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0] {
+        let x = r.x + r.w * drawn::ruler(t);
+        c.fill_rect(Rect::span(x, x + 1.0, r.y, bottom), white.with_alpha(if t == 1.0 || t == 10.0 { 40 } else { 18 }));
+    }
+    let (a, b) = (place(&zone.points[zone.around.0]).0, place(&zone.points[zone.around.1]).0);
+    c.fill_rect(Rect::span(a, b.max(a + 2.0), r.y, bottom), lemon.with_alpha(28));
+    for pair in zone.points.windows(2) {
+        let ((x0, y0), (x1, y1)) = (place(&pair[0]), place(&pair[1]));
+        c.line(x0, y0, x1, y1, 1.5, white.with_alpha(150));
+    }
+    let (x, y) = place(&zone.points[zone.points.len() - 1]);
+    c.line(x, y, r.x + r.w, y, 1.5, white.with_alpha(60));
+    for (n, point) in zone.points.iter().enumerate() {
+        let (x, y) = place(point);
+        let col = if n == p { lemon } else { white.with_alpha(190) };
+        let (y0, y1) = ((y - 4.0).max(r.y), (y + 4.0).min(bottom));
+        c.fill_rect(Rect::span((x - 4.0).max(r.x), (x + 4.0).min(r.x + r.w), y0, y1), col);
+    }
+}
+
+fn edit_points(raw: &[u8], v: &[i32], s: &mut Stroke) -> Option<Vec<u8>> {
+    let (g, mut all, z, _) = shown(raw, v);
+    let zone = &mut all[z];
+    if s.first {
+        s.held = usize::MAX;
+        let marker = (0..zone.points.len()).find(|&p| {
+            let point = &zone.points[p];
+            (drawn::ruler(point.t) - s.to.0).abs() < NEAR && (point.volume - s.to.1).abs() < 0.12
+        });
+        let before = zone.points.iter().rposition(|p| drawn::ruler(p.t) <= s.to.0).unwrap_or(0);
+        return match (s.right, marker) {
+            (true, Some(p)) if zone.points.len() > 1 => {
+                zone.points.remove(p);
+                let last = zone.points.len() - 1;
+                let shift = |k: usize| if k > p { k - 1 } else { k }.min(last);
+                zone.around = (shift(zone.around.0), shift(zone.around.1));
+                chosen(&with_zones(raw, g, &all), z, p.saturating_sub(1))
+            }
+            (true, None) if zone.points.len() < POINTS => {
+                let (a, b) = (&zone.points[before], zone.points.get(before + 1).unwrap_or(&zone.points[before]));
+                let mut new = Point::between(a, b, drawn::time(s.to.0).max(a.t + 0.001));
+                new.volume = s.to.1.clamp(0.0, 1.0);
+                zone.points.insert(before + 1, new);
+                let shift = |k: usize| if k > before { k + 1 } else { k };
+                zone.around = (shift(zone.around.0), shift(zone.around.1));
+                chosen(&with_zones(raw, g, &all), z, before + 1)
+            }
+            (false, Some(p)) => {
+                s.held = p;
+                chosen(raw, z, p)
+            }
+            (false, None) => chosen(raw, z, before),
+            _ => None,
+        };
+    }
+    let p = s.held;
+    if p >= zone.points.len() {
+        return None;
+    }
+    let from = if p == 0 { 0.0 } else { zone.points[p - 1].t + 0.001 };
+    let to = zone.points.get(p + 1).map_or(drawn::LONGEST, |n| n.t - 0.001);
+    zone.points[p].t = if p == 0 { 0.0 } else { drawn::time(s.to.0).max(from).min(to.max(from)) };
+    zone.points[p].volume = s.to.1.clamp(0.0, 1.0);
+    Some(with_zones(raw, g, &all))
+}
+
+fn draw_partials(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], mouse: Option<(f32, f32)>) {
+    let (lemon, white) = (os_theme::design::lemon::MAIN, os_theme::Color::rgb(0xffffff));
+    let (_, all, z, p) = shown(raw, v);
+    let kind = v[E_KIND] as usize;
+    let row = &all[z].points[p].rows[kind];
+    let w = r.w / WIDE as f32;
+    let over = mouse.map(|m| (m.0 * WIDE as f32) as usize);
+    let height = |x: u8| r.y + r.h * (1.0 - f32::from(x) / f32::from(drawn::TOP));
+    let zero = height(Zone::REST[kind]);
+    c.fill_rect(Rect::span(r.x, r.x + r.w, zero - 0.5, zero + 0.5), white.with_alpha(50));
+    for (k, &x) in row.iter().enumerate() {
+        let left = r.x + k as f32 * w;
+        if k % 8 == 7 {
+            c.fill_rect(Rect::span(left, left + w, r.y, r.y + r.h), white.with_alpha(10));
+        }
+        let y = height(x);
+        let col = if over == Some(k) { lemon } else { lemon.with_alpha(190) };
+        c.fill_rect(Rect::span(left + 0.5, left + w - 0.5, y.min(zero) - 0.5, y.max(zero) + 0.5), col);
+    }
+}
+
+fn edit_partials(raw: &[u8], v: &[i32], s: &mut Stroke) -> Option<Vec<u8>> {
+    let (g, mut all, z, p) = shown(raw, v);
+    let (kind, tool) = (v[E_KIND] as usize, v[E_TOOL]);
+    let place = |x: f32| ((x * WIDE as f32).max(0.0) as usize).min(WIDE - 1);
+    let row = &mut all[z].points[p].rows[kind];
+    let step = |y: f32| (y.clamp(0.0, 1.0) * f32::from(drawn::TOP)).round() as u8;
+    let (a, b) = (place(s.from.0), place(s.to.0));
+    // Every partial the pointer passed, on the line it passed along.
+    for k in a.min(b)..=a.max(b) {
+        let f = if a == b { 1.0 } else { (k as f32 - a as f32) / (b as f32 - a as f32) };
+        let x = if s.right { Zone::REST[kind] } else { step(s.from.1 + (s.to.1 - s.from.1) * f) };
+        row[k] = x;
+        let every = |of: usize| (k + 1) % of == 0;
+        let near = |m: usize| match tool {
+            1 => !every(2) && m % 2 == 1,
+            2 => every(2) && m % 2 == 0,
+            3..=5 => every(tool as usize) && m % tool as usize == 0,
+            6 => true,
+            _ => false,
+        };
+        (0..WIDE).filter(|m| near(m + 1)).for_each(|m| row[m] = x);
+    }
+    Some(with_zones(raw, g, &all))
+}
 
 /// A generator's sound: snapshots of its partials, and what stays the same through all of them.
 struct Spectrum {
     /// Seconds from the start, rising.
     times: Vec<f32>,
     levels: Vec<[f32; WIDE]>,
-    /// Semitones, and -1..1.
-    detune: [f32; WIDE],
-    pan: [f32; WIDE],
+    /// Semitones, and -1..1; one row for all the snapshots, or one for each.
+    detune: Vec<[f32; WIDE]>,
+    pan: Vec<[f32; WIDE]>,
     /// Where the loop starts and ends.
     around: (f32, f32),
 }
@@ -444,21 +937,22 @@ fn built(which: usize) -> Spectrum {
     } else {
         0.0
     };
-    Spectrum { around: (from.min(end), end), times, levels, detune, pan }
+    Spectrum { around: (from.min(end), end), times, levels, detune: vec![detune], pan: vec![pan] }
 }
 
 static BUILT: LazyLock<Vec<Spectrum>> = LazyLock::new(|| (0..SPECTRA.len()).map(built).collect());
 
 impl Spectrum {
-    fn at(&self, t: f32, to: &mut [f32; WIDE]) {
-        let j = self.times.partition_point(|x| *x <= t).max(1);
-        if j >= self.times.len() {
-            *to = self.levels[self.levels.len() - 1];
-            return;
-        }
-        let f = ((t - self.times[j - 1]) / (self.times[j] - self.times[j - 1])).clamp(0.0, 1.0);
-        for (k, to) in to.iter_mut().enumerate() {
-            *to = self.levels[j - 1][k] + (self.levels[j][k] - self.levels[j - 1][k]) * f;
+    fn at(&self, t: f32, level: &mut [f32; WIDE], detune: &mut [f32; WIDE], pan: &mut [f32; WIDE]) {
+        let last = self.times.len() - 1;
+        let j = self.times.partition_point(|x| *x <= t).clamp(1, last.max(1));
+        let (i, j) = if last == 0 { (0, 0) } else { (j - 1, j) };
+        let f = if i == j { 0.0 } else { ((t - self.times[i]) / (self.times[j] - self.times[i])).clamp(0.0, 1.0) };
+        for (rows, to) in [(&self.levels, level), (&self.detune, detune), (&self.pan, pan)] {
+            let (a, b) = if rows.len() > 1 { (&rows[i], &rows[j]) } else { (&rows[0], &rows[0]) };
+            for ((to, a), b) in to.iter_mut().zip(a).zip(b) {
+                *to = a + (b - a) * f;
+            }
         }
     }
 }
@@ -483,9 +977,15 @@ fn round(t: f32, kind: i32, (a, b): (f32, f32)) -> f32 {
 
 type Banks = [Bank<WIDE>; GENS];
 
+/// What the text holds: the file, and the generators' zones with the keys they start at.
+pub struct Loaded {
+    file: Option<Partials>,
+    zones: [Vec<(u8, Spectrum)>; GENS],
+}
+
 pub struct Synth {
     banks: Vec<(Banks, u64)>,
-    file: Option<Arc<Partials>>,
+    bank: Option<Arc<Loaded>>,
     noise: Noise,
     chorus: Chorus,
     echoes: Echoes,
@@ -509,13 +1009,14 @@ const MOST: usize = 34;
 
 impl Sound for Synth {
     type Voice = Voice;
-    type Bank = Partials;
+    type Bank = Loaded;
+    const PLAYS_ON: bool = true;
 
     fn new(rate: f32) -> Synth {
         LazyLock::force(&BUILT);
         Synth {
             banks: (0..MOST).map(|_| (std::array::from_fn(|_| Bank::new()), 0)).collect(),
-            file: None,
+            bank: None,
             noise: Noise::new(71),
             chorus: Chorus::new(rate),
             echoes: Echoes::new(rate),
@@ -524,11 +1025,12 @@ impl Sound for Synth {
         }
     }
 
-    fn load(text: &str) -> Option<Partials> {
-        Partials::load(text, WIDE)
+    fn load(text: &str) -> Option<Loaded> {
+        let spectra = |g: usize| zones(text, g).iter().map(|z| (z.from, z.spectrum())).collect();
+        Some(Loaded { file: Partials::load(state::piece(text, ""), WIDE), zones: std::array::from_fn(spectra) })
     }
-    fn take(&mut self, bank: Option<Arc<Partials>>) -> Option<Arc<Partials>> {
-        std::mem::replace(&mut self.file, bank)
+    fn take(&mut self, bank: Option<Arc<Loaded>>) -> Option<Arc<Loaded>> {
+        std::mem::replace(&mut self.bank, bank)
     }
 
     fn mode(&self, c: &Ctx) -> Mode {
@@ -609,7 +1111,7 @@ impl Sound for Synth {
             v.env[3].level(),
         ];
         let mut add = [0.0f32; TARGETS.len()];
-        for k in (ROUTES..COUNT).step_by(3) {
+        for k in (ROUTES..E_GEN).step_by(3) {
             add[c.v[k + 2] as usize] += sources[c.v[k] as usize] * c.n(k + 1);
         }
         // A rate knob spans eight times slower to eight times faster.
@@ -644,8 +1146,10 @@ impl Sound for Synth {
             let at = g * GEN;
             let which = c.v[at + SPECTRUM] as usize;
             let kind = if c.on(at + RELEASE) && !n.on { 0 } else { c.v[at + LOOP] };
-            let spectrum = &BUILT[which];
-            let file = self.file.as_deref().filter(|_| which == FILE);
+            let bank = self.bank.as_deref();
+            let own = bank.filter(|_| which == DRAWN).and_then(|b| b.zones[g].iter().rfind(|z| z.0 <= n.key));
+            let spectrum = own.map_or(&BUILT[which], |z| &z.1);
+            let file = bank.and_then(|b| b.file.as_ref()).filter(|_| which == FILE);
             let around = file.map_or(spectrum.around, |f| (0.25 * f.seconds(), 0.75 * f.seconds()));
             let t = round(v.at[g], kind, around);
             if kind == 0 && c.v[at + LOOP] != 0 && !n.on {
@@ -656,15 +1160,13 @@ impl Sound for Synth {
             v.at[g] += pace(at + RATE, add[7 + g], c.on(at + SYNC));
             let weight =
                 corners[g] * (c.n(at + MIX) + add[3 + g]).clamp(0.0, 1.0) * if c.on(at + MUTE) { 0.0 } else { 0.62 };
-            let mut level = [0.0f32; WIDE];
+            let (mut level, mut cents, mut place) = ([0.0f32; WIDE], [0.0f32; WIDE], [0.0f32; WIDE]);
             let mut bend = 1.0;
-            match file {
+            spectrum.at(t, &mut level, &mut cents, &mut place);
+            if let Some(f) = file {
                 // Louder by the root of what a row of partials adds up to.
-                Some(f) => {
-                    bend = f.at(t, &mut level);
-                    level.iter_mut().for_each(|x| *x *= 0.7);
-                }
-                None => spectrum.at(t, &mut level),
+                bend = f.at(t, &mut level);
+                level.iter_mut().for_each(|x| *x *= 0.7);
             }
             // Two voices a moment apart cancel some partials and not others.
             let mode = c.v[at + PWM];
@@ -679,14 +1181,14 @@ impl Sound for Synth {
             v.pwm[g] = (v.pwm[g] + super::lfo_hz(c.v[at + PWM_RATE]) as f32 * past).fract();
             let (detune, wide, pan) = (c.n(at + DETUNE), c.n(at + PANNING), c.n(at + PAN));
             let step = hz * bend * dt;
-            let bent = spectrum.detune.iter().any(|d| *d != 0.0) && detune > 0.0;
+            let bent = cents.iter().any(|d| *d != 0.0) && detune > 0.0;
             let turn: [f32; WIDE] = std::array::from_fn(|k| {
-                step * (k + 1) as f32 * if bent { crate::parts::semitones(spectrum.detune[k] * detune) } else { 1.0 }
+                step * (k + 1) as f32 * if bent { crate::parts::semitones(cents[k] * detune) } else { 1.0 }
             });
             let (mut gl, mut gr) = ([0.0f32; WIDE], [0.0f32; WIDE]);
             for k in 0..WIDE {
                 // Close enough to equal power, without a sine for each.
-                let p = (pan + wide * spectrum.pan[k]).clamp(-1.0, 1.0);
+                let p = (pan + wide * place[k]).clamp(-1.0, 1.0);
                 (gl[k], gr[k]) = (
                     level[k] * weight * (1.0 - p * (0.55 + 0.45 * p.abs())).min(1.25),
                     level[k] * weight * (1.0 + p * (0.55 + 0.45 * p.abs())).min(1.25),
@@ -795,6 +1297,7 @@ instrument!(
     b"LemonStudioMorph",
     [Synthesizer],
     &["Morphine", "Morphine_x64"],
+    const WAS: Option<usize> = Some(E_GEN);,
     fn guess(words: &[String], v: &mut [i32], _text: &mut String) {
         let kind = patch_of(words);
         suit(kind, v, M_ATT);
@@ -893,8 +1396,92 @@ mod tests {
             "d_release_loop",
             "bend_range",
             "polyphony",
+            "draw_generator",
+            "draw_zone",
+            "draw_point",
+            "draw_kind",
+            "draw_tool",
+            "draw_model",
         ];
         check::every_setting_counts::<Morph>(&on, &silent, 1.0);
+    }
+
+    fn stroke(
+        raw: &[u8],
+        v: &mut [i32],
+        f: fn(&[u8], &[i32], &mut Stroke) -> Option<Vec<u8>>,
+        right: bool,
+        path: &[(f32, f32)],
+    ) -> Vec<u8> {
+        let mut s = Stroke { from: path[0], to: path[0], first: true, right, held: 0, ..Default::default() };
+        let mut raw = raw.to_vec();
+        for &p in path {
+            s.to = p;
+            raw = f(&raw, v, &mut s).unwrap_or(raw);
+            v[E_GEN..].copy_from_slice(&state::Block::read(&raw, COUNT).unwrap().values[E_GEN..]);
+            (s.first, s.from) = (false, p);
+        }
+        raw
+    }
+
+    #[test]
+    fn zones_and_breakpoints_are_drawn_and_heard() {
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        let raw = state::blank::<Morph>();
+        // A second zone from key 64; the first has the saw's partials and the second only partial 3, which dies away.
+        let raw = stroke(&raw, &mut v, edit_zones, true, &[(64.5 / 128.0, 0.5)]);
+        assert_eq!((v[E_ZONE], v[E_POINT]), (1, 0));
+        let clear = DRAWING.iter().find(|c| c.id() == "clear_point").copied();
+        let Some(Control::Button { act, .. }) = clear else { panic!() };
+        let raw = act(&raw, &v).unwrap();
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(2.5 / 128.0, 1.0)]);
+        let raw = stroke(&raw, &mut v, edit_points, true, &[(drawn::ruler(1.0), 0.0)]);
+        assert_eq!(v[E_POINT], 1);
+        let raw = looped(&raw, &v, false).unwrap();
+        let text = state::text(&raw, COUNT);
+        let all = zones(text, 0);
+        assert_eq!((all.len(), all[1].from, all[1].points.len(), all[1].around), (2, 64, 2, (0, 1)));
+        assert_eq!(Zone::read(&all[1].write()).unwrap(), all[1]);
+        assert_eq!(all[1].points[1].rows[0][2], drawn::TOP);
+        let set = [
+            ("a_spectrum", DRAWN as i32),
+            ("b_mute", 1),
+            ("c_mute", 1),
+            ("d_mute", 1),
+            ("path1_time", 1000),
+            ("reverb_on", 0),
+        ];
+        let play = |key| check::play::<Morph>(&set, text, &[(key, 1.0, 0.0, 1.0)], 1.0, 0.0);
+        let (low, high) = (play(57), play(69));
+        assert!(low.tone(220.0, 0.1, 0.4) > 0.05 && low.tone(440.0, 0.1, 0.4) > 0.02);
+        assert!(high.tone(1320.0, 0.1, 0.4) > 0.05 && high.tone(440.0, 0.1, 0.4) < 2e-3);
+        assert!(high.rms(0.8, 0.9) < 0.4 * high.rms(0.1, 0.3));
+        // The zone goes again at its start.
+        let raw = stroke(&raw, &mut v, edit_zones, true, &[(64.2 / 128.0, 0.9)]);
+        assert_eq!(zones(state::text(&raw, COUNT), 0).len(), 1);
+    }
+
+    #[test]
+    fn a_drawn_copy_sounds_like_its_model() {
+        for which in [6, 15] {
+            let (s, built) = (Zone::of(0, 1.0, which).spectrum(), &BUILT[which]);
+            assert_eq!(s.times.len(), built.times.len());
+            for k in 0..WIDE {
+                assert!((s.levels[0][k] - built.levels[0][k]).abs() < 0.02, "{which} {k}");
+            }
+        }
+        assert!((neighbour(0, 1.0) - 12.0).abs() < 1e-4 && neighbour(3, -1.0) < 0.0);
+    }
+
+    #[test]
+    fn a_tool_draws_its_partials_together() {
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        v[E_TOOL] = 2;
+        let raw = state::blank::<Morph>();
+        let raw = state::Block { values: v.clone(), ..state::Block::read(&raw, COUNT).unwrap() }.to_bytes();
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(3.5 / 128.0, 0.0)]);
+        let row = zones(state::text(&raw, COUNT), 0)[0].points[0].rows[0];
+        assert!(row.iter().skip(1).step_by(2).all(|x| *x == 0) && row[0] > 0 && row[2] > 0);
     }
 
     #[test]

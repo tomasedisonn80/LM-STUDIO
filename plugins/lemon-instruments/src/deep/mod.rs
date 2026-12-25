@@ -13,6 +13,7 @@
 pub mod acid;
 #[cfg(test)]
 pub(crate) mod check;
+mod drawn;
 pub mod drumhead;
 pub mod duo;
 pub mod matrix;

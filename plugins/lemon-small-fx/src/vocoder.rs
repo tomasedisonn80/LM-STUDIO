@@ -222,6 +222,7 @@ pub const SPEC: &Spec = &Spec {
     fields: &FIELDS,
     tail: &[],
     blank: Some(dsp::default_state),
+    older: None,
     locate: Some(dsp::settings_at),
     size: (WIDTH_PX as u32, HEIGHT as u32),
     cards: &CARDS,

@@ -59,6 +59,7 @@ pub const SPEC: &Spec = &Spec {
     // An int of unknown use and the speed of the original's display.
     tail: &[0; 8],
     blank: None,
+    older: None,
     locate: None,
     size: (624, 454),
     cards: &[
