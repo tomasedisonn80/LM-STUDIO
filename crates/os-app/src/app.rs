@@ -2612,6 +2612,11 @@ impl App {
                     self.open(p);
                 }
             }
+            Then::EventMidi => {
+                if let Some(p) = file {
+                    self.import_event_midi(std::fs::read(&p).ok());
+                }
+            }
             Then::OpenEventData(request) => {
                 if let Some(p) = file {
                     self.open_event_data(&p, request);

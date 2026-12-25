@@ -53,7 +53,7 @@ fn put(file: &[u8]) -> Result<(), String> {
     }
 }
 
-fn get() -> Option<Vec<u8>> {
+pub(crate) fn get() -> Option<Vec<u8>> {
     #[cfg(test)]
     {
         TEST_CLIP.with(|c| c.borrow().clone())

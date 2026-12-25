@@ -6,6 +6,7 @@
 //! what changed.
 
 mod browser;
+mod events;
 mod mixer;
 mod piano;
 mod playlist;
@@ -80,5 +81,6 @@ pub fn checks() -> Vec<Check> {
     checks.extend(mixer::checks());
     checks.extend(browser::checks());
     checks.extend(transport::checks());
+    checks.extend(events::checks());
     checks
 }

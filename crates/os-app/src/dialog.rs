@@ -66,6 +66,8 @@ pub enum Then {
     /// The Export form's folder button (`App::export_folder_chosen`).
     ExportFolder,
     OpenProject,
+    /// The event editor's Import MIDI file...
+    EventMidi,
     OpenEventData(crate::events::EventImport),
     SaveEventData(crate::events::EventFile),
     LoadTheme,

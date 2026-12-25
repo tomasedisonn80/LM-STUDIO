@@ -42,6 +42,19 @@ impl Tool {
     }
 }
 
+/// The tool a letter picks.
+fn tool_of(letter: &str) -> Option<Tool> {
+    Some(match letter.to_ascii_lowercase().as_str() {
+        "p" => Tool::Draw,
+        "b" => Tool::Paint,
+        "d" => Tool::Erase,
+        "i" => Tool::Interpolate,
+        "e" => Tool::Select,
+        "z" => Tool::Zoom,
+        _ => return None,
+    })
+}
+
 /// The window's buttons and areas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EvAct {
@@ -103,6 +116,18 @@ pub enum EvCmd {
     Target(u32),
     GotoMarker(u32),
     AddMarker(u32),
+    /// Time markers: one named Auto, one at each end of the selection, one every n bars of it, and none left in it (or
+    /// at all without one).
+    AddAutoMarker,
+    MarkSelection,
+    MarkEvery(u32),
+    DeleteMarkers,
+    /// This many bars across the graph; 0 for the whole pattern.
+    QuickZoom(u8),
+    /// A MIDI file's controllers, or the MIDI clipboard's, as events; with several, one of them picked.
+    ImportMidi,
+    PasteMidi,
+    MidiLane(usize),
     ConversionSensitivity(u8),
     TurnIntoClip,
 }
@@ -140,6 +165,8 @@ pub struct EventsUi {
     pub grid: bool,
     /// Maximum deviation (in percent of the level range) when converting to a clip.
     pub conversion_sensitivity: u8,
+    /// The controllers of the MIDI file or clipboard being imported, while one is picked.
+    pub midi: Vec<MidiLane>,
 }
 
 impl Default for EventsUi {
@@ -164,6 +191,7 @@ impl Default for EventsUi {
             note_starts: false,
             grid: true,
             conversion_sensitivity: (CLIP_TOLERANCE * 100.0) as u8,
+            midi: Vec::new(),
         }
     }
 }
@@ -768,6 +796,8 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
                 let item = PItem::new("Save event data as...", Cmd::Events(EvCmd::ExportEvents));
                 if can_save { item } else { item.off() }
             },
+            PItem::new("Import MIDI file...", Cmd::Events(EvCmd::ImportMidi)).key("Ctrl+M"),
+            PItem::new("Paste from MIDI clipboard", Cmd::Events(EvCmd::PasteMidi)).key("Shift+Ctrl+V"),
         ]),
         PItem::sub("View", view),
         PItem::sub("Helpers", vec![check("Show note starts", EvCmd::ToggleNoteStarts, s.events.note_starts)]),
@@ -800,19 +830,23 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
         }).into()),
         PItem::head("Tools"),
         check("Auto smoothing", EvCmd::ToggleSmoothing, s.events.auto_smooth),
-        PItem::new("Center", Cmd::Events(EvCmd::Center)).key("0"),
+        PItem::new("Center", Cmd::Events(EvCmd::Center)).key("Shift+0"),
         {
             let item = PItem::new("Center levels", Cmd::Events(EvCmd::CenterLevels));
             if any { item } else { item.off() }
         },
         {
-            let p = PItem::new("Scale levels...", Cmd::Events(EvCmd::ScaleLevels));
+            let p = PItem::new("Scale levels...", Cmd::Events(EvCmd::ScaleLevels)).key("Alt+X");
             if any { p } else { p.off() }
         },
-        PItem::new("LFO...", Cmd::Events(EvCmd::Lfo)).key("Ctrl+L"),
+        PItem::new("LFO...", Cmd::Events(EvCmd::Lfo)).key("Alt+O"),
         PItem::head("Zoom"),
         PItem::new("Zoom in", Cmd::Events(EvCmd::ZoomIn)).key("PgUp"),
         PItem::new("Zoom out", Cmd::Events(EvCmd::ZoomOut)).key("PgDn"),
+        PItem::new("Quick zoom 1", Cmd::Events(EvCmd::QuickZoom(8))).key("Shift+1"),
+        PItem::new("Quick zoom 2", Cmd::Events(EvCmd::QuickZoom(4))).key("Shift+2"),
+        PItem::new("Quick zoom 3", Cmd::Events(EvCmd::QuickZoom(1))).key("Shift+3"),
+        PItem::new("Zoom out far", Cmd::Events(EvCmd::QuickZoom(0))).key("Shift+4"),
         on_sel(PItem::new("Zoom on selection", Cmd::Events(EvCmd::ZoomSelection)).key("Shift+5")),
         PItem::sep(),
         PItem::new("Relocate events", Cmd::Events(EvCmd::Relocate)).mark(crate::playlist::Mark::Check(s.events.relocate)),
@@ -874,21 +908,111 @@ fn marker_items(s: &State) -> Vec<PItem> {
     let mut items = vec![PItem::new("Pattern start", Cmd::Events(EvCmd::GotoMarker(0)))];
     let position = s.events.sel.map_or(s.events.scroll as u32, |(a, _)| a);
     if let Some(pattern) = s.session.project.pattern(s.pattern()) {
-        items.push(PItem::new("Add marker at selection", Cmd::Events(EvCmd::AddMarker(position))));
+        let on_sel = |p: PItem| if s.events.sel.is_some_and(|(a, b)| b > a) { p } else { p.off() };
+        items.push(PItem::new("Add marker at selection", Cmd::Events(EvCmd::AddMarker(position))).key("Alt+T"));
+        items.push(PItem::new("Add auto", Cmd::Events(EvCmd::AddAutoMarker)).key("Ctrl+T"));
+        items.push(on_sel(PItem::new("Add two", Cmd::Events(EvCmd::MarkSelection))));
+        items.push(on_sel(PItem::sub("Add one every", [(1, "Bar"), (2, "2 bars"), (4, "4 bars"), (8, "8 bars")].into_iter()
+            .map(|(n, label)| PItem::new(label, Cmd::Events(EvCmd::MarkEvery(n)))).collect())));
+        let delete = PItem::new("Delete", Cmd::Events(EvCmd::DeleteMarkers));
+        items.push(if pattern.markers.is_empty() { delete.off() } else { delete });
+        items.push(PItem::sep());
         items.extend(pattern.markers.iter().map(|m| PItem::new(format!("{} · tick {}", m.name, m.position), Cmd::Events(EvCmd::GotoMarker(m.position)))));
     }
     items
 }
 
-fn add_marker(s: &mut State, position: u32) -> Option<String> {
+/// Changes the pattern's markers in one step; the message is `done`, or why it failed.
+fn set_markers(s: &mut State, done: String, change: impl FnOnce(&mut Vec<os_model::TimeMarker>)) -> Option<String> {
     use crate::control::command::{Command, MarkerIn};
     crate::control_ui::settle_ids(s);
     let pattern = s.session.project.pattern(s.pattern())?;
-    let mut markers: Vec<_> = pattern.markers.iter().map(MarkerIn::of).collect();
-    let name = (1..).map(|n| format!("Marker {n}")).find(|name| pattern.markers.iter().all(|m| m.name != *name))?;
-    markers.push(MarkerIn::of(&os_model::TimeMarker::new(position, &name)));
-    let cmd = Command::SetPatternMarkers { pattern: pattern.id.0, markers };
-    Some(crate::control_ui::command(s, cmd.name(), None, vec![cmd]).map_or_else(|err| err, |_| format!("Added {name}")))
+    let mut markers = pattern.markers.clone();
+    change(&mut markers);
+    let cmd = Command::SetPatternMarkers { pattern: pattern.id.0, markers: markers.iter().map(MarkerIn::of).collect() };
+    Some(crate::control_ui::command(s, cmd.name(), None, vec![cmd]).map_or_else(|err| err, |_| done))
+}
+
+fn free_marker_name(markers: &[os_model::TimeMarker]) -> String {
+    (1..).map(|n| format!("Marker {n}")).find(|name| markers.iter().all(|m| m.name != *name)).unwrap_or_default()
+}
+
+fn add_marker(s: &mut State, position: u32) -> Option<String> {
+    let name = free_marker_name(&s.session.project.pattern(s.pattern())?.markers);
+    add_named_marker(s, position, name)
+}
+
+fn add_named_marker(s: &mut State, position: u32, name: String) -> Option<String> {
+    set_markers(s, format!("Added {name}"), |markers| markers.push(os_model::TimeMarker::new(position, &name)))
+}
+
+/// Where a marker goes: the selection's start, else the graph's left edge.
+fn marker_tick(s: &State) -> u32 {
+    s.events.sel.map_or(s.events.scroll as u32, |(a, _)| a)
+}
+
+fn add_markers(s: &mut State, at: &[u32]) -> Option<String> {
+    set_markers(s, format!("Added {} time markers", at.len()), |markers| {
+        for &position in at {
+            let name = free_marker_name(markers);
+            markers.push(os_model::TimeMarker::new(position, &name));
+        }
+    })
+}
+
+/// The bars that start in the selection, every `n`th.
+fn bar_starts(s: &State, n: u32) -> Vec<u32> {
+    let Some((a, b)) = s.events.sel else { return Vec::new() };
+    let regions = s.session.project.pattern_bars(s.pattern());
+    let mut out = Vec::new();
+    for (i, &(start, bar, _)) in regions.iter().enumerate() {
+        let end = regions.get(i + 1).map_or(b, |r| r.0.min(b));
+        out.extend((start..end).step_by(bar.max(1) as usize).filter(|t| *t >= a));
+    }
+    out.into_iter().step_by(n.max(1) as usize).collect()
+}
+
+/// One controller of a MIDI file on one channel: its name and its values (0..1) at the file's ticks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MidiLane {
+    pub name: String,
+    points: Vec<(u32, f64)>,
+    ppq: u16,
+}
+
+/// The controllers and pitch bends in a MIDI file, by channel and number.
+fn midi_lanes(file: &os_smf::Smf) -> Vec<MidiLane> {
+    let mut lanes: std::collections::BTreeMap<(u8, u8), Vec<(u32, f64)>> = Default::default();
+    const BEND: u8 = 128;
+    for e in file.tracks.iter().flat_map(|t| &t.events) {
+        match e.kind {
+            os_smf::Kind::Controller { channel, number, value } => {
+                lanes.entry((channel, number)).or_default().push((e.tick, f64::from(value) / 127.0));
+            }
+            os_smf::Kind::PitchBend { channel, value } => {
+                lanes.entry((channel, BEND)).or_default().push((e.tick, (f64::from(value) + 8192.0) / 16383.0));
+            }
+            _ => {}
+        }
+    }
+    lanes.into_iter().map(|((channel, number), mut points)| {
+        points.sort_by_key(|p| p.0);
+        let what = if number == BEND { "Pitch bend".to_string() } else { format!("CC {number}") };
+        MidiLane { name: format!("{what}, channel {}", channel + 1), points, ppq: file.ppq }
+    }).collect()
+}
+
+/// Puts a MIDI controller's values in at the selection's start, in place of what is there.
+fn put_midi_lane(s: &mut State, lane: &MidiLane) -> String {
+    let at = s.events.sel.map_or(0, |(a, _)| a);
+    let ppq = u64::from(s.session.project.ppq);
+    let range = s.events.range;
+    let ticks = |t: u32| (u64::from(t) * ppq / u64::from(lane.ppq.max(1))) as u32;
+    let points: Vec<(u32, i32)> = lane.points.iter().map(|&(t, v)| (at + ticks(t), value(range, v))).collect();
+    let end = points.last().map_or(at, |p| p.0) + 1;
+    piano::snapshot_as(&mut s.session, EDIT);
+    replace(s, at, end, &points);
+    os_lang::tr!("Imported {} events from {}", points.len(), lane.name)
 }
 
 /// The editor and insertion point captured before choosing the file to import.
@@ -1088,7 +1212,15 @@ impl App {
         let s = &mut self.state;
         let free = self.alt || s.events.tool.bypasses_snap();
         let tick = snapped(s, crate::views::events::tick_at(s, x), free);
-        let level = crate::views::events::level_at(s, y);
+        let mut level = crate::views::events::level_at(s, y);
+        // Shift keeps the height the stroke is at.
+        if self.shift {
+            level = match stroke {
+                Stroke::Draw { last, .. } => last.1,
+                Stroke::Line | Stroke::Interpolate(_) => s.events.line.map_or(level, |l| l.0.1),
+                _ => level,
+            };
+        }
         let u = unit(s, free);
         let next = match stroke {
             Stroke::Draw { last, span } => {
@@ -1294,6 +1426,49 @@ impl App {
                 None
             }
             EvCmd::AddMarker(t) => add_marker(s, t),
+            EvCmd::AddAutoMarker => {
+                let at = marker_tick(s);
+                add_named_marker(s, at, "Auto".into())
+            }
+            EvCmd::MarkSelection => {
+                let ends = s.events.sel.map_or(Vec::new(), |(a, b)| vec![a, b]);
+                add_markers(s, &ends)
+            }
+            EvCmd::MarkEvery(n) => {
+                let bars = bar_starts(s, n);
+                add_markers(s, &bars)
+            }
+            EvCmd::DeleteMarkers => {
+                let sel = s.events.sel.filter(|(a, b)| b > a);
+                set_markers(s, "Time markers deleted".into(), |markers| {
+                    markers.retain(|m| sel.is_some_and(|(a, b)| !(a..=b).contains(&m.position)));
+                })
+            }
+            EvCmd::QuickZoom(bars) => {
+                if bars == 0 {
+                    let range = whole(s);
+                    zoom_range(s, range);
+                } else {
+                    let bar = s.session.project.pattern_bars(s.pattern()).first().map_or(0, |b| b.1).max(1);
+                    let from = s.events.scroll as u32;
+                    zoom_range(s, (from, from + bar * u32::from(bars)));
+                }
+                None
+            }
+            EvCmd::ImportMidi => {
+                use crate::{dialog::Then, filedlg::{FileDlg, Mode}};
+                let dlg = FileDlg::new(Mode::Open, "Import MIDI file", "midi", Then::EventMidi).filter("MIDI file", &["mid", "midi"]);
+                self.file_dialog(dlg);
+                None
+            }
+            EvCmd::PasteMidi => {
+                self.import_event_midi(crate::midi_clipboard::get());
+                None
+            }
+            EvCmd::MidiLane(i) => {
+                let lanes = std::mem::take(&mut s.events.midi);
+                lanes.get(i).map(|lane| put_midi_lane(s, lane))
+            }
             EvCmd::ConversionSensitivity(n) => {
                 s.events.conversion_sensitivity = n;
                 None
@@ -1302,6 +1477,26 @@ impl App {
         };
         self.invalidate();
         m
+    }
+
+    /// A MIDI file's controllers into the editor: the only one there is, or a menu to pick from.
+    pub fn import_event_midi(&mut self, file: Option<Vec<u8>>) {
+        let lanes = file.and_then(|bytes| os_smf::read(&bytes).ok()).map(|f| midi_lanes(&f)).unwrap_or_default();
+        match &lanes[..] {
+            [] => self.say("There is no controller data in that MIDI".into()),
+            [lane] => {
+                let done = put_midi_lane(&mut self.state, lane);
+                self.say(done);
+            }
+            _ => {
+                let items = lanes.iter().enumerate()
+                    .map(|(i, l)| PItem::new(format!("{} ({} events)", l.name, l.points.len()), Cmd::Events(EvCmd::MidiLane(i)))).collect();
+                let r = crate::views::events::rect(&self.state);
+                self.state.events.midi = lanes;
+                self.state.playlist.popup = Some(Popup { x: r.x + 8.0, y: r.y + 58.0, items, sub: None, scroll: [0; 2] });
+            }
+        }
+        self.invalidate();
     }
 
     /// Tools ▸ Scale levels / LFO: the piano roll's dialog, where it was last left (centred the first time), on the
@@ -1338,6 +1533,17 @@ impl App {
                 return true;
             }
             _ if shift && !ctrl && !alt && self.shift_digit(key, 5) => EvCmd::ZoomSelection,
+            _ if shift && !ctrl && !alt && self.shift_digit(key, 1) => EvCmd::QuickZoom(8),
+            _ if shift && !ctrl && !alt && self.shift_digit(key, 2) => EvCmd::QuickZoom(4),
+            _ if shift && !ctrl && !alt && self.shift_digit(key, 3) => EvCmd::QuickZoom(1),
+            _ if shift && !ctrl && !alt && self.shift_digit(key, 4) => EvCmd::QuickZoom(0),
+            _ if shift && !ctrl && !alt && self.shift_digit(key, 0) => EvCmd::Center,
+            Key::Character(c) if ctrl && !alt && shift && c.eq_ignore_ascii_case("v") => EvCmd::PasteMidi,
+            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("m") => EvCmd::ImportMidi,
+            Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("t") => EvCmd::AddAutoMarker,
+            Key::Character(c) if alt && !ctrl && !shift && c.eq_ignore_ascii_case("t") => EvCmd::AddMarker(marker_tick(&self.state)),
+            Key::Character(c) if alt && !ctrl && c.eq_ignore_ascii_case("x") => EvCmd::ScaleLevels,
+            Key::Character(c) if alt && !ctrl && c.eq_ignore_ascii_case("o") => EvCmd::Lfo,
             Key::Named(NamedKey::Delete) if !ctrl && !alt => EvCmd::Delete,
             Key::Named(NamedKey::Delete) if ctrl && !alt => EvCmd::DeleteSpace,
             Key::Named(NamedKey::Insert) if ctrl && !alt => EvCmd::InsertSpace,
@@ -1349,9 +1555,9 @@ impl App {
             Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("i") => EvCmd::InsertValue,
             Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("l") => EvCmd::Lfo,
             Key::Character(c) if !ctrl && !alt && !shift && c == "0" => EvCmd::Center,
-            // Z: the Zoom tool (the original's key).
-            Key::Character(c) if !ctrl && !alt && !shift && c.eq_ignore_ascii_case("z") => {
-                self.state.events.tool = Tool::Zoom;
+            // The tools' letters.
+            Key::Character(c) if !ctrl && !alt && !shift && tool_of(c).is_some() => {
+                self.state.events.tool = tool_of(c).unwrap_or_default();
                 return true;
             }
             _ => return false,
