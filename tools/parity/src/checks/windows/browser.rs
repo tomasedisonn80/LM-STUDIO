@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use os_app::app::{Action, Win};
-use os_app::views::browser::{self as view, Item, Row};
+use os_app::views::browser::{self as view, Item, Place, Row};
 use os_model::ChannelKind;
 
 use super::{SHORTCUTS, both, same, used};
@@ -55,6 +55,13 @@ fn listed(d: &Desk) -> Vec<String> {
 
 fn row(d: &Desk, label: &str) -> Result<(usize, Row), String> {
     view::rows(&d.app.state).into_iter().enumerate().find(|(_, r)| r.label == label).ok_or_else(|| format!("no {label} in the browser"))
+}
+
+/// Drags the browser by its title.
+fn title_to(d: &mut Desk, to: (f32, f32)) -> Result<(), String> {
+    let r = d.find(|a| *a == Action::BrowserTitle)?;
+    d.drag(Left, "", (r.cx(), r.cy()), to);
+    Ok(())
 }
 
 fn click(d: &mut Desk, button: crate::desk::Button, held: &str, label: &str) -> Result<(), String> {
@@ -167,6 +174,36 @@ pub fn checks() -> Vec<Check> {
             d.wheel("Shift", (r.cx(), r.cy()), 1.0);
             let after = row_height(d)?;
             Ok(Outcome { pass: after > before, measured: format!("{before} to {after} pixels") })
+        }),
+        // Where it is.
+        browser("dock-right", BROWSER, "dragging the word Browser to the right side docks it there", |d| {
+            title_to(d, (d.app.state.screen.0 - 2.0, 300.0))?;
+            let s = &d.app.state;
+            let work = s.work_rect();
+            Ok(same((view::rect(s).right() == s.screen.0, work.x, work.right() == view::rect(s).x), (true, 0.0, true)))
+        }),
+        browser("undock", BROWSER, "dropped elsewhere it floats, and the windows take its place", |d| {
+            title_to(d, (700.0, 400.0))?;
+            let s = &d.app.state;
+            Ok(both(same(matches!(s.browser_place, Place::Float(..)), true), same(s.work_rect().w, s.screen.0)))
+        }),
+        browser("undock-use", BROWSER, "undocked it lists and opens folders as before", |d| {
+            title_to(d, (700.0, 400.0))?;
+            let before = listed(d);
+            click(d, Left, "", "Hats")?;
+            Ok(same(listed(d) != before && chosen(d) == "Hats", true))
+        }),
+        browser("dock-left", BROWSER, "dragged back to the left side it docks again", |d| {
+            title_to(d, (700.0, 400.0))?;
+            title_to(d, (2.0, 400.0))?;
+            Ok(same(d.app.state.browser_place, Place::Left))
+        }),
+        browser("hide-dragging", BROWSER, "Hide while dragging: undocked, it goes when a file was dropped", |d| {
+            title_to(d, (700.0, 400.0))?;
+            let (i, _) = row(d, "snare")?;
+            let from = d.find(|a| *a == Action::BrowserRow(i))?;
+            d.drag(Left, "", (from.cx(), from.cy()), (1500.0, 300.0));
+            Ok(same(d.app.state.show_browser, false))
         }),
         // Going back and forward, and searching.
         browser("history-keys", SHORTCUTS, "Backspace and Shift+Backspace go back and forward through what was chosen", |d| {

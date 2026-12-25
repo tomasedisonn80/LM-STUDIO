@@ -238,6 +238,7 @@ pub(crate) fn can_paint_two_bands(s: &State, pw: u32, ph: u32, scale: f32, bound
         || s.toolbar.hint_bar
         || s.bar.editing
         || !s.browser_shown()
+        || s.browser_place != browser::Place::Left
         || (s.session.samples.wait && !crate::anim::instant())
     {
         return None;
@@ -381,16 +382,15 @@ pub(crate) fn paint_base(ui: &mut Ui, s: &State, f: &FrameInfo) {
     // A maximized Playlist, Piano roll or Mixer paints all of its rect; together with an opaque Toolbar and Browser
     // the workspace background is completely covered and needs no clear at all.
     let cover = s.docked().filter(|w| matches!(w, Win::Playlist | Win::PianoRoll | Win::Mixer)).map(|w| s.win_rect(w));
-    if !(cover.is_some() && s.browser_shown() && !s.toolbar.hidden) {
+    if !(cover.is_some() && (s.browser_shown() || matches!(s.browser_place, browser::Place::Float(..))) && !s.toolbar.hidden) {
         ui.c.set_cover(cover);
         ui.c.clear(ui.t.workspace);
         ui.c.set_cover(None);
     }
 
     // Workspace (§9): the theme's picture or the watermark, then docked windows on top.
-    let left = if s.browser_shown() { browser_w(s) } else { 0.0 };
     let top = work_y(s);
-    let work = Rect::new(left, top, w - left, h - top);
+    let work = s.work_rect();
     let docked = s.docked();
     // spec: ui/flstheme.md §3 (BackMode, BackPicFilename); no watermark over a picture (`wallpaper`).
     if docked.is_none() && !crate::wallpaper::paint(ui, s, work) {
@@ -451,8 +451,9 @@ pub(crate) fn paint_base(ui: &mut Ui, s: &State, f: &FrameInfo) {
         .then(|| crate::loading_ui::panel_rect(ui.c.size()).inset(6.0))
         .filter(|r| !r.is_empty());
     // Each part is skipped by a repaint that misses it (`Ui::part`).
-    if s.browser_shown() {
-        let r = Rect::new(0.0, top, browser_w(s), h - top);
+    let floating = matches!(s.browser_place, browser::Place::Float(..));
+    if s.browser_shown() && !floating {
+        let r = browser::rect(s);
         let mut br_occ_stack = [Rect::default(); 8];
         let mut br_occ_len = 0usize;
         let mut br_occ_heap: Vec<Rect> = Vec::new();
@@ -574,6 +575,11 @@ pub(crate) fn paint_base(ui: &mut Ui, s: &State, f: &FrameInfo) {
         ui.c.pop_clip();
         ui.win = None;
     }
+    // Undocked, the browser lies over the windows.
+    if s.browser_shown() && floating {
+        let r = browser::rect(s);
+        ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
+    }
     if !s.toolbar.hidden {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
         // it is `w / k` of them wide; what doesn't fit is left out (`toolbar::room`).
@@ -624,7 +630,7 @@ pub(crate) fn paint_band2(ui: &mut Ui, s: &State, f: &FrameInfo) {
         .then(|| crate::loading_ui::panel_rect(ui.c.size()).inset(6.0))
         .filter(|r| !r.is_empty());
     if s.browser_shown() {
-        let r = Rect::new(0.0, top, browser_w(s), h - top);
+        let r = browser::rect(s);
         let mut br_occ = [Rect::default(); 5];
         let mut br_len = 0usize;
         for &(_, _, _, solid) in vw {
