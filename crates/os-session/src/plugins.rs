@@ -679,6 +679,10 @@ impl Plugins {
             let descs: Vec<Descriptor> = f.plugins.iter().map(|r| r.descriptor(format, &path)).collect();
             let lib: Arc<dyn Library> = Arc::new(LazyLibrary { path: path.clone(), format, plugins: descs.clone(), real: OnceLock::new() });
             for d in descs {
+                // Lemon Studio's own plugin for other programs would start a Lemon Studio inside this one.
+                if crate::as_plugin::is_it(&d) {
+                    continue;
+                }
                 let uid = d.uid();
                 let list = match d.kind {
                     os_host::Kind::Instrument => &mut self.available,

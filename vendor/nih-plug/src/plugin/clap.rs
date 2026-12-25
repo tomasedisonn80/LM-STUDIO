@@ -24,6 +24,10 @@ pub trait ClapPlugin: Plugin {
     /// one, the upper four bits of a note event's channel say which it goes out of.
     const CLAP_NOTE_OUTPUT_PORTS: u8 = 1;
 
+    /// Asks the host to process the plugin from its activation on. A host may otherwise leave an instrument alone until
+    /// its first note, which one that plays by the transport never gets.
+    const CLAP_ALWAYS_PROCESS: bool = false;
+
     /// This function can be implemented to define plugin-specific [remote control
     /// pages](https://github.com/free-audio/clap/blob/main/include/clap/ext/draft/remote-controls.h)
     /// that the host can use to provide better hardware mapping for a plugin. See the linked

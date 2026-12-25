@@ -416,6 +416,10 @@ pub const INVERT_PENCIL_BUTTONS: Check = Check { key: "invert_pencil_buttons", l
 /// and Mixer: Smart disable, Align tick lengths, Resampling quality (2026-10-16)".
 pub const AUTO_CLOSE: Check = Check { key: "auto_close", label: "Auto close", default: false };
 
+/// Audio ▸ Input / output: while Lemon Studio is a plugin in another program (`crate::as_plugin`), that program's tempo
+/// counts; off, the project keeps its own.
+pub const SLAVE_TEMPO: Check = Check { key: "slave_tempo", label: "Slave tempo", default: true };
+
 /// Audio ▸ Input / output: the scheduling priority requested by the application's mixer and feeder threads.
 /// The worker pool is created on startup, so changes apply when Lemon Studio next starts.
 pub const MIXING_PRIORITY: Combo =
@@ -671,6 +675,7 @@ pub const CHECKS: &[&Check] = &[
     &THICK_LINES,
     &TRANSPARENT_MENUS,
     &AUTO_CLOSE,
+    &SLAVE_TEMPO,
     &SMART_DISABLE,
     &ALIGN_TICK_LENGTHS,
     &MIX_IN_SWITCH,

@@ -2037,6 +2037,11 @@ impl<P: ClapPlugin> Wrapper<P> {
             // Also store this for later, so we can reinitialize the plugin after restoring state
             wrapper.current_buffer_config.store(Some(buffer_config));
 
+            if P::CLAP_ALWAYS_PROCESS {
+                let host = &wrapper.host_callback;
+                unsafe_clap_call! { host=>request_process(&**host) };
+            }
+
             true
         } else {
             false

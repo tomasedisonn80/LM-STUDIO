@@ -1742,6 +1742,10 @@ pub struct App {
     shift_unselect: Option<usize>,
     /// Audio ▸ Auto close: whether the output is closed while another program is in front (`crate::auto_close`).
     pub auto_close: crate::auto_close::AutoClose,
+    /// Running as a plugin in another program (`crate::as_plugin`).
+    pub(crate) guest: Option<crate::as_plugin::Guest>,
+    /// As a plugin: the main window is to be shown or hidden now (`App::take_shown`).
+    pub(crate) show: Option<bool>,
     pub want_minimize: bool,
     pub want_maximize: bool,
     pub want_close: bool,
@@ -2048,6 +2052,8 @@ impl App {
             ruler_click: None,
             shift_unselect: None,
             auto_close: Default::default(),
+            guest: None,
+            show: None,
             want_minimize: false,
             want_maximize: false,
             want_close: false,
@@ -2496,6 +2502,11 @@ impl App {
     pub fn ask_discard(&mut self, doing: &str, next: crate::dialog::Next) {
         use crate::dialog::{spans, Answer, Kind, Msg, Next, Then};
         self.finish_surface_drag();
+        // As a plugin: closing only hides the window; the project plays on, and the other program's song keeps it.
+        if matches!(next, Next::Close | Next::Quit) && self.guest.is_some() {
+            self.hide_window();
+            return self.held_back(next);
+        }
         if next != Next::CleanUp && self.recording_unfinished() {
             // A window close takes precedence over project replacement. AppKit Quit always needs an answer.
             let pending = self.next_after_recording.as_ref().map(|(_, action)| action);
@@ -5232,7 +5243,10 @@ impl App {
         self.backup_tick(now);
         self.work_tick(now);
         self.song_info_tick(now);
-        self.auto_close_tick(now);
+        self.guest_tick();
+        if self.guest.is_none() {
+            self.auto_close_tick(now);
+        }
         #[cfg(target_os = "linux")]
         self.audio_log_tick();
         // Audio ▸ CPU ▸ Auto-bypass when silent, for every slot whose own switch is on (spec: audio/auto-bypass.md).

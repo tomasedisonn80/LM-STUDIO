@@ -84,6 +84,8 @@ loads your CLAP, VST3 and VST2 plugins.
 Lemon Studio has 104 built-in plugins. Many are also available as free VST3 and CLAP plugins for other DAWs. Use
 **Add > Browse instrument sounds** to find factory and saved presets. [Instrument Sounds guide](docs/plugins/instrument-sounds.md)
 
+Lemon Studio itself also runs as a plugin in other DAWs. [Guide](docs/run-as-plugin.md)
+
 | Kind | Plugins |
 |---|---|
 | Instruments | Lemon Sampler, Lemon Trio, Citrus, Smith, Lemon Slicer, Lemon Drum Sampler, Lemon SoundFont Player, Lemon Kick, Lemon Bass, Lemon Keys, Lemon Analog, Lemon Mini, Lemon Groove, Lemon Harmonics, Lemon Drum Synth, Lemon Zones, Lemon Flow, Lemon Chop, Lemon Prism, Lemon String, Lemon Saw, Lemon Matrix, Lemon Morph, Lemon Duo, Lemon Drumhead, Lemon Acid, Lemon Six, Lemon FM, Lemon Pluck, Lemon Bass Drum, Lemon Drumpad, Lemon Grains, Lemon Loop Cutter, Lemon Traveler, Lemon Image Synth, Lemon Speech, Lemon Roulette, Lemon Twelve |

@@ -21,7 +21,7 @@ fn bundle() -> Option<PathBuf> {
 }
 
 /// Whether an app there is one that was never put anywhere: on a disk image, in macOS's read-only copy, in Downloads.
-fn misplaced(app: &Path) -> bool {
+pub(crate) fn misplaced(app: &Path) -> bool {
     let s = app.to_string_lossy();
     s.starts_with("/Volumes/") || s.contains("/AppTranslocation/") || app.parent().is_some_and(|d| d.ends_with("Downloads"))
 }

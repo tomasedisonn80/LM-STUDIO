@@ -338,6 +338,8 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 - Audio Units (version 2) on macOS: instruments, generators and effects, with side-chain inputs, extra outputs,
   automation, state and their own or the system's editor. Version 3 units that exist only as app extensions are not
   hosted, nor MIDI processors
+- Lemon Studio itself runs [inside another DAW](run-as-plugin.md) as a VST3 or CLAP instrument, with one stereo output or
+  16, in time with it and with the project kept in its song. No Audio Units version; not yet tried in other DAWs
 
 ## 🚧 Plugin delay compensation
 

@@ -216,6 +216,8 @@ pub struct MidiIn {
     clock: Arc<ExtClock>,
     /// Set by the watcher when the device lists changed.
     changed: Arc<AtomicBool>,
+    /// `MidiIn::hosted`: the system's devices stay closed.
+    hosted: bool,
 }
 
 /// The name Lemon Studio's connections show in the system's MIDI routing (ALSA / JACK clients).
@@ -289,12 +291,29 @@ impl MidiIn {
         m
     }
 
+    /// The one device is the program Lemon Studio is a plugin in (`crate::as_plugin`): that program has the real ones.
+    pub fn hosted(wake: fn(), name: &str) -> MidiIn {
+        MidiIn { wake, hosted: true, inputs: vec![InPort { name: name.into(), open: true, failed: false }], ..MidiIn::none() }
+    }
+
+    /// What device `dev` sends, from any thread.
+    pub fn sender(&self, dev: &str) -> impl Fn([u8; 3]) + Send + use<> {
+        let (tx, wake, dev): (_, _, Arc<str>) = (self.tx.clone(), self.wake, Arc::from(dev));
+        move |bytes| {
+            if let Some(msg) = parse(&bytes)
+                && tx.send(Ev { dev: dev.clone(), msg, at: Instant::now() }).is_ok()
+            {
+                wake();
+            }
+        }
+    }
+
     /// No devices: for tests and screenshots.
     pub fn none() -> MidiIn {
         fn nothing() {}
         let (tx, rx) = channel();
         let (sysex_tx, sysex) = channel();
-        MidiIn { tx, rx, sysex_tx, sysex, wake: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default() }
+        MidiIn { tx, rx, sysex_tx, sysex, wake: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default(), hosted: false }
     }
 
     /// Tests: message `msg` arrives from device `dev`.
@@ -325,6 +344,9 @@ impl MidiIn {
     /// Lists the devices again and opens / closes inputs as their Enable says (`crate::midi_cfg`). Returns the
     /// inputs that opened now.
     pub fn refresh(&mut self, st: &crate::settings_file::SettingsStore) -> Vec<String> {
+        if self.hosted {
+            return Vec::new();
+        }
         let names = input_names();
         self.outputs = output_names();
         self.conns.retain(|(n, _)| names.contains(n) && crate::midi_cfg::input(st, n).enabled && !own(n));

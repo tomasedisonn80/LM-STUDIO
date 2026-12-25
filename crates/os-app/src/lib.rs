@@ -18,6 +18,7 @@
 pub mod anim;
 pub mod app;
 pub mod arrange;
+pub mod as_plugin;
 pub mod audio_clipboard;
 pub mod audio_log_ui;
 pub mod help_links;

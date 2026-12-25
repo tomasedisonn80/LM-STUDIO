@@ -1345,6 +1345,32 @@ pub struct EngineReport {
     pub missing_samples: Vec<String>,
 }
 
+/// The tempo of another program that Lemon Studio plays inside of, for every engine to follow
+/// (`Engine::set_host_tempo`).
+#[derive(Debug, Default)]
+pub struct HostTempo {
+    /// Quarter notes a minute, f64 bits (0: the project's own tempo counts), and what the ticks run at besides (f64
+    /// bits less 1's): a touch faster or slower to catch up with the other program.
+    bpm: std::sync::atomic::AtomicU64,
+    pull: std::sync::atomic::AtomicU64,
+}
+
+impl HostTempo {
+    /// `bpm` from the next tick on (`None`: the project's own), the ticks at `pull` times it.
+    pub fn set(&self, bpm: Option<f64>, pull: f64) {
+        let bpm = bpm.filter(|b| b.is_finite() && *b > 0.0).map_or(0.0, |b| b.clamp(10.0, 999.0));
+        self.bpm.store(bpm.to_bits(), Ordering::Relaxed);
+        self.pull.store((pull - 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    fn get(&self) -> (f64, f64) {
+        match f64::from_bits(self.bpm.load(Ordering::Relaxed)) {
+            b if b > 0.0 => (b, 1.0 + f64::from_bits(self.pull.load(Ordering::Relaxed)).clamp(-0.1, 0.1)),
+            _ => (0.0, 1.0),
+        }
+    }
+}
+
 pub struct Engine {
     rate: u32,
     /// The main volume's gain `curve(stored / 12800)` and its ramp (spec: audio/mixer.md "Main volume"). Playback
@@ -1421,6 +1447,9 @@ pub struct Engine {
     nudged: i8,
     /// The tempo menu's Half speed (`set_half_speed`), and whether the clock runs at half speed now.
     half: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// The tempo another program gives (`set_host_tempo`), and the one in force from it (0: none).
+    host: Option<std::sync::Arc<HostTempo>>,
+    hosted: (f64, f64),
     halved: bool,
     /// Playback speed (`set_speed`): how many times as fast as the tempo the clock runs, as `f32` bits, and the one it
     /// runs at now.
@@ -2065,6 +2094,8 @@ impl Engine {
             tap_gain: 1.0,
             nudged: 0,
             half: None,
+            host: None,
+            hosted: (0.0, 1.0),
             halved: false,
             speed: None,
             sped: 1.0,
@@ -2203,6 +2234,36 @@ impl Engine {
     /// the next tick on; the tempo itself stays. An export never runs at half speed.
     pub fn set_half_speed(&mut self, flag: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         self.half = Some(flag);
+    }
+
+    /// Lemon Studio runs inside another program: while `tempo` names one, playback runs at that program's tempo from the
+    /// next tick on, whatever the project and its automation say. Set it before seeking.
+    pub fn set_host_tempo(&mut self, tempo: std::sync::Arc<HostTempo>) {
+        self.host = Some(tempo);
+        if self.take_host_tempo() {
+            self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
+        }
+    }
+
+    /// Follows the other program's tempo as it is now; true when it changed.
+    fn take_host_tempo(&mut self) -> bool {
+        let now = self.host.as_ref().filter(|_| !self.exporting).map_or((0.0, 1.0), |h| h.get());
+        if now == self.hosted {
+            return false;
+        }
+        self.hosted = now;
+        if now.0 > 0.0 {
+            self.tempo = now.0;
+        }
+        true
+    }
+
+    /// The position moves to tick `to` at once, as a song's loop lands (another program moved its own).
+    pub fn jump_now(&mut self, to: u64) {
+        self.take_host_tempo();
+        self.jump_to(to, false);
+        self.landed = true;
+        self.pause_at = None;
     }
 
     /// Controller scripts' playback speed (`transport.setPlaybackSpeed`): playback runs at `speed` (`f32` bits; 1 is
@@ -2543,6 +2604,10 @@ impl Engine {
         self.looping = on;
     }
 
+    pub fn looping(&self) -> bool {
+        self.looping
+    }
+
     /// A looping song's loop points (the playlist's time selection, `None` or empty = the whole song): reaching the
     /// end, playback continues from the start. Played from outside the range, it gets there at the range's end, or
     /// at the song's end when it started past the range.
@@ -2859,13 +2924,14 @@ impl Engine {
 
     /// The tempo the ticks run at, in quarter notes a minute (`Project::tick_tempo`).
     fn tick_tempo(&self) -> f64 {
-        self.tempo * f64::from(self.steps) / 4.0
+        // Another program's tempo counts quarter notes, as the ticks do.
+        if self.hosted.0 > 0.0 { self.hosted.0 } else { self.tempo * f64::from(self.steps) / 4.0 }
     }
 
     /// The tempo the clock runs the ticks at: `tick_tempo` with the nudge, Half speed and the playback speed.
     fn clock_tempo(&self) -> f64 {
         let half = if self.halved { 0.5 } else { 1.0 };
-        self.tick_tempo() * (1.0 + NUDGE * f64::from(self.nudged)) * half * self.sped
+        self.tick_tempo() * (1.0 + NUDGE * f64::from(self.nudged)) * half * self.sped * self.hosted.1
     }
 
     /// The song's end in ticks.
@@ -2916,7 +2982,7 @@ impl Engine {
     /// from where their sample has got to. Notes before it are not triggered, except, with "Play truncated notes on
     /// transport" on (`set_truncated_on_transport`), those still going at it: they start afresh on it.
     pub fn seek_tick(&mut self, tick: u64) {
-        let start_tempo = self.tempo_start.filter(|_| self.nudged == 0 && !self.halved && self.sped == 1.0);
+        let start_tempo = self.tempo_start.filter(|_| self.hosted.0 == 0.0 && self.nudged == 0 && !self.halved && self.sped == 1.0);
         if start_tempo.is_none() {
             self.clock = Clock::at_tick(self.rate, self.ppq, self.tick_tempo(), tick);
         }
@@ -3094,7 +3160,7 @@ impl Engine {
             // The tempo for the ticks after this one: the point's own tick keeps its length.
             CtlTo::Target(Target::Tempo) => {
                 let bpm = f64::from(e.value) / 1000.0;
-                if bpm > 0.0 && bpm != self.tempo {
+                if bpm > 0.0 && bpm != self.tempo && self.hosted.0 == 0.0 {
                     self.tempo = bpm;
                     self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
                 }
@@ -3233,6 +3299,9 @@ impl Engine {
     /// take the new channel volume / pan and mixer levels (ramped). A tempo change keeps the tick position and sizes
     /// the ticks after it.
     pub fn continue_from(&mut self, old: &mut Engine) {
+        if let Some(host) = old.host.take() {
+            self.set_host_tempo(host);
+        }
         self.looping = old.looping;
         self.loop_range = old.loop_range;
         self.truncated_on_transport = old.truncated_on_transport;
@@ -3249,7 +3318,7 @@ impl Engine {
         let tick = old.tick;
         self.clock = if self.rate == old.rate && self.ppq == old.ppq {
             let mut c = old.clock;
-            c.set_tempo(self.rate, self.ppq, self.tick_tempo());
+            c.set_tempo(self.rate, self.ppq, self.tick_tempo() * self.hosted.1);
             c
         } else {
             Clock::at_tick(self.rate, self.ppq, self.tick_tempo(), tick)
@@ -3606,7 +3675,7 @@ impl Engine {
         }
         self.auto_tempo_last = Some(value);
         let bpm = tempo_from_level(range, level);
-        if bpm != self.tempo {
+        if bpm != self.tempo && self.hosted.0 == 0.0 {
             self.tempo = bpm;
             self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
         }
@@ -4260,7 +4329,8 @@ impl Engine {
         let halved = self.half.as_ref().filter(|_| !self.exporting).is_some_and(|h| h.load(std::sync::atomic::Ordering::Relaxed));
         let speed = self.speed.as_ref().filter(|_| !self.exporting).map_or(1.0, |s| f32::from_bits(s.load(std::sync::atomic::Ordering::Relaxed)));
         let speed = if speed.is_finite() { f64::from(speed.clamp(*SPEEDS.start(), *SPEEDS.end())) } else { 1.0 };
-        if nudge != self.nudged || halved != self.halved || speed != self.sped {
+        let hosted = self.take_host_tempo();
+        if hosted || nudge != self.nudged || halved != self.halved || speed != self.sped {
             self.nudged = nudge;
             self.halved = halved;
             self.sped = speed;

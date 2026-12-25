@@ -52,7 +52,9 @@ use crate::device::{DeviceInfo, OutputDevice, Source};
 use os_engine::{Engine, PlayMode, SampleLibrary, SharedEffect, SharedInstrument};
 
 mod recording;
+mod host;
 mod surface;
+pub use host::{Follow, HostPlayer, HostTime, Route};
 pub use surface::SurfaceFrame;
 
 const MEMORY_PREVIEW: &str = "<audition buffer>";
@@ -201,6 +203,8 @@ pub struct Shared {
     tap: Mutex<Tap>,
     #[cfg(test)]
     inline_feeder: AtomicBool,
+    /// The program Lemon Studio plays inside of, when it runs as a plugin (`host`).
+    host: std::sync::OnceLock<Arc<host::Host>>,
     /// The playback's last block: how the position moves through it while the device plays it (`Transport::tick`).
     pace: Mutex<Option<Pace>>,
     /// Peaks per mixer track (L, R) since the mixer meters last read them (`TrackPeaks`).
@@ -723,6 +727,9 @@ enum Cmd {
     /// Project, mode, start tick (the piano roll's play-start marker in pattern mode), request generation, and the
     /// transport settings as they were asked for.
     Play(Box<Project>, PlayMode, f64, u64, Starts),
+    /// The program Lemon Studio plays inside of started: the project as last sent (`Update`) plays from this tick, with
+    /// this request generation (`host`).
+    HostPlay(u64, u64),
     Pause,
     Resume,
     /// The newest edited project is in `Transport::latest` (older ones are skipped).
@@ -1901,6 +1908,7 @@ struct Feeder {
     epoch: u64,
     epoch_at: u64,
     fade_in: bool,
+    generation: Option<u64>,
 }
 
 /// Frames a stream keeps queued beyond a device block of `block` frames (see `MARGIN_MIN`, `BUFFERING`).
@@ -1921,7 +1929,7 @@ impl Feeder {
             v.retain(|w| w.strong_count() > 0);
             v.push(Arc::downgrade(&voices));
         }
-        Feeder { slot, queue, shared, ctl, hosts, meters: true, rate, busy: Duration::ZERO, rendered: 0, measured: None, voices, record_pool: Vec::new(), epoch: 0, epoch_at: 0, fade_in: false }
+        Feeder { slot, queue, shared, ctl, hosts, meters: true, rate, busy: Duration::ZERO, rendered: 0, measured: None, voices, record_pool: Vec::new(), epoch: 0, epoch_at: 0, fade_in: false, generation: None }
     }
 
     /// Renders whole ticks until the queue holds one device block (`block` frames before the device has asked) and
@@ -1939,11 +1947,17 @@ impl Feeder {
             if bits != 0 {
                 reset_some(&self.hosts, bits);
             }
+            self.generation = slot.generation;
             (self.epoch, self.epoch_at, self.fade_in) = (slot.epoch, self.queue.written.load(Ordering::Relaxed), slot.fade_in);
         }
         let generation = slot.generation;
         match slot.engine.as_mut() {
-            Some(e) => self.render(e, block, t0, generation),
+            Some(e) => {
+                self.render(e, block, t0, generation);
+                if let Some(h) = self.shared.host.get().filter(|_| self.meters) {
+                    h.length.store(if e.looping() { e.end_tick() } else { 0 }, Ordering::Relaxed);
+                }
+            }
             None => {
                 self.queue.ended.store(true, Ordering::Release);
                 self.voices.store(0, Ordering::Relaxed);
@@ -1957,14 +1971,16 @@ impl Feeder {
     fn render(&mut self, e: &mut Engine, block: usize, t0: Instant, generation: Option<u64>) {
         let block = block.max(self.queue.block.load(Ordering::Relaxed)) as u64;
         let w = self.queue.w as u64;
-        let want = w * (block + margin(block, self.rate));
+        // Rendered as the block is asked for (`host`), nothing waits beyond it.
+        let hosted = self.meters && self.shared.host.get().is_some();
+        let want = w * (block + if hosted { 0 } else { margin(block, self.rate) });
         // While the callback still plays the engine before, what that left queued does not count.
         let from = if self.queue.playing.load(Ordering::Acquire) == self.epoch { 0 } else { self.epoch_at };
         let queued = |q: &Queue| q.written.load(Ordering::Acquire).saturating_sub(q.read.load(Ordering::Acquire).max(from));
         // Song playback loops over the loop points as they are now.
         if self.ctl.report.load(Ordering::Relaxed) {
             let r = self.shared.loop_range.load(Ordering::Relaxed);
-            e.set_loop_range((r != 0).then(|| (r >> 32, r & 0xffff_ffff)));
+            e.set_loop_range((r != 0 && !hosted).then(|| (r >> 32, r & 0xffff_ffff)));
         }
         let mut frames = 0u64;
         let mut peak = 0.0f32;
@@ -2517,6 +2533,17 @@ impl Audio {
         e.set_device(pairs, input.map(|i| Box::new(i) as Box<dyn os_engine::DeviceInput>));
         // Playback loops: a pattern on its bar line, the song at its end (back to the start).
         e.set_looping(song);
+        // Inside another program, which has the song's position: past the song's end it is silent.
+        if let Some(h) = self.shared.host.get().filter(|_| kind != Kind::Preview) {
+            e.set_host_tempo(h.tempo.clone());
+            if song {
+                e.set_looping(host::loops(project, mode));
+            }
+        }
+        let at = match self.shared.host.get() {
+            Some(_) if e.looping() && e.end_tick() > 0 => At { tick: at.tick % e.end_tick() as f64, ..at },
+            _ => at,
+        };
         if kind == Kind::Live {
             e.clear_schedule();
             e.set_awake(self.listen);
@@ -2857,6 +2884,7 @@ impl Audio {
                 }
             }
             Cmd::Play(project, mode, start, generation, starts) => self.play(*project, mode, start, generation, starts),
+            Cmd::HostPlay(start, generation) => self.host_play(start, generation),
             Cmd::Reopen => self.reopen(),
             Cmd::Pause => {
                 // The engine holds its channels where they are and lets the mixer's effects ring out.
@@ -3526,11 +3554,17 @@ impl Stream {
         let slot = Arc::new(Mutex::new(Slot { engine: None, generation: None, epoch: 0, fade_in: false, reset: 0 }));
         let mut feeder = Feeder::new(slot.clone(), queue.clone(), shared.clone(), ctl.clone(), rate, inst.clone());
         feeder.meters = !preview;
-        let mut r = Renderer::new(queue, ctl.clone(), shared.clone(), rate);
+        let mut r = Renderer::new(queue.clone(), ctl.clone(), shared.clone(), rate);
         #[cfg(test)]
         let inline = !preview && shared.inline_feeder.load(Ordering::Relaxed);
         #[cfg(not(test))]
         let inline = false;
+        // Inside another program the engine renders as the block is asked for: at its position, however fast it goes.
+        let hosted = shared.host.get().filter(|_| !preview);
+        if let Some(h) = hosted {
+            h.playing_on(&slot, &queue);
+        }
+        let inline = inline || hosted.is_some();
         let feed = if inline {
             r.inline = Some(feeder);
             FeedThread::default()
@@ -3636,6 +3670,10 @@ struct Renderer {
     asked: Option<Instant>,
     /// A block in the queue's width, for a device of another (opened anew with other pairs while it plays).
     other: Vec<f32>,
+    /// Inside another program (`host`): what the engine before left, fading out over the one after it, and the frames
+    /// of the one playing that the other program is already past.
+    left: Vec<f32>,
+    skip: u64,
     /// The peak of the last block it handed the device: a gap after a silent one is not heard.
     peak: f32,
     audible_jumps: Vec<AudibleJump>,
@@ -3672,12 +3710,16 @@ impl Renderer {
     fn new(queue: Arc<Queue>, ctl: Arc<Ctl>, shared: Arc<Shared>, rate: u32) -> Renderer {
         let step = (1.0 / (f64::from(rate.max(1)) * FADE_SECONDS)) as f32;
         let other = Vec::with_capacity(queue.w * 2 * 8192);
-        Renderer { queue, wake: None, inline: None, ctl, shared, epoch: 0, device_frames: 0, loop_cursor: LoopCursor::default(), gain: 1.0, step, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None, other, peak: 0.0, audible_jumps: Vec::with_capacity(8), record_pending: None }
+        Renderer { queue, wake: None, inline: None, ctl, shared, epoch: 0, device_frames: 0, loop_cursor: LoopCursor::default(), gain: 1.0, step, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None, other, left: Vec::new(), skip: 0, peak: 0.0, audible_jumps: Vec::with_capacity(8), record_pending: None }
     }
 
     /// Renders one block (see `render_block`) and copies it to the monitor tap, unless it played nothing.
     fn render(&mut self, stereo: &mut [f32]) {
+        self.take_host_position(stereo.len() / self.queue.w);
         let played = self.render_block(stereo);
+        for (o, l) in stereo.iter_mut().zip(self.left.drain(..)) {
+            *o += l;
+        }
         // The inline transport fixture checks every output frame, including wholly silent callbacks.
         #[cfg(test)]
         let capture_all = self.shared.inline_feeder.load(Ordering::Relaxed);

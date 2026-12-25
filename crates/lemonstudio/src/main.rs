@@ -560,6 +560,16 @@ impl Shell {
         if self.app.want_exit {
             el.exit();
         }
+        // As a plugin: the plugin opened the window, or the user closed it.
+        if let (Some(show), Some(w)) = (self.app.take_shown(), &self.window) {
+            w.set_visible(show);
+            if show {
+                w.set_minimized(false);
+                w.focus_window();
+                self.app.invalidate();
+                self.pending = true;
+            }
+        }
         // Ctrl+C in the terminal, or a kill: closes without asking (`exiting` keeps unsaved changes as a backup).
         #[cfg(unix)]
         if stop_signal::asked() {
@@ -596,6 +606,8 @@ impl Shell {
         }
         self.pending |= self.app.tick();
         self.sync_detached(el);
+        // A hidden window shows nothing.
+        self.pending &= !self.app.window_hidden();
         // The startup splash: the opened project's loading moves its gauge on; once the main window has shown and
         // nothing is loading, it finishes. It is dropped when it has faded away.
         if let Some(s) = &self.splash {
@@ -679,7 +691,8 @@ impl ApplicationHandler for Shell {
             .with_inner_size(LogicalSize::new(1920.0, 1080.0))
             // Layouts are measured at 1920x1080 and are not responsive yet; below this they break.
             .with_min_inner_size(LogicalSize::new(1024.0, 600.0))
-            .with_maximized(true);
+            .with_maximized(true)
+            .with_visible(!self.app.window_hidden());
         // Fit the initial window to the primary monitor so smaller screens (laptops, headless displays) neither
         // hang off-screen nor allocate oversized off-screen backbuffers.
         #[cfg(target_os = "macos")]
@@ -2082,8 +2095,22 @@ pub fn run() {
     if let Some(at) = &control.serve {
         control::server::serve_headless(at, level, control.token.clone(), args.first().map(std::path::PathBuf::from), control.midi);
     }
+    // Another program runs Lemon Studio as a plugin (`os_app::as_plugin`).
+    let guest = (args.first().map(String::as_str) == Some(os_app::as_plugin::ARG)).then(|| {
+        let host = os_app::as_plugin::join(&args.split_off(1)).unwrap_or_else(|e| {
+            eprintln!("Lemon Studio: {e}");
+            std::process::exit(2);
+        });
+        args.clear();
+        host
+    });
+    if guest.is_none() {
+        os_app::as_plugin::remember_program();
+    }
     // Run from source: Lemon Studio's own plugins are rebuilt and installed before the plugin scan looks for them.
-    plugin_rebuild::run();
+    if guest.is_none() {
+        plugin_rebuild::run();
+    }
     #[cfg(windows)]
     name_taskbar_button();
     let path = args.first().map(std::path::PathBuf::from);
@@ -2093,11 +2120,17 @@ pub fn run() {
         use winit::platform::x11::EventLoopBuilderExtX11;
         builder.with_x11();
     }
+    // As a plugin it is not a program of its own in the Dock.
+    #[cfg(target_os = "macos")]
+    if guest.is_some() {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        builder.with_activation_policy(ActivationPolicy::Accessory).with_activate_ignoring_other_apps(false);
+    }
     let event_loop = builder.build().expect("event loop");
     // The startup splash, from here until startup is done (spec: ui/settings-choices.md "Miscellaneous: naming,
     // detached plugins and startup"); each step below moves its gauge on. After the event loop: on Windows building it
     // makes the process per-monitor DPI aware, which the splash's size follows.
-    let splash = splash::open();
+    let splash = if guest.is_some() { None } else { splash::open() };
     // Before the launch: the files the app is launched to open come ahead of `resumed`.
     #[cfg(target_os = "macos")]
     macos::hook_app();
@@ -2115,7 +2148,7 @@ pub fn run() {
     // crashed, or ended with a plugin) are given back (`device::heal_sound_server`).
     #[cfg(target_os = "linux")]
     let _ = std::thread::Builder::new().name("heal-audio".into()).stack_size(128 * 1024).spawn(device::heal_sound_server);
-    let start = path.is_none();
+    let start = path.is_none() && guest.is_none();
     splash::step(&splash, splash::SETTINGS, if start { "Reading settings" } else { "Opening project" });
     let mut app = App::new(path);
     // The plugin editors open in this window system's frames.
@@ -2151,15 +2184,20 @@ pub fn run() {
     // The windows where the last run left them.
     layout::restore(&mut app.state);
     // How the last update went, and the check for a newer build (release builds; `update`).
-    app.update_startup();
-    #[cfg(target_os = "linux")]
-    app.offer_menu_entry();
-    #[cfg(target_os = "macos")]
-    app.offer_move();
-    app.offer_other_daws();
+    if guest.is_none() {
+        app.update_startup();
+        #[cfg(target_os = "linux")]
+        app.offer_menu_entry();
+        #[cfg(target_os = "macos")]
+        app.offer_move();
+        app.offer_other_daws();
+    }
     // MIDI devices (spec: ui/midi-settings.md §2): the enabled inputs play the selected channel; master sync goes out.
     splash::step(&splash, splash::MIDI, "Opening MIDI devices");
-    app.state.session.midi = midi_in::MidiIn::open(&os_app::settings_file::store(), wake_ui);
+    match guest {
+        Some(host) => app.play_in_host(host, wake_ui),
+        None => app.state.session.midi = midi_in::MidiIn::open(&os_app::settings_file::store(), wake_ui),
+    }
     app.state.session.midi_out = midi_out::MidiOut::start(app.state.session.transport.watch());
     let message = app.state.message.clone();
     app.midi_refresh(false);
@@ -2207,6 +2245,13 @@ pub fn run() {
     #[cfg(unix)]
     stop_signal::install();
     event_loop.run_app(&mut shell).expect("run");
+    // As a plugin: the thread that serves the other program's blocks may be waiting for one still, so nothing here waits
+    // for it.
+    if shell.app.running_as_plugin() {
+        shell.app.state.session.plugins.clear();
+        plugins::sweep_retired();
+        os_host::guard::exit(0);
+    }
     // After a contained plugin crash the process ends here, before plugin files are unloaded (a stopped plugin's code
     // must not run again).
     if os_host::guard::tripped() {

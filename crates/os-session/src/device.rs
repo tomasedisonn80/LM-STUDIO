@@ -46,6 +46,7 @@ mod sound_server;
 pub(crate) use sound_server::test_stream;
 pub mod system_input;
 pub mod sim;
+pub mod host_out;
 
 /// Tests leave the sound server's cards alone, but for the one that checks they are given back.
 #[cfg_attr(not(feature = "device"), allow(dead_code))]
@@ -284,7 +285,6 @@ impl Mix {
     }
 
     /// Plays `pairs` output pairs (before the device starts: the room is made now, not in the callback).
-    #[cfg(any(windows, test))]
     fn set_width_for_device(&mut self, pairs: usize, frames: usize) {
         self.width = 2 * pairs.max(1);
         self.one.reserve(self.width * frames.max(MAX_FRAMES));
@@ -546,7 +546,7 @@ impl DeviceInfo {
     /// The output pairs the mixer tracks can play on (spec: audio/track-io.md §2.1): an ASIO driver's (a driver with
     /// one output has one, both sides summed there), one for any other device.
     pub fn pairs(&self) -> usize {
-        if self.host == ASIO { usize::from(self.channels / 2).max(1) } else { 1 }
+        if self.host == ASIO || self.host == host_out::HOST { usize::from(self.channels / 2).max(1) } else { 1 }
     }
 }
 
@@ -567,6 +567,9 @@ pub fn opens() -> u64 {
 /// The sample rate the device plays at with the audio settings in use: the rate it last opened at with them, else what
 /// the settings' device says it would open at (`audio_cfg::rate`).
 pub fn rate() -> Option<u32> {
+    if let Some(c) = host_out::config() {
+        return Some(c.rate);
+    }
     if let Some(c) = sim::config() {
         return Some(c.rate);
     }
@@ -614,6 +617,7 @@ enum Stream {
     #[cfg(all(windows, feature = "device"))]
     Wasapi(#[allow(dead_code)] wasapi::WasapiOut),
     Sim(#[allow(dead_code)] sim::SimOut),
+    Host(#[allow(dead_code)] host_out::HostOut),
 }
 
 /// The open stream and what it was opened with.
@@ -838,6 +842,9 @@ impl OutputDevice {
 /// driver, which is tried again with the next open (spec: audio/devices.md, "Driver reset, lost device, fallback"). A
 /// Windows device in exclusive mode that refuses it plays in shared mode, saying why (`open_exclusive`).
 fn open(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, wait: bool) -> Result<Open, String> {
+    if let Some(c) = host_out::config() {
+        return host_out::open(c, xruns);
+    }
     if let Some(c) = sim::config() {
         return sim::open(c, xruns);
     }

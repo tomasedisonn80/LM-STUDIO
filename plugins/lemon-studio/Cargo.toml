@@ -1,0 +1,22 @@
+[package]
+name = "lemon-studio"
+description = "Lemon Studio in another program: a VST3 / CLAP plugin that starts Lemon Studio and plays it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+doctest = false
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+lemon-small-fx = { path = "../lemon-small-fx" }
+os-bridge.workspace = true
+os-paths.workspace = true
+os-theme = { path = "../../crates/os-theme" }
+os-ui = { path = "../../crates/os-ui" }
+base64 = "0.23"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }

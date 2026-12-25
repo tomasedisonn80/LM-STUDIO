@@ -652,6 +652,8 @@ pub fn output_choices(d: Option<&crate::device::DeviceInfo>) -> Vec<(i32, String
             }
             (0..d.pairs()).map(|k| (k as i32, format!("{} - {}", name(2 * k), name(2 * k + 1)))).collect()
         }
+        // The plugin's own outputs, when Lemon Studio plays inside another program.
+        Some(d) if d.host == crate::device::host_out::HOST => (0..d.pairs()).map(|k| (k as i32, format!("Lemon {}", k + 1))).collect(),
         Some(d) => vec![(0, d.name.clone())],
         None => vec![(0, "Audio output".into())],
     }

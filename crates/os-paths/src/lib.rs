@@ -43,6 +43,10 @@ pub fn user_file(name: &str) -> Option<PathBuf> {
     user_dir().map(|d| d.join(name))
 }
 
+/// The file in the user folder that names the Lemon Studio program that started last: what runs when Lemon Studio is
+/// loaded as a plugin in another program.
+pub const PROGRAM_FILE: &str = "program";
+
 /// Lemon Studio's folder for what can be fetched again (downloads): the system's local one, which is not carried to the
 /// user's other computers or backed up. `OPENSTUDIO_USER_DIR` moves it too.
 ///

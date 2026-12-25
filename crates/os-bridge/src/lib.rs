@@ -26,6 +26,7 @@ pub mod client;
 pub mod link;
 mod proto;
 pub mod server;
+pub mod studio;
 mod wire;
 
 pub use client::{BridgedLibrary, Program};

@@ -142,7 +142,7 @@ impl Shell {
     /// with something new to show for a frame. A window that cannot be opened goes back into the main window.
     pub(crate) fn sync_detached(&mut self, el: &ActiveEventLoop) {
         let Some(main) = self.window.clone() else { return };
-        let want = self.app.detached_windows();
+        let want = if self.app.window_hidden() { Vec::new() } else { self.app.detached_windows() };
         self.detached.retain(|d| want.contains(&d.win));
         for w in want {
             if self.detached.iter().any(|d| d.win == w) {

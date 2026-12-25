@@ -56,6 +56,7 @@ pub mod library;
 pub mod loading;
 pub mod locked;
 pub mod logo;
+pub mod as_plugin;
 pub mod assistant;
 pub mod mastering;
 pub mod sounds;

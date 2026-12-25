@@ -676,7 +676,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     vec![
                         combo(&rate_text, 120.0, SAMPLE_RATE),
                         combo(&buffer, 190.0, BUFFER_LENGTH),
-                        Check("Auto close", false),
+                        Check2("Auto close", false, "Slave tempo", false),
                     ],
                     st.instead.iter().map(|i| Text(i.clone(), true)).collect(),
                     vec![Text(st.status[0].clone(), true), Text(st.status[1].clone(), true)],

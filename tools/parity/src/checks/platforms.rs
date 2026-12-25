@@ -12,6 +12,8 @@ const DOWNLOAD: &str = "https://www.image-line.com/fl-studio/download";
 const RELEASE: &str = include_str!("../../../../.github/workflows/release.yml");
 const BUNDLE: &str = include_str!("../../../bundle-app/src/main.rs");
 const WINDOWS_INSTALLER: &str = include_str!("../../../package/windows/Package.wxs");
+const PLUGINS: &str = include_str!("../../../bundle-plugins/src/main.rs");
+const PROGRAM: &str = include_str!("../../../../crates/lemonstudio/src/main.rs");
 const UPDATER: &str = include_str!("../../../../crates/os-app/src/update.rs");
 
 /// A check whose source is not the manual.
@@ -57,7 +59,9 @@ pub fn checks() -> Vec<Check> {
             Ok(Outcome { pass: all.len() >= 5 && empty == 0, measured: names.join(", ") })
         }),
         exists("platform.plugin", AREA, "flstudio_vst_plugin.htm", "runs inside another DAW as a VST or Audio Units plugin", |_| {
-            Ok(Outcome { pass: false, measured: "runs by itself only".into() })
+            // How it plays there is tested in os-session: `tests/as_plugin.rs` and `tests/lemon_studio_plugin.rs`.
+            let there = PLUGINS.contains("\"lemon-studio\"") && PROGRAM.contains("as_plugin::ARG");
+            Ok(Outcome { pass: there, measured: if there { "VST3 and CLAP, with 1 or 16 stereo outputs; no Audio Units" } else { "runs by itself only" }.into() })
         }),
         from(DOWNLOAD, exists("platform.signed", AREA, "", "opens without a warning from Windows or macOS", |_| {
             Ok(Outcome { pass: false, measured: "not there: needs a Windows signing certificate and an Apple developer membership; the release workflow uses them once set".into() })
