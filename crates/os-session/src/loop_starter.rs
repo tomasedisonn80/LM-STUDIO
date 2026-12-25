@@ -12,6 +12,8 @@ use os_model::{Arrangement, Channel, Clip, ClipSource, PlaylistTrack, Project, T
 
 use crate::{edit::{patterns, playlist as pl}, session::Session};
 
+pub mod genre;
+
 pub const MAX_LOOPS: usize = 8;
 pub const STEP: &str = "Send loops to Arranger";
 
@@ -68,6 +70,8 @@ pub struct Source {
     pub quarters: Option<u32>,
     pub root: Option<u8>,
     pub one_shot: bool,
+    /// The sixteenths a one-shot plays, over two bars (`genre::Genre::steps`); none: a plain rhythm by its place.
+    pub steps: Option<Vec<u8>>,
     frames: usize,
     rate: u32,
     /// The first valid `smpl` loop, expressed as a half-open frame range.
@@ -88,7 +92,7 @@ impl Source {
             (start < last && last < wave.frames).then(|| (start, last + 1))
         }).filter(|&(start, end)| start != 0 || end != wave.frames);
         Ok(Self {
-            path, name, quarters: tags.beats, root: tags.unity_note.map(|key| key % 12), one_shot: false,
+            path, name, quarters: tags.beats, root: tags.unity_note.map(|key| key % 12), one_shot: false, steps: None,
             frames: wave.frames, rate: wave.rate, region,
         })
     }
@@ -102,7 +106,7 @@ impl Source {
     }
 
     fn reopen(&self, s: &Session) -> Result<Self, String> {
-        Ok(Self { one_shot: self.one_shot, ..Self::open(s, &self.path)? })
+        Ok(Self { one_shot: self.one_shot, steps: self.steps.clone(), ..Self::open(s, &self.path)? })
     }
 
     /// The tagged quarters and the selected source window give its tempo in the project's beat unit.
@@ -311,12 +315,21 @@ fn add_steps(s: &mut Session, pattern: u16, length: u32, one_shots: Vec<Source>)
         channel.sample_path = Some(source.path);
         channel.misc.main_pitch = false;
         let index = channel.index;
+        let end = length.div_ceil(step);
+        if let Some(steps) = source.steps {
+            let two_bars = crate::edit::playlist::ppq(s) * 8;
+            let sixteenth = crate::edit::playlist::ppq(s) / 4;
+            for at in (0..length).step_by(two_bars.max(1) as usize).flat_map(|t| steps.iter().map(move |k| t + u32::from(*k) * sixteenth)).filter(|t| *t < length) {
+                crate::edit::rack::set_step_in(s, pattern, index, at / step, true, false);
+            }
+            s.touched.views.push(crate::session::View::RackAutosize);
+            continue;
+        }
         let (offset, every) = match i % 3 {
             0 => (0, beat),
             1 => (beat, beat * 2),
             _ => (beat / 2, beat),
         };
-        let end = length.div_ceil(step);
         for n in (offset.min(end - 1)..end).step_by(every as usize) {
             crate::edit::rack::set_step_in(s, pattern, index, n, true, false);
         }

@@ -195,6 +195,8 @@ pub fn tick(app: &mut App) {
             app.state.message = Some(os_lang::tr!("Exported {} samples to {}", samples, dir.display()));
             tell_missing(app, "Samples not copied", &z.name, missing);
         }
+        Ok(Done::Sounds(all)) => crate::sounds_ui::heard(app, &all),
+        Ok(Done::Mastered(take)) => crate::master_ui::made(app, take),
         Ok(Done::Video(file)) => app.state.message = Some(os_lang::tr!("Exported {}", file.display())),
         Err(e) if e == crate::export::CANCELLED => app.state.message = Some(e),
         Err(e) => {

@@ -7,6 +7,7 @@
 //! renders ([`crate::references`]) show that.
 
 mod audio_tools;
+mod cloud;
 mod coverage;
 mod effects;
 mod instruments;
@@ -14,6 +15,7 @@ mod known_instruments;
 mod levels;
 mod more_effects;
 mod newer_effects;
+mod platforms;
 mod sampler;
 mod timing;
 mod windows;
@@ -82,6 +84,12 @@ fn behaves(
     Check { id: id.into(), area, kind: Kind::Behaves, expected: expected.into(), source: format!("{MANUAL}{page}"), measure: Box::new(measure) }
 }
 
+/// Whether a menu of the window's menu bar has a working entry `label`.
+fn in_menu(label: &str) -> bool {
+    use os_app::views::menus::{MENUS, MenuCmd};
+    MENUS.iter().flat_map(|m| m.cols).flat_map(|(_, items)| items.iter()).any(|i| i.label == label && i.cmd != MenuCmd::None)
+}
+
 /// A check that something is there.
 fn exists(
     id: &str,
@@ -118,5 +126,7 @@ pub fn all() -> Vec<Check> {
     checks.extend(instruments::checks());
     checks.extend(audio_tools::checks());
     checks.extend(windows::checks());
+    checks.extend(cloud::checks());
+    checks.extend(platforms::checks());
     checks
 }

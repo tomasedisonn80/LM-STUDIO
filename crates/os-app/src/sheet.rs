@@ -26,6 +26,9 @@ pub enum Unit {
     Pixels,
 }
 
+/// A note's line height.
+pub const NOTE_H: f32 = 17.0;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
     Slider { v: f64, min: f64, max: f64, unit: Unit },
@@ -36,6 +39,8 @@ pub enum Kind {
     Bars(Vec<f32>),
     /// One cell per step that a click takes through the states (their marks); a right click goes back.
     Cells { v: Vec<u8>, marks: &'static [&'static str] },
+    /// Lines to read, over the whole width.
+    Note(Vec<String>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,6 +87,10 @@ impl Row {
         Row::new(key, label, hint, Kind::Cells { v, marks })
     }
 
+    pub fn note(lines: Vec<String>) -> Row {
+        Row::new("", "", "", Kind::Note(lines))
+    }
+
     /// The value as the row shows it.
     pub fn text_of(&self) -> String {
         match &self.kind {
@@ -97,7 +106,7 @@ impl Row {
             },
             Kind::Choice { v, items } => items.get(*v).cloned().unwrap_or_default(),
             Kind::Text(f) => f.text.clone(),
-            Kind::Check(_) | Kind::Bars(_) | Kind::Cells { .. } => String::new(),
+            Kind::Check(_) | Kind::Bars(_) | Kind::Cells { .. } | Kind::Note(_) => String::new(),
         }
     }
 
@@ -123,6 +132,7 @@ impl Row {
     fn height(&self) -> f32 {
         match self.kind {
             Kind::Bars(_) => 74.0,
+            Kind::Note(ref lines) => lines.len() as f32 * NOTE_H + 8.0,
             _ => 27.0,
         }
     }
@@ -134,7 +144,7 @@ impl Row {
             Kind::Check(v) => *v = next(rng) & 1 == 1,
             Kind::Bars(v) => v.iter_mut().for_each(|b| *b = unit(rng) as f32),
             Kind::Cells { v, marks } => v.iter_mut().for_each(|c| *c = (next(rng) % marks.len().max(1) as u64) as u8),
-            Kind::Text(_) => {}
+            Kind::Text(_) | Kind::Note(_) => {}
         }
     }
 }
@@ -171,6 +181,14 @@ pub enum Purpose {
     Tags(crate::browser_tags::Work),
     /// FILE ▸ Export video... (`crate::video_export`).
     Video,
+    /// FILE ▸ Export master..., with the mix when it is rendered already, and the comparison (`crate::master_ui`).
+    Master(Option<crate::master_ui::Held<os_session::mastering::Mix>>),
+    MasterCompare(crate::master_ui::Compare),
+    /// The browser's Find sounds... (`crate::sounds_ui`), and Loop Starter's genre (`crate::loop_starter_ui`).
+    Sounds,
+    LoopGenre,
+    /// TOOLS > Assistant... (`crate::assistant_ui`).
+    Assistant,
     /// The Riff machine (`crate::riff_machine`).
     Riff(Box<crate::riff_machine::Place>),
 }
@@ -344,6 +362,12 @@ impl App {
 
     pub fn sheet_click(&mut self, h: SHit, back: bool) {
         let x = self.mouse;
+        if let (SHit::Extra(_), Some(Purpose::Assistant)) = (h, self.sheet().map(|s| &s.purpose)) {
+            return crate::assistant_ui::connect(self);
+        }
+        if let (SHit::Extra(i), Some(Purpose::MasterCompare(_))) = (h, self.sheet().map(|s| &s.purpose)) {
+            return crate::master_ui::extra(self, i);
+        }
         let Some(s) = self.sheet() else { return };
         let was_open = s.open.take();
         if !matches!(h, SHit::Row(_)) {
@@ -361,7 +385,7 @@ impl App {
             SHit::Random => s.randomize(),
             SHit::Extra(i) => match s.purpose {
                 Purpose::Riff(_) => crate::riff_machine::extra(s, i),
-                Purpose::Automation(_) | Purpose::NotePalette | Purpose::Tags(_) | Purpose::Video => {}
+                Purpose::Automation(_) | Purpose::NotePalette | Purpose::Tags(_) | Purpose::Video | Purpose::Master(_) | Purpose::MasterCompare(_) | Purpose::Sounds | Purpose::LoopGenre | Purpose::Assistant => {}
             },
             SHit::Item(i) => {
                 let page = s.page;
@@ -395,7 +419,7 @@ impl App {
                         f.select_all();
                         s.focus = Some(r);
                     }
-                    Kind::Cells { .. } => {}
+                    Kind::Cells { .. } | Kind::Note(_) => {}
                 }
             }
         }
@@ -476,7 +500,8 @@ impl App {
         let Some(s) = self.sheet() else { return };
         match s.purpose {
             Purpose::Automation(_) => s.preview = crate::auto_tools::preview(s),
-            Purpose::NotePalette | Purpose::Tags(_) | Purpose::Video => {}
+            Purpose::NotePalette | Purpose::Tags(_) | Purpose::Video | Purpose::Master(_) | Purpose::Sounds | Purpose::LoopGenre | Purpose::Assistant => {}
+            Purpose::MasterCompare(_) => crate::master_ui::changed(self),
             Purpose::Riff(_) => {
                 let f = s.clone();
                 if let Purpose::Riff(place) = &f.purpose {
@@ -495,6 +520,27 @@ impl App {
                     crate::browser_tags::accept(self, &s, w);
                 }
             }
+            Purpose::Master(mix) => {
+                if accept {
+                    crate::master_ui::accept(self, &s, mix.clone());
+                }
+            }
+            Purpose::Assistant => {
+                if accept {
+                    crate::assistant_ui::accept(self, &s);
+                }
+            }
+            Purpose::Sounds => {
+                if accept {
+                    crate::sounds_ui::accept(self, &s);
+                }
+            }
+            Purpose::LoopGenre => {
+                if accept {
+                    crate::loop_starter_ui::genre_accept(self, &s);
+                }
+            }
+            Purpose::MasterCompare(c) => crate::master_ui::compared(self, &s, c, accept),
             Purpose::Video => {
                 if accept {
                     crate::video_export::accept(self, &s);

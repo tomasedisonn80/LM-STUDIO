@@ -47,6 +47,10 @@ pub enum Job {
     Copy,
     /// The song's video drawn and written.
     Video,
+    /// The song mastered, or a master written.
+    Master,
+    /// The browser's folders listened to (`crate::sounds`).
+    Sounds,
 }
 
 impl Job {
@@ -56,6 +60,8 @@ impl Job {
             Self::Export => "Zipping project",
             Self::Copy => "Copying project data files",
             Self::Video => "Exporting video (Esc to cancel)",
+            Self::Sounds => "Listening to your sounds (Esc to cancel)",
+            Self::Master => "Mastering (Esc to cancel)",
         }
     }
 }
@@ -67,6 +73,10 @@ pub enum Done {
     Zipped { zip: PathBuf, samples: usize, missing: Vec<String> },
     /// The video written.
     Video(PathBuf),
+    /// The song mastered, to compare.
+    Mastered(crate::mastering::Take),
+    /// What the sounds are.
+    Sounds(Vec<Arc<crate::sounds::Sound>>),
     /// The samples copied into `dir`, how many, and the samples not found.
     Copied { dir: PathBuf, samples: usize, missing: Vec<String> },
 }

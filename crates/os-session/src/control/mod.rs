@@ -19,6 +19,7 @@
 pub mod command;
 pub mod host;
 pub mod ids;
+pub mod mcp;
 pub mod query;
 pub mod removal;
 pub mod rpc;

@@ -214,6 +214,9 @@ impl App {
                 FHit::Check(5) => draft.toggle_lock(),
                 FHit::Check(6) => crate::loop_starter_ui::shuffle(self, false),
                 FHit::Check(7) => crate::loop_starter_ui::shuffle(self, true),
+                FHit::Check(9) => crate::loop_starter_ui::genre_open(self),
+                FHit::Check(10) => crate::loop_starter_ui::generate_steps(self),
+                FHit::Check(11) => crate::loop_starter_ui::similar(self),
                 FHit::Check(8) => {
                     draft.toggle_one_shot();
                     crate::loop_starter_ui::stop(self);

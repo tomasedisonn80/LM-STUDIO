@@ -43,6 +43,11 @@ pub enum MenuCmd {
     ExportZip,
     /// FILE ▸ Export video... (`crate::video_export`).
     ExportVideo,
+    /// FILE ▸ Export master... (`crate::master_ui`).
+    Master,
+    /// TOOLS > Assistant... and FILE > Export sound licenses... (`crate::assistant_ui`, `crate::license_sheet`).
+    Assistant,
+    Licenses,
     /// FILE ▸ Save and back up (`crate::backup_zip`).
     BackUp,
     /// FILE ▸ Export project bones... (false), Export project data files... (true) (`crate::bones`).
@@ -203,7 +208,7 @@ pub const FILE_EXPORT_MP3: usize = 14;
 pub const FILE_EXPORT_MIDI: usize = 15;
 /// FILE > Export zipped project...: the project and its samples in one .zip (`crate::zipped`).
 pub const EXPORT_ZIP_LABEL: &str = "Export zipped project...";
-pub const FILE_EXIT: usize = 24;
+pub const FILE_EXIT: usize = 26;
 /// OPTIONS > Theme settings (flat index: header counts).
 #[cfg(test)]
 pub const OPT_THEME: usize = 5;
@@ -268,10 +273,12 @@ const FILE: &[Item] = &[
     it("Export MP3...", "Shift+Ctrl+R").on(),
     it("Export MIDI...", "Shift+Ctrl+M").on(),
     it("Export all playlist track groups...", "").on().cmd(MenuCmd::ExportGroups),
+    it(crate::master_ui::LABEL, "").on().cmd(MenuCmd::Master),
     it(crate::video_export::LABEL, "").on().cmd(MenuCmd::ExportVideo),
     it(EXPORT_ZIP_LABEL, "").on().cmd(MenuCmd::ExportZip),
     it(crate::bones::BONES_LABEL, "").on().cmd(MenuCmd::Bones(false)),
     it(crate::bones::DATA_LABEL, "").on().cmd(MenuCmd::Bones(true)),
+    it(crate::license_sheet::LABEL, "").on().cmd(MenuCmd::Licenses),
     SEP,
     it("Restore backup...", "").on().cmd(MenuCmd::RestoreBackup),
     SEP,
@@ -411,6 +418,7 @@ const OPTIONS: &[Item] = &[
 const TOOLS_A: &[Item] = &[
     it("Browser find...", "Ctrl+F").cmd(MenuCmd::Jump(crate::browser::Jump::Find)),
     it(ONE_CLICK_LABEL, "").sub().cmd(MenuCmd::Sub(Sub::OneClick)),
+    it(crate::assistant_ui::LABEL, "").on().cmd(MenuCmd::Assistant),
     it("Chord progression tool...", "").on().cmd(MenuCmd::Chords),
     it("Control Builder", "").on().cmd(MenuCmd::ControlBuilder),
     head("Clipboard"),

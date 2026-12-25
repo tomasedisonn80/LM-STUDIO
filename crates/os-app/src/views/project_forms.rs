@@ -307,7 +307,7 @@ fn stems_progress(ui: &mut Ui, s: &State, m: &Modal, v: u32) {
 }
 
 fn loop_starter(ui: &mut Ui, s: &State, m: &Modal, draft: &crate::loop_starter_ui::Draft) {
-    let r = place(s, m, 488.0, 456.0);
+    let r = place(s, m, 488.0, 486.0);
     frame(ui, r, crate::loop_starter_ui::TITLE);
     let list = Rect::new(r.x + 12.0, r.y + 34.0, r.w - 24.0, 160.0);
     panel(ui, list);
@@ -357,8 +357,11 @@ fn loop_starter(ui: &mut Ui, s: &State, m: &Modal, draft: &crate::loop_starter_u
         (if selected_locked { "Unlock selected" } else { "Lock selected" }, 5, selected.is_some()),
         ("Shuffle selected", 7, selected.is_some() && !selected_locked),
         ("Shuffle unlocked", 6, draft.sources.iter().any(|source| !draft.locked.contains(source.path()))),
+        ("Start from genre…", 9, true),
+        ("Generate steps", 10, draft.sources.iter().any(|source| source.one_shot)),
+        ("Find similar", 11, selected.is_some() && !selected_locked),
     ].into_iter().enumerate() {
-        let b = Rect::new(list.x + i as f32 * 151.0, y, 145.0, BTN_H);
+        let b = Rect::new(list.x + (i % 3) as f32 * 151.0, y + (i / 3) as f32 * 30.0, 145.0, BTN_H);
         let act = Action::Dlg(DHit::Form(FHit::Check(field)));
         let down = enabled && ui.down(b, &act);
         let over = enabled && ui.hit(b, act, text);
@@ -367,7 +370,7 @@ fn loop_starter(ui: &mut Ui, s: &State, m: &Modal, draft: &crate::loop_starter_u
             ui.veil(b, ui.t.sunken);
         }
     }
-    let y = y + 30.0;
+    let y = y + 60.0;
     label(ui, list.x, y + 4.0, "Quarter notes for untagged loops", true);
     field(ui, Rect::new(list.x + 211.0, y, 65.0, 22.0), &draft.fallback, draft.focus, DHit::Form(FHit::Field(0)), "Set the length of files without tempo metadata");
     let role = Rect::new(list.right() - 145.0, y, 145.0, BTN_H);

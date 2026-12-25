@@ -4,9 +4,10 @@
 
 //! Loop Starter's local draft and its single Arranger edit.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
 
-use os_session::loop_starter::{self as loops, Layout, Plan, Settings, Source};
+use os_session::loop_starter::{self as loops, genre::{self, GENRES}, Layout, Plan, Settings, Source};
+use os_session::{perform::Rng, sounds::Sound};
 
 use crate::{app::{App, Win}, dialog::{self, Body, Field, Kind, Then}, project_forms};
 
@@ -24,6 +25,16 @@ pub struct Draft {
     pub(crate) target_root: Option<u8>,
     pub(crate) tempo: Option<f64>,
     pub(crate) locked: BTreeSet<String>,
+    /// The genre the draft began from (`genre::GENRES`), whose steps Generate steps draws.
+    pub(crate) genre: usize,
+}
+
+/// Start from a genre: which, whether its tempo is taken, and the key the loops go to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Start {
+    pub genre: usize,
+    pub tempo: bool,
+    pub root: Option<u8>,
 }
 
 impl Draft {
@@ -87,7 +98,7 @@ pub fn open(app: &mut App) {
     fallback.set(&loops::default_quarters(&s.session).to_string());
     let mut draft = Draft {
         sources: Vec::new(), selected: None, fallback, focus: false, layout: s.rack.loop_starter_layout,
-        status: None, auditioning: false, target_root: None, tempo: None, locked: BTreeSet::new(),
+        status: None, auditioning: false, target_root: None, tempo: None, locked: BTreeSet::new(), genre: 0,
     };
     for path in s.rack.sel.iter().filter_map(|&i| s.session.project.channels.get(i).and_then(|c| c.sample_path.as_deref())) {
         draft.add(Source::open(&s.session, path));
@@ -179,6 +190,7 @@ fn alternative(s: &crate::session::Session, source: &Source, used: &BTreeSet<Str
         Source::open(s, path).ok().filter(|new| !used.contains(new.path()))
     })?;
     new.one_shot = source.one_shot;
+    new.steps = source.steps.clone();
     Some(new)
 }
 
@@ -220,8 +232,123 @@ pub(crate) fn reroll(app: &mut App, row: usize) -> Result<String, String> {
     Ok(new.name)
 }
 
-fn seed() -> u64 {
+pub(crate) fn seed() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |time| time.as_nanos() as u64).max(1)
+}
+
+/// Start from genre...: which one, over the draft.
+pub fn genre_open(app: &mut App) {
+    use crate::sheet::{Purpose, Row, Sheet};
+    stop(app);
+    let Some(genre) = draft_mut(app).map(|d| d.genre) else { return };
+    let keys = ["As the loops are", "Random"].into_iter().chain(os_model::NOTE_NAMES);
+    let rows = vec![
+        Row::choice("loop_genre", "Genre", "Sets the loops, the drum sounds and their steps", GENRES.iter().map(|g| g.name), genre),
+        Row::check("loop_tempo", "Use its tempo", "The project goes to the genre's usual tempo; else the loops are stretched to the project's", true),
+        Row::choice("loop_key", "Key", "Loops whose key is known are moved to this root", keys, 0),
+    ];
+    let mut sheet = Sheet::single("Start from genre", Purpose::LoopGenre, rows);
+    sheet.accept = "Start";
+    app.open_sheet(sheet);
+}
+
+pub fn genre_accept(app: &mut App, s: &crate::sheet::Sheet) {
+    let root = match s.pick("loop_key") {
+        0 => None,
+        1 => Some(os_session::perform::Rng(seed()).below(12) as u8),
+        n => Some((n - 2) as u8),
+    };
+    let start = Start { genre: s.pick("loop_genre").min(GENRES.len() - 1), tempo: s.check("loop_tempo"), root };
+    crate::sounds_ui::listen(app, crate::sounds_ui::Want::Genre(start));
+}
+
+/// The sounds are known: the draft is filled for the genre. Locked sounds stay.
+pub(crate) fn begin(app: &mut App, start: &Start, all: &[Arc<Sound>], rng: &mut Rng) {
+    let genre = &GENRES[start.genre];
+    let Some(kept) = draft_mut(app).map(|d| d.sources.iter().filter(|s| d.locked.contains(s.path())).cloned().collect::<Vec<_>>()) else { return };
+    let keep: Vec<_> = kept.iter().map(|s| std::path::PathBuf::from(s.path())).collect();
+    let mut sources = kept;
+    for (path, part) in genre::pick(genre, all, &keep, rng) {
+        if sources.len() == loops::MAX_LOOPS {
+            break;
+        }
+        let Some(mut source) = path.to_str().and_then(|p| Source::open(&app.state.session, p).ok()) else { continue };
+        let sound = all.iter().find(|s| s.path == path);
+        if !sound.is_some_and(|s| s.is_loop) {
+            source.one_shot = true;
+            source.steps = Some(genre.steps(part, rng));
+        }
+        sources.push(source);
+    }
+    // A file rarely says its loop's key in a tag; its name does.
+    for source in sources.iter_mut().filter(|s| !s.one_shot) {
+        source.root = os_session::sounds::key_in(&source.name).map(|k| k.0).or(source.root);
+    }
+    let project = app.state.session.project.tick_tempo(1.0);
+    let Some(draft) = draft_mut(app) else { return };
+    draft.status = sources.is_empty().then(|| "No sounds suit this genre".into());
+    if !sources.is_empty() {
+        draft.selected = Some(0);
+        draft.sources = sources;
+        draft.genre = start.genre;
+        draft.target_root = start.root;
+        draft.tempo = start.tempo.then_some(genre.tempo / project);
+    }
+    app.invalidate();
+}
+
+/// Generate steps: new ones for every one-shot that is not locked.
+pub fn generate_steps(app: &mut App) {
+    stop(app);
+    let mut rng = Rng(seed());
+    let Some(draft) = draft_mut(app) else { return };
+    let genre = &GENRES[draft.genre];
+    let mut count = 0;
+    for source in draft.sources.iter_mut().filter(|s| s.one_shot && !draft.locked.contains(s.path())) {
+        source.steps = Some(genre.steps(genre::part_of(source), &mut rng));
+        count += 1;
+    }
+    draft.status = Some(match count {
+        0 => "There are no one-shots to write steps for".into(),
+        _ => format!("New steps in the style of {}", genre.name),
+    });
+}
+
+/// Find similar: the selected sound gives way to one like it.
+pub fn similar(app: &mut App) {
+    stop(app);
+    let Some(path) = draft_mut(app).and_then(|d| Some(d.sources.get(d.selected?)?.path().to_owned())) else { return };
+    crate::sounds_ui::listen(app, crate::sounds_ui::Want::Swap(path.into()));
+}
+
+/// The sounds are known: `path` in the draft gives way to one of the few most like it.
+pub(crate) fn swap(app: &mut App, path: &Path, all: &[Arc<Sound>]) {
+    let used: BTreeSet<_> = draft_mut(app).into_iter().flat_map(|d| &d.sources).map(|s| s.path().to_owned()).collect();
+    let near = os_session::sounds::sound(path).map(|s| os_session::sounds::similar(&s, all, 5 + used.len())).unwrap_or_default();
+    let own = os_session::sounds::sound(path).is_some_and(|s| s.is_loop);
+    let near: Vec<_> = near.into_iter().filter(|s| s.is_loop == own && !used.contains(&*s.path.to_string_lossy())).take(5).collect();
+    let new = near.get(Rng(seed()).below(near.len())).and_then(|s| Source::open(&app.state.session, s.path.to_str()?).ok());
+    let Some(draft) = draft_mut(app) else { return };
+    draft.status = Some(match (new, draft.sources.iter_mut().find(|s| Path::new(s.path()) == path)) {
+        (Some(mut new), Some(old)) => {
+            new.one_shot = old.one_shot;
+            new.steps = old.steps.take();
+            new.root = os_session::sounds::key_in(&new.name).map(|k| k.0).or(new.root);
+            let text = format!("{} in place of {}", new.name, old.name);
+            *old = new;
+            text
+        }
+        _ => "There is no other sound like it".into(),
+    });
+    app.invalidate();
+}
+
+#[cfg(test)]
+pub(crate) fn names(app: &App) -> Vec<String> {
+    match app.state.dialogs.last().map(|modal| &modal.body) {
+        Some(Body::Project(project_forms::Form::LoopStarter(d))) => d.sources.iter().map(|s| s.name.clone()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 pub fn choose_audio(app: &mut App) {

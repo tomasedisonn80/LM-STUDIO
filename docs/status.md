@@ -54,6 +54,18 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 - **Loop Starter** builds an arrangement from local files. Audition tagged loops using their embedded source
   bounds, pick a tempo or target note, and lock chosen sources before shuffling alternatives from their folders.
   Send fitted loops to separate or grouped Playlist tracks and build editable step patterns from one-shots.
+  **Start from genre...** fills the draft with loops and drum sounds for one of 16 genres out of the starter library and
+  your own folders, with its tempo, a key and step patterns; Generate steps writes new ones, and Find similar swaps a
+  sound for one like it. Locked sounds stay
+- **Find sounds...** (the browser's options) lists your sounds by type, instrument, tempo, key and words with OR and NOT;
+  a sound's menu has Find similar sounds, by tone and rhythm. Tempo, key and instrument come from tags and file names
+- **FILE > Export master...** masters the song on this computer: a loudness for each platform, 12 reference genres or one
+  found from the song, tuning, exciters, a multiband compressor and a widener, then a comparison with the original by
+  name or blind. The genres' tonal balances are Lemon Studio's own estimates
+- **TOOLS > Assistant...** makes changes asked for in plain English once you approve them, and lets an AI app of your own
+  propose changes ([assistant.md](assistant.md))
+- **FILE > Export sound licenses...** writes a PDF of the sound files a project uses. It knows the starter library's
+  license (CC0) only and lists other files as yours to check
 - **Create instrument** captures a rack instrument to a stereo SoundFont across chosen note and velocity ranges.
   **Create instrument from samples** maps local samples to root notes, key ranges and velocity zones. Audition a
   key and velocity before publishing the bank. Both workflows open the bank in a new Lemon SoundFont Player channel

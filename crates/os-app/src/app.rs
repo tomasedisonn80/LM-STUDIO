@@ -1364,6 +1364,11 @@ pub struct State {
     pub browser_favs: Vec<crate::browser::Fav>,
     /// The files' tags, and the ones the list is filtered by.
     pub browser_tags: crate::browser_tags::Tags,
+    /// What Find sounds... found, listed in place of the folders, and what the sounds are being listened to for.
+    pub browser_found: Option<crate::sounds_ui::Found>,
+    /// What was said in the Assistant's window.
+    pub assistant: Vec<String>,
+    pub sounds_for: Option<crate::sounds_ui::Want>,
     pub browser_index: crate::browser_index::Index,
     /// "Copy value": a normalized value for "Paste value", one for every control and automation point, as in FL
     /// (spec: ui/playlist.md §8 "Point menu").
@@ -1926,6 +1931,9 @@ impl App {
                 browser_facts: Default::default(),
                 browser_favs: crate::browser::load_favs(),
                 browser_tags: crate::browser_tags::Tags::load(),
+                browser_found: None,
+                sounds_for: None,
+                assistant: Vec::new(),
                 browser_index: Default::default(),
                 tempo_digits: std::cell::Cell::new([f32::INFINITY; 3]),
                 message: None,
@@ -2675,6 +2683,11 @@ impl App {
             Then::ExportVideo(spec) => {
                 if let Some(p) = file {
                     crate::video_export::start(self, *spec, p);
+                }
+            }
+            Then::SaveMaster(take, master, format) => {
+                if let Some(p) = file {
+                    crate::master_ui::save(self, take, master, format, p);
                 }
             }
             Then::BackupZip(every) => {
@@ -11803,6 +11816,9 @@ impl App {
             MenuCmd::Settings(tab) => self.open_settings(tab),
             MenuCmd::ExportZip => crate::zipped_ui::export_dialog(self),
             MenuCmd::ExportVideo => crate::video_export::open(self),
+            MenuCmd::Assistant => crate::assistant_ui::open(self),
+            MenuCmd::Licenses => crate::license_sheet::open(self),
+            MenuCmd::Master => crate::master_ui::open(self),
             MenuCmd::BackUp => crate::backup_zip::save(self),
             MenuCmd::Bones(data) => crate::bones::choose(self, data),
             MenuCmd::ExportGroups => crate::group_export::ask_folder(self),
