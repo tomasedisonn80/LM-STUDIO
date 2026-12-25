@@ -72,6 +72,13 @@ Every test binary is compiled and linked on its own, so a crate keeps its integr
 fx_null`); a new file goes there, not beside it. The crates have no doc tests (`doctest = false`: code in doc comments is
 `text` or `ignore`), and a crate without tests has `test = false`; take that out when adding its first test.
 
+Files from strangers: `cargo run -p os-app --example strangers -- KIND SECONDS SEED FILE...` damages whole files at
+random and opens them (projects, samples, instruments, plugin states, small files), and names every place that panics,
+hangs or runs out of memory. Run it after changing or adding a reader.
+
+A path in a project that leads to a server on the internet (`\\files.example.com\...`) is never opened on Windows,
+unless the user opened the project from that server or has a folder of it in the browser (`os_paths::stranger`).
+
 ## Scripting and assistants
 
 The Piano Roll can run [local Python scripts](piano-roll-scripting.md) against its notes.

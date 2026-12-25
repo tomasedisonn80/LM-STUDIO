@@ -276,6 +276,8 @@ pub struct Wrapper<P: ClapPlugin> {
     output_events: AtomicRefCell<VecDeque<PluginNoteEvent<P>>>,
     /// The last process status returned by the plugin. This is used for tail handling.
     last_process_status: AtomicCell<ProcessStatus>,
+    /// The plugin panicked: its processing is not called again (Lemon Studio).
+    failed: AtomicBool,
     /// The current latency in samples, as set by the plugin through the [`ProcessContext`]. Uses
     /// the latency extension.
     pub current_latency: AtomicU32,
@@ -688,6 +690,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             input_events: AtomicRefCell::new(VecDeque::new()),
             output_events: AtomicRefCell::new(VecDeque::new()),
             last_process_status: AtomicCell::new(ProcessStatus::Normal),
+            failed: AtomicBool::new(false),
             current_latency: AtomicU32::new(0),
             // This is initialized just before calling `Plugin::initialize()` so that during the
             // process call buffers can be initialized without any allocations
@@ -1902,6 +1905,18 @@ impl<P: ClapPlugin> Wrapper<P> {
         }
     }
 
+    /// Runs `f`, code of the plugin called from an `extern "C"` function, where a panic would end the host's process: it
+    /// stops here instead, gives `failed`, and the plugin is not processed again (Lemon Studio).
+    fn contained<R>(&self, failed: R, f: impl FnOnce() -> R) -> R {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            Ok(r) => r,
+            Err(_) => {
+                self.failed.store(true, Ordering::Release);
+                failed
+            }
+        }
+    }
+
     /// Immediately set the plugin state. Returns `false` if the deserialization failed. The plugin
     /// state is set from a couple places, so this function aims to deduplicate that. Includes
     /// `permit_alloc()`s around the deserialization and initialization for the use case where
@@ -2008,7 +2023,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     ) -> bool {
         check_null_ptr!(false, plugin, (*plugin).plugin_data);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained(false, || {
         let audio_io_layout = wrapper.current_audio_io_layout.load();
         let buffer_config = BufferConfig {
             sample_rate: sample_rate as f32,
@@ -2046,13 +2061,15 @@ impl<P: ClapPlugin> Wrapper<P> {
         } else {
             false
         }
+        })
     }
 
     unsafe extern "C" fn deactivate(plugin: *const clap_plugin) {
         check_null_ptr!((), plugin, (*plugin).plugin_data);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained((), || {
         wrapper.plugin.lock().deactivate();
+        })
     }
 
     unsafe extern "C" fn start_processing(plugin: *const clap_plugin) -> bool {
@@ -2060,7 +2077,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         // updating parameters from the GUI while the processing loop isn't running
         check_null_ptr!(false, plugin, (*plugin).plugin_data);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained(false, || {
         // Always reset the processing status when the plugin gets activated or deactivated
         wrapper.last_process_status.store(ProcessStatus::Normal);
         wrapper.is_processing.store(true, Ordering::SeqCst);
@@ -2070,6 +2087,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         process_wrapper(|| wrapper.plugin.lock().reset());
 
         true
+        })
     }
 
     unsafe extern "C" fn stop_processing(plugin: *const clap_plugin) {
@@ -2082,8 +2100,9 @@ impl<P: ClapPlugin> Wrapper<P> {
     unsafe extern "C" fn reset(plugin: *const clap_plugin) {
         check_null_ptr!((), plugin, (*plugin).plugin_data);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained((), || {
         process_wrapper(|| wrapper.plugin.lock().reset());
+        })
     }
 
     unsafe extern "C" fn process(
@@ -2093,9 +2112,13 @@ impl<P: ClapPlugin> Wrapper<P> {
         check_null_ptr!(CLAP_PROCESS_ERROR, plugin, (*plugin).plugin_data, process);
         let wrapper = &*((*plugin).plugin_data as *const Self);
 
+        if wrapper.failed.load(Ordering::Acquire) {
+            return CLAP_PROCESS_ERROR;
+        }
+
         // Panic on allocations if the `assert_process_allocs` feature has been enabled, and make
         // sure that FTZ is set up correctly
-        process_wrapper(|| {
+        wrapper.contained(CLAP_PROCESS_ERROR, || process_wrapper(|| {
             // We need to handle incoming automation and MIDI events. Since we don't support sample
             // accuration automation yet and there's no way to get the last event for a parameter,
             // we'll process every incoming event.
@@ -2439,7 +2462,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             }
 
             result
-        })
+        }))
     }
 
     unsafe extern "C" fn get_extension(
@@ -3180,7 +3203,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     ) {
         check_null_ptr!((), plugin, (*plugin).plugin_data);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained((), || {
         if !in_.is_null() {
             wrapper.handle_in_events(&*in_, 0, 0);
         }
@@ -3188,6 +3211,7 @@ impl<P: ClapPlugin> Wrapper<P> {
         if !out.is_null() {
             wrapper.handle_out_events(&*out, 0, 0);
         }
+        })
     }
 
     unsafe extern "C" fn ext_remote_controls_count(plugin: *const clap_plugin) -> u32 {
@@ -3248,7 +3272,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     ) -> bool {
         check_null_ptr!(false, plugin, (*plugin).plugin_data, stream);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained(false, || {
         let serialized = state::serialize_json::<P>(wrapper.params.clone(), wrapper.params_iter());
         match serialized {
             Ok(serialized) => {
@@ -3277,6 +3301,7 @@ impl<P: ClapPlugin> Wrapper<P> {
                 false
             }
         }
+        })
     }
 
     unsafe extern "C" fn ext_state_load(
@@ -3285,7 +3310,7 @@ impl<P: ClapPlugin> Wrapper<P> {
     ) -> bool {
         check_null_ptr!(false, plugin, (*plugin).plugin_data, stream);
         let wrapper = &*((*plugin).plugin_data as *const Self);
-
+        wrapper.contained(false, || {
         // CLAP does not have a way to tell how much data there is left in a stream, so we've
         // prepended the size in front of our JSON state
         let mut length_bytes = [0u8; 8];
@@ -3297,14 +3322,19 @@ impl<P: ClapPlugin> Wrapper<P> {
         }
         let length = u64::from_le_bytes(length_bytes);
 
-        let mut read_buffer: Vec<u8> = Vec::with_capacity(length as usize);
-        if !read_stream(&*stream, read_buffer.spare_capacity_mut()) {
-            nih_debug_assert_failure!(
-                "Error or end of stream while reading the state buffer from the stream."
-            );
-            return false;
+        // The length may be damaged: memory is only taken for what the stream holds (Lemon Studio).
+        let mut read_buffer: Vec<u8> = Vec::new();
+        while (read_buffer.len() as u64) < length {
+            let part = (length - read_buffer.len() as u64).min(1 << 20) as usize;
+            read_buffer.reserve(part);
+            if !read_stream(&*stream, &mut read_buffer.spare_capacity_mut()[..part]) {
+                nih_debug_assert_failure!(
+                    "Error or end of stream while reading the state buffer from the stream."
+                );
+                return false;
+            }
+            read_buffer.set_len(read_buffer.len() + part);
         }
-        read_buffer.set_len(length as usize);
 
         match state::deserialize_json(&read_buffer) {
             Some(mut state) => {
@@ -3317,6 +3347,7 @@ impl<P: ClapPlugin> Wrapper<P> {
             }
             None => false,
         }
+        })
     }
 
     unsafe extern "C" fn ext_tail_get(plugin: *const clap_plugin) -> u32 {

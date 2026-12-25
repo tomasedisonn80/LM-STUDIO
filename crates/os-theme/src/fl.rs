@@ -213,20 +213,20 @@ impl FlTheme {
                 ee_grid.1 = v.parse::<f64>().is_ok_and(|n| n != 0.0);
             } else if k.eq_ignore_ascii_case("eegridcontrast") {
                 ee_grid.2 = v.parse::<f64>().map_or(100.0, |n| n as f32);
-            } else if k.len() == 6 && k[..5].eq_ignore_ascii_case("meter") {
+            } else if k.len() == 6 && k.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("meter")) {
                 if let Some(i) = k.as_bytes()[5].checked_sub(b'0').filter(|&i| i < 6) {
                     meter_slots[usize::from(i)] = v.parse::<i64>().ok().map(colorref);
                 }
-            } else if k.len() == 8 && k[..7].eq_ignore_ascii_case("wavespc") {
+            } else if k.len() == 8 && k.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("wavespc")) {
                 if let Some(i) = k.as_bytes()[7].checked_sub(b'0').filter(|&i| i < 6) {
                     wave_spc[usize::from(i)] = v.parse::<f64>().ok().map(|n| n as f32);
                 }
-            } else if k.len() == 8 && k[..7].eq_ignore_ascii_case("waveclr") {
+            } else if k.len() == 8 && k.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("waveclr")) {
                 if let Some(i) = k.as_bytes()[7].checked_sub(b'0').filter(|&i| i < 6) {
                     wave_clr[usize::from(i)] = v.parse::<i64>().ok().map(colorref);
                 }
-            } else if k.len() >= 10 && k.len() <= 11 && k[..9].eq_ignore_ascii_case("notecolor") {
-                if let Ok(i) = k[9..].parse::<usize>() && i < 16 {
+            } else if k.len() >= 10 && k.len() <= 11 && k.get(..9).is_some_and(|p| p.eq_ignore_ascii_case("notecolor")) {
+                if let Ok(i) = k.get(9..).unwrap_or("").parse::<usize>() && i < 16 {
                     note_slots[i] = v.parse::<i64>().ok().map(colorref);
                 }
             }
@@ -859,5 +859,11 @@ WaveClr3=65280
         let p = palette(&t);
         assert_eq!(p.grid, Color::rgb(0x20242c));
         assert_eq!(p.accent, rekey(Palette::default().accent, Color::rgb(0xa8e44a), Color::rgb(0xbaa077)));
+    }
+
+    /// Text of any kind is no theme, never a crash: these names have a character across the place they are cut at.
+    #[test]
+    fn odd_names_are_passed_over() {
+        FlTheme::parse("mete\u{e9}=1\nwavesp\u{e9}=1\nnotecolo\u{e9}=1\nnotecolo\u{e9}1=1");
     }
 }

@@ -7589,6 +7589,9 @@ fn note_shift(project: &Project, channel: u16) -> u32 {
     project.channels.get(usize::from(channel)).map_or(0, |ch| channel_notes::shift_ticks(&ch.misc, project.ppq))
 }
 
+/// The most note starts a schedule holds before repeated notes stop adding theirs.
+const MOST_STARTS: usize = 1 << 22;
+
 /// Schedules a note whose pattern starts at tick `start` (may be negative: a clip that begins inside its pattern).
 /// With `swing` the note's start moves by its position inside the pattern; `cap` is the tick at which a note with a
 /// length is released at the latest (a clip's end with "play truncated notes"; steps keep their own release). A
@@ -7631,7 +7634,8 @@ fn push_note(out: &mut Vec<Sched>, start: i64, n: &os_model::Note, project: &Pro
     match n.repeat_ticks(ppq) {
         Some(interval) => {
             let mut off = 0;
-            while off < span {
+            // More would only be a damaged length: each start takes memory.
+            while off < span && out.len() < MOST_STARTS {
                 let len = if n.length > 0 { first.len - off } else { 0 };
                 let s = capped(Sched { tick: first.tick + off, len, swing: swung(off), ..first });
                 if (n.length == 0 || s.len > 0) && (shift == 0 || s.tick < starts_until) {

@@ -976,6 +976,7 @@ impl App {
 
     /// A folder dropped on the window becomes an All-tab root, opened and selected (spec §6).
     pub fn add_browser_folder(&mut self, path: std::path::PathBuf) {
+        os_paths::trust(&path);
         let s = &mut self.state;
         if !s.browser_folders.contains(&path) {
             s.browser_folders.push(path.clone());
@@ -1268,7 +1269,7 @@ fn read_folders() -> Vec<(std::path::PathBuf, String)> {
 }
 
 pub fn load_folders() -> Vec<std::path::PathBuf> {
-    read_folders().into_iter().map(|f| f.0).collect()
+    read_folders().into_iter().map(|f| f.0).inspect(|f| os_paths::trust(f)).collect()
 }
 
 /// The dropped folders' Browser names.

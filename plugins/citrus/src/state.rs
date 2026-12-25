@@ -12,6 +12,10 @@
 use crate::curve::{Curve, ENVELOPE, LFO, MAP};
 use crate::num::Reader;
 
+/// The most a packed state may unpack to: real ones are far smaller, and a few kilobytes made to unpack to gigabytes
+/// would otherwise exhaust the memory.
+const MOST_UNPACKED: usize = 64 << 20;
+
 /// Operators 1..6, filters 1..3, module 10 (the effects bus's own articulators).
 pub const OPERATORS: usize = 6;
 pub const FILTERS: usize = 3;
@@ -301,7 +305,7 @@ impl State {
     pub fn unpack(b: &[u8]) -> Option<(i32, Vec<u8>)> {
         let stored = i32::from_le_bytes(b.get(0..4)?.try_into().ok()?);
         let version = if stored > 0xFFFF { stored >> 16 } else { stored };
-        let body = if version >= 5 { miniz_oxide::inflate::decompress_to_vec_zlib(&b[4..]).ok()? } else { b[4..].to_vec() };
+        let body = if version >= 5 { miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&b[4..], MOST_UNPACKED).ok()? } else { b[4..].to_vec() };
         Some((stored, body))
     }
 
@@ -328,7 +332,7 @@ impl State {
         let version = if stored > 0xFFFF { stored >> 16 } else { stored };
         let unpacked;
         let body: &[u8] = if version >= 5 {
-            unpacked = miniz_oxide::inflate::decompress_to_vec_zlib(&b[4..]).ok()?;
+            unpacked = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&b[4..], MOST_UNPACKED).ok()?;
             &unpacked
         } else {
             &b[4..]

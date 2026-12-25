@@ -84,7 +84,8 @@ pub fn time_ms(v: i32) -> f32 {
 
 /// A time knob's length in samples.
 pub fn time_samples(v: i32, rate: f64) -> f64 {
-    f64::from(time_ms(v)) * 0.001 * rate
+    // (A setting far outside its range, from a damaged file, would take all the memory.)
+    f64::from(time_ms(v)).clamp(-1e5, 1e5) * 0.001 * rate
 }
 
 fn round(x: f64) -> i64 {

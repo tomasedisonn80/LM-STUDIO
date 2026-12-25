@@ -298,7 +298,7 @@ pub struct NoteTool<K: Kind> {
 impl<K: Kind> Default for NoteTool<K> {
     fn default() -> Self {
         NoteTool {
-            params: Arc::new(FxParams::new(K::SPEC)),
+            params: Arc::new(FxParams::strict(K::SPEC)),
             shared: Arc::default(),
             tool: K::tool(),
             raw: params::default_state(K::SPEC),

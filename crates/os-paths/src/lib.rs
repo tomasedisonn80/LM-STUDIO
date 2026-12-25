@@ -99,6 +99,50 @@ pub fn default_fl_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(r"C:\Program Files\Image-Line\FL Studio 2026"))
 }
 
+/// The server a Windows network path (`\\\\server\\share\\file`, with either slash) names when it is one out on the
+/// internet: a name with a dot in it that is not a home network's, or an address that is not a private one.
+fn internet_server(path: &str) -> Option<String> {
+    let path = path.trim_start().replace('/', "\\");
+    let rest = path.strip_prefix("\\\\")?;
+    // `\\?\UNC\server\share` is the same place; other `\\?\` and `\\.\` paths are this computer's.
+    let rest = match rest.split_once('\\') {
+        Some(("?" | ".", more)) => more.get(..4).filter(|p| p.eq_ignore_ascii_case("UNC\\")).map(|_| &more[4..])?,
+        _ => rest,
+    };
+    // `server@SSL@8080` is a web folder's server and port.
+    let server = rest.split(['\\', '@']).next()?.trim_end_matches('.').to_ascii_lowercase();
+    let near = if let Ok(v4) = server.parse::<std::net::Ipv4Addr>() {
+        v4.is_private() || v4.is_loopback() || v4.is_link_local()
+    } else if server.starts_with(|c: char| c.is_ascii_digit()) && server.chars().all(|c| c.is_ascii_hexdigit() || matches!(c, 'x' | '.')) {
+        // An address written as one number, or in hexadecimal.
+        false
+    } else {
+        !server.contains(['.', ':']) || [".local", ".lan", ".home", ".internal", ".home.arpa"].iter().any(|end| server.ends_with(end))
+    };
+    (!near && !server.is_empty()).then_some(server)
+}
+
+/// The internet servers the user chose themselves ([`trust`]).
+static TRUSTED: std::sync::RwLock<Vec<String>> = std::sync::RwLock::new(Vec::new());
+
+/// The user chose `path` themselves (a project they open, a folder in their browser): files on its server are read.
+pub fn trust(path: &std::path::Path) {
+    if let Some(server) = internet_server(&path.to_string_lossy())
+        && let Ok(mut t) = TRUSTED.write()
+        && !t.contains(&server)
+    {
+        t.push(server);
+    }
+}
+
+/// Whether a path out of a project, preset or theme leads to a server on the internet that the user did not choose.
+/// Windows signs in to such a server just to look whether the file is there, which tells it the user's name and a
+/// scrambled password, so these paths are never touched. Other systems do not connect by a path.
+pub fn stranger(path: &std::path::Path) -> bool {
+    cfg!(windows)
+        && internet_server(&path.to_string_lossy()).is_some_and(|s| !TRUSTED.read().is_ok_and(|t| t.contains(&s)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,6 +161,20 @@ mod tests {
         if let (Some(old), Some(new)) = (legacy_dir(), user_dir()) {
             assert_eq!(old.parent(), new.parent());
             assert_eq!(old.file_name().and_then(|n| n.to_str()), Some(LEGACY));
+        }
+    }
+
+    #[test]
+    fn servers_on_the_internet_are_told_from_the_home_network() {
+        for (path, server) in [
+            (r"\\files.example.com\a\kick.wav", "files.example.com"), ("//Files.Example.com/a.wav", "files.example.com"),
+            (r"\\?\UNC\example.com\a\b.wav", "example.com"), (r"\\example.com@SSL@443\a", "example.com"), (r"\\8.8.8.8\a", "8.8.8.8"),
+            (r"\\134744072\a", "134744072"), (r"\\0x08080808\a", "0x08080808"), (r"\\2001-db8--1.ipv6-literal.net\a", "2001-db8--1.ipv6-literal.net"),
+        ] {
+            assert_eq!(internet_server(path).as_deref(), Some(server), "{path}");
+        }
+        for path in [r"\\NAS\Samples\a.wav", r"\\nas.local\a", r"\\192.168.1.4\a", r"\\?\C:\a.wav", r"C:\a.b\c.wav", "/home/a.b/c.wav", "a.wav", ""] {
+            assert_eq!(internet_server(path), None, "{path}");
         }
     }
 }

@@ -159,7 +159,7 @@ fn load<I: Instrument>(text: &str, raw: &[u8]) -> Option<<I::Sound as Sound>::Ba
 impl<I: Instrument> Default for Player<I> {
     fn default() -> Self {
         Player {
-            params: Arc::new(FxParams::new(I::spec())),
+            params: Arc::new(FxParams::strict(I::spec())),
             shared: Arc::new(Shared { bank: Mutex::new(None), fresh: AtomicBool::new(false) }),
             editor: Arc::default(),
             voices: None,

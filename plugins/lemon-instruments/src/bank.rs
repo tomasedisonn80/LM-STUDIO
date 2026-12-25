@@ -209,7 +209,7 @@ fn shared(name: String, make: impl FnOnce() -> Option<Bank>) -> Option<Arc<Bank>
 /// Where a path as a project stores it is on this machine.
 pub fn resolve(stored: &str) -> Option<PathBuf> {
     let path = SampleLibrary::new(SampleLibrary::default_factory_dir()).resolve(stored)?;
-    path.exists().then_some(path)
+    (os_engine::sample::reachable(&path) && path.exists()).then_some(path)
 }
 
 impl Bank {
@@ -528,7 +528,7 @@ impl Parts {
                 if found.iter().any(|f| f.1 == place) || parts.missing.contains(&name) {
                     continue;
                 }
-                let is = if place.is_file() { Some(place.clone()) } else { resolve(&place.to_string_lossy()).filter(|p| p.is_file()) };
+                let is = if os_engine::sample::reachable(&place) && place.is_file() { Some(place.clone()) } else { resolve(&place.to_string_lossy()).filter(|p| p.is_file()) };
                 let fixed = Path::new(&name).has_root() || name.as_bytes().get(1) == Some(&b':');
                 match is.filter(|_| !fixed) {
                     Some(is) => found.push((is, place)),
@@ -582,7 +582,7 @@ fn sfz(text: &str, from: &Path) -> Result<Bank, String> {
                 }
                 let Some(name) = get("sample") else { continue };
                 let file = from.join(format!("{path}{name}").replace('\\', "/"));
-                let file = if file.exists() { file } else { resolve(&file.to_string_lossy()).unwrap_or(file) };
+                let file = if os_engine::sample::reachable(&file) && file.exists() { file } else { resolve(&file.to_string_lossy()).unwrap_or(file) };
                 let sample = match load_shared(&file) {
                     Ok(s) => s,
                     Err(e) => {

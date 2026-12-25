@@ -11,6 +11,10 @@
 use os_dsp::curve::{Curve, Point, ENVELOPE, LFO, MAP};
 use os_dsp::num::Reader;
 
+/// The most a packed state may unpack to: real ones are far smaller, and a few kilobytes made to unpack to gigabytes
+/// would otherwise exhaust the memory.
+const MOST_UNPACKED: usize = 64 << 20;
+
 pub const FILTERS: usize = 8;
 pub const TARGETS: usize = 8;
 pub const PATTERNS: usize = 10;
@@ -191,7 +195,7 @@ impl State {
             return None;
         }
         let version = version_of(stored);
-        let data = miniz_oxide::inflate::decompress_to_vec_zlib(&b[4..]).ok()?;
+        let data = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&b[4..], MOST_UNPACKED).ok()?;
         let mut r = Reader::new(&data);
         let mut globals = [0; GLOBALS];
         for g in globals.iter_mut() {

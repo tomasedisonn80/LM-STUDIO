@@ -91,7 +91,7 @@ pub fn folder_text(dir: &Path) -> String {
 /// Event 202's folder as a path: its trailing separator gone; `None` for an empty text.
 pub fn from_text(text: &str) -> Option<PathBuf> {
     let t = text.strip_suffix(['\\', '/']).unwrap_or(text);
-    (!t.is_empty()).then(|| PathBuf::from(t))
+    (!t.is_empty()).then(|| PathBuf::from(t)).filter(|d| !os_paths::stranger(d))
 }
 
 /// The data folder of project `p` saved as `path`: the file's own folder for "relative" (none for a project never

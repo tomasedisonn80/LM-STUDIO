@@ -107,7 +107,8 @@ pub fn delay_samples(k: i32, c: f32) -> usize {
     let x = (f64::from(k.unsigned_abs()) / 512.0) as f32;
     let e = ((f64::from(x) * 1001f64.ln()).exp() - 1.0) as f32;
     let t = e * 50.0;
-    (t * c).round_ties_even().max(0.0) as usize
+    // (A setting far outside its range, from a damaged file, would take all the memory.)
+    (t * c).round_ties_even().clamp(0.0, 1e6) as usize
 }
 
 /// `single(rate / 100000)`.

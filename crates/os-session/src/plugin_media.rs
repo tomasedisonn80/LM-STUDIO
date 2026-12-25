@@ -182,7 +182,9 @@ pub(crate) fn found(name: &str, state: &[u8]) -> Option<Vec<u8>> {
             }
             os_engine::sample::in_search_folders(&folders, &end.iter().collect::<PathBuf>())
         });
-        end.or_else(|| library.resolve(stored).filter(|p| p.exists()))?.into_os_string().into_string().ok()
+        // Never the place itself: the plugin would look there. Its name says what is missing.
+        let unknown = os_paths::stranger(literal).then(|| PathBuf::from(parts.last().copied().unwrap_or_default()));
+        end.or_else(|| library.resolve(stored).filter(|p| os_engine::sample::reachable(p) && p.exists())).or(unknown)?.into_os_string().into_string().ok()
     }).ok().flatten()
 }
 
@@ -403,5 +405,42 @@ mod tests {
         assert!(files_of(EFFECTS[3], &playing(&mut plugins, EFFECTS[3], "https://example.com/a.html")).is_empty());
         let state = playing(&mut plugins, EFFECTS[0], "/a/hall.wav\0edits");
         assert_eq!(files_of(EFFECTS[0], &state), ["/a/hall.wav"]);
+    }
+
+    /// Every built-in plugin given a state whose numbers are all far out of range takes them into its ranges and plays.
+    #[test]
+    fn states_with_wild_numbers_play() {
+        let all = crate::plugins::builtin().into_iter().chain(crate::plugins::builtin_effects());
+        for a in all {
+            for wild in [1_000_000_000, -1_000_000_000] {
+                let plugin = a.lib.clone().create(&a.desc.id).unwrap();
+                let mut p = plugin.lock().unwrap();
+                p.activate(48_000);
+                let state = p.save_state().unwrap();
+                let (length_first, json) = os_hostlink::state::json(&state);
+                let mut v: serde_json::Value = serde_json::from_slice(json).unwrap();
+                for value in v["params"].as_object_mut().unwrap().values_mut().flat_map(|p| p.as_object_mut().unwrap().values_mut()) {
+                    if value.is_i64() {
+                        *value = wild.into();
+                    } else if value.is_f64() {
+                        *value = f64::from(wild).into();
+                    }
+                }
+                let json = serde_json::to_vec(&v).unwrap();
+                let mut state = if length_first { (json.len() as u64).to_le_bytes().to_vec() } else { Vec::new() };
+                state.extend(json);
+                p.load_state(&state);
+                p.note_on(0, 60, 0.8);
+                let (mut l, mut r) = ([0.1f32; 256], [0.1f32; 256]);
+                p.process(48_000, &mut l, &mut r);
+                p.process_fx(48_000, &mut l, &mut r);
+                let kept: serde_json::Value = serde_json::from_slice(os_hostlink::state::json(&p.save_state().unwrap()).1).unwrap();
+                for (id, value) in kept["params"].as_object().unwrap() {
+                    // Flags are bits: every number is one of theirs.
+                    let same = value.as_object().unwrap().values().any(|v| v.as_f64() == Some(f64::from(wild)));
+                    assert!(!same || id.ends_with("_flags"), "{} {id}: {value}", a.desc.name);
+                }
+            }
+        }
     }
 }

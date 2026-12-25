@@ -1035,6 +1035,9 @@ fn probe() -> &'static Probe {
 type Stamp = (u64, Option<std::time::SystemTime>);
 
 fn stamp(path: &Path) -> Option<Stamp> {
+    if os_paths::stranger(path) {
+        return None;
+    }
     std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok()))
 }
 
@@ -1427,6 +1430,10 @@ pub fn wav_peaks(path: &Path, per: usize) -> Option<(u32, usize, Vec<(f32, f32)>
 }
 
 fn load_inner(path: &Path, limit: DecodeLimit) -> Result<Sample, SampleError> {
+    if os_paths::stranger(path) {
+        let message = "it is on an internet server; add its folder to the browser first if you know the server".to_owned();
+        return Err(SampleError::Decode { path: path.to_owned(), message });
+    }
     if let Some(s) = try_load_wav(path, limit)? {
         return Ok(s);
     }
@@ -1438,6 +1445,9 @@ fn load_inner(path: &Path, limit: DecodeLimit) -> Result<Sample, SampleError> {
             s.truncate(frames);
         }
         return Ok(s);
+    }
+    if wavpack_oversized(&bytes) {
+        return Err(decode_err("a damaged WavPack file".into()));
     }
     if let Some(audio) = wavpack_audio_first(&bytes) {
         return decode(audio.to_vec(), Some("wv"), limit).map_err(decode_err);
@@ -1451,6 +1461,16 @@ fn load_inner(path: &Path, limit: DecodeLimit) -> Result<Sample, SampleError> {
         return crate::drumsynth::render(&text).unwrap_or_else(|| Err("not a DrumSynth preset".into())).map_err(decode_err);
     }
     decode(bytes, ext, limit).map_err(decode_err)
+}
+
+/// Whether a WavPack file has a block said to hold more frames than the format allows (131,072): the decoder takes
+/// memory for all of them before it looks at the data, so a damaged number would exhaust it.
+fn wavpack_oversized(b: &[u8]) -> bool {
+    b.starts_with(b"wvpk")
+        && b.windows(24).any(|h| {
+            // The format's version, 0x402 to 0x410, tells a block from sound that spells the same four letters.
+            h[0] == b'w' && h.starts_with(b"wvpk") && h[9] == 4 && u32::from_le_bytes([h[20], h[21], h[22], h[23]]) > 131_072
+        })
 }
 
 /// The frames of a WavPack packet whose blocks all have magnitude 0 (flag bits 18 to 22): digital silence, which
@@ -1769,6 +1789,9 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>, limit: DecodeLimit) -> Result<Sampl
 /// Decode the beginning of a file directly from disk for a time-limited preview.
 /// Formats with special header or padding handling use the regular decoder.
 fn load_prefix(path: &Path, limit: Duration) -> Option<Sample> {
+    if os_paths::stranger(path) {
+        return None;
+    }
     if let Ok(Some(s)) = try_load_wav(path, DecodeLimit::Prefix(limit)) {
         return Some(s);
     }
@@ -1782,6 +1805,18 @@ fn load_prefix(path: &Path, limit: Duration) -> Option<Sample> {
 }
 
 fn decode_stream(
+    mss: MediaSourceStream<'_>,
+    ext: Option<&str>,
+    info_frame: Option<usize>,
+    moov: Option<&[u8]>,
+    limit: DecodeLimit,
+) -> Result<Sample, String> {
+    // The decoders are other people's: a damaged file one of them stumbles over is only a file that does not open.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decode_stream_inner(mss, ext, info_frame, moov, limit)))
+        .unwrap_or_else(|_| Err("a damaged file".into()))
+}
+
+fn decode_stream_inner(
     mss: MediaSourceStream<'_>,
     ext: Option<&str>,
     info_frame: Option<usize>,
@@ -1896,8 +1931,12 @@ pub fn expand_env(path: &str) -> String {
     while let Some(a) = rest.find('%') {
         let Some(b) = rest[a + 1..].find('%') else { break };
         let name = &rest[a + 1..a + 1 + b];
+        // Only the system's own folders: a path from a stranger has no business with the other variables.
+        if !FOLDER_VARIABLES.iter().any(|f| f.eq_ignore_ascii_case(name)) {
+            break;
+        }
         match std::env::var(name) {
-            Ok(v) if !name.is_empty() && !v.is_empty() => {
+            Ok(v) if !v.is_empty() => {
                 out.push_str(&rest[..a]);
                 out.push_str(&v);
                 rest = &rest[a + 2 + b..];
@@ -1908,6 +1947,12 @@ pub fn expand_env(path: &str) -> String {
     out.push_str(rest);
     out
 }
+
+/// The variables `expand_env` reads.
+const FOLDER_VARIABLES: [&str; 19] = [
+    "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "PUBLIC", "APPDATA", "LOCALAPPDATA", "ProgramData", "ALLUSERSPROFILE", "ProgramFiles",
+    "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "SystemDrive", "SystemRoot", "windir", "OneDrive", "TEMP", "TMP",
+];
 
 const FACTORY: &str = "%FLStudioFactoryData%";
 const DATA: &str = "%FLStudioData%";
@@ -2102,6 +2147,9 @@ pub fn reachable(path: &Path) -> bool {
     /// A root's last look: when, and whether it answered (`None`: still looking).
     type Roots = HashMap<PathBuf, (Instant, Option<bool>)>;
     static ROOTS: OnceLock<std::sync::Mutex<Roots>> = OnceLock::new();
+    if os_paths::stranger(path) {
+        return false;
+    }
     let Some(root) = root_of(path) else { return true };
     let roots = ROOTS.get_or_init(Default::default);
     if let Some(&(at, answer)) = roots.lock().ok().as_ref().and_then(|r| r.get(&root)) {
@@ -2683,6 +2731,16 @@ mod tests {
         assert_eq!(wav_tags(&path), none);
     }
 
+    /// A WavPack block said to hold billions of frames is refused before the decoder takes memory for them.
+    #[test]
+    fn a_wavpack_block_of_too_many_frames_is_refused() {
+        let mut b = b"wvpk\x20\0\0\0\x10\x04\0\0".to_vec();
+        b.resize(40, 0);
+        assert!(!wavpack_oversized(&b));
+        b[20..24].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(wavpack_oversized(&b));
+    }
+
     /// FL writes a file in the user's folder as `%USERPROFILE%\...`: the placeholder is read from the environment; an
     /// unknown one is kept as written.
     #[test]
@@ -2692,6 +2750,8 @@ mod tests {
         assert_eq!(expand_env(&format!(r"%{name}%\Downloads\kik.wav")), format!(r"{home}\Downloads\kik.wav"));
         assert_eq!(expand_env(r"%NO_SUCH_VARIABLE_HERE%\a.wav"), r"%NO_SUCH_VARIABLE_HERE%\a.wav");
         assert_eq!(expand_env(r"C:\50% off\a.wav"), r"C:\50% off\a.wav");
+        // Another program's variables, which may hold secrets, do not go into paths.
+        assert_eq!(expand_env(r"%PATH%\a.wav"), r"%PATH%\a.wav");
         #[cfg(windows)]
         {
             let dir = std::env::temp_dir();

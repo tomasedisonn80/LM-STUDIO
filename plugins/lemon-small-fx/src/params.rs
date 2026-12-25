@@ -33,6 +33,9 @@ pub struct FxParams {
     pub raw: RwLock<Vec<u8>>,
     /// Bumped on every `raw` change.
     pub raw_version: AtomicU64,
+    /// Stored values stay inside the settings' ranges: for a plugin whose saved state is ours alone, where one outside is
+    /// damage and not another program's meaning.
+    strict: bool,
     /// Editor edits the host has not confirmed yet (the sound hears them at once).
     pub live: Arc<LiveEdits>,
 }
@@ -50,7 +53,12 @@ impl FxParams {
                     .with_string_to_value(Arc::new(move |t| parse(k, t)))
             })
             .collect();
-        FxParams { spec, p, raw: RwLock::new(default_state(spec)), raw_version: AtomicU64::new(0), live: Arc::default() }
+        FxParams { spec, p, raw: RwLock::new(default_state(spec)), raw_version: AtomicU64::new(0), strict: false, live: Arc::default() }
+    }
+
+    /// [`Self::new`] for a plugin that never plays a value outside a setting's range.
+    pub fn strict(spec: &'static Spec) -> FxParams {
+        FxParams { strict: true, ..FxParams::new(spec) }
     }
 
     /// Setting `k`'s value for the sound (an editor edit the host has not confirmed yet wins).
@@ -72,7 +80,11 @@ impl FxParams {
         for (k, out) in out.iter_mut().enumerate() {
             let v = self.v(k);
             let s = setting(self.spec, raw, k);
-            *out = if decode(self.spec, k, s) == v { s } else { v };
+            // Far outside, a value is damage, and some would make a delay take all the memory.
+            let (low, high) = (i64::from(self.spec.settings[k].range.0), i64::from(self.spec.settings[k].range.1));
+            let room = if self.strict { 0 } else { 16 * (high - low) };
+            let near = i64::from(s).clamp(low - room, high + room) as i32;
+            *out = if decode(self.spec, k, s) == v { near } else { v };
         }
     }
 

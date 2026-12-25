@@ -192,10 +192,16 @@ pub(crate) unsafe fn deserialize_object<P: Plugin>(
 
         match (param_ptr, param_value) {
             (ParamPtr::FloatParam(p), ParamValue::F32(v)) => {
-                (*p).set_plain_value(*v);
+                // A value outside the range is a damaged one: the plugin never sees it (Lemon Studio).
+                if !v.is_finite() {
+                    continue;
+                }
+                let (a, b) = ((*p).preview_plain(0.0), (*p).preview_plain(1.0));
+                (*p).set_plain_value(v.clamp(a.min(b), a.max(b)));
             }
             (ParamPtr::IntParam(p), ParamValue::I32(v)) => {
-                (*p).set_plain_value(*v);
+                let (a, b) = ((*p).preview_plain(0.0), (*p).preview_plain(1.0));
+                (*p).set_plain_value((*v).clamp(a.min(b), a.max(b)));
             }
             (ParamPtr::BoolParam(p), ParamValue::Bool(v)) => {
                 (*p).set_plain_value(*v);
@@ -204,7 +210,8 @@ pub(crate) unsafe fn deserialize_object<P: Plugin>(
             // same as the discriminator), or a custom set stable string ID. The latter allows the
             // variants to be reordered.
             (ParamPtr::EnumParam(p), ParamValue::I32(variant_idx)) => {
-                (*p).set_plain_value(*variant_idx);
+                let last = (*p).preview_plain(1.0);
+                (*p).set_plain_value((*variant_idx).clamp(0, last.max(0)));
             }
             (ParamPtr::EnumParam(p), ParamValue::String(id)) => {
                 let deserialized_enum = (*p).set_from_id(id);

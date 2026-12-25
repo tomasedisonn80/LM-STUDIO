@@ -11,6 +11,10 @@
 use os_dsp::curve::{map_at, Curve, Point, ENVELOPE, LFO, MAP};
 use os_dsp::num::Reader;
 
+/// The most a packed state may unpack to: real ones are far smaller, and a few kilobytes made to unpack to gigabytes
+/// would otherwise exhaust the memory.
+const MOST_UNPACKED: usize = 64 << 20;
+
 /// The version written.
 pub const VERSION: u32 = 0x0013_0003;
 /// From this version on the comment is UTF-16.
@@ -340,7 +344,7 @@ impl State {
     /// A state from event 213's bytes: the version, then a zlib stream.
     pub fn from_bytes(b: &[u8]) -> Option<State> {
         let version = u32::from_le_bytes(b.get(..4)?.try_into().ok()?);
-        let d = miniz_oxide::inflate::decompress_to_vec_zlib(b.get(4..)?).ok()?;
+        let d = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(b.get(4..)?, MOST_UNPACKED).ok()?;
         State::from_stream(version, &d)
     }
 

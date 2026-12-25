@@ -34,6 +34,9 @@ type Image = (usize, usize, Vec<u32>);
 pub fn resolve(name: &str, dir: Option<&Path>) -> PathBuf {
     let name = name.trim();
     let p = if cfg!(windows) { PathBuf::from(name) } else { PathBuf::from(name.replace('\\', "/")) };
+    if os_paths::stranger(&p) {
+        return PathBuf::from("(a file on an internet server)");
+    }
     match dir {
         Some(d) if p.is_relative() => d.join(p),
         _ => p,
