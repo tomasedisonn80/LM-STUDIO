@@ -203,9 +203,9 @@ def msi_background(channel):
 
 # dmg.sh's window and icon places, in Finder's points.
 DMG_W, DMG_H = 660, 440
-DMG_ICON_Y = 190
+DMG_ICON_Y = 198
 DMG_APP_X, DMG_APPS_X = 170, 490
-DMG_NOTE_X, DMG_NOTE_Y = 580, 44
+DMG_NOTE_X, DMG_NOTE_Y = 554, 54
 # Finder writes the icons' names itself, in black or white as the Mac is light or dark, whatever the picture is. This
 # grey reads with both, so each name gets a plate of it, centred this far below its icon's middle.
 PLATE = "#7c7c7c"
@@ -219,8 +219,8 @@ def dmg_background(channel, scale, notarized=False):
     if night:
         # The night sky, its moon and stars, clear of the icons, their names and the note.
         c.sky(0, 0, DMG_W, DMG_H)
-        c.moon(486, 44, 18)
-        c.stars([(370, 30, 3), (404, 62, 4.5), (440, 22, 2.5), (530, 76, 2.5), (330, 92, 2), (36, 96, 3),
+        c.moon(456, 44, 18)
+        c.stars([(370, 30, 3), (404, 62, 4.5), (414, 22, 2.5), (490, 88, 2.5), (330, 92, 2), (36, 96, 3),
                  (90, 82, 2), (628, 150, 3.5), (612, 262, 2.5), (40, 250, 2.5), (22, 180, 4)])
     c.brand(channel, 28, 24, 30)
     well, well_line = (SKY_WELL, SKY_LINE) if night else (WELL, WELL_LINE)
