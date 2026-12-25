@@ -74,7 +74,7 @@ fn message(b: [u8; 3]) -> Result<Vec<u8>, String> {
 }
 
 /// The status and data bytes of an event that a script passes (`_fields` of `host.py`).
-fn event(v: &Value) -> Result<[u8; 3], String> {
+pub(super) fn event(v: &Value) -> Result<[u8; 3], String> {
     let Value::Tuple(f) = v else { return Err("Expected an eventData".into()) };
     let byte = |i: usize| f.get(i).and_then(Value::int).unwrap_or(0) as u8;
     Ok([byte(0), byte(1) & 127, byte(2) & 127])

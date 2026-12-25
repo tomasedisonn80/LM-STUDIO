@@ -17,6 +17,7 @@ mod channels;
 mod device;
 mod events;
 mod general;
+pub(super) mod launch_map;
 mod mixer;
 mod patterns;
 mod playlist;
@@ -135,7 +136,7 @@ pub(super) fn call(app: &mut App, d: &mut Device, name: &str, args: &[Value]) ->
         "device" => device::call(app, d, function, a),
         "plugins" => plugins::call(app, d, function, a),
         "general" => general::call(app, function, a),
-        "launchMapPages" => general::launch_map(function),
+        "launchMapPages" => launch_map::call(app, d, function, a),
         _ => unknown(),
     }
 }

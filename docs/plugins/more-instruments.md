@@ -60,11 +60,17 @@ The **Slices** picture shows the loop with a marker where each slice starts.
 
 Your markers belong to the slicing you chose. Choose another slicing and Lemon Loop Cutter finds the slices again.
 
+**To piano roll** beside the picture replaces the channel's notes in the current pattern with one note for each slice. Its menu can
+also change them on the way: reverse or shuffle the slices, quantize or swing them, add accents, stutters and more, as Lemon Slicer
+does. **Original length** keeps the loop's own speed at the song's tempo.
+
+A loop you choose in the window is sent by itself once it has loaded. Untick **Dump when a loop is loaded** in the menu to stop that.
+
 ## What is missing
 
 | Instrument | Missing |
 |---|---|
-| Lemon Loop Cutter | Sending slices to the piano roll, which Lemon Slicer does. Slices after the 32nd share the last pad's settings |
+| Lemon Loop Cutter | Slices after the 32nd share the last pad's settings |
 | Lemon Traveler | A patch for every key: the twelve keys of an octave have one each, repeated in every octave, with nine points at even distances |
 | Lemon Image Synth | Copying and pasting pictures, and showing the picture |
 | Lemon Speech | Languages other than English, and the commands inside a text |

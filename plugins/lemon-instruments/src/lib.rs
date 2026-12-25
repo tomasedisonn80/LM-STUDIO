@@ -249,6 +249,7 @@ impl<I: Instrument> Plugin for Player<I> {
         let v = &settings[..I::defs().len()];
         let Some(voices) = &mut self.voices else { return ProcessStatus::Normal };
         voices.tempo = ctx.transport().tempo.unwrap_or(140.0).max(1.0) as f32;
+        self.editor.tempo.store((voices.tempo * 100.0).round() as u32, Ordering::Relaxed);
         if let Some(b) = ctx.transport().pos_beats() {
             voices.beat = b;
         }

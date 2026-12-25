@@ -531,3 +531,103 @@ fn a_pattern_is_made_ready_for_notes() {
     assert!(app.state.session.project.pattern(9).is_some());
     assert!(!app.state.session.transport.playing());
 }
+
+/// Files of its own in the user's folder while it lives.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Folder {
+        let dir = std::env::temp_dir().join(format!("lemon-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::user_dir::THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
+        Folder(dir)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        crate::user_dir::THEME_DIR.with(|d| d.borrow_mut().take());
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn launch_map_pages_play_notes_controllers_and_commands() {
+    let folder = Folder::new("launch-maps");
+    let own = folder.0.join("Hardware").join("My pads");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("Page1.scr"), "' Notes\n0,0,60,100,1,3\n1,-1,110,0,48,16\n2,16,20,32,17,51\n3,32,20,-10,17,51\n").unwrap();
+    std::fs::write(own.join("Page2.scr"), "0,2,72,90,5,6\n").unwrap();
+    let mut app = rig();
+    let file = File::new(
+        "import launchMapPages as lm\n\
+         def OnInit():\n    lm.init('My pads', 8, 8)\n    print('pages', lm.length(), lm.getMapCount(0), lm.getMapItemColor(0, 0), lm.getMapItemChannel(0, 1), lm.getMapItemChannel(1, 0), lm.getMapItemColor(9, 0))\n\
+         def OnNoteOn(event):\n    event.handled = True\n    lm.processMapItem(event, 0, event.data1, event.data2)\n    print('color', lm.getMapItemColor(0, event.data1))\n\
+         def OnNoteOff(event):\n    event.handled = True\n    lm.releaseMapItem(event, 0)\n    print('off', lm.getMapItemColor(0, event.data1))\n\
+         def OnControlChange(event):\n    event.handled = True\n    lm.updateMap(0)\n    lm.checkMapForHiddenItem()\n    print('changed', lm.getMapItemColor(0, 0))\n\
+         def OnProgramChange(event):\n    lm.createOverlayMap(7, 9, 2, 2)\n    was = lm.setMapItemTarget(2, 1, 4)\n    print('overlay', lm.length(), lm.getMapCount(2), lm.getMapItemColor(2, 3), was, lm.getMapItemChannel(2, 1), lm.getMapItemChannel(2, 0))\n",
+    );
+    load(&mut app, "Pads", &file.key());
+    assert!(printed(&app, "pages 2 64 1 -1 2 0"), "{:?}", lines(&app));
+    // A note sounds until its pad is let go, and the pad shows its other colour meanwhile.
+    play(&mut app, "Pads", [0x90, 0, 80]);
+    assert_eq!(app.state.session.midi_play.held.len(), 1);
+    assert!(printed(&app, "color 3"), "{:?}", lines(&app));
+    play(&mut app, "Pads", [0x80, 0, 0]);
+    assert!(app.state.session.midi_play.held.is_empty() && printed(&app, "off 1"));
+    // A transport command: the metronome.
+    let clicks = crate::metronome::on();
+    play(&mut app, "Pads", [0x90, 1, 80]);
+    play(&mut app, "Pads", [0x80, 1, 0]);
+    assert_ne!(crate::metronome::on(), clicks);
+    play(&mut app, "Pads", [0x90, 1, 80]);
+    play(&mut app, "Pads", [0x80, 1, 0]);
+    assert_eq!(crate::metronome::on(), clicks);
+    // A pad that sets a controller, and one that turns it down from there.
+    for pad in [2, 3, 3] {
+        play(&mut app, "Pads", [0x90, pad, 80]);
+        play(&mut app, "Pads", [0x80, pad, 0]);
+    }
+    let at = |app: &App| app.midi_script.devices[0].device.as_ref().unwrap().maps.controller(0, 20);
+    assert_eq!(at(&app), Some(12));
+    // The page's file changes while a pad is held: its note stops.
+    play(&mut app, "Pads", [0x90, 0, 80]);
+    std::fs::write(own.join("Page1.scr"), "0,0,61,100,8,3\n").unwrap();
+    play(&mut app, "Pads", [0xb0, 1, 1]);
+    assert!(app.state.session.midi_play.held.is_empty() && printed(&app, "changed 8"), "{:?}", lines(&app));
+    play(&mut app, "Pads", [0xc0, 1, 0]);
+    assert!(printed(&app, "overlay 3 4 7 -1 4 -1"), "{:?}", lines(&app));
+}
+
+#[test]
+fn a_loop_is_rerolled_for_another_of_its_length() {
+    let folder = Folder::new("reroll");
+    let write = |name: &str, beats: u32| {
+        let mut wav = Vec::new();
+        os_engine::wav::write_f32_stereo(&mut wav, 48000, &[0.1; 9600]).unwrap();
+        let mut acid = [0u8; 24];
+        acid[12..16].copy_from_slice(&beats.to_le_bytes());
+        wav.extend(b"acid");
+        wav.extend(24u32.to_le_bytes());
+        wav.extend(acid);
+        let size = wav.len() as u32 - 8;
+        wav[4..8].copy_from_slice(&size.to_le_bytes());
+        let path = folder.0.join(name);
+        std::fs::write(&path, wav).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let (a, b) = (write("A.wav", 4), write("B.wav", 4));
+    write("Longer.wav", 8);
+    let mut app = rig();
+    let s = &mut app.state.session;
+    crate::edit::playlist::add_audio_clip_on(s, &a, 1, 0, None, None).unwrap();
+    let row = s.project.channels.len() - 1;
+    let steps = s.history.len();
+    python(&mut app, &format!("channels.rerollLoopStarterLoop({row})"));
+    let ch = &app.state.session.project.channels[row];
+    assert_eq!((ch.sample_path.as_deref(), ch.name.as_deref()), (Some(b.as_str()), Some("B")));
+    assert_eq!(app.state.session.history.len(), steps + 1);
+    // Other channels have no loop to change.
+    let out = python(&mut app, "try:\n    channels.rerollLoopStarterLoop(0)\nexcept Exception as e:\n    print('no:', e)");
+    assert!(out.iter().any(|l| l.contains("no: ")), "{out:?}");
+}

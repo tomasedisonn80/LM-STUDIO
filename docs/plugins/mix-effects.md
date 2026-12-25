@@ -24,7 +24,7 @@ effect in its place and set it by hand.
 | Effect | Like | What is missing |
 |---|---|---|
 | Lemon Squeeze | Fruity Squeeze | |
-| Lemon Convolver | Fruity Convolver | Recording an impulse. |
+| Lemon Convolver | Fruity Convolver | Nothing we know of. |
 | Lemon Morph EQ | EQUO | |
 
 ## Where this comes from
@@ -52,6 +52,16 @@ scale at the right. In **Bipolar** silence is in the middle.
 Click the field under **Source** to open an audio file, or right-click it to type a path. In
 Windows and macOS you can also drop a file on the window. **Room**, **Hall** and **Plate** are made by Lemon Studio. A
 project keeps the file's path, not its sound. Impulses are cut after 20 seconds.
+
+To record an impulse of other effects:
+
+1. Put a Lemon Convolver before them and another after them. Turn **Wet** down and **Dry** up on the first.
+2. Press **Record** on the one after them. It waits for a sound.
+3. Press **Trigger** on the first, which sends a single click through the effects.
+
+The recording ends by itself after half a second of silence, or after 20 seconds. Press **Record** again to end it sooner. It becomes
+the impulse, and is saved as a WAV file in `Recorded/Impulses` in Lemon Studio's user folder. Any other sound that comes in is recorded
+the same way, such as a sweep or a clap.
 
 **Impulse editor** shows the impulse's waveform. The edits belong to the project, and the audio file stays as it is.
 

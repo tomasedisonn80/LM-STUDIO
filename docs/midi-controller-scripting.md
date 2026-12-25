@@ -82,10 +82,8 @@ def OnRefresh(flags):
 You can call every function in the manual. These accept their arguments and do nothing, because Lemon Studio has nothing they could act on:
 
 - `ui.showNotification`, which shows FL Studio's own news
-- `launchMapPages.*`
 - `device.baseTrackSelect`
 - `general.saveUndo`: each edit is its own undo step already
-- `channels.rerollLoopStarterLoop`, which raises an error
 
 These work, with a difference or a choice of ours where the manual says little:
 
@@ -99,5 +97,26 @@ These work, with a difference or a choice of ours where the manual says little:
 - `device.createRefreshThread` sends the script a full `OnRefresh`, and `device.destroyRefreshThread` cancels one that has not started.
 - `plugins.getPadInfo` knows the pads of the Lemon Drum Sampler. Every other plugin answers that it has none.
 - `ui.miDisplayRect` and `ui.miDisplayDockRect` draw a frame in the mixer. `ui.crDisplayRect` and `playlist.liveDisplayZone` keep their time but draw nothing.
+
+- `channels.rerollLoopStarterLoop` replaces an audio clip's loop with another of the same length from the same folder. The length comes from the file's own loop tag; other channels raise an error.
+- `launchMapPages` reads your own pages, as below. No pages come with Lemon Studio.
+
+### Launch map pages
+
+A page says what each pad of a controller plays. Put the files `Page1.scr`, `Page2.scr` and so on in `Hardware/<device name>` in Lemon Studio's user folder, with the name that the script gives to `launchMapPages.init`. Each line is one pad:
+
+```
+' pad, channel, number, value, off colour, on colour
+0, 0, 60, 100, 1, 3
+1, -1, 10, 0, 48, 16
+2, 16, 20, 32, 17, 51
+3, 32, 20, -10, 17, 51
+```
+
+- Channels 0 to 15 play note `number`, until the pad is let go.
+- Channel -1 runs the transport command `number` (`midi.FPT_*`).
+- Channels 16 to 31 set controller `number` to `value`, and 32 to 47 change it by `value`.
+
+The format is FL Studio's own, but the manual says little about the functions. These are our choices: a note is as loud as the velocity that the script passes, or as the page says when that is 0; `createOverlayMap` adds a page after the others whose pads do nothing until `setMapItemTarget` gives them a channel; `checkMapForHiddenItem` lets go of held pads that their page no longer has; `getMapItemAftertouch` is always 0.
 
 The manual does not give the exact numbers or timing of some functions. Those follow its description, and have not been compared with FL Studio itself.

@@ -21,6 +21,7 @@
 
 pub mod analog_phaser;
 pub mod auto_pan;
+pub mod capture;
 pub mod balance;
 pub mod band_splitter;
 pub mod bass_harmonics;
@@ -171,6 +172,14 @@ pub enum Control {
     Listen { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, act: fn(&[u8], &[i32], &live::Heard) -> Option<Vec<u8>> },
     /// A button that changes the saved state, and the settings with those in it: `act` gives the new one, `on` says whether it is lit. `help` is the hint.
     Button { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, on: fn(&[u8]) -> bool, act: fn(&[u8], &[i32]) -> Option<Vec<u8>> },
+    /// A button that opens a menu. `items` reads its lines from the saved state (`Some`: a line that is ticked or not) and
+    /// `pick` says what a line does, at the song's tempo. `auto`, if any, is asked after a file is chosen, until it does
+    /// not say [`Picked::Wait`].
+    Menu { id: &'static str, rect: Rect, caption: &'static str, help: &'static str, items: MenuItems, pick: MenuPick, auto: Option<fn(&[u8], &[i32]) -> Picked> },
+    /// A button that records what comes into the effect ([`capture`]): `save` gives the saved state with its file.
+    Record { id: &'static str, rect: Rect, save: fn(&[u8], &str) -> Vec<u8> },
+    /// A button that puts one click into the effect's sound.
+    Click { id: &'static str, rect: Rect },
     /// A picture of the sound while it plays (a meter, a spectrum, a clock), from what the audio thread leaves in
     /// [`Live`].
     Live { id: &'static str, rect: Rect, draw: LiveDraw },
@@ -189,6 +198,21 @@ pub enum Control {
     Slot { id: &'static str, cx: f32, cy: f32, show: SlotShow },
     /// `control`, there only while setting number `setting` has a value whose bit is set in `values`.
     When { setting: usize, values: u64, control: &'static Control },
+}
+
+pub type MenuItems = fn(&[u8]) -> Vec<(&'static str, Option<bool>)>;
+pub type MenuPick = fn(&[u8], &[i32], usize, f64) -> Picked;
+
+/// What a line of a [`Control::Menu`] does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Picked {
+    /// These notes go to the channel's piano roll.
+    Notes(Vec<os_hostlink::NoteOut>),
+    /// The new saved state.
+    State(Vec<u8>),
+    Nothing,
+    /// The file is still loading.
+    Wait,
 }
 
 pub type SlotShow = fn(&[u8], i32) -> Option<(String, String)>;
@@ -231,6 +255,9 @@ impl Control {
             | Control::Wave { id, .. }
             | Control::Listen { id, .. }
             | Control::Button { id, .. }
+            | Control::Menu { id, .. }
+            | Control::Record { id, .. }
+            | Control::Click { id, .. }
             | Control::Live { id, .. }
             | Control::File { id, .. }
             | Control::List { id, .. }
@@ -423,11 +450,14 @@ pub struct Shared {
     pub live: Mutex<Live>,
     /// Keys the editor plays and lets go of (`None`), for an instrument. The audio thread only tries this lock.
     pub previews: Mutex<Vec<(u8, Option<f32>)>>,
+    pub capture: capture::Capture,
+    /// The song's tempo in hundredths, where the plugin leaves it.
+    pub tempo: AtomicU32,
 }
 
 impl Default for Shared {
     fn default() -> Self {
-        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false), live: Mutex::default(), previews: Mutex::default() }
+        Shared { rate: AtomicU32::new(44100), editor_open: AtomicBool::new(false), live: Mutex::default(), previews: Mutex::default(), capture: Default::default(), tempo: AtomicU32::new(14000) }
     }
 }
 
@@ -565,6 +595,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
         if let Some(live) = &mut live {
             live.hear(live::BEFORE, left, right);
         }
+        self.shared.capture.hear(left, right);
         let key: Option<(&[f32], &[f32])> = aux.inputs.first_mut().map(Buffer::as_slice).and_then(|k| match k {
             [l, r, ..] => Some((&**l, &**r)),
             _ => None,
@@ -603,6 +634,7 @@ impl<K: Kind> Plugin for SmallFx<K> {
                 dsp.event(event);
             }
         }
+        self.shared.capture.add_click(left, right);
         if let Some(live) = &mut live {
             live.hear(live::AFTER, left, right);
             live.follow(ctx.transport());

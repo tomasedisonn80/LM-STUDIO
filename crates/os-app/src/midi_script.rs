@@ -110,6 +110,8 @@ struct Device {
     feedback: HashMap<u16, Vec<u16>>,
     /// It set the playback speed, which ends with it.
     speed: bool,
+    /// `launchMapPages`.
+    maps: api::launch_map::Maps,
     /// The device's answer to the identity request.
     id: Vec<u8>,
 }
@@ -160,7 +162,7 @@ impl Device {
             input: input.into(), kind, script, callbacks: None, running: Some((Job::Load, now)), queue: VecDeque::new(), port,
             opened: now, cancelled: Arc::default(), fresh: true, idle_at: now, refresh: 0, meters: false,
             slots: HashMap::new(), clicked: None, repeat: None, pickup: HashMap::new(),
-            feedback: HashMap::new(), speed: false, id: Vec::new(),
+            feedback: HashMap::new(), speed: false, maps: Default::default(), id: Vec::new(),
         })
     }
 

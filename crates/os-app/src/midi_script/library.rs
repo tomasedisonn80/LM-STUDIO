@@ -54,7 +54,7 @@ fn header(text: &str, key: &str) -> Option<String> {
 
 /// The scripts folder, in the user's data folder.
 pub(super) fn folder() -> Option<PathBuf> {
-    Some(os_paths::user_dir()?.join("Hardware"))
+    Some(crate::user_dir::theme_dir()?.join("Hardware"))
 }
 
 impl Kind {

@@ -301,7 +301,12 @@ pub(super) fn call(app: &mut App, d: &mut Device, f: &str, a: Args<'_>) -> Answe
             let new = now.into_iter().filter(|n| !already.contains(&n.0));
             Ok(Value::Tuple(new.map(|(k, v)| Value::Tuple(vec![k.into(), i32::from(v).into()])).collect()))
         }
-        "rerollLoopStarterLoop" => Err("The channel is not a Loop Starter channel".into()),
+        "rerollLoopStarterLoop" => {
+            let name = crate::loop_starter_ui::reroll(app, r)?;
+            app.state.message = Some(format!("Replaced with {name}"));
+            app.invalidate();
+            NOTHING
+        }
         _ => unknown(),
     }
 }

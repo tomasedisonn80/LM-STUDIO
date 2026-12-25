@@ -196,6 +196,18 @@ pub struct Wave {
     pub help: &'static str,
     pub draw: lemon_small_fx::WaveDraw,
     pub edit: lemon_small_fx::GraphEdit,
+    /// A menu beside the heading.
+    pub menu: Option<Menu>,
+}
+
+/// The button of a [`Control::Menu`].
+pub struct Menu {
+    pub id: &'static str,
+    pub caption: &'static str,
+    pub help: &'static str,
+    pub items: lemon_small_fx::MenuItems,
+    pub pick: lemon_small_fx::MenuPick,
+    pub auto: Option<fn(&[u8], &[i32]) -> lemon_small_fx::Picked>,
 }
 
 /// The height of a [`Wave`]'s card.
@@ -369,7 +381,14 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
         wave.as_ref().map(|w| {
             let card = Card { x0: SIDE, x1: wide - SIDE, y0: sound, y1: sound + WAVE, heading: w.heading };
             let rect = Rect::new(SIDE + 8.0, sound + 8.0, wide - 2.0 * SIDE - 16.0, WAVE - 14.0);
-            (card, Control::Wave { id: w.id, rect, help: w.help, draw: w.draw, edit: w.edit })
+            // The menu has the place at the right.
+            let rect = if w.menu.is_some() { Rect { w: rect.w - 104.0, ..rect } } else { rect };
+            let mut own = vec![Control::Wave { id: w.id, rect, help: w.help, draw: w.draw, edit: w.edit }];
+            if let Some(m) = &w.menu {
+                let rect = Rect::new(wide - SIDE - 104.0, sound + 8.0, 96.0, 18.0);
+                own.push(Control::Menu { id: m.id, rect, caption: m.caption, help: m.help, items: m.items, pick: m.pick, auto: m.auto });
+            }
+            (card, own)
         })
     };
     let top = y + 28.0;
@@ -404,14 +423,14 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
             paged.push(Control::Tab(n));
             paged.extend(all_cards.by_ref().take(end.0 - card).map(Control::Card));
             paged.extend(all_controls.by_ref().take(end.1 - control));
-            paged.extend(pictured().into_iter().flat_map(|(card, wave)| [Control::Card(card), wave]));
+            paged.extend(pictured().into_iter().flat_map(|(card, wave)| std::iter::once(Control::Card(card)).chain(wave)));
             paged.extend(words().into_iter().flat_map(|(card, line)| std::iter::once(Control::Card(card)).chain(line)));
         }
         (cards, controls) = (Vec::new(), paged);
     } else {
         if let Some((card, wave)) = pictured() {
             cards.push(card);
-            controls.push(wave);
+            controls.extend(wave);
         }
         if let Some((card, line)) = words() {
             cards.push(card);

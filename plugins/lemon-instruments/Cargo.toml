@@ -21,6 +21,7 @@ lemon-soundfont = { path = "../lemon-soundfont", default-features = false, featu
 lemon-slicer = { path = "../lemon-slicer", default-features = false, features = ["linked"] }
 os-dsp.workspace = true
 os-engine.workspace = true
+os-hostlink.workspace = true
 os-library.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
 os-ui = { path = "../../crates/os-ui" }

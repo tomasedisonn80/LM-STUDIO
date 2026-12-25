@@ -149,8 +149,7 @@ pub fn shuffle(app: &mut App, selection_only: bool) {
     stop(app);
     let s = &mut app.state;
     let Some(Body::Project(project_forms::Form::LoopStarter(draft))) = s.dialogs.last_mut().map(|modal| &mut modal.body) else { return };
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |time| time.as_nanos() as u64).max(1);
-    let count = shuffle_draft(&s.session, draft, selection_only, &mut os_session::perform::Rng(seed));
+    let count = shuffle_draft(&s.session, draft, selection_only, &mut os_session::perform::Rng(seed()));
     draft.status = Some(match count {
         0 => "No alternatives in the source folders".into(),
         1 => "Replaced 1 sound".into(),
@@ -159,6 +158,30 @@ pub fn shuffle(app: &mut App, selection_only: bool) {
 }
 
 /// Alternatives come from a source's immediate folder. A tagged slot keeps its musical length.
+fn alternative(s: &crate::session::Session, source: &Source, used: &BTreeSet<String>, rng: &mut os_session::perform::Rng) -> Option<Source> {
+    let entries = std::fs::read_dir(Path::new(source.path()).parent()?).ok()?;
+    let mut alternatives: Vec<_> = entries.filter_map(Result::ok).filter_map(|entry| {
+        let path = entry.path();
+        let name = path.file_name()?.to_str()?;
+        if !crate::browser_index::is_audio_file(name) || !path.is_file() {
+            return None;
+        }
+        let path = path.into_os_string().into_string().ok()?;
+        (!used.contains(&path)).then_some(path)
+    }).collect();
+    alternatives.sort_unstable();
+    let start = rng.below(alternatives.len());
+    let mut new = alternatives.iter().cycle().skip(start).take(alternatives.len()).find_map(|path| {
+        let tagged = os_engine::sample::wav_tags(Path::new(path)).beats;
+        if (source.one_shot && tagged.is_some()) || (!source.one_shot && source.quarters.is_some() && tagged != source.quarters) {
+            return None;
+        }
+        Source::open(s, path).ok().filter(|new| !used.contains(new.path()))
+    })?;
+    new.one_shot = source.one_shot;
+    Some(new)
+}
+
 fn shuffle_draft(s: &crate::session::Session, draft: &mut Draft, selection_only: bool, rng: &mut os_session::perform::Rng) -> usize {
     let mut used: BTreeSet<_> = draft.sources.iter().map(|source| source.path().to_owned()).collect();
     let mut count = 0;
@@ -166,34 +189,39 @@ fn shuffle_draft(s: &crate::session::Session, draft: &mut Draft, selection_only:
         if draft.locked.contains(source.path()) || (selection_only && draft.selected != Some(i)) {
             continue;
         }
-        let Some(folder) = Path::new(source.path()).parent() else { continue };
-        let Ok(entries) = std::fs::read_dir(folder) else { continue };
-        let mut alternatives: Vec<_> = entries.filter_map(Result::ok).filter_map(|entry| {
-            let path = entry.path();
-            let name = path.file_name()?.to_str()?;
-            if !crate::browser_index::is_audio_file(name) || !path.is_file() {
-                return None;
-            }
-            let path = path.into_os_string().into_string().ok()?;
-            (!used.contains(&path)).then_some(path)
-        }).collect();
-        alternatives.sort_unstable();
-        let start = rng.below(alternatives.len());
-        let candidate = alternatives.iter().cycle().skip(start).take(alternatives.len()).find_map(|path| {
-            let tagged = os_engine::sample::wav_tags(Path::new(path)).beats;
-            if (source.one_shot && tagged.is_some()) || (!source.one_shot && source.quarters.is_some() && tagged != source.quarters) {
-                return None;
-            }
-            Source::open(s, path).ok().filter(|new| !used.contains(new.path()))
-        });
-        if let Some(mut new) = candidate {
+        if let Some(new) = alternative(s, source, &used, rng) {
             used.insert(new.path().into());
-            new.one_shot = source.one_shot;
             *source = new;
             count += 1;
         }
     }
     count
+}
+
+/// Another loop of the same length in place of the one that rack row `row` plays, as one undo step. Returns its name.
+pub(crate) fn reroll(app: &mut App, row: usize) -> Result<String, String> {
+    use crate::control::Command;
+    crate::mixer::track_ids(&mut app.state);
+    let s = &app.state.session;
+    let ch = s.project.channels.get(row).ok_or("There is no such channel")?;
+    let path = ch.sample_path.as_deref().filter(|_| ch.kind == os_model::ChannelKind::AudioClip);
+    let source = path.and_then(|p| Source::open(s, p).ok()).filter(|source| source.quarters.is_some());
+    let source = source.ok_or("The channel is not a Loop Starter loop")?;
+    let used: BTreeSet<_> = s.project.channels.iter().filter_map(|c| c.sample_path.clone()).chain([source.path().to_owned()]).collect();
+    let mut rng = os_session::perform::Rng(seed());
+    let new = alternative(s, &source, &used, &mut rng).ok_or("There is no other loop of this length in its folder")?;
+    let channel = ch.id.0;
+    let mut named = Command::set_channel(channel);
+    if let Command::SetChannel { name, .. } = &mut named {
+        *name = Some(new.name.clone());
+    }
+    let commands = vec![Command::RelinkSample { channel, path: new.path().into() }, named];
+    crate::control_ui::command(&mut app.state, "Reroll loop", None, commands)?;
+    Ok(new.name)
+}
+
+fn seed() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |time| time.as_nanos() as u64).max(1)
 }
 
 pub fn choose_audio(app: &mut App) {

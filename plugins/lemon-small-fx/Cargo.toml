@@ -21,6 +21,7 @@ nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-featur
 os-dsp.workspace = true
 os-engine.workspace = true
 os-hostlink.workspace = true
+os-paths.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit", default-features = false }
 # The instruments and the player of Lemon MIDI Synth.
 os-library.workspace = true

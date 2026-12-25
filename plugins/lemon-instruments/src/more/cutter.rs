@@ -13,7 +13,9 @@
 use std::sync::{Arc, LazyLock};
 
 use lemon_small_fx::waves::{Got, Peaks, Store};
-use lemon_small_fx::{view, Stroke};
+use lemon_slicer::dump;
+use lemon_small_fx::{view, Picked, Stroke};
+use os_hostlink::NoteOut;
 use os_ui::kit::lemon::plug;
 use os_ui::{Canvas, Font, Rect};
 
@@ -122,7 +124,7 @@ const PAGE: Page = Page {
     about: "Lemon Studio's loop slicer with settings for every slice",
     secs: &SECS,
     picture: None,
-    text: Some(tape::file_line::<COUNT>()),
+    text: Some(crate::def::Line { edit: with_file, ..tape::file_line::<COUNT>() }),
 };
 
 /// A loop, and its picture.
@@ -161,7 +163,7 @@ impl Own {
     fn read(text: &str) -> (&str, Option<Own>) {
         let (path, rest) = text.split_once('\n').unwrap_or((text, ""));
         let own = || {
-            let mut words = rest.strip_prefix(WORD)?.split_whitespace().map(|w| w.parse::<u32>().ok());
+            let mut words = rest.lines().find_map(|l| l.strip_prefix(WORD))?.split_whitespace().map(|w| w.parse::<u32>().ok());
             let slicing = words.next()?? as i32;
             let mut starts = words.take(MOST).collect::<Option<Vec<_>>>()?;
             starts.sort_unstable();
@@ -175,6 +177,32 @@ impl Own {
         let starts: String = self.starts.iter().map(|x| format!(" {x}")).collect();
         format!("{path}\n{WORD} {}{starts}", self.slicing)
     }
+}
+
+/// The line there when a loop that is loaded does not go to the piano roll.
+const NO_DUMP: &str = "no dump";
+
+/// Whether a loop goes to the piano roll once it is loaded.
+fn dumps(text: &str) -> bool {
+    !text.lines().skip(1).any(|l| l == NO_DUMP)
+}
+
+/// The text with or without the line [`NO_DUMP`].
+fn set_dumps(text: &str, on: bool) -> String {
+    let (path, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let mut lines: Vec<&str> = std::iter::once(path).chain(rest.lines().filter(|l| *l != NO_DUMP)).collect();
+    if !on {
+        lines.push(NO_DUMP);
+    }
+    lines.join("\n")
+}
+
+/// Another file: its slices are its own, the choice about the piano roll stays.
+fn with_file(raw: &[u8], path: &str) -> Vec<u8> {
+    let on = dumps(state::text(raw, COUNT));
+    let raw = state::with_text(raw, COUNT, path);
+    let text = set_dumps(state::text(&raw, COUNT), on);
+    kept(&raw, text)
 }
 
 /// What the loader hands to the sound: a loop, and the slices moved by hand.
@@ -396,6 +424,8 @@ impl Sound for Cutter {
     }
 }
 
+const LOADING: &str = "Loading...";
+
 /// The slices the editor shows: their starts as shares of the loop.
 struct Shown {
     path: String,
@@ -408,7 +438,7 @@ impl Shown {
         let (path, own) = Own::read(state::text(raw, COUNT));
         let sample = match SAMPLES.get(path) {
             Got::Here(s) => s,
-            Got::Loading => return Err("Loading..."),
+            Got::Loading => return Err(LOADING),
             Got::Missing => return Err("This file cannot be read"),
         };
         let t = &sample.tape;
@@ -507,7 +537,49 @@ fn edit(raw: &[u8], v: &[i32], stroke: &mut Stroke) -> Option<Vec<u8>> {
         *s.starts.get_mut(k)? = frame(x).min(high).max(low);
     }
     let own = Own { slicing: v[CUT], starts: s.starts };
-    Some(kept(raw, own.text(&s.path)))
+    Some(kept(raw, set_dumps(&own.text(&s.path), dumps(state::text(raw, COUNT)))))
+}
+
+/// The slices as notes, one after another on their keys, each as long as its share of `beats`.
+fn normal(s: &Shown, v: &[i32], beats: f64) -> Vec<NoteOut> {
+    let at = |k: usize| f64::from(s.place(k)) * beats;
+    let key = |k: usize| u8::try_from(v[KEY] + k as i32).ok().filter(|k| *k < 128);
+    (0..s.starts.len()).map_while(|k| Some(NoteOut { start: at(k), end: at(k + 1), key: key(k)?, velocity: dump::VELOCITY, ..Default::default() })).collect()
+}
+
+fn sent(notes: Vec<NoteOut>) -> Picked {
+    if notes.is_empty() { Picked::Nothing } else { Picked::Notes(notes) }
+}
+
+const AUTO: &str = "Dump when a loop is loaded";
+
+fn items(raw: &[u8]) -> Vec<(&'static str, Option<bool>)> {
+    let modes = dump::Mode::MENU.iter().map(|(name, _)| (*name, None));
+    modes.chain([(AUTO, Some(dumps(state::text(raw, COUNT))))]).collect()
+}
+
+fn pick(raw: &[u8], v: &[i32], line: usize, tempo: f64) -> Picked {
+    let Some(&(_, mode)) = dump::Mode::MENU.get(line) else {
+        let text = state::text(raw, COUNT);
+        return Picked::State(kept(raw, set_dumps(text, !dumps(text))));
+    };
+    let s = match Shown::of(raw, v) {
+        Ok(s) => s,
+        Err(LOADING) => return Picked::Wait,
+        Err(_) => return Picked::Nothing,
+    };
+    let t = &s.sample.tape;
+    let beats = match mode {
+        dump::Mode::Original => t.len() as f64 / f64::from(t.rate) * tempo / 60.0,
+        _ => f64::from(Cutter::beats(t, v[BPM])),
+    };
+    let seed = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), ());
+    sent(dump::arrange(normal(&s, v, beats), mode, seed))
+}
+
+/// A loop that was just chosen goes to the piano roll as it is.
+fn auto(raw: &[u8], v: &[i32]) -> Picked {
+    if dumps(state::text(raw, COUNT)) { pick(raw, v, 0, 120.0) } else { Picked::Nothing }
 }
 
 fn defs() -> Vec<Def> {
@@ -522,6 +594,14 @@ instrument!(LoopCutter, Cutter, PAGE, defs(), "lemon-loop-cutter", b"LemonStudio
         help: "Drag a marker; Ctrl-click adds one, right-click removes it; click a slice to hear it; the wheel zooms",
         draw,
         edit,
+        menu: Some(crate::def::Menu {
+            id: "dump",
+            caption: "TO PIANO ROLL",
+            help: "Send the slices to the piano roll, as they are or changed",
+            items,
+            pick,
+            auto: Some(auto),
+        }),
     });,
     fn guess(words: &[String], _v: &mut [i32], text: &mut String) {
         *text = super::tape::sound_file(words);
@@ -650,5 +730,84 @@ mod tests {
         // Without a file, the slices are of the loop made here.
         let raw = kept(&raw, own.text(""));
         assert_eq!(Own::read(state::text(&raw, COUNT)), ("", Some(own)));
+    }
+
+    #[test]
+    fn the_slices_go_to_the_piano_roll() {
+        let tape = &SAMPLES.wait("").unwrap().tape;
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        let blank = state::blank::<LoopCutter>();
+        let line = |name: &str| dump::Mode::MENU.iter().position(|m| m.0 == name).unwrap();
+        let notes = |raw: &[u8], v: &[i32], name: &str, tempo| match pick(raw, v, line(name), tempo) {
+            Picked::Notes(n) => n,
+            p => panic!("{p:?}"),
+        };
+        // Sixteen slices over the loop's eight beats, from the first key.
+        let plain = notes(&blank, &v, "Normal", 99.0);
+        assert_eq!(plain.iter().map(|n| n.key).collect::<Vec<_>>(), (60..76).collect::<Vec<_>>());
+        assert!(plain.iter().enumerate().all(|(k, n)| (n.start - k as f64 / 2.0).abs() < 1e-3 && (n.end - n.start - 0.5).abs() < 1e-3));
+        assert_eq!(notes(&blank, &v, "Reverse", 99.0)[0].key, 75);
+        assert_eq!(notes(&blank, &v, "Stutter (half)", 99.0).len(), 32);
+        let own = notes(&blank, &v, "Original length", 90.0);
+        assert!((own.last().unwrap().end - tape.len() as f64 / f64::from(tape.rate) * 1.5).abs() < 1e-3);
+        // No slice goes past the last key.
+        v[KEY] = 120;
+        assert_eq!(notes(&blank, &v, "Normal", 99.0).len(), 8);
+        // Loading a loop sends it, until that is turned off, which another file and moved slices leave as it is.
+        assert!(matches!(auto(&blank, &v), Picked::Notes(_)));
+        let last = dump::Mode::MENU.len();
+        let Picked::State(off) = pick(&blank, &v, last, 99.0) else { panic!("a choice is kept") };
+        assert_eq!((auto(&off, &v), items(&off)[last]), (Picked::Nothing, (AUTO, Some(false))));
+        let other = with_file(&stroke(&off, &v, true, false, &[0.125]).0, " /x/loop.wav ");
+        assert_eq!(Own::read(state::text(&other, COUNT)), ("/x/loop.wav", None));
+        assert!(!dumps(state::text(&other, COUNT)));
+        let Picked::State(on) = pick(&other, &v, last, 99.0) else { panic!("a choice is kept") };
+        assert_eq!(state::text(&on, COUNT), "/x/loop.wav");
+    }
+
+    #[cfg(feature = "editor")]
+    #[test]
+    fn a_chosen_loop_goes_to_the_piano_roll_once_with_its_edit() {
+        use lemon_small_fx::editor::{Act, Cmd, Logic, MenuReq};
+        use lemon_small_fx::params::FxParams;
+
+        let dir = std::env::temp_dir().join(format!("lemon-cutter-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("loop.wav");
+        let t = tape::loop_of_drums();
+        let sound: Vec<f32> = t.l.iter().zip(&t.r).flat_map(|(l, r)| [*l, *r]).collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), t.rate as u32, &sound).unwrap();
+        let spec = <LoopCutter as crate::Instrument>::spec();
+        let mut l = Logic::new(spec, Arc::new(FxParams::new(spec)), Arc::default(), None);
+        l.hosted = true;
+        l.typed(crate::def::FILE, path.to_str().unwrap());
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let acts = loop {
+            let acts = l.tick();
+            if !acts.is_empty() {
+                break acts;
+            }
+            // The host hears of the file and its notes at once.
+            assert!(!l.take_edit() && std::time::Instant::now() < until);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        };
+        let [Act::Notes { notes, automatic: true }] = &acts[..] else { panic!("{acts:?}") };
+        assert!(notes.len() > 4 && notes[0].key == 60);
+        l.send_notes(notes.clone(), true, |cmd, token| {
+            assert_eq!(cmd, os_hostlink::Cmd::Notes);
+            let batch = os_hostlink::take_note_batch(token).unwrap();
+            assert!(batch.editor_edit && batch.notes == *notes);
+            1
+        });
+        assert!(l.tick().is_empty() && !l.take_edit());
+        // Turned off in the menu, the next loop leaves the piano roll alone; the menu still sends it.
+        let req = MenuReq::Lines("dump".into());
+        let off = l.menu(&req).find(AUTO).unwrap();
+        l.pick(&req, off, 0.0, 0.0);
+        l.typed(crate::def::FILE, path.to_str().unwrap());
+        assert!(l.tick().is_empty() && l.take_edit());
+        let normal: Cmd = l.menu(&req).find("Normal").unwrap();
+        assert!(matches!(&l.pick(&req, normal, 0.0, 0.0)[..], [Act::Notes { automatic: false, .. }]));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

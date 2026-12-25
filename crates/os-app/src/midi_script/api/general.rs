@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! `general` and `launchMapPages`.
+//! `general`.
 
 use super::{Answer, App, Args, NOTHING, events, is, unknown};
 use crate::history_ui;
@@ -101,14 +101,4 @@ fn said(app: &mut App, message: Option<String>) {
         app.state.message = message;
     }
     app.invalidate();
-}
-
-/// Launch maps are pages that FL Studio keeps in files of its own: there are none.
-pub(super) fn launch_map(f: &str) -> Answer {
-    match f {
-        "init" | "createOverlayMap" | "updateMap" | "processMapItem" | "releaseMapItem" | "checkMapForHiddenItem" => NOTHING,
-        "length" | "getMapItemColor" | "getMapCount" | "getMapItemAftertouch" => is(0),
-        "getMapItemChannel" | "setMapItemTarget" => is(-1),
-        _ => unknown(),
-    }
 }

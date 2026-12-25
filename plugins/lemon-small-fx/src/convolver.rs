@@ -80,6 +80,8 @@ pub const SPEC: &Spec = &Spec {
         built_in!("hall", 396.0, "HALL", "A concert hall", HALL),
         built_in!("plate", 464.0, "PLATE", "A plate reverb", PLATE),
         built_in!("equalizer", 532.0, "EQ ONLY", "The equalizer alone, linear in phase: turn Dry down", EQUALIZER),
+        Control::Record { id: "record", rect: Rect::new(16.0, 182.0, 72.0, 20.0), save: typed },
+        Control::Click { id: "trigger", rect: Rect::new(94.0, 182.0, 72.0, 20.0) },
         Control::Tabs { rect: Rect::new(8.0, 216.0, 596.0, 22.0), names: &["IMPULSE EDITOR", "EQUALIZER"] },
         Control::Tab(0),
         Control::Card(Card { x0: 8.0, x1: 604.0, y0: 262.0, y1: 426.0, heading: "IMPULSE EDITOR" }),
@@ -300,5 +302,44 @@ mod tests {
         let raw = dsp::default_state();
         assert_eq!(show(&raw).0, "Hall");
         assert_eq!(show(&typed(&raw, " /nowhere/Big church.wav ")), ("Big church.wav".into(), "Not found: /nowhere/Big church.wav".into()));
+    }
+
+    #[cfg(feature = "editor")]
+    #[test]
+    fn a_recording_becomes_the_impulse() {
+        use crate::capture::Stage;
+        use crate::editor::{Btn, Logic, Mods};
+        use crate::view::Target;
+
+        let shared = std::sync::Arc::new(crate::Shared::default());
+        let mut l = Logic::new(SPEC, std::sync::Arc::new(crate::params::FxParams::new(SPEC)), shared.clone(), None);
+        let mut c = Canvas::new(SPEC.size.0, SPEC.size.1, 1.0).unwrap();
+        l.paint(&mut c, &os_plugkit::palette());
+        let mut press = |l: &mut Logic, id: &str| {
+            let r = l.hits.iter().find(|h| h.t.id() == id).unwrap().r;
+            l.down(r.cx(), r.cy(), Btn::Left, Mods::default(), false);
+            l.up(Btn::Left);
+        };
+        press(&mut l, "trigger");
+        let (mut left, mut right) = ([0.0; 8], [0.0; 8]);
+        shared.capture.add_click(&mut left, &mut right);
+        assert_eq!((left[0], right[0], left[1]), (1.0, 1.0, 0.0));
+        press(&mut l, "record");
+        assert_eq!(shared.capture.stage(), Stage::Waiting);
+        // Nothing came: the impulse stays.
+        press(&mut l, "record");
+        l.tick();
+        assert_eq!((dsp::impulse_of(&l.params.raw_copy()).as_str(), l.hint.as_str()), (dsp::HALL, "Nothing was recorded"));
+        press(&mut l, "record");
+        shared.capture.hear(&left, &right);
+        press(&mut l, "record");
+        let dir = std::env::temp_dir().join(format!("lemon-convolver-{}", std::process::id()));
+        let sound = shared.capture.finished().unwrap();
+        l.recorded(&sound, Some(&dir));
+        let path = dsp::impulse_of(&l.params.raw_copy());
+        assert!(Path::new(&path).is_file() && path.starts_with(dir.to_str().unwrap()), "{path}");
+        assert!(l.take_edit());
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(l.hits.iter().any(|h| h.t == Target::Record("record".into())));
     }
 }

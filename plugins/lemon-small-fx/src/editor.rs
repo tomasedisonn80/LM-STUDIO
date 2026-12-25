@@ -152,6 +152,8 @@ pub enum Cmd {
     DeleteLine(String, usize),
     Automate(String),
     Set(String, i32),
+    /// Line of a [`crate::Control::Menu`].
+    Line(String, usize),
     About,
 }
 
@@ -161,6 +163,8 @@ pub enum MenuReq {
     TextLine(String, usize),
     /// The values of a list.
     List(String),
+    /// The lines of a [`crate::Control::Menu`].
+    Lines(String),
     About,
 }
 
@@ -179,6 +183,8 @@ pub enum Act {
     Automate(usize),
     /// The desktop's dialog for the file of a [`crate::Control::File`].
     Browse(String),
+    /// Notes for the channel's piano roll; `automatic`: they came with a file that was chosen.
+    Notes { notes: Vec<os_hostlink::NoteOut>, automatic: bool },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -231,6 +237,8 @@ pub struct Logic {
     /// Writes to the state from the editor, and how many of them the host was told of (`take_edit`).
     made: std::cell::Cell<u64>,
     told: u64,
+    /// A file was chosen, and a [`crate::Control::Menu`] waits for it to load.
+    loading: bool,
 }
 
 impl Logic {
@@ -243,7 +251,7 @@ impl Logic {
     /// Whether the host is to be told of edits made since the last call (host link `Edited`): once a drag is let go,
     /// so a drag is one edit.
     pub fn take_edit(&mut self) -> bool {
-        if self.made.get() == self.told || self.dragging() {
+        if self.made.get() == self.told || self.dragging() || self.loading {
             return false;
         }
         self.told = self.made.get();
@@ -257,7 +265,7 @@ impl Logic {
             live.open(shared.rate.load(Ordering::Relaxed));
         }
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, listening: None, panning: None, playing: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0 }
+        Logic { spec, vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, stroke: None, pad: None, listening: None, panning: None, playing: None, hint: String::new(), copied: None, hosted: false, made: std::cell::Cell::new(0), told: 0, loading: false }
     }
 
     pub fn dragging(&self) -> bool {
@@ -320,6 +328,76 @@ impl Logic {
         let (a, b) = view::window(&self.view);
         let by = by.clamp(-a, 1.0 - b);
         self.view.window = (a + by, b + by);
+    }
+
+    /// What line `line` of a menu does.
+    fn pick_line(&mut self, id: &str, line: usize) -> Vec<Act> {
+        let pick = self.spec.controls.iter().find_map(|c| match *c {
+            crate::Control::Menu { id: i, pick, .. } if i == id => Some(pick),
+            _ => None,
+        });
+        let raw = self.params.raw_copy();
+        let values = self.params.settings(&raw);
+        let tempo = f64::from(self.shared.tempo.load(Ordering::Relaxed)) / 100.0;
+        match pick.map(|f| f(&raw, &values[..self.spec.settings.len()], line, tempo)) {
+            Some(crate::Picked::Notes(notes)) if self.hosted => return vec![Act::Notes { notes, automatic: false }],
+            Some(crate::Picked::Notes(_)) => self.hint = "The piano roll takes notes only in Lemon Studio".into(),
+            Some(crate::Picked::State(raw)) => self.raw().set_raw(raw),
+            Some(crate::Picked::Wait) => self.hint = "Loading...".into(),
+            Some(crate::Picked::Nothing) | None => {}
+        }
+        vec![Act::Repaint]
+    }
+
+    /// Sends notes to the host. Those that came with a chosen file are one edit with it.
+    pub fn send_notes(&mut self, notes: Vec<os_hostlink::NoteOut>, automatic: bool, send: impl Fn(os_hostlink::Cmd, isize) -> isize) {
+        let editor_edit = automatic && self.take_edit();
+        let token = os_hostlink::post_note_batch(os_hostlink::NoteBatch { notes, editor_edit });
+        if token == 0 || send(os_hostlink::Cmd::Notes, token) == 0 {
+            os_hostlink::take_note_batch(token);
+            if editor_edit {
+                send(os_hostlink::Cmd::Edited, 0);
+            }
+        }
+    }
+
+    /// What there is to do from time to time: a chosen file that has loaded, a recording that has ended.
+    pub fn tick(&mut self) -> Vec<Act> {
+        let mut acts = Vec::new();
+        if self.loading {
+            let auto = self.spec.controls.iter().find_map(|c| if let crate::Control::Menu { auto, .. } = *c { auto } else { None });
+            let raw = self.params.raw_copy();
+            let values = self.params.settings(&raw);
+            let picked = auto.map(|f| f(&raw, &values[..self.spec.settings.len()]));
+            self.loading = picked == Some(crate::Picked::Wait);
+            if let (Some(crate::Picked::Notes(notes)), true) = (picked, self.hosted) {
+                acts.push(Act::Notes { notes, automatic: true });
+            }
+        }
+        if let Some(sound) = self.shared.capture.finished() {
+            self.recorded(&sound, crate::capture::folder().as_deref());
+        }
+        acts
+    }
+
+    /// A recording has ended: it goes to a file, and the file into the saved state.
+    pub(crate) fn recorded(&mut self, sound: &[f32], folder: Option<&std::path::Path>) {
+        if sound.is_empty() {
+            self.hint = "Nothing was recorded".into();
+            return;
+        }
+        let save = self.spec.controls.iter().find_map(|c| if let crate::Control::Record { save, .. } = *c { Some(save) } else { None });
+        let file = folder.ok_or_else(|| "no folder for it".to_string())
+            .and_then(|f| crate::capture::save(f, self.shared.rate.load(Ordering::Relaxed), sound).map_err(|e| e.to_string()));
+        match (file, save) {
+            (Ok(path), Some(save)) => {
+                let raw = save(&self.params.raw_copy(), &path.to_string_lossy());
+                self.raw().set_raw(raw);
+                self.hint = format!("Recorded {}", path.display());
+            }
+            (Err(e), _) => self.hint = format!("The recording could not be saved: {e}"),
+            _ => {}
+        }
     }
 
     /// A click on a button: its description edits the state.
@@ -465,6 +543,10 @@ impl Logic {
             (Target::File(_), _) => {}
             (Target::Button(_), Btn::Left) => self.press(&id),
             (Target::Button(_), _) => {}
+            (Target::Menu(_), Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::Lines(id), x, y)),
+            (Target::Record(_), Btn::Left) => self.shared.capture.press(self.shared.rate.load(Ordering::Relaxed)),
+            (Target::Click(_), Btn::Left) => self.shared.capture.click(),
+            (Target::Menu(_) | Target::Record(_) | Target::Click(_), _) => {}
             (Target::TextLine(_, index), Btn::Left) => acts.push(Act::TypeIn(format!("{id}/{index}"), x, y)),
             (Target::TextLine(_, index), Btn::Right) => acts.push(Act::Menu(MenuReq::TextLine(id, *index), x, y)),
             (Target::TextScroll(_), Btn::Left) => {
@@ -618,7 +700,7 @@ impl Logic {
             self.view.window = (from, from + long);
             return vec![Act::Repaint];
         }
-        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Tab(_) | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Listen(_) | Target::Button(_) | Target::Pad(..))) else { return vec![] };
+        let Some((t, _)) = self.hit(x, y).filter(|(t, _)| !matches!(t, Target::Logo | Target::Tab(_) | Target::Text(_) | Target::File(_) | Target::Graph(_) | Target::Listen(_) | Target::Button(_) | Target::Menu(_) | Target::Record(_) | Target::Click(_) | Target::Pad(..))) else { return vec![] };
         if let Target::TextLine(id, _) | Target::TextScroll(id) = &t {
             let end = self.last_scroll(id);
             self.view.text_scroll = self.view.text_scroll.min(end).saturating_add_signed(-notches.signum() as isize).min(end);
@@ -677,6 +759,18 @@ impl Logic {
                 }
                 m
             }
+            MenuReq::Lines(id) => {
+                let mut m = MenuDef::new(MenuStyle::Context);
+                let items = self.spec.controls.iter().find_map(|c| match *c {
+                    crate::Control::Menu { id: i, items, .. } if i == id => Some(items),
+                    _ => None,
+                });
+                for (k, (name, tick)) in items.map(|f| f(&self.params.raw_copy())).unwrap_or_default().into_iter().enumerate() {
+                    let item = MenuItem::item(name);
+                    m.add(match tick { Some(on) => item.mark(Mark::Check(on)), None => item }, Cmd::Line(id.clone(), k));
+                }
+                m
+            }
             MenuReq::About => {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head(self.spec.name, Cmd::None);
@@ -701,6 +795,7 @@ impl Logic {
             Cmd::TypeIn(id) => return vec![Act::TypeIn(id, x, y)],
             Cmd::DeleteLine(id, index) => self.edit_line(&id, index, None),
             Cmd::Automate(id) => return self.spec.index(&id).map(Act::Automate).into_iter().collect(),
+            Cmd::Line(id, k) => return self.pick_line(&id, k),
             Cmd::About => return vec![Act::Menu(MenuReq::About, x, y)],
         }
         vec![Act::Repaint]
@@ -737,6 +832,8 @@ impl Logic {
         if let Some((_, edit)) = self.text_control(id) {
             let raw = edit(&self.params.raw_copy(), text);
             self.raw().set_raw(raw);
+            let file = |c: &crate::Control| matches!(c, crate::Control::File { id: i, .. } if *i == id);
+            self.loading = self.spec.controls.iter().any(file) && self.spec.controls.iter().any(|c| matches!(c, crate::Control::Menu { auto: Some(_), .. }));
             self.hint = self.hint_for(Some(&Target::Text(id.into())));
             return;
         }
@@ -753,6 +850,7 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
+        self.view.capture = self.shared.capture.stage();
         if self.spec.controls.iter().any(|c| matches!(c, crate::Control::Text { .. } | crate::Control::File { .. } | crate::Control::TextLines { .. } | crate::Control::Graph { .. } | crate::Control::Wave { .. } | crate::Control::Button { .. } | crate::Control::Cells { .. })) {
             self.view.raw = self.params.shown_state();
         }
@@ -1044,6 +1142,8 @@ mod win32 {
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
             self.logic.vals.expire();
+            let acts = self.logic.tick();
+            self.run(acts);
             self.invalidate();
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
@@ -1087,6 +1187,10 @@ mod win32 {
                             self.logic.typed(&id, &path);
                         }
                         repaint = true;
+                    }
+                    Act::Notes { notes, automatic } => {
+                        let hwnd = self.hwnd as isize;
+                        self.logic.send_notes(notes, automatic, |cmd, arg| os_hostlink::to_host(hwnd, cmd, arg));
                     }
                 }
             }
@@ -1301,6 +1405,8 @@ mod gui {
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
             self.logic.vals.expire();
+            let acts = self.logic.tick();
+            self.act(acts);
             self.dirty = true;
             if self.logic.hint != self.last_hint {
                 self.last_hint.clone_from(&self.logic.hint);
@@ -1346,6 +1452,9 @@ mod gui {
                             self.logic.typed(&id, &path);
                         }
                         self.dirty = true;
+                    }
+                    Act::Notes { notes, automatic } => {
+                        self.logic.send_notes(notes, automatic, |cmd, arg| self.link.to_host(cmd, arg));
                     }
                 }
             }

@@ -86,7 +86,11 @@ pub fn apply(st: &State, frames: usize, rate: u32, tempo: f64, mode: Mode, seed:
     if mode == Mode::Original {
         return original(st, frames, rate, tempo);
     }
-    let mut notes = normal(st, frames);
+    arrange(normal(st, frames), mode, seed)
+}
+
+/// Applies a mode's operation to the notes of a normal dump.
+pub fn arrange(mut notes: Vec<NoteOut>, mode: Mode, seed: u64) -> Vec<NoteOut> {
     if notes.is_empty() {
         return notes;
     }

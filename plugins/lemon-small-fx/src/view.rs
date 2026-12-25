@@ -19,6 +19,7 @@ use os_ui::kit::lemon::{self, plug};
 use os_ui::kit::{inst, State};
 use os_ui::{Canvas, Color, Font, Rect};
 
+use crate::capture::Stage;
 use crate::{Control, Mark, Spec, MAX};
 
 /// Dials bigger than this get the thicker arc.
@@ -74,6 +75,11 @@ pub enum Target {
     Listen(String),
     /// A button that changes the saved state.
     Button(String),
+    /// A button that opens a menu.
+    Menu(String),
+    /// The button that records, and the one that clicks.
+    Record(String),
+    Click(String),
     /// A file's field (a click opens the file dialog).
     File(String),
     /// A setting whose values a click opens as a menu.
@@ -90,7 +96,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Wave(id) | Target::WaveBar(id) | Target::Listen(id) | Target::Button(id) | Target::File(id) | Target::List(id) | Target::Pad(id, ..) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) | Target::TextLine(id, _) | Target::TextScroll(id) | Target::Graph(id) | Target::Wave(id) | Target::WaveBar(id) | Target::Listen(id) | Target::Button(id) | Target::Menu(id) | Target::Record(id) | Target::Click(id) | Target::File(id) | Target::List(id) | Target::Pad(id, ..) => id,
             Target::Logo | Target::Tab(_) => "",
         }
     }
@@ -107,6 +113,8 @@ pub struct Hit {
 pub struct ViewState {
     pub mouse: Option<(f32, f32)>,
     pub pressed: Option<Target>,
+    /// What a [`Control::Record`] is doing.
+    pub capture: Stage,
     /// The saved state the text fields show ([`Control::Text`]).
     pub raw: Vec<u8>,
     pub text_scroll: usize,
@@ -143,6 +151,15 @@ impl Ui<'_> {
 /// The settings shown (the first `n` of `MAX`).
 pub fn values(spec: &Spec, m: &dyn Model) -> [i32; MAX] {
     std::array::from_fn(|k| spec.settings.get(k).map_or(0, |s| m.plain(s.id).round() as i32))
+}
+
+fn button(ui: &mut Ui, target: Target, rect: Rect, caption: &'static str, on: bool) {
+    let state = State { on, ..ui.state(rect, &target) };
+    let ink = lemon::plug_button(ui.c, rect, 5.0, state);
+    let lh = ui.c.line_height(LABEL);
+    let (f, caption) = translated(ui.c, caption, rect.w - 6.0);
+    ui.c.text_center(f, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
+    ui.hit(rect, target);
 }
 
 /// Paints the editor; `hint` (empty when the host shows it) goes in the hint well, or over the display's top-left
@@ -226,23 +243,21 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
                 let (text, status) = show(&st.raw);
                 text_field(&mut ui, Target::File(id.into()), Rect::span(x0, x1, y0, y1), &text, &status);
             }
-            Control::Button { id, rect, caption, on, .. } => {
-                let target = Target::Button(id.into());
-                let state = State { on: on(&st.raw), ..ui.state(rect, &target) };
-                let ink = lemon::plug_button(ui.c, rect, 5.0, state);
-                let lh = ui.c.line_height(LABEL);
-                let (f, caption) = translated(ui.c, caption, rect.w - 6.0);
-                ui.c.text_center(f, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
-                ui.hit(rect, target);
+            Control::Button { id, rect, caption, on, .. } => button(&mut ui, Target::Button(id.into()), rect, caption, on(&st.raw)),
+            Control::Menu { id, rect, caption, .. } => button(&mut ui, Target::Menu(id.into()), rect, caption, false),
+            Control::Click { id, rect } => button(&mut ui, Target::Click(id.into()), rect, "TRIGGER", false),
+            Control::Record { id, rect, .. } => {
+                let caption = match st.capture {
+                    Stage::Idle => "RECORD",
+                    Stage::Waiting => "WAITING",
+                    Stage::Recording => "STOP",
+                };
+                button(&mut ui, Target::Record(id.into()), rect, caption, st.capture != Stage::Idle);
             }
             Control::Listen { id, rect, caption, .. } => {
                 let target = Target::Listen(id.into());
-                let state = State { on: st.pressed.as_ref() == Some(&target), ..ui.state(rect, &target) };
-                let ink = lemon::plug_button(ui.c, rect, 5.0, state);
-                let lh = ui.c.line_height(LABEL);
-                let (f, caption) = translated(ui.c, caption, rect.w - 6.0);
-                ui.c.text_center(f, Rect::new(rect.x, (rect.cy() - lh / 2.0).round(), rect.w, lh), ink, caption);
-                ui.hit(rect, target);
+                let held = st.pressed.as_ref() == Some(&target);
+                button(&mut ui, target, rect, caption, held);
             }
             Control::Wave { id, rect, draw, .. } => {
                 let (rect, bar) = wave_parts(rect);
@@ -884,6 +899,12 @@ pub fn hint(spec: &Spec, t: &Target, m: &dyn Model) -> String {
             Control::Wave { id: i, help, .. } | Control::Listen { id: i, help, .. } if i == id => Some((*help).into()),
             _ => None,
         }).unwrap_or_default(),
+        Target::Menu(id) => spec.controls.iter().find_map(|c| match c {
+            Control::Menu { id: i, help, .. } if i == id => Some((*help).into()),
+            _ => None,
+        }).unwrap_or_default(),
+        Target::Record(_) => "Record the impulse that comes into this effect: from its first sound until it has died away".into(),
+        Target::Click(_) => "Send a click through the effects after this one, for another Lemon Convolver to record".into(),
         Target::Button(id) => spec.controls.iter().find_map(|c| match c {
             Control::Button { id: i, help, .. } if i == id => Some((*help).into()),
             _ => None,
