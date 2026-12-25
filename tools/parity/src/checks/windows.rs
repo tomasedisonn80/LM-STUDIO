@@ -5,6 +5,7 @@
 //! What the windows do when they are used: each check does an action the manual describes ([`crate::desk`]) and looks at
 //! what changed.
 
+mod browser;
 mod mixer;
 mod piano;
 mod playlist;
@@ -76,5 +77,6 @@ pub fn checks() -> Vec<Check> {
     checks.extend(piano::checks());
     checks.extend(playlist::checks());
     checks.extend(mixer::checks());
+    checks.extend(browser::checks());
     checks
 }

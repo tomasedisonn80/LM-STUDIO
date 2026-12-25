@@ -1343,6 +1343,10 @@ pub struct State {
     pub browser_sel: Option<String>,
     /// The other selected rows, Shift's anchor, the last click (`crate::browser_pick`).
     pub browser_pick: crate::browser_pick::Pick,
+    /// The user's own browser tabs.
+    pub browser_tabs: Vec<crate::browser_tabs::Tab>,
+    /// The width the divider had before it was last dragged (a right click on it goes back).
+    pub browser_w_before: f32,
     pub browser_drag: Option<(String, f32, f32)>,
     /// Search text and whether the search box has keyboard focus (spec: ui/browser.md §5).
     pub browser_search: String,
@@ -1925,6 +1929,8 @@ impl App {
                 browser_scroll: 0.0,
                 browser_sel: None,
                 browser_pick: Default::default(),
+                browser_tabs: crate::browser_tabs::load(),
+                browser_w_before: views::BROWSER_W,
                 browser_drag: None,
                 browser_search: String::new(),
                 browser_search_focus: false,
@@ -2798,6 +2804,11 @@ impl App {
             Then::RenamePreset(key, old) => {
                 if let Some(p) = file {
                     self.state.message = crate::presets_ui::rename_chosen(self, key, old, p);
+                }
+            }
+            Then::DeleteFile(path) => {
+                if reply == Reply::Button(Answer::Yes) {
+                    self.state.message = Some(crate::browser_tabs::delete_file(&mut self.state, &path));
                 }
             }
             Then::DeletePreset(key, path) => {
@@ -8372,6 +8383,11 @@ impl App {
                 self.armed_right = toolbar_right(a).map(|run| (a.clone(), run));
                 return self.invalidate();
             }
+            Some(Action::BrowserTab(tab)) => {
+                self.state.playlist.popup = Some(crate::browser_tabs::menu(&self.state, *tab, x, y));
+                return self.invalidate();
+            }
+            Some(Action::BrowserSplitter) => return self.browser_split_swap(),
             Some(Action::BrowserRow(i)) => {
                 if self.params_browser_right(*i, x, y) || self.browser_row_menu(*i, x, y) {
                     return;
@@ -9438,6 +9454,13 @@ impl App {
             return Some(Win::ScriptOutput);
         }
         if matches!(area, Some(Action::BrowserList | Action::BrowserRow(_) | Action::BrowserTab(_))) {
+            if shift {
+                let n = self.notches(Some(&Action::BrowserList), dy + dx);
+                if n != 0 {
+                    crate::browser_tabs::wheel_zoom(&mut self.state, n);
+                }
+                return None;
+            }
             self.browser_wheel(dy + dx);
             return None;
         }

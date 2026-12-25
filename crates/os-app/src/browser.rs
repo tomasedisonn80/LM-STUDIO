@@ -63,8 +63,7 @@ impl App {
         let s = &mut self.state;
         match *a {
             Action::BrowserTab(i) => {
-                s.browser_tab = i;
-                s.browser_scroll = 0.0;
+                crate::browser_tabs::go(s, i);
             }
             Action::BrowserCollapse => {
                 let tab = format!("{}:", s.browser_tab);
@@ -97,6 +96,13 @@ impl App {
                 let rows = view::rows(s);
                 let Some(row) = rows.get(i).cloned() else { return true };
                 // Ctrl and Shift select several rows; a double click opens a project or MIDI file (spec §12).
+                // Ctrl+Alt+click loads the file into the selected channel, as Enter does.
+                if self.ctrl && self.alt && let Item::Sample(path) = &row.item {
+                    select(s, &row.key);
+                    s.message = send_sample(s, path, &row.label);
+                    self.invalidate();
+                    return true;
+                }
                 let click = crate::browser_pick::click(s, &rows, i, self.ctrl, self.shift);
                 let several = matches!(click, crate::browser_pick::Click::Extend | crate::browser_pick::Click::Keep);
                 if click == crate::browser_pick::Click::Double
@@ -112,7 +118,7 @@ impl App {
                     select(s, &row.key);
                 }
                 if row.open.is_some() && !s.browser_open.remove(&row.key) {
-                    s.browser_open.insert(row.key.clone());
+                    crate::browser_tabs::open(s, &row.key);
                 }
                 match row.item {
                     Item::Pattern(n) => {
@@ -241,6 +247,7 @@ impl App {
             BCmd::Reread => reread(s),
             // A background scan (spec: ui/plugin-manager.md §4); plugins in use stay where they are.
             BCmd::Rescan => self.start_scan(crate::plugin_db::Mode::Changed),
+            BCmd::Tab(c) => return crate::browser_tabs::run(self, c),
             BCmd::Row(c) => return self.browser_row_cmd(c),
             BCmd::Jump(j) => self.browser_jump(j),
             // File ▸ Browser extra search folders (spec §4).
@@ -454,7 +461,19 @@ impl App {
             self.invalidate();
             return true;
         }
+        // Enter loads the selected sample into the selected channel (FL Studio's manual, "Working with files").
+        if matches!(key, Key::Named(NamedKey::Enter)) && over && !focus && !ctrl && !alt && !shift {
+            let s = &mut self.state;
+            if let Some(row) = view::rows(s).into_iter().find(|r| Some(&r.key) == s.browser_sel.as_ref())
+                && let Item::Sample(path) = &row.item
+            {
+                s.message = send_sample(s, path, &row.label);
+                self.invalidate();
+                return true;
+            }
+        }
         let cmd = match key {
+            Key::Named(NamedKey::Backspace) if over && !focus && !ctrl && !alt => Some(BCmd::History(if shift { 1 } else { -1 })),
             Key::Named(NamedKey::F2) if !self.state.browser_search.is_empty() => Some(BCmd::Find(-1)),
             Key::Named(NamedKey::F3) if !self.state.browser_search.is_empty() => Some(BCmd::Find(1)),
             Key::Named(NamedKey::ArrowUp) if over && ctrl => Some(BCmd::Collapse),
@@ -533,7 +552,7 @@ impl App {
                     ArrowDown => Some(i + 1).filter(|&j| j < rows.len()),
                     ArrowRight => match row.open {
                         Some(false) if !searching => {
-                            s.browser_open.insert(row.key.clone());
+                            crate::browser_tabs::open(s, &row.key);
                             None
                         }
                         Some(_) => Some(i + 1).filter(|&j| rows.get(j).is_some_and(|r| r.depth > row.depth)),
@@ -586,6 +605,9 @@ impl App {
     /// to half the window. Everything right of it moves, so the whole frame is repainted.
     pub fn browser_split_drag(&mut self, right: f32) {
         let s = &mut self.state;
+        if matches!(self.drag, Some(Drag::BrowserSplit { click: Some(_), .. })) && right != crate::views::browser_w(s) {
+            s.browser_w_before = s.browser_w;
+        }
         // Count horizontal motion before clamping: pushing against an edge is still a drag.
         if right != crate::views::browser_w(s) {
             if let Some(Drag::BrowserSplit { click, .. }) = &mut self.drag {
@@ -598,6 +620,14 @@ impl App {
             s.browser_w = w;
             self.invalidate();
         }
+    }
+
+    /// A right click on the divider: the browser takes the width it had before the last drag, and back.
+    pub(crate) fn browser_split_swap(&mut self) {
+        let s = &mut self.state;
+        std::mem::swap(&mut s.browser_w, &mut s.browser_w_before);
+        save_width(s.browser_w);
+        self.invalidate();
     }
 
     /// Persists the dragged width or checks for a second completed click.
@@ -634,7 +664,7 @@ impl App {
     /// Wheel over the browser list.
     pub fn browser_wheel(&mut self, dy: f32) {
         let s = &mut self.state;
-        s.browser_scroll = (s.browser_scroll - dy * 3.0 * view::ROW_H).clamp(0.0, view::max_scroll(s));
+        s.browser_scroll = (s.browser_scroll - dy * 3.0 * view::row_h(s)).clamp(0.0, view::max_scroll(s));
         self.invalidate();
     }
 
@@ -985,6 +1015,8 @@ impl App {
             RowCmd::Remove => return Some(remove_root(s, &row.path?)),
             RowCmd::Favorite => return self.toggle_favorite(&row),
             RowCmd::OpenFile => self.browser_open_file(crate::browser_pick::openable(&row)?),
+            RowCmd::ExpandAll | RowCmd::CollapseAll | RowCmd::NewTab | RowCmd::ToTab(_) | RowCmd::OutOfTab | RowCmd::AudioClip | RowCmd::AudioTrack
+            | RowCmd::InstrumentTrack | RowCmd::Edit(_) | RowCmd::NewSlicer | RowCmd::ShowParent | RowCmd::DeleteFile => return crate::browser_tabs::row_cmd(self, &row, c),
         }
         None
     }
@@ -1063,7 +1095,7 @@ fn save_value(key: &str, v: &str) {
 }
 
 /// Keeps the options for the next run.
-fn save_opts(opts: &std::collections::HashSet<&'static str>) {
+pub(crate) fn save_opts(opts: &std::collections::HashSet<&'static str>) {
     let on: Vec<&str> = view::ALL_OPTS.iter().copied().filter(|k| opts.contains(k)).collect();
     save_value("options", &on.join(","));
 }
@@ -1206,6 +1238,8 @@ pub enum BCmd {
     Collapse,
     Reread,
     Rescan,
+    /// The tabs' menu.
+    Tab(crate::browser_tabs::TabCmd),
     /// A row menu command (spec §8), on the selected row (the right click selected it).
     Row(RowCmd),
     /// A way into the browser from another menu (the mixer's Plugin database entry).
@@ -1261,6 +1295,20 @@ pub enum RowCmd {
     Similar,
     /// A project or MIDI file opened, as a double click or Enter opens it (spec §12).
     OpenFile,
+    /// The folder and file commands of `crate::browser_tabs`.
+    ExpandAll,
+    CollapseAll,
+    NewTab,
+    ToTab(usize),
+    OutOfTab,
+    AudioClip,
+    AudioTrack,
+    InstrumentTrack,
+    /// In the audio editor, with one of its tools open.
+    Edit(Option<tesla::editor::OpenWith>),
+    NewSlicer,
+    ShowParent,
+    DeleteFile,
 }
 
 /// The row menu's way to the system's file manager: a folder, a file.
@@ -1287,6 +1335,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         // While searching every node shows open.
         let it = r(if open { "Close" } else { "Open" }, RowCmd::Toggle);
         items.push(if s.browser_search.is_empty() { it } else { it.off() });
+        items.extend(crate::browser_tabs::folder_items(s, row));
     }
     match row.item {
         Item::Pattern(_) => {
@@ -1319,6 +1368,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             let send = r("Send to selected channel", RowCmd::Send);
             let sampler = s.session.project.channels.get(s.selected_channel).is_some_and(|c| c.kind.is_sampler());
             items.extend([r("Preview", RowCmd::Preview), if sampler { send } else { send.off() }, r("Add to instrument rack", RowCmd::NewChannel)]);
+            items.extend(crate::browser_tabs::sample_items());
             items.push(r(crate::sounds_ui::SIMILAR, RowCmd::Similar));
             items.push(r(crate::external_editor::OPEN, RowCmd::OpenExternalEditor));
         }
@@ -1358,6 +1408,9 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     if let Some(path) = &row.path {
         sep(&mut items);
         items.push(if row.open.is_some() { r(FILE_MANAGER[0], RowCmd::OpenFolder) } else { r(FILE_MANAGER[1], RowCmd::ShowInFolder) });
+        if row.open.is_none() {
+            items.extend(crate::browser_tabs::file_items());
+        }
         if s.browser_folders.contains(path) && row.key == view::disk_key(path) {
             items.extend([r("Rename...", RowCmd::Rename), r("Remove from browser", RowCmd::Remove)]);
         }
@@ -1434,8 +1487,8 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         t("Enable indexing", view::OPT_INDEX),
         t("Re-index changed folders on startup", view::OPT_REINDEX),
         PItem::head("Navigation history"),
-        b("Previous", BCmd::History(-1)),
-        b("Next", BCmd::History(1)),
+        b("Previous", BCmd::History(-1)).key("Backspace"),
+        b("Next", BCmd::History(1)).key("Shift+Backspace"),
         PItem::head("Actions"),
         b("Send previous to selected channel", BCmd::Send(-1)).key("Shift+Up"),
         b("Send next to selected channel", BCmd::Send(1)).key("Shift+Down"),
@@ -1504,12 +1557,12 @@ pub fn show_history(s: &mut crate::app::State) {
 pub fn reveal(s: &mut crate::app::State) {
     let rows = view::rows(s);
     let Some(i) = rows.iter().position(|r| Some(&r.key) == s.browser_sel.as_ref()) else { return };
-    let y = i as f32 * view::ROW_H;
+    let y = i as f32 * view::row_h(s);
     let h = view::list_h(s);
     if y < s.browser_scroll {
         s.browser_scroll = y;
-    } else if y + view::ROW_H > s.browser_scroll + h {
-        s.browser_scroll = y + view::ROW_H - h;
+    } else if y + view::row_h(s) > s.browser_scroll + h {
+        s.browser_scroll = y + view::row_h(s) - h;
     }
     s.browser_scroll = s.browser_scroll.clamp(0.0, view::max_scroll(s));
 }

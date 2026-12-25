@@ -48,6 +48,7 @@ pub mod open_bench;
 mod sound_ledger;
 pub mod browser;
 pub mod browser_pick;
+pub mod browser_tabs;
 pub mod browser_tags;
 pub mod library_ui;
 pub use os_session::library;
