@@ -23,6 +23,8 @@ pub enum KnobId {
     /// Channel rack row / plugin window (model).
     ChanVol(usize),
     ChanPan(usize),
+    /// Channel rack row `.0`'s pitch, over its own range (`ChannelMisc::pitch_range`).
+    ChanPitch(usize),
     /// Channel rack main swing, 0..100 % (spec: ui/channel-rack.md §7; playback: flp/events/project-info.md).
     Swing,
     /// Mixer track `.0`'s equaliser: band `.1` (0 low shelf, 1 peaking, 2 high shelf), setting `.2` (0 gain, the
@@ -252,6 +254,11 @@ pub fn eq_pos(field: u8, v: i32) -> f32 {
     }
 }
 
+/// How far a channel's pitch knob turns either way, in cents.
+pub fn pitch_range_cents(c: &os_model::Channel) -> f64 {
+    f64::from(c.misc.pitch_range.max(1)) * 100.0
+}
+
 impl KnobId {
     /// The command setting this control of `s`'s project to knob position `v` (0..1, the main pitch's pull onto a
     /// semitone already made), naming what it sets by id (`s`'s ids settled); `None` for the dialogs' knobs, for those
@@ -284,6 +291,14 @@ impl KnobId {
             KnobId::Send(a, b) => Some(Command::SetSend { from: track(a)?, to: track(b)?, level: Some(f64::from(v)) }),
             KnobId::ChanVol(row) => set_channel(row, Some(f64::from(v)), None),
             KnobId::ChanPan(row) => set_channel(row, None, Some(bipolar)),
+            KnobId::ChanPitch(row) => {
+                let range = pitch_range_cents(p.channels.get(row)?);
+                let mut c = Command::set_channel(channel(row)?);
+                if let Command::SetChannel { pitch, .. } = &mut c {
+                    *pitch = Some((bipolar * range).round() as i32);
+                }
+                Some(c)
+            }
             KnobId::Eq(t, b, f) => {
                 let stored = if f == 0 { ((v * 2.0 - 1.0) * 1800.0).round() as i32 } else { (v * 65536.0).round() as i32 };
                 let field = |k: u8| (f.min(2) == k).then_some(stored);
@@ -361,6 +376,7 @@ impl crate::session::Session {
             KnobId::Send(a, b) => crate::edit::mixer::send(self, a, b).unwrap_or(0.8) as f32,
             KnobId::ChanVol(i) => self.project.channels.get(i).map_or(0.8, |c| c.volume as f32).clamp(0.0, 1.0),
             KnobId::ChanPan(i) => self.project.channels.get(i).map_or(0.5, |c| 0.5 + c.pan as f32 / 2.0).clamp(0.0, 1.0),
+            KnobId::ChanPitch(i) => self.project.channels.get(i).map_or(0.5, |c| 0.5 + (f64::from(c.pitch_cents) / pitch_range_cents(c)) as f32 / 2.0).clamp(0.0, 1.0),
             // Main swing is project data, 0..=128 (spec: flp/events/project-info.md, event 11).
             KnobId::Swing => f32::from(self.project.swing.unwrap_or(0).min(128)) / 128.0,
             KnobId::MasterVol => f32::from(self.project.main_volume.unwrap_or(os_model::Project::MAIN_VOLUME_DEFAULT).min(16000)) / 16000.0,

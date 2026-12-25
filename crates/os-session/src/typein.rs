@@ -116,6 +116,7 @@ pub fn unit(t: Target) -> Unit {
         | Target::MemberParam(..)
         | Target::Knob(
             KnobId::Eq(..)
+            | KnobId::ChanPitch(_)
             | KnobId::Strum(_)
             | KnobId::Arp(_)
             | KnobId::PianoDlg(_)

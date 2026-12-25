@@ -32,7 +32,7 @@ impl ProjectLink {
         let single = |id| [id, 0];
         let owners = match link.target {
             Tempo | Knob(MasterVol | MasterPitch | Swing) => [0, 0],
-            Knob(ChanVol(row) | ChanPan(row)) | RackTrack(row) | RackLed(row) => single(rack(row)?),
+            Knob(ChanVol(row) | ChanPan(row) | ChanPitch(row)) | RackTrack(row) | RackLed(row) => single(rack(row)?),
             Fader(m) | Knob(MixPan(m) | MixSep(m) | Eq(m, _, _)) => single(track(m)?),
             Knob(Send(a, b)) => [track(a)?, track(b)?],
             Knob(SlotMix(m, k)) => single(host(crate::plugins::fx_key(m, k))?),
@@ -67,6 +67,7 @@ impl ProjectLink {
             t @ (Tempo | Knob(MasterVol | MasterPitch | Swing)) => t,
             Knob(ChanVol(_)) => Knob(ChanVol(rack()?)),
             Knob(ChanPan(_)) => Knob(ChanPan(rack()?)),
+            Knob(ChanPitch(_)) => Knob(ChanPitch(rack()?)),
             RackTrack(_) => RackTrack(rack()?),
             RackLed(_) => RackLed(rack()?),
             Fader(_) => Fader(track(owner)?),
@@ -152,7 +153,7 @@ impl GlobalLink {
         link.target = canonical(link.target);
         let scope = match link.target {
             Tempo | Knob(MasterVol | MasterPitch | Swing) => Scope::Toolbar,
-            Knob(ChanVol(_) | ChanPan(_)) | RackTrack(_) | RackLed(_) => Scope::Rack,
+            Knob(ChanVol(_) | ChanPan(_) | ChanPitch(_)) | RackTrack(_) | RackLed(_) => Scope::Rack,
             Fader(_) | Knob(MixPan(_) | MixSep(_) | Eq(..) | Send(..) | SlotMix(..)) => Scope::Mixer,
             Param(key, index) => {
                 let uid = s.plugins.descriptor(key)?.uid();

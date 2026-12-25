@@ -23,7 +23,7 @@ pub fn label(s: &State, l: &Link) -> String {
     let channel = |r: usize| crate::views::browser::channel_label(s, r).unwrap_or_else(|| format!("Channel {}", r + 1));
     let name = crate::typein_ui::target_name(s, l.target);
     let what = match l.target {
-        Target::Knob(KnobId::ChanVol(r) | KnobId::ChanPan(r)) if !l.omni => format!("{} - {name}", channel(r)),
+        Target::Knob(KnobId::ChanVol(r) | KnobId::ChanPan(r) | KnobId::ChanPitch(r)) if !l.omni => format!("{} - {name}", channel(r)),
         Target::RackTrack(r) | Target::RackLed(r) => format!("{} - {name}", channel(r)),
         Target::Knob(KnobId::Send(a, _)) => format!("{} - {name}", crate::edit::mixer::name(&s.session, a)),
         Target::Param(key, index) => crate::params_ui::clip_name(s, key, index),
@@ -72,6 +72,7 @@ impl App {
         match l.target {
             Target::Knob(KnobId::ChanVol(_)) if l.omni => Target::Knob(KnobId::ChanVol(self.state.selected_channel)),
             Target::Knob(KnobId::ChanPan(_)) if l.omni => Target::Knob(KnobId::ChanPan(self.state.selected_channel)),
+            Target::Knob(KnobId::ChanPitch(_)) if l.omni => Target::Knob(KnobId::ChanPitch(self.state.selected_channel)),
             t => t,
         }
     }

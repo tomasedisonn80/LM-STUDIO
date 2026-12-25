@@ -493,6 +493,7 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
             let param = if matches!(id, KnobId::ChanVol(_)) { target::CHANNEL_VOLUME } else { target::CHANNEL_PAN };
             (target::channel(channel(row)?.index, param), r(f64::from(s.knob(id)) * 12800.0))
         }
+        Action::Knob(KnobId::ChanPitch(row)) => (target::channel(channel(row)?.index, target::CHANNEL_PITCH), channel(row)?.pitch_cents),
         Action::RackMixer(row) => (target::channel(channel(row)?.index, target::CHANNEL_MIXER_TRACK), i32::from(channel(row)?.mixer_track)),
         Action::ChannelEnable(row) => (target::channel(channel(row)?.index, target::CHANNEL_ON), i32::from(channel(row)?.enabled)),
         Action::Knob(KnobId::Swing) => (target::MAIN_SWING, i32::from(s.session.project.swing.unwrap_or(0))),

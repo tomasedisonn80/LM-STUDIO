@@ -248,6 +248,7 @@ fn target_text(t: Target) -> String {
             KnobId::Send(a, b) => format!("send:{a}:{b}"),
             KnobId::ChanVol(r) => format!("chanvol:{r}"),
             KnobId::ChanPan(r) => format!("chanpan:{r}"),
+            KnobId::ChanPitch(r) => format!("chanpitch:{r}"),
             KnobId::MidiController(r, slot) => format!("midi-controller:{r}:{slot}"),
             KnobId::Swing => "swing".into(),
             KnobId::Eq(m, b, f) => format!("eq:{m}:{b}:{f}"),
@@ -279,6 +280,7 @@ fn parse_target(s: &str) -> Option<Target> {
         "send" => Target::Knob(KnobId::Send(n()? as u16, n()? as u16)),
         "chanvol" => Target::Knob(KnobId::ChanVol(n()?)),
         "chanpan" => Target::Knob(KnobId::ChanPan(n()?)),
+        "chanpitch" => Target::Knob(KnobId::ChanPitch(n()?)),
         "midi-controller" => {
             let row = n()?;
             let slot = u8::try_from(n()?).ok().filter(|&slot| usize::from(slot) < os_model::midi_out::KNOB_COUNT)?;
@@ -535,7 +537,7 @@ impl LinkBox {
 
 /// Targets Omni works for: a rack channel's knobs.
 pub fn omni_kind(t: Target) -> bool {
-    matches!(t, Target::Knob(KnobId::ChanVol(_) | KnobId::ChanPan(_)))
+    matches!(t, Target::Knob(KnobId::ChanVol(_) | KnobId::ChanPan(_) | KnobId::ChanPitch(_)))
 }
 
 /// The box's parts (`Action::Remote`).

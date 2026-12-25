@@ -41,6 +41,7 @@ impl KnobUi for KnobId {
             // spec: ui/channel-rack.md §11 (3 % per notch; pan percent spans half the range), §7 (swing 4-5 %).
             KnobId::ChanVol(_) => 0.03,
             KnobId::ChanPan(_) => 0.015,
+            KnobId::ChanPitch(_) => 1.0 / 48.0,
             KnobId::Swing => 0.045,
             KnobId::Strum(k) => k.notch(),
             KnobId::Arp(k) => k.notch(),
@@ -255,6 +256,10 @@ impl State {
             KnobId::ChanPan(row) if self.is_clip_row(row) => format!("Minimum: {:.0}%", n * 100.0),
             KnobId::ChanVol(row) if self.is_clip_row(row) => format!("Maximum: {:.0}%", n * 100.0),
             KnobId::ChanPan(_) => format!("Channel panning: {}", pan_text(bipolar)),
+            KnobId::ChanPitch(row) => {
+                let range = self.session.project.channels.get(row).map_or(200.0, crate::knob_id::pitch_range_cents);
+                format!("Channel pitch: {:+.0} cents", f64::from(bipolar) * range + 0.0)
+            }
             KnobId::MixSep(_) => crate::mixer::sep_text(f64::from(bipolar)),
             KnobId::Send(_, b) => crate::mixer::level_text(&format!("To {}", crate::edit::mixer::name(&self.session, b)), f64::from(n)),
             KnobId::SlotMix(..) => format!("Mix level: {:.0}%", n * 100.0),

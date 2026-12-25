@@ -258,6 +258,7 @@ pub fn hit(app: &mut App, h: THit) -> Option<String> {
             let control = match t {
                 T::ChannelVolume(c) => row(c).map(|r| Control::Knob(KnobId::ChanVol(r))),
                 T::ChannelPan(c) => row(c).map(|r| Control::Knob(KnobId::ChanPan(r))),
+                T::ChannelPitch(c) => row(c).map(|r| Control::Knob(KnobId::ChanPitch(r))),
                 T::MixerVolume(m) => Some(Control::Fader(m)),
                 t => crate::params::key_of(&s.session, t).map(|(key, index)| Control::Param(key, index)),
             };

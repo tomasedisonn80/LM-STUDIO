@@ -617,6 +617,30 @@ fn layers() -> Vec<Check> {
             press(d, LayerHit::DeleteChildren)?;
             Ok(same(children(d, row), vec![0, 2]))
         }),
+        layer("pitch", "PITCH turns the layer's pitch", |d, row| {
+            let at = d.find(|a| *a == Action::Knob(os_app::knobs::KnobId::ChanPitch(row)))?;
+            d.wheel("", (at.cx(), at.cy()), 1.0);
+            Ok(same(d.project().channels[row].pitch_cents > 0, true))
+        }),
+        layer("keys", "a click on the preview keyboard plays the layer and leaves its root key", |d, row| {
+            let at = d.find(|a| *a == Action::LayerKeys(row))?;
+            d.app.mouse_move(at.x + 100.0, at.bottom() - 4.0);
+            d.app.mouse_down();
+            let held = d.app.state.piano.held;
+            d.app.mouse_up();
+            Ok(same((held.is_some(), d.app.state.piano.held, d.project().channels[row].misc.root), (true, None, 60)))
+        }),
+        layer("root", "a right click on a key makes it the layer's root key", |d, row| {
+            let at = d.find(|a| *a == Action::LayerKeys(row))?;
+            d.click_at(Right, "", (at.x + 2.0, at.bottom() - 4.0));
+            Ok(same(d.project().channels[row].misc.root, 24))
+        }),
+        layer("range", "a drag on the ruler above the keys sets the keys it answers", |d, row| {
+            let at = d.find(|a| *a == Action::LayerZone(row))?;
+            let octave = at.w / 7.0;
+            d.drag(Left, "", (at.x + octave + 2.0, at.cy()), (at.x + octave * 2.0 + 2.0, at.cy()));
+            Ok(same(d.project().channels[row].misc.key_range, [36, 48]))
+        }),
         layer("rack", "a right click on the layer's button opens its menu", |d, row| {
             d.focus(Win::ChannelRack);
             d.click(Right, "", |a| *a == Action::ChannelSelect(row))?;

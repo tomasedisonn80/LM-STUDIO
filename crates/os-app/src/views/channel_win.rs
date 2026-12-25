@@ -20,6 +20,11 @@ use crate::icons::{self, Icon};
 pub const SIZE: (f32, f32) = (430.0, 200.0);
 /// An automation clip's window: room for the LFO's row.
 pub const CLIP_SIZE: (f32, f32) = (430.0, 236.0);
+/// The preview keyboard at the bottom of a layer's window: its ruler and its keys, C2 to B8.
+const RULER_H: f32 = 12.0;
+const KEYS_H: f32 = 46.0;
+const LOW_KEY: i32 = 24;
+const WHITE_KEYS: i32 = 49;
 
 pub fn rect(s: &State) -> Rect {
     let mo = s.session.project.channels.get(s.plugin_channel).is_some_and(crate::lemon_midi_out::is_midi_out);
@@ -27,6 +32,7 @@ pub fn rect(s: &State) -> Rect {
     let (w, h) = if s.is_clip_row(s.plugin_channel) || mo || layer { CLIP_SIZE } else { SIZE };
     // An automation clip's window adds its Target links (spec: ui/automation-targets.md §3).
     let auto = s.session.project.channels.get(s.plugin_channel).is_some_and(|c| c.kind == ChannelKind::Automation);
+    let h = if layer { h + RULER_H + KEYS_H + 8.0 } else { h };
     let h = if auto { h + crate::auto_targets::LINKS_H + crate::auto_editor::HEIGHT } else { h };
     Rect::new(s.plugin_pos.0, s.plugin_pos.1, w, h)
 }
@@ -143,8 +149,82 @@ fn paint_layer(ui: &mut Ui, s: &State, body: Rect, ch: &os_model::Channel) {
         let value = format!("Fade {:.1}%", ch.misc.layer.crossfade as f32 * 100.0 / 256.0);
         button(Rect::new(body.x + 332.0, body.y + 113.0, 80.0, 24.0), &value, "Enter the layer's crossfade position", LayerHit::Fade, false);
     }
-    knob(ui, s, KnobId::ChanVol(row), body.right() - 90.0, body.y + 32.0, "VOL");
-    knob(ui, s, KnobId::ChanPan(row), body.right() - 38.0, body.y + 32.0, "PAN");
+    knob(ui, s, KnobId::ChanVol(row), body.right() - 142.0, body.y + 32.0, "VOL");
+    knob(ui, s, KnobId::ChanPan(row), body.right() - 90.0, body.y + 32.0, "PAN");
+    knob(ui, s, KnobId::ChanPitch(row), body.right() - 38.0, body.y + 32.0, "PITCH");
+    layer_keyboard(ui, s, row, ch);
+}
+
+/// The preview keyboard's keys in the layer's window.
+fn layer_keys(s: &State) -> Rect {
+    let win = rect(s);
+    Rect::new(win.x + 18.0, win.bottom() - 12.0 - KEYS_H, win.w - 37.0, KEYS_H)
+}
+
+fn is_black(key: i32) -> bool {
+    matches!(key.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
+}
+
+/// Where `key` lies on `keys`: a black key between its neighbours.
+fn layer_key_rect(keys: Rect, key: i32) -> Rect {
+    let w = keys.w / WHITE_KEYS as f32;
+    let whites = (LOW_KEY..key).filter(|&k| !is_black(k)).count() as f32;
+    if is_black(key) {
+        Rect::new(keys.x + whites * w - w * 0.3, keys.y, w * 0.6, keys.h * 0.6)
+    } else {
+        Rect::new(keys.x + whites * w, keys.y, w, keys.h)
+    }
+}
+
+/// The key and velocity at window point (`x`, `y`) of the layer's preview keyboard; lower on a key is louder.
+pub fn layer_key(s: &State, x: f32, y: f32) -> (i32, u8) {
+    let keys = layer_keys(s);
+    let (x, y) = (x.clamp(keys.x, keys.right() - 0.5), y.clamp(keys.y, keys.bottom() - 0.5));
+    let mut all: Vec<i32> = (LOW_KEY..LOW_KEY + WHITE_KEYS / 7 * 12).collect();
+    all.sort_by_key(|&k| !is_black(k));
+    let key = all.into_iter().find(|&k| layer_key_rect(keys, k).contains(x, y)).unwrap_or(LOW_KEY);
+    let r = layer_key_rect(keys, key);
+    (key, (1.0 + 126.0 * ((y - r.y) / r.h).clamp(0.0, 1.0)).round() as u8)
+}
+
+/// The key at `x` on the key range's ruler.
+pub fn layer_key_at(s: &State, x: f32) -> i32 {
+    layer_key(s, x, layer_keys(s).y).0
+}
+
+fn layer_keyboard(ui: &mut Ui, s: &State, row: usize, ch: &os_model::Channel) {
+    let t = ui.t;
+    let keys = layer_keys(s);
+    let ruler = Rect::new(keys.x, keys.y - RULER_H, keys.w, RULER_H);
+    ui.hit(ruler, Action::LayerZone(row), "Key range: drag to set the keys the layer answers, right-click for all");
+    ui.hit(keys, Action::LayerKeys(row), "Click to play the layer, right-click to set its root key");
+    let last = LOW_KEY + WHITE_KEYS / 7 * 12 - 1;
+    let [lo, hi] = ch.misc.key_range;
+    ui.c.fill_rect(ruler, t.window_body);
+    if lo <= last && hi >= LOW_KEY {
+        let (a, b) = (layer_key_rect(keys, lo.max(LOW_KEY)), layer_key_rect(keys, hi.min(last)));
+        ui.c.fill_rect(Rect::span(a.x, b.right(), ruler.y + 3.0, ruler.bottom() - 2.0), t.key_lit);
+    }
+    ui.c.fill_rect(keys, t.key_white);
+    let root = i32::from(ch.misc.root);
+    for black in [false, true] {
+        for key in (LOW_KEY..=last).filter(|&k| is_black(k) == black) {
+            let r = layer_key_rect(keys, key);
+            if s.piano.held == Some(key) {
+                ui.c.fill_rect(r, t.key_lit);
+            } else if black {
+                ui.c.fill_rect(r, t.key_black);
+            } else if key % 12 == 0 {
+                ui.c.fill_rect(r, t.key_c);
+            }
+            if !black {
+                ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, r.h), t.key_white_left.shade(-0.12));
+            }
+            if key == root {
+                ui.c.fill_rect(Rect::new(r.cx() - 1.5, r.bottom() - 7.0, 3.0, 5.0), t.key_label);
+            }
+        }
+    }
 }
 
 /// A knob with its hit area, hint and caption below it.

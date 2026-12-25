@@ -392,6 +392,9 @@ pub enum Action {
     RackGraphTab(usize),
     RackFill(crate::rack::FillHit),
     Layer(usize, crate::rack::LayerHit),
+    /// The preview keyboard of the layer on row `.0`, and the key range's ruler above it.
+    LayerKeys(usize),
+    LayerZone(usize),
     /// Pattern name box, suggestions, swatches, delete confirmation (spec: ui/pattern-menu.md).
     Pat(crate::patterns::Hit),
     /// A message box or the file dialog (spec: ui/dialogs.md).
@@ -667,6 +670,8 @@ fn hover_is_visible(a: &Action) -> bool {
             | Action::PianoGrid
             | Action::PianoNote(_)
             | Action::PianoKeys
+            | Action::LayerKeys(_)
+            | Action::LayerZone(_)
             | Action::PianoVelocity
             | Action::PianoRuler
             | Action::PianoMarker { .. }
@@ -1156,6 +1161,9 @@ pub enum Drag {
     Knob { id: crate::knobs::KnobId, y0: f32, v0: f32 },
     /// Left button held on the piano keyboard: each key entered is auditioned (§8).
     PianoKeys { key: i32 },
+    /// Left button held on a layer's preview keyboard, or on its key range from key `from`.
+    LayerKeys { row: usize },
+    LayerZone { row: usize, from: i32 },
     PianoPitchBand { first: u16, pattern: u16, channel: u16, base: Vec<usize> },
     /// Scroll axes from a start mouse position: value = start + (mouse - m0) × ratio per axis
     /// (ratio < 0 grabs the content, as with the middle button).
@@ -1624,6 +1632,8 @@ struct PianoAudition {
 
 enum MousePreview {
     Key(u8),
+    /// A layer's preview keyboard: rack row and velocity.
+    Layer(usize, u8),
     Score(Note),
 }
 
@@ -7172,6 +7182,10 @@ impl App {
                 let ch = chan(row).filter(|ch| ch.kind != ChannelKind::Automation)?;
                 (target::channel(ch.index, target::CHANNEL_PAN), format!("{} - Channel panning", chan_name(row)), 0.5 + ch.pan / 2.0)
             }
+            Action::Knob(crate::knobs::KnobId::ChanPitch(row)) => {
+                let ch = chan(row).filter(|ch| ch.kind != ChannelKind::Automation)?;
+                (target::channel(ch.index, target::CHANNEL_PITCH), format!("{} - Channel pitch", chan_name(row)), ((f64::from(ch.pitch_cents) + 4800.0) / 9600.0).clamp(0.0, 1.0))
+            }
             Action::Knob(crate::knobs::KnobId::MixPan(t)) => {
                 let pan = s.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.pan).unwrap_or(0.0);
                 (target::mixer(t, target::MIXER_PAN), format!("{} - Pan", mix_name(t)), 0.5 + pan / 2.0)
@@ -7477,6 +7491,8 @@ impl App {
                         }
                     }
                 }
+                Drag::LayerKeys { row } => self.layer_key(row, x, y),
+                Drag::LayerZone { row, from } => self.layer_zone(row, from, x),
                 Drag::PianoPitchBand { first, pattern, channel, base } => {
                     if self.state.pattern() == pattern && piano::channel(&self.state) == Some(channel)
                         && let Some(g) = self.piano_geom()
@@ -9045,6 +9061,21 @@ impl App {
         (1.0 + 126.0 * ((x - left) / w).clamp(0.0, 1.0)).round() as u8
     }
 
+    /// Plays the key under (`x`, `y`) of the layer's preview keyboard; lower on the key is louder.
+    fn layer_key(&mut self, row: usize, x: f32, y: f32) {
+        let (key, velocity) = crate::views::channel_win::layer_key(&self.state, x, y);
+        self.hold_key(Some(key), Some(MousePreview::Layer(row, velocity)));
+        self.invalidate();
+    }
+
+    /// The layer answers the keys between `from` and the one under `x`.
+    fn layer_zone(&mut self, row: usize, from: i32, x: f32) {
+        let to = crate::views::channel_win::layer_key_at(&self.state, x);
+        crate::misc_ui::set(self, row, crate::misc::M::ZoneLo, from.min(to) as f32);
+        crate::misc_ui::set(self, row, crate::misc::M::ZoneHi, from.max(to) as f32);
+        self.invalidate();
+    }
+
     fn hold_note(&mut self, note: Note) {
         self.hold_key(Some(i32::from(note.key)), self.audition_note(&note).then_some(MousePreview::Score(note)));
     }
@@ -9065,12 +9096,13 @@ impl App {
         if let (Some(key), Some(preview)) = (key, preview) {
             let channel = match preview {
                 MousePreview::Key(_) => piano::channel(&self.state),
+                MousePreview::Layer(row, _) => self.state.session.project.channels.get(row).map(|c| c.index),
                 MousePreview::Score(note) => Some(note.channel),
             };
             if let Some(row) = channel.and_then(|ch| self.state.session.project.channels.iter().position(|c| c.index == ch)) {
                 self.sync_live();
                 let note = match preview {
-                    MousePreview::Key(velocity) => {
+                    MousePreview::Key(velocity) | MousePreview::Layer(_, velocity) => {
                         let key = key.clamp(0, piano::TOP_KEY) as u16;
                         self.state.session.transport.note_on_midi(row, key, velocity, 0);
                         Note { key, velocity, ..Note::step(self.state.session.project.channels[row].index, 0) }
@@ -11694,6 +11726,15 @@ impl App {
             | Action::RackGraphTab(_)
             | Action::RackFill(_) => {}
             Action::Layer(row, hit) => crate::rack::layer_hit(s, row, hit, self.mouse),
+            Action::LayerKeys(row) => {
+                self.drag = Some(Drag::LayerKeys { row });
+                self.layer_key(row, self.mouse.0, self.mouse.1);
+            }
+            Action::LayerZone(row) => {
+                let from = crate::views::channel_win::layer_key_at(&self.state, self.mouse.0);
+                self.drag = Some(Drag::LayerZone { row, from });
+                self.layer_zone(row, from, self.mouse.0);
+            }
             Action::WinDrag(win) => {
                 // Double-click on the title bar toggles maximized / floating (like the max button).
                 let now = crate::anim::now();
@@ -12071,7 +12112,20 @@ impl App {
             Action::ChannelSelect(i) => rk::channel_menu(s, i, x, y),
             Action::ChannelEnable(i) => rk::led_menu(s, i, self.automation_target(a), x, y),
             Action::RackMixer(i) => rk::mixer_menu(s, i, self.automation_target(a), x, y),
-            Action::Knob(k @ (KnobId::ChanVol(_) | KnobId::ChanPan(_) | KnobId::Swing | KnobId::MidiController(..))) => rk::knob_menu(s, k, self.automation_target(a), x, y),
+            Action::Knob(k @ (KnobId::ChanVol(_) | KnobId::ChanPan(_) | KnobId::ChanPitch(_) | KnobId::Swing | KnobId::MidiController(..))) => rk::knob_menu(s, k, self.automation_target(a), x, y),
+            Action::LayerKeys(row) => {
+                let key = crate::views::channel_win::layer_key(s, x, y).0;
+                crate::misc_ui::set(self, row, crate::misc::M::Root, key as f32);
+                self.invalidate();
+                return true;
+            }
+            Action::LayerZone(row) => {
+                let all = os_model::ChannelMisc::default().key_range;
+                crate::misc_ui::set(self, row, crate::misc::M::ZoneLo, all[0] as f32);
+                crate::misc_ui::set(self, row, crate::misc::M::ZoneHi, all[1] as f32);
+                self.invalidate();
+                return true;
+            }
             Action::RackFilter => rk::filter_edit_menu(&s.session, x, y),
             Action::RackLen => rk::length_menu(&s.session, x, y),
             Action::RackLoop => rk::loop_menu(s, x, y),

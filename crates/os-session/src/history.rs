@@ -110,6 +110,7 @@ fn knob_name(id: KnobId) -> &'static str {
     match id {
         KnobId::ChanVol(_) => "Channel volume",
         KnobId::ChanPan(_) => "Channel panning",
+        KnobId::ChanPitch(_) => "Channel pitch",
         KnobId::MasterVol => "Main volume",
         KnobId::MasterPitch => "Main pitch",
         KnobId::MixVol(_) => MIXER_VOLUME,
