@@ -13,7 +13,7 @@ use os_ui::Rect;
 use crate::app::{Action, App, Drag, Win};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
 use crate::playlist::{self as pl, PickKind};
-use crate::views::browser::{self as view, Item};
+use crate::views::browser::{self as view, Item, Place};
 
 /// Mouse travel before a press on an item becomes a drag (spec §3).
 const DRAG_START: f32 = 4.0;
@@ -44,6 +44,11 @@ impl App {
     pub fn browser_act(&mut self, a: &Action) -> bool {
         if *a == Action::BrowserSplitter {
             self.browser_split_press();
+            return true;
+        }
+        if *a == Action::BrowserTitle {
+            let r = view::rect(&self.state);
+            self.drag = Some(Drag::BrowserMove { grab: (self.mouse.0 - r.x, self.mouse.1 - r.y), press: Some(self.mouse) });
             return true;
         }
         match *a {
@@ -426,7 +431,7 @@ impl App {
     /// Whether the mouse is over the docked browser.
     pub fn over_browser(&self) -> bool {
         let (x, y) = self.mouse;
-        self.state.browser_shown() && x < crate::views::browser_w(&self.state) && y >= crate::views::work_y(&self.state)
+        self.state.browser_shown() && view::rect(&self.state).contains(x, y)
     }
 
     /// Whether typed letters belong to the browser search (the typing keyboard leaves them alone).
@@ -596,15 +601,45 @@ impl App {
     /// A press on the browser's splitter: drags it; a double click gives the browser its default width (spec §9).
     fn browser_split_press(&mut self) {
         self.drag = Some(Drag::BrowserSplit {
-            dx: self.mouse.0 - crate::views::browser_w(&self.state),
+            dx: match self.state.browser_place {
+                Place::Right => self.mouse.0 - view::rect(&self.state).x,
+                _ => self.mouse.0 - view::rect(&self.state).right(),
+            },
+            dy: (matches!(self.state.browser_place, Place::Float(..)) && self.mouse.1 > view::rect(&self.state).bottom() - SIZE_CORNER)
+                .then(|| view::rect(&self.state).bottom() - self.mouse.1),
             click: Some(crate::anim::now()),
         });
     }
 
-    /// The splitter dragged so that the browser (its splitter included) ends at `right`: whole px, from its default width
-    /// to half the window. Everything right of it moves, so the whole frame is repainted.
-    pub fn browser_split_drag(&mut self, right: f32) {
+    /// The browser dragged by its title: at a side of the window it docks there, elsewhere it floats under the mouse.
+    pub fn browser_title_drag(&mut self, grab: (f32, f32), press: Option<(f32, f32)>) {
+        let (x, y) = self.mouse;
+        if press.is_some_and(|p| (x - p.0).hypot(y - p.1) < UNDOCK) {
+            return;
+        }
+        self.drag = Some(Drag::BrowserMove { grab, press: None });
         let s = &mut self.state;
+        let place = if x <= DOCK_EDGE {
+            Place::Left
+        } else if x >= s.screen.0 - DOCK_EDGE {
+            Place::Right
+        } else {
+            Place::Float(x - grab.0, y - grab.1)
+        };
+        if place != s.browser_place {
+            s.browser_place = place;
+            self.invalidate();
+        }
+    }
+
+    /// The splitter dragged so that the browser's edge (its splitter included) is at `edge`: whole px, from its default
+    /// width to half the window. Everything beside it moves, so the whole frame is repainted. A floating browser's height
+    /// follows the mouse too.
+    pub fn browser_split_drag(&mut self, edge: f32) {
+        let my = self.mouse.1;
+        let s = &mut self.state;
+        let r = view::rect(s);
+        let right = if s.browser_place == Place::Right { s.screen.0 - edge } else { edge - r.x };
         if matches!(self.drag, Some(Drag::BrowserSplit { click: Some(_), .. })) && right != crate::views::browser_w(s) {
             s.browser_w_before = s.browser_w;
         }
@@ -615,6 +650,19 @@ impl App {
             }
             s.browser_split_click = None;
         }
+        let bottom = if let Some(Drag::BrowserSplit { dy, .. }) = self.drag { dy } else { None };
+        if let Some(dy) = bottom {
+            let h = (my + dy - r.y).min(s.screen.1 - r.y).max(view::MIN_H).round();
+            if h != r.h {
+                s.browser_h = h;
+                s.browser_split_click = None;
+                if let Some(Drag::BrowserSplit { click, .. }) = &mut self.drag {
+                    *click = None;
+                }
+                self.invalidate();
+            }
+        }
+        let s = &mut self.state;
         let w = right.min(s.screen.0 / 2.0).max(crate::views::BROWSER_W).round();
         if w != s.browser_w {
             s.browser_w = w;
@@ -635,6 +683,7 @@ impl App {
         let s = &mut self.state;
         let Some(now) = click else {
             save_width(s.browser_w);
+            save_place(s);
             return;
         };
         if s.browser_split_click.take().is_some_and(|t| now.duration_since(t).as_millis() < 400) {
@@ -795,6 +844,10 @@ impl App {
             && self.sample_to_osc3(row, path)
         {
             return;
+        }
+        // Hide while dragging (FL's manual, "Browser options menu"): undocked, the browser goes once something was dropped.
+        if matches!(self.state.browser_place, Place::Float(..)) && view::opt(&self.state, view::OPT_HIDEDRAG) && !self.over_browser() {
+            self.state.show_browser = false;
         }
         let (x, y) = self.mouse;
         let win = self.top_hit(x, y).and_then(|h| h.win);
@@ -1111,6 +1164,38 @@ pub fn load_width() -> f32 {
 /// Keeps the browser's width for the next run.
 pub fn save_width(w: f32) {
     save_value("width", &w.to_string());
+}
+
+/// `place=` the browser's side (`left`, `right`) or its corner while it floats (`120 200`).
+fn parse_place(text: &str) -> Place {
+    match value(text, "place") {
+        Some("right") => Place::Right,
+        Some(v) => match v.split_once(' ').map(|(x, y)| (x.parse::<f32>(), y.parse::<f32>())) {
+            Some((Ok(x), Ok(y))) if x.is_finite() && y.is_finite() => Place::Float(x, y),
+            _ => Place::Left,
+        },
+        None => Place::Left,
+    }
+}
+
+/// Where the browser was in the last run (tests: docked left).
+pub fn load_place() -> Place {
+    parse_place(&width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default())
+}
+
+/// A floating browser's height kept from the last run.
+pub fn load_height() -> f32 {
+    let text = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    value(&text, "height").and_then(|v| v.parse::<f32>().ok()).filter(|h| h.is_finite()).unwrap_or(520.0)
+}
+
+pub(crate) fn save_place(s: &crate::app::State) {
+    save_value("place", &match s.browser_place {
+        Place::Left => "left".to_string(),
+        Place::Right => "right".to_string(),
+        Place::Float(x, y) => format!("{} {}", x.round(), y.round()),
+    });
+    save_value("height", &s.browser_h.to_string());
 }
 
 /// A favorite file (spec §10): its path (or a factory preset's) and the label its row had when it was starred.
@@ -1444,6 +1529,12 @@ fn previewed(item: &Item) -> Option<&str> {
     }
 }
 
+/// A title drag this far moves the browser, and this near a side of the window docks it there (Lemon Studio choices).
+const UNDOCK: f32 = 8.0;
+const DOCK_EDGE: f32 = 16.0;
+/// The lower end of a floating browser's splitter, which drags its height too.
+const SIZE_CORNER: f32 = 24.0;
+
 /// How far right of the browser the mouse goes before Auto-hide puts it away.
 const AUTOHIDE_MARGIN: f32 = 24.0;
 
@@ -1452,13 +1543,16 @@ const AUTOHIDE_MARGIN: f32 = 24.0;
 /// search box has the keys or one of its menus is open. Returns whether it came or went.
 pub fn autohide_move(s: &mut crate::app::State, x: f32, y: f32) -> bool {
     let was = s.browser_tucked;
-    if !s.show_browser || !view::opt(s, view::OPT_AUTOHIDE) {
+    if !s.show_browser || !view::opt(s, view::OPT_AUTOHIDE) || matches!(s.browser_place, Place::Float(..)) {
         s.browser_tucked = false;
     } else if was {
-        s.browser_tucked = !(x <= 1.0 && y >= crate::views::work_y(s));
+        let edge = if s.browser_place == Place::Right { x >= s.screen.0 - 2.0 } else { x <= 1.0 };
+        s.browser_tucked = !(edge && y >= crate::views::work_y(s));
     } else {
         let busy = s.browser_search_focus || s.playlist.popup.is_some() || s.menu_open.is_some();
-        s.browser_tucked = !busy && x > crate::views::browser_w(s) + AUTOHIDE_MARGIN;
+        let r = view::rect(s);
+        let away = if s.browser_place == Place::Right { r.x - x } else { x - r.right() };
+        s.browser_tucked = !busy && away > AUTOHIDE_MARGIN;
     }
     s.browser_tucked != was
 }
@@ -1467,8 +1561,6 @@ pub fn autohide_move(s: &mut crate::app::State, x: f32, y: f32) -> bool {
 pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
     let b = |label: &'static str, c: BCmd| PItem::new(label, Cmd::Browser(c));
     let t = |label: &'static str, k: &'static str| b(label, BCmd::Toggle(k)).mark(Mark::Check(view::opt(s, k)));
-    // Options with no effect yet: greyed out, showing their default tick (the browser is always docked).
-    let dead = |label: &'static str, k: &'static str| PItem::not_yet(label).mark(Mark::Check(view::opt(s, k)));
     let searching = !s.browser_search.is_empty();
     let find = |label, key, dir| {
         let it = b(label, BCmd::Find(dir)).key(key);
@@ -1497,7 +1589,7 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         b("Send next to selected channel", BCmd::Send(1)).key("Shift+Down"),
         PItem::head("View"),
         t("Auto-hide", view::OPT_AUTOHIDE),
-        dead("Hide while dragging (when detached)", view::OPT_HIDEDRAG),
+        t("Hide while dragging (when detached)", view::OPT_HIDEDRAG),
         t("Auto contrast text", view::OPT_CONTRAST),
         PItem::sub(
             "Show icons and text on tabs",

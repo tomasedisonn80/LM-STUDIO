@@ -855,7 +855,7 @@ pub fn is_favorite(s: &State, row: &Row) -> bool {
 
 /// Height of the list viewport for a browser of height `h` (from `WORK_Y`).
 pub fn list_h(s: &State) -> f32 {
-    (s.screen.1 - list_top(s) - FOOTER_H - info_h(&rows(s), s)).max(0.0)
+    (rect(s).bottom() - list_top(s) - FOOTER_H - info_h(&rows(s), s)).max(0.0)
 }
 
 /// The selected disk entry, shown in the info panel (spec §6), unless it is a sample (its waveform panel, §7b).
@@ -1065,7 +1065,7 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
 
 /// Top of the rows: below the search box when "Search box on top" is on (spec §4).
 pub fn list_top(s: &State) -> f32 {
-    let lift = super::work_y(s) - super::WORK_Y;
+    let lift = rect(s).y - super::WORK_Y;
     lift + if opt(s, OPT_TOP) { LIST_Y + SEARCH_ROW } else { LIST_Y }
 }
 
@@ -1075,7 +1075,7 @@ const SEARCH_ROW: f32 = 27.0;
 /// Largest useful scroll offset.
 pub fn max_scroll(s: &State) -> f32 {
     let r = rows(s);
-    let lh = (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0);
+    let lh = (rect(s).bottom() - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0);
     (r.len() as f32 * row_h(s) - lh).max(0.0)
 }
 
@@ -1112,10 +1112,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // Measured with the browser top at `WORK_Y`; it moves up with a hidden toolbar (spec: ui/toolbar-menu.md §5).
     let dy = r.y - super::WORK_Y;
     // The panel left of the splitter: 201 px measured, wider as the splitter is dragged (§9).
-    let bw = r.w - SPLITTER;
+    // `bx` and `bw` are its edges: on the window's right side the splitter comes first.
+    let right = s.browser_place == Place::Right;
+    let bx = if right { r.x + SPLITTER } else { r.x };
+    let bw = if right { r.right() } else { r.right() - SPLITTER };
     ui.hit(r, Action::Swallow, "");
     // Title bar.
-    let title_r = Rect::span(0.0, bw - 1.0, 83.0 + dy, 105.0 + dy);
+    let title_r = Rect::span(bx, bw - 1.0, 83.0 + dy, 105.0 + dy);
     let title_vis = ui.c.visible(title_r.outset(2.0));
     if !ui.paint_only || title_vis {
         if title_vis {
@@ -1123,17 +1126,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         }
         let at = menu_at(s);
         let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
-        let mhov = ui.hit(Rect::new(2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, "Browser options");
+        let mhov = ui.hit(Rect::new(bx + 2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, "Browser options");
         if title_vis {
             if mhov || menu_open {
-                ui.c.stroke_rrect(Rect::new(3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
+                ui.c.stroke_rrect(Rect::new(bx + 3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
             }
-            icons::draw(ui.c, Icon::ArrowRight, Rect::new(5.0, 87.0 + dy, 12.0, 14.0), if mhov || menu_open { t.glyph } else { t.text_dim });
+            icons::draw(ui.c, Icon::ArrowRight, Rect::new(bx + 5.0, 87.0 + dy, 12.0, 14.0), if mhov || menu_open { t.glyph } else { t.text_dim });
         }
         // Collapse structure and Reread structure (spec §4, "Title-bar icons"): outlined like the ▸ while hovered.
         for (r, icon, action, hint) in [
-            (Rect::new(17.0, 85.0 + dy, 16.0, 18.0), Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
-            (Rect::new(33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
+            (Rect::new(bx + 17.0, 85.0 + dy, 16.0, 18.0), Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
+            (Rect::new(bx + 33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
         ] {
             let hov = ui.hit(r, action, hint);
             if title_vis {
@@ -1144,12 +1147,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             }
         }
         // Level with the arrows before it (their middle is y 94).
+        ui.hit(Rect::span(bx + 50.0, bw - 1.0, 83.0 + dy, 105.0 + dy), Action::BrowserTitle, "Browser: drag to a side of the window, or anywhere to undock it");
         if title_vis {
-            ui.c.text_mid(os_ui::Font::new(14), 52.0, 94.0 + dy, t.text_dim, os_lang::t("Browser"));
+            ui.c.text_mid(os_ui::Font::new(14), bx + 52.0, 94.0 + dy, t.text_dim, os_lang::t("Browser"));
         }
     }
     // Tabs (spec ui/browser.md §1): FL's five without Online content, sharing the strip.
-    let tabs_r = Rect::span(0.0, bw - 1.0, 106.0 + dy, 141.0 + dy);
+    let tabs_r = Rect::span(bx, bw - 1.0, 106.0 + dy, 141.0 + dy);
     let tabs_vis = ui.c.visible(tabs_r.outset(2.0));
     if !ui.paint_only || tabs_vis {
         if tabs_vis {
@@ -1167,7 +1171,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             .filter_map(|i| crate::browser_tabs::get(s, i).map(|t| (i, t.name.as_str(), if t.search.is_empty() { Icon::Folder } else { Icon::Search })))
             .collect();
         let count = (names_shown.len() + own.len()) as f32;
-        let tab_w = (bw - 4.0) / count;
+        let tab_w = (bw - bx - 4.0) / count;
         let pitch = tab_w.min(50.0);
         let builtin = [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate().map(|(i, icon)| (i, names_shown[i], icon));
         let tabs: Vec<(usize, &str, Icon)> = builtin.chain(own).collect();
@@ -1177,7 +1181,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             _ => tabs.iter().all(|(_, n, _)| ui.c.text_width(tab_font, n) + 10.0 <= tab_w),
         };
         for (place, (i, name, icon)) in tabs.into_iter().enumerate() {
-            let cx = if names { 2.0 + tab_w * (place as f32 + 0.5) } else { pitch * (place as f32 + 0.5) };
+            let cx = bx + if names { 2.0 + tab_w * (place as f32 + 0.5) } else { pitch * (place as f32 + 0.5) };
             let rr = if names { Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0) } else { Rect::new(cx - (pitch / 2.0 - 1.0).min(18.0), 108.0 + dy, (pitch - 2.0).min(36.0), 30.0) };
             let hint: std::borrow::Cow<'static, str> = if i < TIPS.len() { TIPS[i].into() } else { name.to_string().into() };
             let hov = ui.hit(rr, Action::BrowserTab(i), hint);
@@ -1202,10 +1206,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let top = list_top(s);
     let search_on_top = opt(s, OPT_TOP);
     if search_on_top {
-        let sr = Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW);
+        let sr = Rect::new(bx, LIST_Y + dy, bw - bx, SEARCH_ROW);
         if !ui.paint_only || ui.c.visible(sr.outset(2.0)) {
             ui.c.fill_rect(sr, t.browser_footer);
-            search_box(ui, s, Rect::new(13.0, LIST_Y + dy + 4.0, bw - 38.0, 20.0));
+            search_box(ui, s, Rect::new(bx + 13.0, LIST_Y + dy + 4.0, bw - bx - 38.0, 20.0));
         }
     }
     let row_h = row_h(s);
@@ -1221,13 +1225,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let info = if skip_rows { None } else { info_path(&rows, s) };
     let wave = if skip_rows { None } else { wave_of(&rows, s) };
     let ih = if skip_rows { 0.0 } else { info_h(&rows, s) };
-    let list = Rect::span(13.0, bw - 1.0, top, r.bottom() - FOOTER_H - ih);
-    if ui.c.visible(Rect::new(0.0, top, bw, list.h)) {
-        ui.c.fill_rect(Rect::new(0.0, top, 13.0, list.h), t.browser_tabs.shade(0.02));
+    let list = Rect::span(bx + 13.0, bw - 1.0, top, r.bottom() - FOOTER_H - ih);
+    if ui.c.visible(Rect::new(bx, top, bw - bx, list.h)) {
+        ui.c.fill_rect(Rect::new(bx, top, 13.0, list.h), t.browser_tabs.shade(0.02));
         ui.c.fill_rect(list, t.browser_list);
     }
-    ui.hit(Rect::new(0.0, top, bw, list.h), Action::BrowserList, "");
-    ui.c.push_clip(Rect::new(0.0, top, bw, list.h));
+    ui.hit(Rect::new(bx, top, bw - bx, list.h), Action::BrowserList, "");
+    ui.c.push_clip(Rect::new(bx, top, bw - bx, list.h));
     let cats: [Color; 2] = [t.cat_project, t.cat_plugin_db];
     let scroll = if skip_rows { 0.0 } else { s.browser_scroll.min((rows.len() as f32 * row_h - list.h).max(0.0)).max(0.0) };
     let sel = s.browser_sel.as_deref();
@@ -1240,8 +1244,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if y + row_h < list.y || y > list.bottom() {
             continue;
         }
-        let x = 13.0 + INDENT * f32::from(row.depth);
-        let rect = Rect::new(13.0, y, bw - 13.0, row_h);
+        let x = bx + 13.0 + INDENT * f32::from(row.depth);
+        let rect = Rect::new(bx + 13.0, y, bw - bx - 13.0, row_h);
         let row_vis = ui.c.visible(rect.outset(1.0));
         if ui.paint_only && !row_vis {
             continue;
@@ -1344,29 +1348,29 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let chars: Vec<char> = empty.chars().collect();
         for (k, (start, n)) in super::settings::wrap(ui, f, empty, list.right() - 26.0).into_iter().enumerate() {
             let line: String = chars[start..start + n].iter().collect();
-            ui.c.text(f, 22.0, top + 6.0 + 18.0 * k as f32, t.text_faint, line.trim_end());
+            ui.c.text(f, bx + 22.0, top + 6.0 + 18.0 * k as f32, t.text_faint, line.trim_end());
         }
     }
     ui.c.pop_clip();
     if let Some(sample) = &wave {
-        paint_wave(ui, s, sample, Rect::new(0.0, list.bottom(), bw, ih), list);
+        paint_wave(ui, s, sample, Rect::new(bx, list.bottom(), bw - bx, ih), list);
     } else if let Some(p) = &info {
         if !ui.paint_only {
             s.browser_wave_rect.set(None);
         }
-        paint_info(ui, s, p, Rect::new(0.0, list.bottom(), bw, ih));
+        paint_info(ui, s, p, Rect::new(bx, list.bottom(), bw - bx, ih));
     } else if !ui.paint_only {
         s.browser_wave_rect.set(None);
     }
     // Footer: the search field takes the width the splitter adds.
     let fy = r.bottom() - 27.0;
-    let footer_r = Rect::new(0.0, fy, bw, 27.0);
+    let footer_r = Rect::new(bx, fy, bw - bx, 27.0);
     let footer_vis = ui.c.visible(footer_r.outset(2.0));
     if !ui.paint_only || footer_vis {
         if footer_vis {
             ui.c.fill_rect(footer_r, t.browser_footer);
         }
-        let tags = Rect::new(13.0, fy + 4.0, 41.0, 20.0);
+        let tags = Rect::new(bx + 13.0, fy + 4.0, 41.0, 20.0);
         // Lit while the list is filtered by tags.
         let on = &s.browser_tags.on;
         let hint = if on.is_empty() { os_lang::owned("Tags: show only what has the tags chosen") } else { os_lang::tr!("Tags: {}", on.join(", ")) };
@@ -1378,7 +1382,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             let font = ui.c.fit_font(os_ui::Font::condensed(11, 6).bold(), label, tags.w - 4.0);
             ui.c.text_center(font, tags, ink, label);
         }
-        let field = Rect::new(57.0, fy + 4.0, bw - 82.0, 20.0);
+        let field = Rect::new(bx + 57.0, fy + 4.0, bw - bx - 82.0, 20.0);
         if !search_on_top {
             if footer_vis {
                 search_box(ui, s, field);
@@ -1405,13 +1409,43 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             }
         }
     }
-    // Splitter: drags the browser's width (§9).
-    if ui.c.visible(Rect::new(bw, r.y, SPLITTER, r.h)) {
-        ui.c.fill_rect(Rect::new(bw, r.y, 6.0, r.h), t.splitter);
-        ui.c.fill_rect(Rect::new(bw + 6.0, r.y, 2.0, r.h), t.splitter_dark);
+    // Splitter: drags the browser's width (§9), a floating browser's height too.
+    let split = Rect::new(if right { r.x } else { bw }, r.y, SPLITTER, r.h);
+    if ui.c.visible(split) {
+        ui.c.fill_rect(Rect::new(split.x, r.y, 6.0, r.h), t.splitter);
+        ui.c.fill_rect(Rect::new(split.x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
     }
-    ui.hit(Rect::new(bw, r.y, SPLITTER, r.h), Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
+    ui.hit(split, Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
+    if matches!(s.browser_place, Place::Float(..)) {
+        ui.c.stroke_rrect(r.inset(0.5), 0.0, 1.0, t.splitter_dark);
+    }
 }
+
+/// Where the browser is: at a side of the main window, or floating over the other windows with its top left corner here.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Place {
+    #[default]
+    Left,
+    Right,
+    Float(f32, f32),
+}
+
+/// The browser on the window, its splitter included.
+pub fn rect(s: &State) -> Rect {
+    let (top, w) = (super::work_y(s), super::browser_w(s));
+    let (sw, sh) = s.screen;
+    match s.browser_place {
+        Place::Left => Rect::new(0.0, top, w, sh - top),
+        Place::Right => Rect::new(sw - w, top, w, sh - top),
+        Place::Float(x, y) => {
+            let h = s.browser_h.min(sh - top).max(MIN_H);
+            Rect::new(x.clamp(0.0, (sw - w).max(0.0)).round(), y.min(sh - h).max(top).round(), w, h)
+        }
+    }
+}
+
+/// The least height of a floating browser.
+pub const MIN_H: f32 = 260.0;
 
 /// The splitter's width right of the browser panel.
 const SPLITTER: f32 = 8.0;
@@ -1434,7 +1468,7 @@ fn middle_cut(ui: &mut Ui, f: os_ui::Font, text: &str, w: f32) -> String {
 
 /// Where the options menu opens (just below the title bar's ▸, spec §4).
 pub fn menu_at(s: &State) -> (f32, f32) {
-    (1.0, 105.0 + super::work_y(s) - super::WORK_Y)
+    (rect(s).x + if s.browser_place == Place::Right { SPLITTER } else { 0.0 } + 1.0, 105.0 + rect(s).y - super::WORK_Y)
 }
 
 /// The search field (spec §5): typed text, a caret while focused; click focuses.

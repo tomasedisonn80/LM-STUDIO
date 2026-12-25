@@ -296,6 +296,8 @@ pub enum Action {
     BrowserTags,
     /// The splitter right of the browser: drag to resize it, double-click for the default width (§9).
     BrowserSplitter,
+    /// The browser's title: drags it to a side of the window or undocks it.
+    BrowserTitle,
     /// The selected sample's waveform panel: plays the sample again from its start (spec: ui/browser.md §7b).
     BrowserWave,
     /// The waveform panel's play / stop button (§7b).
@@ -1114,8 +1116,11 @@ pub enum Drag {
     /// The piano roll's grid / event panel splitter: `dy` = grab offset from the band's top, `top` = the grid's top,
     /// `h` = the height the grid and the panel share.
     PianoSplit { dy: f32, top: f32, h: f32 },
-    /// The browser's splitter: `dx` = grab offset from the browser's right edge (spec: ui/browser.md §9).
-    BrowserSplit { dx: f32, click: Option<std::time::Instant> },
+    /// The browser's splitter: `dx` = grab offset from the browser's edge, `dy` from the bottom of a floating
+    /// one held by the splitter's lower end (spec: ui/browser.md §9).
+    BrowserSplit { dx: f32, dy: Option<f32>, click: Option<std::time::Instant> },
+    /// The browser by its title: where in it the mouse holds it, and where the press was (`None` once it moves).
+    BrowserMove { grab: (f32, f32), press: Option<(f32, f32)> },
     /// Monitor debug panel slider.
     MonParam(usize),
     /// Cable physics debug panel slider.
@@ -1291,6 +1296,9 @@ pub struct State {
     /// Browser options > Auto-hide put the browser away (spec: ui/browser.md §4): it comes back at the window's left
     /// edge (`crate::browser::autohide_move`).
     pub browser_tucked: bool,
+    /// Where the browser is, and its height while it floats.
+    pub browser_place: views::browser::Place,
+    pub browser_h: f32,
     pub rack_pos: (f32, f32),
     pub rack_size: (f32, f32),
     /// Horizontal step scroll of the rack, pixels.
@@ -1511,11 +1519,17 @@ impl State {
         self.show_browser && !self.browser_tucked
     }
 
-    /// The workspace: right of the browser, below the toolbar.
+    /// The workspace: beside the docked browser, below the toolbar.
     pub fn work_rect(&self) -> Rect {
-        let left = if self.browser_shown() { views::browser_w(self) } else { 0.0 };
+        use views::browser::Place;
+        let w = if self.browser_shown() { views::browser_w(self) } else { 0.0 };
+        let (left, w) = match self.browser_place {
+            Place::Left => (w, w),
+            Place::Right => (0.0, w),
+            Place::Float(..) => (0.0, 0.0),
+        };
         let top = views::work_y(self);
-        Rect::new(left, top, (self.screen.0 - left).max(0.0), (self.screen.1 - top).max(0.0))
+        Rect::new(left, top, (self.screen.0 - w).max(0.0), (self.screen.1 - top).max(0.0))
     }
 
     /// The window's floating rect, kept at least its minimum size and at most the screen's, with its part in the
@@ -1957,6 +1971,8 @@ impl App {
                 browser_hist: Vec::new(),
                 browser_hist_pos: 0,
                 browser_w: crate::browser::load_width(),
+                browser_place: crate::browser::load_place(),
+                browser_h: crate::browser::load_height(),
                 browser_split_click: None,
                 browser_marquee: Default::default(),
                 browser_play: None,
@@ -3972,6 +3988,9 @@ impl App {
             .filter(|&&w| matches!(w, Win::Mixer | Win::PianoRoll) || crate::floating::placed(w).is_some())
         {
             out.push(Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) });
+        }
+        if s.browser_shown() && matches!(s.browser_place, views::browser::Place::Float(..)) {
+            out.push(Cover { bounds: views::browser::rect(s).outset(1.0), win: None, solid: [None, None] });
         }
         if !s.toolbar.hidden {
             out.push(Cover { bounds: Rect::new(0.0, 0.0, s.screen.0, views::work_y(s) + 1.0), win: None, solid: [None, None] });
@@ -7720,6 +7739,7 @@ impl App {
                     }
                 }
                 Drag::BrowserSplit { dx, .. } => self.browser_split_drag(x - dx),
+                Drag::BrowserMove { grab, press } => self.browser_title_drag(grab, press),
                 Drag::SongPosHold { .. } => {}
                 Drag::PrefSlider { label, x: x0, w } => self.pref_slider_drag(label, x0, w),
                 Drag::Ppi { x0, n0 } => self.ppi_set(crate::ppi::dragged(n0, x - x0, self.px_scale)),
@@ -8802,6 +8822,7 @@ impl App {
             Some(Drag::Bar(d)) => self.bar_drop(d),
             Some(Drag::PianoSplit { .. }) => crate::piano_split::save(self.state.piano.split),
             Some(Drag::BrowserSplit { click, .. }) => self.browser_split_release(click),
+            Some(Drag::BrowserMove { press: None, .. }) => crate::browser::save_place(&self.state),
             Some(Drag::Marker) if self.state.session.transport.playing() && !self.state.session.transport.song() => {
                 self.start_playback();
             }
@@ -11772,7 +11793,7 @@ impl App {
                 self.invalidate();
             }
             Action::CloseWin(w) => s.hide(w),
-            Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserCollapse | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserTags | Action::BrowserSplitter | Action::BrowserWave | Action::BrowserWavePlay => {}
+            Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserCollapse | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserTags | Action::BrowserSplitter | Action::BrowserTitle | Action::BrowserWave | Action::BrowserWavePlay => {}
             Action::TypeIn(t) => crate::typein_ui::click(s, t),
             Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}
             Action::PlTool(_)
