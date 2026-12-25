@@ -26107,11 +26107,11 @@ mod tests {
         let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(
             labels,
-            ["Current pattern", "Kick", "Clap", "Hat", "Unsorted", "Kick", "Clap", "Hat", "Snare", "Pluck", "", "Auto locate"]
+            ["Current pattern", "Kick", "Clap", "Hat", "Unsorted", "Kick", "Clap", "Hat", "Snare", "Pluck", "", "Only show channels of the same type", "Auto locate"]
         );
         let ticked: Vec<bool> = menu.items.iter().map(|i| i.mark == Mark::Check(true)).collect();
-        assert_eq!(ticked, [false, true, true, true, false, true, true, true, false, false, false, false]);
-        assert_eq!((menu.items[11].enabled, menu.items[11].mark), (true, Mark::Check(false)), "Auto locate: off");
+        assert_eq!(ticked, [false, true, true, true, false, true, true, true, false, false, false, false, false]);
+        assert_eq!((menu.items[12].enabled, menu.items[12].mark), (true, Mark::Check(false)), "Auto locate: off");
 
         // Picking Snare retargets the piano roll; the rack follows.
         let i = menu.items.iter().position(|i| i.label == "Snare").unwrap();
@@ -26125,7 +26125,7 @@ mod tests {
         crate::edit::rack::set_groups(&mut app.state.session, &[crate::rack::Group { name: "Drums".into(), members: [0, 3].into_iter().collect() }], None);
         let menu = crate::piano_tools::target_menu(&app.state, 0.0, 0.0);
         let labels: Vec<&str> = menu.items.iter().map(|i| i.label.as_ref()).collect();
-        assert_eq!(labels[4..], ["Drums", "Kick", "Snare", "Unsorted", "Clap", "Hat", "Pluck", "", "Auto locate"]);
+        assert_eq!(labels[4..], ["Drums", "Kick", "Snare", "Unsorted", "Clap", "Hat", "Pluck", "", "Only show channels of the same type", "Auto locate"]);
         crate::edit::rack::set_groups(&mut app.state.session, &[], None);
 
         // Wheel (§3): from Snare (no notes) down gives Kick (wrapping), up from Snare gives Hat.
