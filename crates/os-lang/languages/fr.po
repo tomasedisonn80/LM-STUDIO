@@ -13444,6 +13444,162 @@ msgstr "DEMI-T."
 msgid "GAIN"
 msgstr "GAIN"
 
+msgid "Huge"
+msgstr "Énorme"
+
+msgid "Massive"
+msgstr "Gigantesque"
+
+msgid "Manage tabs"
+msgstr "Gérer les onglets"
+
+msgid "Show hidden"
+msgstr "Afficher les masqués"
+
+msgid "Clone this tab"
+msgstr "Cloner cet onglet"
+
+msgid "Save search result as tab"
+msgstr "Enregistrer le résultat de recherche comme onglet"
+
+msgid "Show only one folder content"
+msgstr "Afficher le contenu d'un seul dossier"
+
+msgid "Show file extensions"
+msgstr "Afficher les extensions de fichier"
+
+msgid "Collapse all"
+msgstr "Tout replier"
+
+msgid "Open in new tab"
+msgstr "Ouvrir dans un nouvel onglet"
+
+msgid "Add folder to tab"
+msgstr "Ajouter le dossier à l'onglet"
+
+msgid "Remove from tab"
+msgstr "Retirer de l'onglet"
+
+msgid "Send to arranger as audio track"
+msgstr "Envoyer à l'arrangeur comme piste audio"
+
+msgid "Send to arranger as instrument track"
+msgstr "Envoyer à l'arrangeur comme piste d'instrument"
+
+msgid "Open in new Lemon Slicer channel"
+msgstr "Ouvrir dans un nouveau canal Lemon Slicer"
+
+msgid "Show parent folder in the browser"
+msgstr "Afficher le dossier parent dans le navigateur"
+
+msgid "Delete file..."
+msgstr "Supprimer le fichier..."
+
+msgid "Added {} to {}"
+msgstr "{} ajouté à {}"
+
+msgid "Delete {} from the disk? This can't be undone."
+msgstr "Supprimer {} du disque ? Cette action est irréversible."
+
+msgid "Delete file"
+msgstr "Supprimer le fichier"
+
+msgid "Could not delete {}: {}"
+msgstr "Impossible de supprimer {} : {}"
+
+msgid "Tab name: type, Enter keeps it, Esc cancels"
+msgstr "Nom de l'onglet : saisissez, Entrée le garde, Échap annule"
+
+msgid "Nearest the song's tempo"
+msgstr "Le plus proche du tempo du morceau"
+
+msgid "Low pass 1x"
+msgstr "Passe-bas 1x"
+
+msgid "Low pass 2x"
+msgstr "Passe-bas 2x"
+
+msgid "Low pass 3x"
+msgstr "Passe-bas 3x"
+
+msgid "Band pass 1x"
+msgstr "Passe-bande 1x"
+
+msgid "Band pass 2x"
+msgstr "Passe-bande 2x"
+
+msgid "Band pass 3x"
+msgstr "Passe-bande 3x"
+
+msgid "Band stop 1x"
+msgstr "Coupe-bande 1x"
+
+msgid "Band stop 2x"
+msgstr "Coupe-bande 2x"
+
+msgid "Band stop 3x"
+msgstr "Coupe-bande 3x"
+
+msgid "High pass 1x"
+msgstr "Passe-haut 1x"
+
+msgid "High pass 2x"
+msgstr "Passe-haut 2x"
+
+msgid "High pass 3x"
+msgstr "Passe-haut 3x"
+
+msgid "Articulator to edit"
+msgstr "Articulateur à modifier"
+
+msgid "What the articulator moves"
+msgstr "Ce que l'articulateur module"
+
+msgid "What moves it"
+msgstr "Ce qui le module"
+
+msgid "Point of the articulator's envelope"
+msgstr "Point de l'enveloppe de l'articulateur"
+
+msgid "AMP ART"
+msgstr "ART. AMP"
+
+msgid "FILTER ART"
+msgstr "ART. FILTRE"
+
+msgid "SPEED ART"
+msgstr "ART. VITESSE"
+
+msgid "START ART"
+msgstr "ART. DÉBUT"
+
+msgid "ENV AND LFO"
+msgstr "ENV ET LFO"
+
+msgid "The articulator that moves the slice's level and pan; 0 is none"
+msgstr "L'articulateur qui module le niveau et le panoramique de la tranche ; 0 : aucun"
+
+msgid "The articulator whose filter the slice goes through; 0 is none"
+msgstr "L'articulateur dont le filtre traite la tranche ; 0 : aucun"
+
+msgid "The articulator that moves the slice's speed; 0 is none"
+msgstr "L'articulateur qui module la vitesse de la tranche ; 0 : aucun"
+
+msgid "The articulator that moves the slice's start; 0 is none"
+msgstr "L'articulateur qui module le début de la tranche ; 0 : aucun"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. Velocity, modulation and chance run from left to right"
+msgstr "Glissez un point, ou une ligne pour la courber ; clic droit ajoute ou supprime un point. Vélocité, modulation et hasard vont de gauche à droite"
+
+msgid "The filter of slices linked to this articulator, and how steep it is"
+msgstr "Le filtre des tranches liées à cet articulateur, et sa pente"
+
+msgid "How far the envelope and the LFO move the cutoff"
+msgstr "Combien l'enveloppe et le LFO déplacent la coupure"
+
+msgid "The filter's cutoff"
+msgstr "La fréquence de coupure du filtre"
+
 msgid "Save and back up"
 msgstr "Enregistrer et sauvegarder"
 

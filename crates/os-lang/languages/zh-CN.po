@@ -13444,6 +13444,162 @@ msgstr "半音"
 msgid "GAIN"
 msgstr "增益"
 
+msgid "Huge"
+msgstr "巨大"
+
+msgid "Massive"
+msgstr "超大"
+
+msgid "Manage tabs"
+msgstr "管理标签页"
+
+msgid "Show hidden"
+msgstr "显示隐藏项"
+
+msgid "Clone this tab"
+msgstr "克隆此标签页"
+
+msgid "Save search result as tab"
+msgstr "将搜索结果保存为标签页"
+
+msgid "Show only one folder content"
+msgstr "仅显示一个文件夹的内容"
+
+msgid "Show file extensions"
+msgstr "显示文件扩展名"
+
+msgid "Collapse all"
+msgstr "全部折叠"
+
+msgid "Open in new tab"
+msgstr "在新标签页中打开"
+
+msgid "Add folder to tab"
+msgstr "将文件夹添加到标签页"
+
+msgid "Remove from tab"
+msgstr "从标签页移除"
+
+msgid "Send to arranger as audio track"
+msgstr "作为音频轨道发送到编曲窗"
+
+msgid "Send to arranger as instrument track"
+msgstr "作为乐器轨道发送到编曲窗"
+
+msgid "Open in new Lemon Slicer channel"
+msgstr "在新的 Lemon Slicer 通道中打开"
+
+msgid "Show parent folder in the browser"
+msgstr "在浏览器中显示上级文件夹"
+
+msgid "Delete file..."
+msgstr "删除文件..."
+
+msgid "Added {} to {}"
+msgstr "已将 {} 添加到 {}"
+
+msgid "Delete {} from the disk? This can't be undone."
+msgstr "从磁盘删除 {}？此操作无法撤销。"
+
+msgid "Delete file"
+msgstr "删除文件"
+
+msgid "Could not delete {}: {}"
+msgstr "无法删除 {}：{}"
+
+msgid "Tab name: type, Enter keeps it, Esc cancels"
+msgstr "标签页名称：输入后按 Enter 保存，Esc 取消"
+
+msgid "Nearest the song's tempo"
+msgstr "最接近歌曲速度"
+
+msgid "Low pass 1x"
+msgstr "低通 1x"
+
+msgid "Low pass 2x"
+msgstr "低通 2x"
+
+msgid "Low pass 3x"
+msgstr "低通 3x"
+
+msgid "Band pass 1x"
+msgstr "带通 1x"
+
+msgid "Band pass 2x"
+msgstr "带通 2x"
+
+msgid "Band pass 3x"
+msgstr "带通 3x"
+
+msgid "Band stop 1x"
+msgstr "带阻 1x"
+
+msgid "Band stop 2x"
+msgstr "带阻 2x"
+
+msgid "Band stop 3x"
+msgstr "带阻 3x"
+
+msgid "High pass 1x"
+msgstr "高通 1x"
+
+msgid "High pass 2x"
+msgstr "高通 2x"
+
+msgid "High pass 3x"
+msgstr "高通 3x"
+
+msgid "Articulator to edit"
+msgstr "要编辑的发音器"
+
+msgid "What the articulator moves"
+msgstr "发音器控制的目标"
+
+msgid "What moves it"
+msgstr "控制来源"
+
+msgid "Point of the articulator's envelope"
+msgstr "发音器包络的点"
+
+msgid "AMP ART"
+msgstr "音量发音器"
+
+msgid "FILTER ART"
+msgstr "滤波发音器"
+
+msgid "SPEED ART"
+msgstr "速度发音器"
+
+msgid "START ART"
+msgstr "起点发音器"
+
+msgid "ENV AND LFO"
+msgstr "包络和 LFO"
+
+msgid "The articulator that moves the slice's level and pan; 0 is none"
+msgstr "控制切片电平和声像的发音器；0 为无"
+
+msgid "The articulator whose filter the slice goes through; 0 is none"
+msgstr "切片所经滤波器的发音器；0 为无"
+
+msgid "The articulator that moves the slice's speed; 0 is none"
+msgstr "控制切片速度的发音器；0 为无"
+
+msgid "The articulator that moves the slice's start; 0 is none"
+msgstr "控制切片起点的发音器；0 为无"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. Velocity, modulation and chance run from left to right"
+msgstr "拖动点，或拖动线条使其弯曲；右键添加或移除点。力度、调制和概率从左到右"
+
+msgid "The filter of slices linked to this articulator, and how steep it is"
+msgstr "关联到此发音器的切片的滤波器及其陡度"
+
+msgid "How far the envelope and the LFO move the cutoff"
+msgstr "包络和 LFO 对截止频率的影响程度"
+
+msgid "The filter's cutoff"
+msgstr "滤波器的截止频率"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 

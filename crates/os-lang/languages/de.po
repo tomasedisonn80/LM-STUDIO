@@ -13444,6 +13444,162 @@ msgstr "HALBTON"
 msgid "GAIN"
 msgstr "GAIN"
 
+msgid "Huge"
+msgstr "Riesig"
+
+msgid "Massive"
+msgstr "Gigantisch"
+
+msgid "Manage tabs"
+msgstr "Tabs verwalten"
+
+msgid "Show hidden"
+msgstr "Ausgeblendete anzeigen"
+
+msgid "Clone this tab"
+msgstr "Diesen Tab klonen"
+
+msgid "Save search result as tab"
+msgstr "Suchergebnis als Tab speichern"
+
+msgid "Show only one folder content"
+msgstr "Nur einen Ordnerinhalt anzeigen"
+
+msgid "Show file extensions"
+msgstr "Dateiendungen anzeigen"
+
+msgid "Collapse all"
+msgstr "Alle einklappen"
+
+msgid "Open in new tab"
+msgstr "In neuem Tab öffnen"
+
+msgid "Add folder to tab"
+msgstr "Ordner zum Tab hinzufügen"
+
+msgid "Remove from tab"
+msgstr "Aus Tab entfernen"
+
+msgid "Send to arranger as audio track"
+msgstr "Als Audiospur an den Arranger senden"
+
+msgid "Send to arranger as instrument track"
+msgstr "Als Instrumentenspur an den Arranger senden"
+
+msgid "Open in new Lemon Slicer channel"
+msgstr "In neuem Lemon-Slicer-Kanal öffnen"
+
+msgid "Show parent folder in the browser"
+msgstr "Übergeordneten Ordner im Browser anzeigen"
+
+msgid "Delete file..."
+msgstr "Datei löschen..."
+
+msgid "Added {} to {}"
+msgstr "{} zu {} hinzugefügt"
+
+msgid "Delete {} from the disk? This can't be undone."
+msgstr "{} von der Festplatte löschen? Das kann nicht rückgängig gemacht werden."
+
+msgid "Delete file"
+msgstr "Datei löschen"
+
+msgid "Could not delete {}: {}"
+msgstr "{} konnte nicht gelöscht werden: {}"
+
+msgid "Tab name: type, Enter keeps it, Esc cancels"
+msgstr "Tab-Name: tippen, Enter übernimmt, Esc bricht ab"
+
+msgid "Nearest the song's tempo"
+msgstr "Am nächsten am Songtempo"
+
+msgid "Low pass 1x"
+msgstr "Tiefpass 1x"
+
+msgid "Low pass 2x"
+msgstr "Tiefpass 2x"
+
+msgid "Low pass 3x"
+msgstr "Tiefpass 3x"
+
+msgid "Band pass 1x"
+msgstr "Bandpass 1x"
+
+msgid "Band pass 2x"
+msgstr "Bandpass 2x"
+
+msgid "Band pass 3x"
+msgstr "Bandpass 3x"
+
+msgid "Band stop 1x"
+msgstr "Bandsperre 1x"
+
+msgid "Band stop 2x"
+msgstr "Bandsperre 2x"
+
+msgid "Band stop 3x"
+msgstr "Bandsperre 3x"
+
+msgid "High pass 1x"
+msgstr "Hochpass 1x"
+
+msgid "High pass 2x"
+msgstr "Hochpass 2x"
+
+msgid "High pass 3x"
+msgstr "Hochpass 3x"
+
+msgid "Articulator to edit"
+msgstr "Zu bearbeitender Artikulator"
+
+msgid "What the articulator moves"
+msgstr "Was der Artikulator bewegt"
+
+msgid "What moves it"
+msgstr "Was es bewegt"
+
+msgid "Point of the articulator's envelope"
+msgstr "Punkt der Artikulator-Hüllkurve"
+
+msgid "AMP ART"
+msgstr "AMP-ART."
+
+msgid "FILTER ART"
+msgstr "FILTER-ART."
+
+msgid "SPEED ART"
+msgstr "TEMPO-ART."
+
+msgid "START ART"
+msgstr "START-ART."
+
+msgid "ENV AND LFO"
+msgstr "ENV UND LFO"
+
+msgid "The articulator that moves the slice's level and pan; 0 is none"
+msgstr "Artikulator für Pegel und Panorama des Slices; 0 ist keiner"
+
+msgid "The articulator whose filter the slice goes through; 0 is none"
+msgstr "Artikulator, durch dessen Filter der Slice läuft; 0 ist keiner"
+
+msgid "The articulator that moves the slice's speed; 0 is none"
+msgstr "Artikulator für das Tempo des Slices; 0 ist keiner"
+
+msgid "The articulator that moves the slice's start; 0 is none"
+msgstr "Artikulator für den Start des Slices; 0 ist keiner"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. Velocity, modulation and chance run from left to right"
+msgstr "Punkt ziehen oder Linie biegen; Rechtsklick fügt einen Punkt hinzu oder entfernt ihn. Anschlag, Modulation und Zufall laufen von links nach rechts"
+
+msgid "The filter of slices linked to this articulator, and how steep it is"
+msgstr "Filter der mit diesem Artikulator verbundenen Slices und seine Steilheit"
+
+msgid "How far the envelope and the LFO move the cutoff"
+msgstr "Wie weit Hüllkurve und LFO den Cutoff bewegen"
+
+msgid "The filter's cutoff"
+msgstr "Der Cutoff des Filters"
+
 msgid "Save and back up"
 msgstr "Speichern und sichern"
 

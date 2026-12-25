@@ -13454,6 +13454,162 @@ msgstr "SEMI"
 msgid "GAIN"
 msgstr "GANANCIA"
 
+msgid "Huge"
+msgstr "Enorme"
+
+msgid "Massive"
+msgstr "Gigante"
+
+msgid "Manage tabs"
+msgstr "Gestionar pestañas"
+
+msgid "Show hidden"
+msgstr "Mostrar ocultas"
+
+msgid "Clone this tab"
+msgstr "Clonar esta pestaña"
+
+msgid "Save search result as tab"
+msgstr "Guardar resultado de búsqueda como pestaña"
+
+msgid "Show only one folder content"
+msgstr "Mostrar el contenido de una sola carpeta"
+
+msgid "Show file extensions"
+msgstr "Mostrar extensiones de archivo"
+
+msgid "Collapse all"
+msgstr "Contraer todo"
+
+msgid "Open in new tab"
+msgstr "Abrir en una pestaña nueva"
+
+msgid "Add folder to tab"
+msgstr "Añadir carpeta a la pestaña"
+
+msgid "Remove from tab"
+msgstr "Quitar de la pestaña"
+
+msgid "Send to arranger as audio track"
+msgstr "Enviar al organizador como pista de audio"
+
+msgid "Send to arranger as instrument track"
+msgstr "Enviar al organizador como pista de instrumento"
+
+msgid "Open in new Lemon Slicer channel"
+msgstr "Abrir en un nuevo canal Lemon Slicer"
+
+msgid "Show parent folder in the browser"
+msgstr "Mostrar la carpeta superior en el navegador"
+
+msgid "Delete file..."
+msgstr "Eliminar archivo..."
+
+msgid "Added {} to {}"
+msgstr "{} añadido a {}"
+
+msgid "Delete {} from the disk? This can't be undone."
+msgstr "¿Eliminar {} del disco? No se puede deshacer."
+
+msgid "Delete file"
+msgstr "Eliminar archivo"
+
+msgid "Could not delete {}: {}"
+msgstr "No se pudo eliminar {}: {}"
+
+msgid "Tab name: type, Enter keeps it, Esc cancels"
+msgstr "Nombre de la pestaña: escribe, Intro lo guarda, Esc cancela"
+
+msgid "Nearest the song's tempo"
+msgstr "El más cercano al tempo de la canción"
+
+msgid "Low pass 1x"
+msgstr "Paso bajo 1x"
+
+msgid "Low pass 2x"
+msgstr "Paso bajo 2x"
+
+msgid "Low pass 3x"
+msgstr "Paso bajo 3x"
+
+msgid "Band pass 1x"
+msgstr "Paso banda 1x"
+
+msgid "Band pass 2x"
+msgstr "Paso banda 2x"
+
+msgid "Band pass 3x"
+msgstr "Paso banda 3x"
+
+msgid "Band stop 1x"
+msgstr "Rechazo 1x"
+
+msgid "Band stop 2x"
+msgstr "Rechazo 2x"
+
+msgid "Band stop 3x"
+msgstr "Rechazo 3x"
+
+msgid "High pass 1x"
+msgstr "Paso alto 1x"
+
+msgid "High pass 2x"
+msgstr "Paso alto 2x"
+
+msgid "High pass 3x"
+msgstr "Paso alto 3x"
+
+msgid "Articulator to edit"
+msgstr "Articulador que se edita"
+
+msgid "What the articulator moves"
+msgstr "Qué mueve el articulador"
+
+msgid "What moves it"
+msgstr "Qué lo mueve"
+
+msgid "Point of the articulator's envelope"
+msgstr "Punto de la envolvente del articulador"
+
+msgid "AMP ART"
+msgstr "ART. AMP"
+
+msgid "FILTER ART"
+msgstr "ART. FILTRO"
+
+msgid "SPEED ART"
+msgstr "ART. VELOC."
+
+msgid "START ART"
+msgstr "ART. INICIO"
+
+msgid "ENV AND LFO"
+msgstr "ENV Y LFO"
+
+msgid "The articulator that moves the slice's level and pan; 0 is none"
+msgstr "El articulador que mueve el nivel y el panorama del corte; 0 es ninguno"
+
+msgid "The articulator whose filter the slice goes through; 0 is none"
+msgstr "El articulador por cuyo filtro pasa el corte; 0 es ninguno"
+
+msgid "The articulator that moves the slice's speed; 0 is none"
+msgstr "El articulador que mueve la velocidad del corte; 0 es ninguno"
+
+msgid "The articulator that moves the slice's start; 0 is none"
+msgstr "El articulador que mueve el inicio del corte; 0 es ninguno"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. Velocity, modulation and chance run from left to right"
+msgstr "Arrastra un punto, o una línea para curvarla; clic derecho añade o quita un punto. Velocidad, modulación y azar van de izquierda a derecha"
+
+msgid "The filter of slices linked to this articulator, and how steep it is"
+msgstr "El filtro de los cortes vinculados a este articulador y su pendiente"
+
+msgid "How far the envelope and the LFO move the cutoff"
+msgstr "Cuánto mueven el corte la envolvente y el LFO"
+
+msgid "The filter's cutoff"
+msgstr "La frecuencia de corte del filtro"
+
 msgid "Save and back up"
 msgstr "Guardar y hacer copia de seguridad"
 
