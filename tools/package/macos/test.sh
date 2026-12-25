@@ -64,6 +64,26 @@ check "it opens .flp files" test "$(plist CFBundleDocumentTypes:0:CFBundleTypeEx
 # Every library it needs is macOS's own.
 libraries() { ! otool -L "$app"/Contents/MacOS/* | grep '^[[:space:]]' | grep -vE '^[[:space:]]+(/usr/lib|/System/Library)/'; }
 check "it needs only macOS's libraries" libraries
+# The macOS its Info.plist promises is the one it is built for, in the program (Apple silicon starts at 11.0) and in its C and
+# C++ parts. Those built for the building Mac's own macOS take this table from the system's C++ library, which macOS 11 does not
+# have, and the program does not open there.
+promised() {
+    local a oldest want
+    want=$(plist LSMinimumSystemVersion)
+    for a in $archs; do
+        oldest=$(otool -arch "$a" -l "$exe" | awk '/LC_VERSION_MIN_MACOSX/ { v = "version" } /LC_BUILD_VERSION/ { v = "minos" } v && $1 == v { print $2; exit }')
+        [ "$oldest" = "$want" ] || { [ "$a" = arm64 ] && [ "$oldest" = 11.0 ]; } || { echo "$a is built for macOS $oldest, not $want"; return 1; }
+    done
+}
+system_table() {
+    local a used
+    for a in $archs; do
+        used=$(nm -u -arch "$a" "$exe") || return 1
+        ! grep '__ZTVNSt3__117bad_function_callE' <<<"$used" || return 1
+    done
+}
+check "built for the macOS it promises" promised
+check "its C++ parts are, too" system_table
 if [ "$arch" = arm64 ]; then
     check "it carries the Intel program" test "$(lipo -archs "$app/Contents/MacOS/lemonstudio-intel")" = x86_64
 fi

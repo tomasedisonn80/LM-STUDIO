@@ -2,6 +2,10 @@
 # cpal's name); without this its build downloads the whole SDK from Steinberg.
 [env]
 CPAL_ASIO_DIR = { value = "crates/os-app/asiosdk", relative = true }
+# The oldest macOS everything is built for. Without it the C and C++ parts are built for the macOS of the machine that builds
+# them, and use system functions that older ones lack: the program then does not open there. On Apple silicon it means 11.0,
+# the first macOS there is. Change `LSMinimumSystemVersion` in tools/bundle-app with it.
+MACOSX_DEPLOYMENT_TARGET = "10.15"
 
 # Windows: the C and C++ runtimes go into the program, its bridge and its plugins. A Windows without Microsoft's Visual C++
 # redistributable has no VCRUNTIME140.dll or MSVCP140.dll, and nothing that needs them starts there.

@@ -129,7 +129,7 @@ See the supported formats, plugin capabilities and platform limits in [docs/stat
 |---|---|---|
 | Windows | Windows 10 or 11, x64 | WASAPI, ASIO |
 | Linux | x64, on X11, or on Wayland through XWayland | PulseAudio or PipeWire, ALSA, JACK |
-| macOS | macOS 11 or newer, Apple silicon or Intel | Core Audio |
+| macOS | macOS 10.15 or newer on Intel, macOS 11 or newer on Apple silicon | Core Audio |
 
 The CI workflow covers Windows, Linux and macOS.
 

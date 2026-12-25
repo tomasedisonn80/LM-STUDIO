@@ -997,7 +997,7 @@ ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 
 - Windows 10 / 11
 - Linux: X11, and Wayland through XWayland (see [Troubleshooting](https://getlemonstudio.app/wiki/reference/troubleshooting/))
-- macOS 11 or newer, supported at the same level as Linux (see [Troubleshooting](https://getlemonstudio.app/wiki/reference/troubleshooting/))
+- macOS 10.15 (Intel) or 11 (Apple silicon) or newer, supported at the same level as Linux (see [Troubleshooting](https://getlemonstudio.app/wiki/reference/troubleshooting/))
 
 ## ✅ Look and themes
 
