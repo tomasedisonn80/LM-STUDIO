@@ -1,5 +1,5 @@
 OSPRESET 1
-plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap	body=params
 Normalize = 1
 Boost = 0.4
 Clipping = 1

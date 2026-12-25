@@ -1,4 +1,4 @@
 OSPRESET 1
-plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap	body=params
 Pitch LFO amount = 0.52
 Pitch LFO speed = 0.55

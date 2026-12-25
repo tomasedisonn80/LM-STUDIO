@@ -26,7 +26,7 @@ use std::path::Path;
 
 use citrus::state as cs;
 use os_dsp::curve::{Curve, Point, LFO, MAP};
-use os_session::presets::{encode, Header, PARAMS_BODY};
+use os_session::presets::{encode, encode_params, Header, PARAMS_BODY};
 use smith::state as ss;
 
 const SPECS: &str = include_str!("factory_presets.txt");
@@ -428,7 +428,7 @@ fn main() {
                     let (category, name) = (part[0], part[1]);
                     let head = |id: &str, body: &str| Header { plugin: plugin.to_string(), id: format!("clap:org.lemonstudio.{id}"), format: "clap".into(), body: body.into() };
                     if *plugin == "Lemon Sampler" {
-                        let mut b = encode(&head("lemon-sampler", PARAMS_BODY), b"");
+                        let mut b = encode_params(&head("lemon-sampler", PARAMS_BODY), &[]);
                         for p in part[2].split(';') {
                             b.extend(format!("{}\n", p.trim()).bytes());
                         }

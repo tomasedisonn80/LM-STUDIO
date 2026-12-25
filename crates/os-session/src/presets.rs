@@ -377,7 +377,9 @@ pub fn load(path: &Path, id: &str) -> Result<(Header, Body), String> {
         let text = std::str::from_utf8(rest).map_err(|_| format!("{} is not text", shown_name(path)))?;
         Body::Params(parse_params(text).map_err(|e| format!("{}: {e}", shown_name(path)))?)
     } else {
-        Body::State(rest.to_vec())
+        // The instruments' factory presets hold their settings alone (`examples/deep_presets.rs`).
+        let instrument = is_factory(path).then(|| lemon_instruments::named(&h.plugin)).flatten();
+        Body::State(instrument.map_or_else(|| rest.to_vec(), |e| lemon_small_fx::params::plugin_state_from_fl((e.spec)(), rest)))
     };
     Ok((h, body))
 }
@@ -950,7 +952,8 @@ mod tests {
         assert_eq!(render(&reopened, 6400), expected);
     }
 
-    /// Every parameter a factory preset of a built-in plugin lists is one that plugin has, and it is in range.
+    /// Every parameter a factory preset of a built-in plugin lists is one that plugin has, and it is in range; a saved
+    /// state is one the plugin takes.
     #[test]
     fn factory_presets_of_built_in_plugins_name_their_parameters() {
         let mut pl = crate::plugins::Plugins::default();
@@ -965,17 +968,30 @@ mod tests {
             pl.create_effect(1, i as u8, i, None).unwrap();
             keys.push(crate::plugins::fx_key(1, i as u8));
         }
-        let mut checked = 0;
+        let (mut checked, mut refused) = (0, Vec::new());
         for key in keys {
             let d = pl.descriptor(key).unwrap();
             let infos = pl.param_infos(key);
             for p in factory_from_rels(FACTORY_INDEX.iter().map(factory_rel), &d.name) {
                 let Ok((h, body)) = load(&p.path, &d.uid()) else { panic!("{} does not load for {}", p.name, d.name) };
                 assert_eq!(h.plugin, d.name);
-                // A state preset (Press, Pulp Filter): the plugin's own tests read its state.
-                let Body::Params(list) = body else {
-                    checked += 1;
-                    continue;
+                let list = match body {
+                    Body::Params(list) => list,
+                    Body::State(state) => {
+                        // An instrument has the preset's settings afterwards, not a new one's.
+                        let settings = |st: &[u8]| lemon_instruments::named(&d.name).map(|e| lemon_small_fx::params::fl_from_plugin_state((e.spec)(), st));
+                        // A block from before the instrument's newest settings gets those in between, after the first 100.
+                        let kept = |own: &[u8], now: &[u8]| own == now || (now.len() > own.len() && own.len() > 400 && now[..400] == own[..400]);
+                        let whole = || {
+                            let file = read(&p.path).unwrap();
+                            settings(&state).is_none_or(|now| kept(decode(&file).unwrap().1, &now.unwrap()))
+                        };
+                        if !pl.set_state(key, &state) || settings(&state) != settings(&pl.state(key).unwrap()) || !whole() {
+                            refused.push(format!("{}/{}", d.name, p.name));
+                        }
+                        checked += 1;
+                        continue;
+                    }
                 };
                 for (name, v) in list {
                     let i = infos.iter().find(|i| i.name == name).unwrap_or_else(|| panic!("{}/{}: no parameter {name}", d.name, p.name));
@@ -985,6 +1001,7 @@ mod tests {
                 checked += 1;
             }
         }
+        assert!(refused.is_empty(), "{} of {checked} presets are not taken: {refused:?}", refused.len());
         assert!(checked > 0 || FACTORY_INDEX.is_empty());
     }
 

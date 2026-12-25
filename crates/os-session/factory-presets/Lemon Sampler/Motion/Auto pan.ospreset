@@ -1,4 +1,4 @@
 OSPRESET 1
-plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap
+plugin=Lemon Sampler	id=clap:org.lemonstudio.lemon-sampler	format=clap	body=params
 Panning LFO amount = 0.9
 Panning LFO speed = 0.45
