@@ -2,48 +2,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The spectrogram: 4096-point frames every 1024 samples under a Hann window, and back.
+//! The spectrogram: overlapping frames under a Hann window, and back.
 
 use std::f64::consts::TAU;
-
-use crate::{BINS, HOP, SIZE};
 
 pub(crate) type C = [f32; 2];
 
 pub(crate) struct Stft {
+    /// Samples in a frame, a power of two.
+    size: usize,
+    hop: usize,
     window: Vec<f32>,
     twiddle: Vec<C>,
     order: Vec<u32>,
 }
 
 impl Stft {
-    pub fn new() -> Stft {
-        let bits = SIZE.trailing_zeros();
+    pub fn new(size: usize, hop: usize) -> Stft {
+        let bits = size.trailing_zeros();
         Stft {
-            window: (0..SIZE).map(|i| (0.5 - 0.5 * (TAU * i as f64 / SIZE as f64).cos()) as f32).collect(),
-            twiddle: (0..SIZE / 2).map(|i| {
-                let a = -TAU * i as f64 / SIZE as f64;
+            size,
+            hop,
+            window: (0..size).map(|i| (0.5 - 0.5 * (TAU * i as f64 / size as f64).cos()) as f32).collect(),
+            twiddle: (0..size / 2).map(|i| {
+                let a = -TAU * i as f64 / size as f64;
                 [a.cos() as f32, a.sin() as f32]
             }).collect(),
-            order: (0..SIZE as u32).map(|i| i.reverse_bits() >> (32 - bits)).collect(),
+            order: (0..size as u32).map(|i| i.reverse_bits() >> (32 - bits)).collect(),
         }
     }
 
     /// Frames for `n` samples: one centred on every hop from the first sample on.
-    pub fn frames(n: usize) -> usize {
-        n / HOP + 1
+    pub fn frames(&self, n: usize) -> usize {
+        n / self.hop + 1
     }
 
     fn transform(&self, x: &mut [C]) {
-        for i in 0..SIZE {
+        for i in 0..self.size {
             let j = self.order[i] as usize;
             if i < j {
                 x.swap(i, j);
             }
         }
         let mut half = 1;
-        while half < SIZE {
-            let step = SIZE / (2 * half);
+        while half < self.size {
+            let step = self.size / (2 * half);
             for block in x.chunks_exact_mut(2 * half) {
                 let (a, b) = block.split_at_mut(half);
                 for (i, (a, b)) in a.iter_mut().zip(b).enumerate() {
@@ -57,10 +60,10 @@ impl Stft {
         }
     }
 
-    /// The spectra of `left` and `right`: for each frame, [`BINS`] values of the left side, then of the right. The
+    /// The spectra of `left` and `right`: for each frame, half its samples plus one values of the left side, then of the right. The
     /// sound is mirrored at its ends.
     pub fn forward(&self, left: &[f32], right: &[f32]) -> Vec<C> {
-        let n = left.len();
+        let (n, bins) = (left.len(), self.size / 2 + 1);
         let at = |c: &[f32], i: isize| {
             let last = n as isize - 1;
             let mut i = i;
@@ -70,10 +73,10 @@ impl Stft {
             }
             c[i.clamp(0, last) as usize]
         };
-        let mut out = Vec::with_capacity(Self::frames(n) * 2 * BINS);
-        let mut x = vec![[0.0f32; 2]; SIZE];
-        for f in 0..Self::frames(n) {
-            let from = (f * HOP) as isize - (SIZE / 2) as isize;
+        let mut out = Vec::with_capacity(self.frames(n) * 2 * bins);
+        let mut x = vec![[0.0f32; 2]; self.size];
+        for f in 0..self.frames(n) {
+            let from = (f * self.hop) as isize - (self.size / 2) as isize;
             // Both sides in one transform: the left as the real part, the right as the imaginary one.
             for (i, x) in x.iter_mut().enumerate() {
                 let k = from + i as isize;
@@ -81,8 +84,8 @@ impl Stft {
             }
             self.transform(&mut x);
             for side in 0..2 {
-                for k in 0..BINS {
-                    let (a, b) = (x[k], x[(SIZE - k) % SIZE]);
+                for k in 0..bins {
+                    let (a, b) = (x[k], x[(self.size - k) % self.size]);
                     out.push(if side == 0 {
                         [0.5 * (a[0] + b[0]), 0.5 * (a[1] - b[1])]
                     } else {
@@ -96,25 +99,25 @@ impl Stft {
 
     /// The sound of `n` samples whose spectra are `spec`.
     pub fn inverse(&self, spec: &[C], n: usize) -> [Vec<f32>; 2] {
-        let pad = SIZE / 2;
+        let (pad, bins) = (self.size / 2, self.size / 2 + 1);
         let mut out = [vec![0.0f32; n], vec![0.0f32; n]];
         let mut weight = vec![0.0f32; n];
-        let mut x = vec![[0.0f32; 2]; SIZE];
-        for (f, frame) in spec.chunks_exact(2 * BINS).enumerate() {
-            let (l, r) = frame.split_at(BINS);
-            for k in 0..BINS {
+        let mut x = vec![[0.0f32; 2]; self.size];
+        for (f, frame) in spec.chunks_exact(2 * bins).enumerate() {
+            let (l, r) = frame.split_at(bins);
+            for k in 0..bins {
                 // left + i right; conjugated, as the forward transform is used for the way back.
                 x[k] = [l[k][0] - r[k][1], -(l[k][1] + r[k][0])];
-                if k > 0 && k < SIZE / 2 {
-                    x[SIZE - k] = [l[k][0] + r[k][1], l[k][1] - r[k][0]];
+                if k > 0 && k < self.size / 2 {
+                    x[self.size - k] = [l[k][0] + r[k][1], l[k][1] - r[k][0]];
                 }
             }
             self.transform(&mut x);
-            for i in 0..SIZE {
-                let Some(at) = (f * HOP + i).checked_sub(pad).filter(|&at| at < n) else { continue };
+            for i in 0..self.size {
+                let Some(at) = (f * self.hop + i).checked_sub(pad).filter(|&at| at < n) else { continue };
                 let w = self.window[i];
-                out[0][at] += x[i][0] * w / SIZE as f32;
-                out[1][at] -= x[i][1] * w / SIZE as f32;
+                out[0][at] += x[i][0] * w / self.size as f32;
+                out[1][at] -= x[i][1] * w / self.size as f32;
                 weight[at] += w * w;
             }
         }
@@ -133,8 +136,8 @@ mod tests {
 
     #[test]
     fn a_sound_survives_the_way_there_and_back() {
-        let st = Stft::new();
-        for n in [1usize, 700, 5000, 44_100] {
+        for (size, hop, n) in [(4096, 1024, 1usize), (4096, 1024, 700), (4096, 1024, 5000), (4096, 1024, 44_100), (2048, 512, 44_100)] {
+            let st = Stft::new(size, hop);
             let l: Vec<f32> = (0..n).map(|i| (i as f32 * 0.05).sin() * 0.5 + 0.1).collect();
             let r: Vec<f32> = (0..n).map(|i| (i as f32 * 0.31).cos() * 0.4).collect();
             let [a, b] = st.inverse(&st.forward(&l, &r), n);

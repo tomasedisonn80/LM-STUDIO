@@ -107,8 +107,9 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 ## ✅ Song arrangement
 
 - Audio clip properties set pitch, pan and reverse. Fade and gain values can be typed from the clip menu.
-- An audio clip's menu extracts its sample's stems (vocals, drums, bass, instruments) onto tracks below it with a trained
-  model, Open-Unmix UMX-HQ, which is downloaded on first use (about 143 MB). Guitar and piano stems are not available.
+- An audio clip's menu extracts its sample's stems onto tracks below it with a trained model, downloaded on first use.
+  Four stems (vocals, drums, bass, instruments) use Open-Unmix UMX-HQ (143 MB) and take a fraction of the sample's
+  length. Six stems add guitar and piano with MVSep Mega 53 (188 MB), which takes several times the sample's length.
 - The menu also opens the sample in Tesla for pitch correction or time warping, detects its tempo, fits it to the song's,
   swaps the clip's source, and chops the clip at its hits.
   Reverse mirrors the source window for trimmed samples with compatible processing. Track height can be set per row.

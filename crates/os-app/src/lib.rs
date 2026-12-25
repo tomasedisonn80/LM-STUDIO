@@ -159,8 +159,8 @@ pub use os_session::smith;
 pub mod smith_ui;
 pub mod clip_audio;
 
-/// How many stems the clip menu's extraction makes.
-pub const STEMS: usize = os_stems::Stem::ALL.len();
+/// How many stems the clip menu's extraction can make.
+pub const STEMS: usize = os_stems::Kind::Six.stems().len();
 
 pub mod chord_gen;
 pub mod chord_tool;

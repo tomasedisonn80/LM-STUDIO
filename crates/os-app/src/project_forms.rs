@@ -233,6 +233,7 @@ impl App {
             match h {
                 FHit::Check(i) => f.check(i),
                 FHit::Seg(0, i) if let Some(&(after, _)) = crate::stems_ui::After::ALL.get(usize::from(i)) => f.after = after,
+                FHit::Seg(1, i) if let Some(&parts) = crate::stems_ui::PARTS.get(usize::from(i)) => f.split(parts),
                 FHit::Main => return self.form_accept(),
                 _ => {}
             }

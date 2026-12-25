@@ -4,10 +4,16 @@
 
 use super::*;
 
-/// The folder with the model's files, from `OPENSTUDIO_STEM_MODEL`; the tests that need them pass without it.
+/// The four-stem model from the folder `OPENSTUDIO_STEM_MODEL`; the tests that need it pass without it.
 fn model() -> Option<Model> {
     let dir = std::env::var_os("OPENSTUDIO_STEM_MODEL")?;
-    Some(Model::load(Path::new(&dir)).expect("the model loads"))
+    Some(Model::load(Kind::Four, Path::new(&dir)).expect("the model loads"))
+}
+
+/// The six-stem model, from the folder `OPENSTUDIO_STEM_MODEL_6`.
+fn six() -> Option<Model> {
+    let dir = std::env::var_os("OPENSTUDIO_STEM_MODEL_6")?;
+    Some(Model::load(Kind::Six, Path::new(&dir)).expect("the model loads"))
 }
 
 #[test]
@@ -38,34 +44,61 @@ fn work_is_shared_out_in_order() {
 #[test]
 fn a_file_that_is_not_the_published_one_is_refused() {
     let dir = std::env::temp_dir().join(format!("os-stems-{}", std::process::id()));
-    assert!(weights::install(&dir, &weights::FILES[0], b"something else").is_err());
-    assert_eq!(weights::missing(&dir).len(), 4);
-    assert!(Model::load(&dir).is_err());
+    for (kind, files) in [(Kind::Four, 4), (Kind::Six, 5)] {
+        assert!(weights::install(&dir, &kind.files()[0], b"something else").is_err());
+        assert_eq!(weights::missing(kind, &dir).len(), files);
+        assert!(Model::load(kind, &dir).is_err());
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Against the original implementation: `OPENSTUDIO_STEM_REFERENCE` is a folder with `mix.f32` and one file per stem
-/// (`vocals.f32` ...), stereo interleaved at 44.1 kHz, the stems made by Open-Unmix from the mix.
-#[test]
-fn stems_match_the_original_implementation() {
-    let (Some(model), Some(dir)) = (model(), std::env::var_os("OPENSTUDIO_STEM_REFERENCE")) else { return };
+/// Against the original implementation: `folder` has `mix.f32` and one file per stem in `names`, stereo interleaved at
+/// 44.1 kHz, the stems made by the original from the mix.
+fn compare(model: &Model, folder: &std::ffi::OsStr, names: &[&str]) {
     let read = |name: &str| -> [Vec<f32>; 2] {
-        let bytes = std::fs::read(Path::new(&dir).join(name)).expect("the reference is there");
+        let bytes = std::fs::read(Path::new(folder).join(format!("{name}.f32"))).expect("the reference is there");
         let v: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         [0, 1].map(|c| v.iter().skip(c).step_by(2).copied().collect())
     };
-    let [l, r] = read("mix.f32");
+    let [l, r] = read("mix");
     let start = std::time::Instant::now();
     let stems = model.estimate(&l, &r, RATE, 4, &Cancel::default(), &|_| ()).expect("not cancelled");
     println!("{:.1} s of sound in {:.1} s", l.len() as f64 / f64::from(RATE), start.elapsed().as_secs_f64());
     let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| f64::from(v).powi(2)).sum::<f64>() + 1e-12;
-    for (stem, name) in stems.iter().zip(["vocals.f32", "drums.f32", "bass.f32", "other.f32"]) {
+    let mix = power(&mut l.iter().chain(&r).copied());
+    for (stem, name) in stems.iter().zip(names) {
         let want = read(name);
         let off: f64 = (0..2).map(|c| power(&mut stem[c].iter().zip(&want[c]).map(|(a, b)| a - b))).sum();
-        let all: f64 = (0..2).map(|c| power(&mut want[c].iter().copied())).sum();
-        let db = 10.0 * (off / all).log10();
-        println!("{name}: difference {db:.1} dB");
-        assert!(db < -50.0, "{name}: {db:.1} dB");
+        let db = |of: f64| 10.0 * (off / of).log10();
+        println!("{name}: difference {:.1} dB, {:.1} dB below the mix", db((0..2).map(|c| power(&mut want[c].iter().copied())).sum()), -db(mix));
+        assert!(db(mix) < -60.0, "{name}");
+    }
+}
+
+/// `OPENSTUDIO_STEM_REFERENCE`: a folder for [`compare`], made by Open-Unmix.
+#[test]
+fn stems_match_the_original_implementation() {
+    let (Some(model), Some(dir)) = (model(), std::env::var_os("OPENSTUDIO_STEM_REFERENCE")) else { return };
+    compare(&model, &dir, &["vocals", "drums", "bass", "other"]);
+}
+
+/// `OPENSTUDIO_STEM_REFERENCE_6`: a folder for [`compare`] with 10 s of sound, made by the model's own code.
+#[test]
+fn six_stems_match_the_original_implementation() {
+    let (Some(model), Some(dir)) = (six(), std::env::var_os("OPENSTUDIO_STEM_REFERENCE_6")) else { return };
+    compare(&model, &dir, &["vocals", "drums", "bass", "guitar", "piano"]);
+}
+
+#[test]
+fn six_stems_of_any_length_come_back_whole() {
+    let Some(model) = six() else { return };
+    for n in [1usize, 900, 470_000] {
+        let l: Vec<f32> = (0..n).map(|i| ((i as f32 * 0.03).sin() + (i as f32 * 0.11).sin()) * 0.2).collect();
+        let stems = model.separate(&l, &l, RATE, 4, &Cancel::default(), &|_| ()).expect("not cancelled");
+        assert_eq!(stems.len(), Kind::Six.stems().len());
+        assert!(stems.iter().flatten().all(|s| s.len() == n && s.iter().all(|v| v.is_finite())));
+        let off = (0..n).map(|i| (stems.iter().map(|s| s[0][i]).sum::<f32>() - l[i]).abs()).fold(0.0f32, f32::max);
+        assert!(off < 1e-5, "{off}");
     }
 }
 

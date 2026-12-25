@@ -2,14 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Stem separation: a finished mix taken apart into its vocals, drums, bass and everything else, by a trained model
-//! (Open-Unmix UMX-HQ; see [`weights`] for its origin and licence). The network estimates how loud each stem is at
+//! Stem separation: a finished mix taken apart by a trained model (see [`weights`] for their origins and licences).
+//!
+//! The quick one (Open-Unmix UMX-HQ) finds vocals, drums, bass and everything else. Its network estimates how loud each stem is at
 //! every time and frequency, and a multichannel Wiener filter (Nugraha, Liutkus, Vincent, "Multichannel audio source
 //! separation with deep neural networks", 2016) turns the four estimates into sound that adds up to the mix.
 //!
+//! The thorough one (MVSep Mega 53, in [`bands`]) also finds guitar and piano. It takes many times longer.
+//!
 //! Everything runs on the processor, in this crate's own code.
 
+mod bands;
 mod fft;
+mod matrix;
 mod net;
 pub mod weights;
 
@@ -39,17 +44,36 @@ pub enum Stem {
     Drums,
     Bass,
     Other,
+    Guitar,
+    Piano,
 }
 
 impl Stem {
-    pub const ALL: [Stem; 4] = [Stem::Vocals, Stem::Drums, Stem::Bass, Stem::Other];
-
     pub fn name(self) -> &'static str {
         match self {
             Stem::Vocals => "Vocals",
             Stem::Drums => "Drums",
             Stem::Bass => "Bass",
             Stem::Other => "Instruments",
+            Stem::Guitar => "Guitar",
+            Stem::Piano => "Piano",
+        }
+    }
+}
+
+/// Which model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Four,
+    Six,
+}
+
+impl Kind {
+    /// The stems it makes, in the order [`Model::separate`] gives them. [`Stem::Other`] is always the last.
+    pub const fn stems(self) -> &'static [Stem] {
+        match self {
+            Kind::Four => &[Stem::Vocals, Stem::Drums, Stem::Bass, Stem::Other],
+            Kind::Six => &[Stem::Vocals, Stem::Drums, Stem::Bass, Stem::Guitar, Stem::Piano, Stem::Other],
         }
     }
 }
@@ -68,52 +92,66 @@ impl Cancel {
     }
 }
 
-/// The loaded model (about 140 MB).
-pub struct Model {
-    nets: Vec<Net>,
+/// The loaded model (about 140 MB for four stems, 350 MB for six).
+pub struct Model(Loaded);
+
+enum Loaded {
+    Four(Vec<Net>),
+    Six(Box<bands::Net>),
 }
 
 impl Model {
-    /// Loads the four files from `dir`, checking each.
-    pub fn load(dir: &Path) -> std::io::Result<Model> {
-        let nets = weights::FILES.iter().map(|f| Ok(Net::new(f.stem, &weights::read(dir, f)?))).collect::<std::io::Result<_>>()?;
-        Ok(Model { nets })
+    /// Loads the model's files from `dir`, checking each.
+    pub fn load(kind: Kind, dir: &Path) -> std::io::Result<Model> {
+        let files = kind.files().iter().map(|f| weights::read(dir, f));
+        Ok(Model(match kind {
+            Kind::Four => Loaded::Four(files.enumerate().map(|(i, f)| Ok(Net::new(i, &f?))).collect::<std::io::Result<_>>()?),
+            Kind::Six => Loaded::Six(Box::new(bands::Net::new(&files.collect::<std::io::Result<Vec<_>>>()?))),
+        }))
     }
 
-    /// Takes a stereo sound apart, on up to `threads` threads. The stems come in the order of [`Stem::ALL`], as long as
-    /// the sound and at its rate, and add up to it: what the model gives to no stem goes to [`Stem::Other`].
+    /// Takes a stereo sound apart, on up to `threads` threads. The stems come in the order of [`Kind::stems`], as long
+    /// as the sound and at its rate, and add up to it: what the model gives to no stem goes to [`Stem::Other`].
     /// `progress` hears how much is done, 0 to 1. `None` when cancelled.
     pub fn separate(&self, left: &[f32], right: &[f32], rate: u32, threads: usize, cancel: &Cancel, progress: &(dyn Fn(f32) + Sync)) -> Option<Vec<[Vec<f32>; 2]>> {
         let mut stems = self.estimate(left, right, rate, threads, cancel, progress)?;
-        let (others, rest) = stems.split_at_mut(Stem::Other as usize);
+        let (rest, others) = stems.split_last_mut().expect("the model makes stems");
         for (c, mix) in [left, right].into_iter().enumerate() {
-            for (i, v) in rest[0][c].iter_mut().enumerate() {
+            for (i, v) in rest[c].iter_mut().enumerate() {
                 *v = mix[i] - others.iter().map(|s| s[c][i]).sum::<f32>();
             }
         }
         Some(stems)
     }
 
-    /// The model's own stems.
+    /// The model's own stems; the last one is empty where the model has none for everything else.
     fn estimate(&self, left: &[f32], right: &[f32], rate: u32, threads: usize, cancel: &Cancel, progress: &(dyn Fn(f32) + Sync)) -> Option<Vec<[Vec<f32>; 2]>> {
         let n = left.len().min(right.len());
         let (left, right) = (&left[..n], &right[..n]);
         if n == 0 || rate == 0 {
-            return Some(vec![Default::default(); 4]);
+            return Some(vec![Default::default(); match self.0 { Loaded::Four(_) => 4, Loaded::Six(_) => 6 }]);
         }
         if rate != RATE {
             let (l, r) = at_rate(left, right, rate, RATE, None);
             let stems = self.estimate(&l, &r, RATE, threads, cancel, progress)?;
             return Some(stems.into_iter().map(|[l, r]| at_rate(&l, &r, RATE, rate, Some(n)).into()).collect());
         }
-        let stft = Stft::new();
+        let nets = match &self.0 {
+            Loaded::Four(nets) => nets,
+            Loaded::Six(net) => {
+                let mut stems = net.separate(left, right, threads.max(1), cancel, progress)?;
+                stems.push([vec![0.0; n], vec![0.0; n]]);
+                return Some(stems);
+            }
+        };
+        let stft = Stft::new(SIZE, HOP);
         let mut out: Vec<[Vec<f32>; 2]> = (0..4).map(|_| [Vec::with_capacity(n), Vec::with_capacity(n)]).collect();
         let pieces = n.div_ceil(PIECE * HOP);
         for p in 0..pieces {
             let (from, to) = (p * PIECE * HOP, ((p + 1) * PIECE * HOP).min(n));
             let (a, b) = (from.saturating_sub(AROUND * HOP), (to + AROUND * HOP).min(n));
             let share = |x: f32| progress((p as f32 + x) / pieces as f32);
-            let stems = self.piece(&stft, &left[a..b], &right[a..b], threads.max(1), cancel, &share)?;
+            let stems = piece(nets, &stft, &left[a..b], &right[a..b], threads.max(1), cancel, &share)?;
             for (out, stem) in out.iter_mut().zip(stems) {
                 for (out, side) in out.iter_mut().zip(stem) {
                     // Where the pieces meet they are blended over a tenth of a second.
@@ -129,34 +167,51 @@ impl Model {
         }
         Some(out)
     }
+}
 
-    fn piece(&self, stft: &Stft, left: &[f32], right: &[f32], threads: usize, cancel: &Cancel, progress: &(dyn Fn(f32) + Sync)) -> Option<Vec<[Vec<f32>; 2]>> {
-        let mix = stft.forward(left, right);
-        let loud: Vec<f32> = mix.iter().map(|c| c[0].hypot(c[1])).collect();
-        progress(0.02);
-        let done = AtomicUsize::new(0);
-        let estimates = parallel(4, threads, |i| {
-            let r = self.nets[i].run(&loud, cancel);
-            progress(0.02 + 0.2 * (done.fetch_add(1, Ordering::Relaxed) + 1) as f32);
-            r
-        });
-        let estimates: Vec<Vec<f32>> = estimates.into_iter().collect::<Option<_>>()?;
-        drop(loud);
-        let block = WIENER_FRAMES * 2 * BINS;
-        let blocks = mix.len().div_ceil(block);
-        let filtered = parallel(blocks, threads, |b| {
-            let range = b * block..((b + 1) * block).min(mix.len());
-            (!cancel.is_set()).then(|| wiener(&mix[range.clone()], std::array::from_fn(|j| &estimates[j][range.clone()])))
-        });
-        let filtered: Vec<[Vec<C>; 4]> = filtered.into_iter().collect::<Option<_>>()?;
-        progress(0.92);
-        let stems = parallel(4, threads, |j| {
-            let spec: Vec<C> = filtered.iter().flat_map(|b| b[j].iter().copied()).collect();
-            stft.inverse(&spec, left.len())
-        });
-        progress(1.0);
-        (!cancel.is_set()).then_some(stems)
-    }
+fn piece(nets: &[Net], stft: &Stft, left: &[f32], right: &[f32], threads: usize, cancel: &Cancel, progress: &(dyn Fn(f32) + Sync)) -> Option<Vec<[Vec<f32>; 2]>> {
+    let mix = stft.forward(left, right);
+    let loud: Vec<f32> = mix.iter().map(|c| c[0].hypot(c[1])).collect();
+    progress(0.02);
+    let done = AtomicUsize::new(0);
+    let estimates = parallel(4, threads, |i| {
+        let r = nets[i].run(&loud, cancel);
+        progress(0.02 + 0.2 * (done.fetch_add(1, Ordering::Relaxed) + 1) as f32);
+        r
+    });
+    let estimates: Vec<Vec<f32>> = estimates.into_iter().collect::<Option<_>>()?;
+    drop(loud);
+    let block = WIENER_FRAMES * 2 * BINS;
+    let blocks = mix.len().div_ceil(block);
+    let filtered = parallel(blocks, threads, |b| {
+        let range = b * block..((b + 1) * block).min(mix.len());
+        (!cancel.is_set()).then(|| wiener(&mix[range.clone()], std::array::from_fn(|j| &estimates[j][range.clone()])))
+    });
+    let filtered: Vec<[Vec<C>; 4]> = filtered.into_iter().collect::<Option<_>>()?;
+    progress(0.92);
+    let stems = parallel(4, threads, |j| {
+        let spec: Vec<C> = filtered.iter().flat_map(|b| b[j].iter().copied()).collect();
+        stft.inverse(&spec, left.len())
+    });
+    progress(1.0);
+    (!cancel.is_set()).then_some(stems)
+}
+
+/// `f` on every `size` values of `x`, with the piece's number, on up to `threads` threads. `None` when cancelled.
+fn each(x: &mut [f32], size: usize, threads: usize, cancel: &Cancel, f: impl Fn(usize, &mut [f32]) + Sync) -> Option<()> {
+    let pieces = Mutex::new(x.chunks_mut(size).enumerate());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                while !cancel.is_set() {
+                    let next = pieces.lock().expect("no thread panicked").next();
+                    let Some((i, piece)) = next else { break };
+                    f(i, piece);
+                }
+            });
+        }
+    });
+    (!cancel.is_set()).then_some(())
 }
 
 /// `f(0)` to `f(n - 1)`, on up to `threads` threads.

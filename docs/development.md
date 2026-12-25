@@ -124,7 +124,7 @@ Lemon Studio is a Cargo workspace of focused crates:
 | [`os-vst2`](../crates/os-vst2) | VST2 plugin host, on a clean-room description of the interface (no Steinberg SDK) |
 | [`os-hostlink`](../crates/os-hostlink) | Host link protocol between Lemon Studio and its own plugins |
 | [`os-plugkit`](../crates/os-plugkit) | Shared editor pieces of Lemon Studio's own plugins |
-| [`os-stems`](../crates/os-stems) | Stem separation: runs the trained model. `OPENSTUDIO_STEM_MODEL` names a folder that has its files, also for the tests that need them |
+| [`os-stems`](../crates/os-stems) | Stem separation: runs the trained models. `OPENSTUDIO_STEM_MODEL` (four stems) and `OPENSTUDIO_STEM_MODEL_6` (six) name folders that have their files, also for the tests that need them |
 | [`os-paths`](../crates/os-paths) | Where Lemon Studio keeps its settings, themes and presets on each platform |
 
 Each built-in plugin is a crate in [`plugins/`](../plugins), built into Lemon Studio and also as a VST3 and CLAP plugin.
@@ -178,6 +178,7 @@ others' work (`crates/os-vst2/src/abi.rs`, `crates/os-ui/src/tabler.rs`) name it
 | [ASIO SDK](https://www.steinberg.net/asiosdk) by Steinberg Media Technologies GmbH (host files) | ASIO output on Windows | [GPLv3](../crates/os-app/asiosdk/LICENSE.txt) (its GPL option); a Windows build with it is GPLv3 |
 | [Cantarell](https://gitlab.gnome.org/GNOME/cantarell-fonts), built into the sctk-adwaita crate | Window title bars on Wayland (Linux) | SIL Open Font License 1.1 |
 | [Open-Unmix](https://github.com/sigsep/open-unmix-pytorch) by Inria | Stem separation (`os-stems`); the [UMX-HQ weights](https://zenodo.org/records/3370489) are downloaded when first used | MIT, the weights too |
+| [MVSep Mega 53 Stems](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21) by Roman Solovyev (ZFTurbo) | Six-stem separation (`os-stems`); five stems' weights are downloaded when first used | MIT, [the weights too](https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245) |
 | [LAME](https://lame.sourceforge.io) 4.0, built by the mp3lame-sys crate | MP3 export | LGPL version 2 or later |
 | [RustPython](https://github.com/RustPython/RustPython), with parts of the Python standard library | The built-in Python of controller scripts | MIT; the library PSF-2.0 |
 | Rust crates listed in `Cargo.lock` | Various | Their respective licenses |

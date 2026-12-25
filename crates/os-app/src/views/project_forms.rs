@@ -242,31 +242,47 @@ fn capture_progress(ui: &mut Ui, s: &State, m: &Modal, done: usize, total: usize
     button(ui, cancel, "Cancel", false, over, down, false);
 }
 
-/// Extract stems from sample: the stems, what happens to the clip, and where the stems go.
+/// Extract stems from sample: how many stems and which, what happens to the clip, and where the stems go.
 fn stems(ui: &mut Ui, s: &State, m: &Modal, f: &crate::stems_ui::Form) {
-    use crate::stems_ui::{After, TITLE};
-    let r = place(s, m, 372.0, if f.download { 268.0 } else { 232.0 });
+    use crate::stems_ui::{After, PARTS, TITLE};
+    use os_stems::Kind as Parts;
+    let r = place(s, m, 372.0, if f.download { 344.0 } else { 308.0 });
     frame(ui, r, TITLE);
     panel(ui, Rect::new(r.x + 5.0, r.y + 29.0, r.w - 10.0, r.h - 29.0 - 48.0));
     let x = r.x + 16.0;
-    label(ui, x, r.y + 38.0, "Stems to extract", true);
-    for (i, stem) in os_stems::Stem::ALL.into_iter().enumerate() {
-        check(ui, x + 86.0 * i as f32, r.y + 67.0, stem.name(), f.stems[i], true, FHit::Check(i as u8), "Put this stem on a track of its own");
-    }
-    label(ui, x, r.y + 84.0, "When done", true);
-    for (i, (after, name)) in After::ALL.into_iter().enumerate() {
-        let b = Rect::new(x + 114.0 * i as f32, r.y + 103.0, 110.0, BTN_H);
-        let act = Action::Dlg(DHit::Form(FHit::Seg(0, i as u8)));
+    let choice = |ui: &mut Ui, group: u8, i: usize, b: Rect, name: &str, tip: &'static str, on: bool| {
+        let act = Action::Dlg(DHit::Form(FHit::Seg(group, i as u8)));
         let down = ui.down(b, &act);
-        let over = ui.hit(b, act, name);
-        button(ui, b, name, f.after == after, over, down, false);
+        let over = ui.hit(b, act, tip);
+        button(ui, b, name, on, over, down, false);
+    };
+    label(ui, x, r.y + 38.0, "Split into", true);
+    for (i, parts) in PARTS.into_iter().enumerate() {
+        let (name, tip) = match parts {
+            Parts::Four => ("4 stems (fast)", "Vocals, drums, bass and everything else"),
+            Parts::Six => ("6 stems (slow)", "Guitar and piano as well: takes several times as long as the sample plays"),
+        };
+        choice(ui, 1, i, Rect::new(x + 171.0 * i as f32, r.y + 57.0, 167.0, BTN_H), name, tip, f.parts == parts);
     }
-    check(ui, x, r.y + 144.0, "Group playlist tracks", f.group, true, FHit::Check(4), "Group the stems with the clip's track");
-    check(ui, x + 172.0, r.y + 144.0, "Assign to new mixer tracks", f.mixers, true, FHit::Check(5), "Give every stem a mixer track of its own");
-    check(ui, x, r.y + 167.0, "Limit CPU usage", f.limit, true, FHit::Check(6), "Use one processor core: slower, and the computer stays responsive");
+    label(ui, x, r.y + 92.0, "Stems to extract", true);
+    for (at, (i, stem)) in f.choices().enumerate() {
+        let (column, row) = (at % 3, at / 3);
+        check(ui, x + 114.0 * column as f32, r.y + 121.0 + 22.0 * row as f32, stem.name(), f.stems[i], true, FHit::Check(i as u8), "Put this stem on a track of its own");
+    }
+    label(ui, x, r.y + 160.0, "When done", true);
+    for (i, (after, name)) in After::ALL.into_iter().enumerate() {
+        choice(ui, 0, i, Rect::new(x + 114.0 * i as f32, r.y + 179.0, 110.0, BTN_H), name, name, f.after == after);
+    }
+    check(ui, x, r.y + 220.0, "Group playlist tracks", f.group, true, FHit::Check(6), "Group the stems with the clip's track");
+    check(ui, x + 172.0, r.y + 220.0, "Assign to new mixer tracks", f.mixers, true, FHit::Check(7), "Give every stem a mixer track of its own");
+    check(ui, x, r.y + 243.0, "Limit CPU usage", f.limit, true, FHit::Check(8), "Use one processor core: slower, and the computer stays responsive");
     if f.download {
-        label(ui, x, r.y + 183.0, "The first time, this downloads the open separation model", true);
-        label(ui, x, r.y + 199.0, "Open-Unmix (143 MB) from zenodo.org.", true);
+        label(ui, x, r.y + 259.0, "The first time, this downloads the open separation model", true);
+        let origin = match f.parts {
+            Parts::Four => "Open-Unmix (143 MB) from zenodo.org.",
+            Parts::Six => "MVSep Mega 53 (188 MB) from github.com and huggingface.co.",
+        };
+        label(ui, x, r.y + 275.0, origin, true);
     }
     buttons(ui, r, "Extract", "Extract the stems (Enter)");
 }

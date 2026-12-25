@@ -63,7 +63,7 @@ fn bridge(cpu: Cpu) -> Result<String, String> {
 
 /// The first bytes of a model file, over the connection the stem separation downloads it with.
 fn stem_model() -> Result<String, String> {
-    let f = &os_stems::weights::FILES[0];
+    let f = &os_stems::Kind::Four.files()[0];
     let mut response = crate::suno_mcp::web_agent(f.url, 60, 3)?.get(f.url).call().map_err(|e| e.to_string())?;
     let mut start = [0u8; 4096];
     response.body_mut().as_reader().read_exact(&mut start).map_err(|e| e.to_string())?;
