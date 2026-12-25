@@ -2,47 +2,56 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon Drum Synth: sixteen computed drums, one to a key. Each has a swept tone or a band of noise, a second band of
+//! Lemon Drum Synth: 120 computed drums, one to a key from C0 to B9. Each has a swept tone or a band of noise, a second band of
 //! noise, ring modulation, repeated triggers, a tone filter and a click.
 //!
-//! It stands in for FL's DrumSynth Live and follows its manual page. The original has a drum on every key; here the
-//! sixteen repeat up and down the keyboard, so every note of a project sounds. Its samples, its morphing between
-//! drums and its sends to effect tracks are not here. The saved state of the original has no public layout: a
+//! It stands in for FL's DrumSynth Live and follows its manual page. Its samples, its morphing between drums and its
+//! sends to effect tracks are not here. The saved state of the original has no public layout: a
 //! project's channel plays this instrument's own kit, and the file's bytes are kept. All laws behind the knobs are
 //! Lemon Studio's own.
 
 use crate::def::{def, hertz, line, made, mid, names, pct, sec, switch, tab, time, Def, Page, Sec, Unit};
+use crate::drum_kit::{Drum, KIT};
 use crate::instrument;
 use crate::parts::{drive, semitones, sine, smooth, Noise, Phase, Pole, Svf, Tuned};
 use crate::voices::{Ctx, Mode, Note, Sound, MOST};
 
-const PADS: usize = 16;
-/// The key of the first drum.
-const FIRST: i32 = 36;
+pub const PADS: usize = 120;
 
-const HZ: usize = 0;
-const SWEEP: usize = 1;
-const SWEEP_TIME: usize = 2;
-const BAND: usize = 3;
-const HARM: usize = 4;
-const DECAY: usize = 5;
-const LEVEL: usize = 6;
-const NOISE: usize = 7;
+/// The drum of a key, by the order of the settings: C3 to D#4 come first, as they were the only ones once and saved
+/// settings keep their place. Keys over B9 have none.
+const fn pad(key: usize) -> Option<usize> {
+    match key {
+        0..36 => Some(key + 16),
+        36..52 => Some(key - 36),
+        52..PADS => Some(key),
+        _ => None,
+    }
+}
+
+pub const HZ: usize = 0;
+pub const SWEEP: usize = 1;
+pub const SWEEP_TIME: usize = 2;
+pub const BAND: usize = 3;
+pub const HARM: usize = 4;
+pub const DECAY: usize = 5;
+pub const LEVEL: usize = 6;
+pub const NOISE: usize = 7;
 const INVERT: usize = 8;
-const HZ_2: usize = 9;
-const BAND_2: usize = 10;
-const ATTACK_2: usize = 11;
-const DECAY_2: usize = 12;
-const SHAPE_2: usize = 13;
-const LEVEL_2: usize = 14;
-const RING: usize = 15;
-const GROUP: usize = 16;
-const COUNT: usize = 17;
-const RATE: usize = 18;
-const TRIG_DECAY: usize = 19;
-const TONE: usize = 20;
-const CLICK: usize = 21;
-const RELEASE: usize = 22;
+pub const HZ_2: usize = 9;
+pub const BAND_2: usize = 10;
+pub const ATTACK_2: usize = 11;
+pub const DECAY_2: usize = 12;
+pub const SHAPE_2: usize = 13;
+pub const LEVEL_2: usize = 14;
+pub const RING: usize = 15;
+pub const GROUP: usize = 16;
+pub const COUNT: usize = 17;
+pub const RATE: usize = 18;
+pub const TRIG_DECAY: usize = 19;
+pub const TONE: usize = 20;
+pub const CLICK: usize = 21;
+pub const RELEASE: usize = 22;
 const TO_LEVEL: usize = 23;
 const TO_PITCH: usize = 24;
 const TO_DECAY: usize = 25;
@@ -87,31 +96,9 @@ const DRUM: [Def; EACH] = [
     pct("volume", "volume", "VOL", 700),
 ];
 
-/// A drum of the starting kit: its tab's name, its full name and what differs from the table.
-type Drum = (&'static str, &'static str, &'static [(usize, i32)]);
-
-const KIT: [Drum; PADS] = [
-    ("KICK", "Kick", &[(HZ, 125), (SWEEP, 520), (SWEEP_TIME, 160), (DECAY, 400), (LEVEL, 900), (CLICK, 250), (HARM, -120), (GROUP, 0)]),
-    ("RIM", "Rim", &[(HZ, 480), (DECAY, 170), (LEVEL, 700), (HARM, 400), (HZ_2, 650), (BAND_2, 300), (DECAY_2, 130), (LEVEL_2, 500), (CLICK, 500)]),
-    ("SNARE", "Snare", &[(HZ, 330), (SWEEP, 200), (SWEEP_TIME, 120), (DECAY, 250), (LEVEL, 550), (HZ_2, 780), (BAND_2, 850), (DECAY_2, 290), (LEVEL_2, 700)]),
-    ("CLAP", "Clap", &[(HZ_2, 590), (BAND_2, 450), (DECAY_2, 300), (LEVEL_2, 900), (COUNT, 4), (RATE, 500), (TRIG_DECAY, 100)]),
-    ("SNARE 2", "Tight snare", &[(HZ, 370), (SWEEP, 300), (SWEEP_TIME, 100), (DECAY, 200), (LEVEL, 600), (HARM, 250), (HZ_2, 850), (BAND_2, 900), (DECAY_2, 230), (LEVEL_2, 650)]),
-    ("TOM 1", "Low tom", &[(HZ, 210), (SWEEP, 180), (SWEEP_TIME, 250), (DECAY, 430), (LEVEL, 800), (CLICK, 100), (HZ_2, 550), (DECAY_2, 170), (LEVEL_2, 120)]),
-    ("HAT", "Closed hat", &[(HZ_2, 940), (BAND_2, 550), (DECAY_2, 180), (LEVEL_2, 600), (TONE, 550), (GROUP, 2)]),
-    ("TOM 2", "Mid tom", &[(HZ, 260), (SWEEP, 180), (SWEEP_TIME, 230), (DECAY, 410), (LEVEL, 800), (CLICK, 100), (HZ_2, 580), (DECAY_2, 170), (LEVEL_2, 120)]),
-    ("PEDAL", "Pedal hat", &[(HZ_2, 900), (BAND_2, 500), (DECAY_2, 210), (LEVEL_2, 450), (TONE, 500), (GROUP, 2)]),
-    ("TOM 3", "High tom", &[(HZ, 310), (SWEEP, 180), (SWEEP_TIME, 210), (DECAY, 390), (LEVEL, 800), (CLICK, 100), (HZ_2, 610), (DECAY_2, 170), (LEVEL_2, 120)]),
-    ("OPEN", "Open hat", &[(HZ_2, 940), (BAND_2, 550), (DECAY_2, 400), (LEVEL_2, 550), (TONE, 550), (GROUP, 2)]),
-    ("CONGA", "Conga", &[(HZ, 340), (SWEEP, 60), (SWEEP_TIME, 120), (DECAY, 310), (LEVEL, 800), (HARM, -150), (CLICK, 150)]),
-    ("BELL", "Cowbell", &[(HZ, 480), (HARM, -700), (DECAY, 330), (LEVEL, 550), (HZ_2, 550), (BAND_2, 0), (DECAY_2, 330), (LEVEL_2, 450), (TONE, 200)]),
-    ("CRASH", "Crash", &[(NOISE, 1), (HZ, 760), (BAND, 600), (DECAY, 480), (LEVEL, 300), (HZ_2, 920), (BAND_2, 700), (DECAY_2, 620), (LEVEL_2, 500), (TONE, 450)]),
-    ("ZAP", "Zap", &[(HZ, 300), (SWEEP, 1000), (SWEEP_TIME, 230), (DECAY, 330), (LEVEL, 600)]),
-    ("RIDE", "Ride", &[(HZ, 830), (HARM, 500), (DECAY, 480), (LEVEL, 150), (HZ_2, 930), (BAND_2, 450), (DECAY_2, 500), (LEVEL_2, 400), (RING, 0), (TONE, 550)]),
-];
-
 fn defs() -> Vec<Def> {
     let mut out = Vec::with_capacity(PADS * EACH);
-    for (n, (_, name, set)) in KIT.iter().enumerate() {
+    for (n, Drum { name, set, .. }) in KIT.iter().enumerate() {
         for (k, d) in DRUM.iter().enumerate() {
             let start = set.iter().find(|s| s.0 == k).map_or(d.start, |s| s.1);
             out.push(def(made(format!("{}_{}", n + 1, d.id)), made(format!("{name} {}", d.name)), d.cap, d.unit, d.range, start));
@@ -122,18 +109,31 @@ fn defs() -> Vec<Def> {
 
 const CARDS: usize = 6;
 
+macro_rules! octaves {
+    ($($o:literal)*) => {
+        [$(
+            concat!("C", $o), concat!("C#", $o), concat!("D", $o), concat!("D#", $o), concat!("E", $o), concat!("F", $o),
+            concat!("F#", $o), concat!("G", $o), concat!("G#", $o), concat!("A", $o), concat!("A#", $o), concat!("B", $o),
+        )*]
+    };
+}
+
+const KEYS: [&str; PADS] = octaves!(0 1 2 3 4 5 6 7 8 9);
+
+/// A page for each key, up the keyboard.
 static SECS: [Sec; PADS * CARDS] = {
     let mut out = [const { sec("", 1, 0) }; PADS * CARDS];
-    let mut n = 0;
-    while n < PADS {
-        let at = n * CARDS;
-        out[at] = tab(KIT[n].0, "OSC 1", 1, 9);
+    let mut key = 0;
+    while key < PADS {
+        let at = key * CARDS;
+        let Some(n) = pad(key) else { panic!() };
+        out[at] = tab(KEYS[key], KIT[n].heading, 1, 9).at(n * EACH);
         out[at + 1] = line("OSC 2", 1, 7);
         out[at + 2] = line("TRIGGER", 1, 4);
         out[at + 3] = sec("SHAPE", 1, 3);
         out[at + 4] = line("VELOCITY", 1, 3);
         out[at + 5] = sec("OUT", 1, 2);
-        n += 1;
+        key += 1;
     }
     out
 };
@@ -215,9 +215,16 @@ impl Sound for Kit {
     }
 
     fn start(&mut self, n: &Note, c: &Ctx) -> Hit {
-        let pad = (i32::from(n.key) - FIRST).rem_euclid(PADS as i32) as usize;
-        let v: [i32; EACH] = std::array::from_fn(|k| c.v[pad * EACH + k]);
-        self.drums[pad] = self.drums[pad].wrapping_add(1);
+        let found = pad(usize::from(n.key));
+        let pad = found.unwrap_or(0);
+        let mut v: [i32; EACH] = std::array::from_fn(|k| c.v[pad * EACH + k]);
+        if found.is_none() {
+            // Silent, and in nobody's way.
+            (v[LEVEL], v[LEVEL_2], v[ATTACK_2], v[COUNT], v[GROUP]) = (0, 0, 0, 1, 1);
+        }
+        if found.is_some() {
+            self.drums[pad] = self.drums[pad].wrapping_add(1);
+        }
         if v[GROUP] >= 2 {
             let g = &mut self.groups[v[GROUP] as usize - 2];
             *g = g.wrapping_add(1);
@@ -327,3 +334,45 @@ impl Sound for Kit {
 }
 
 instrument!(Drums, Kit, PAGE, defs(), "lemon-drum-synth", b"LemonStudioDrumS", [Drum, Synthesizer], &["DrumSynth Live", "Fruity DrumSynth Live"]);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::voices::Voices;
+    use crate::Instrument;
+
+    /// Every key from C0 to B9 has a patch of its own that sounds at a sensible level and ends; keys above are silent.
+    #[test]
+    fn every_key_has_its_own_drum() {
+        let v: Vec<i32> = Drums::defs().iter().map(|d| d.start).collect();
+        let patches: std::collections::HashSet<&[i32]> = v.chunks(EACH).collect();
+        assert_eq!(patches.len(), PADS);
+        let names: std::collections::HashSet<_> = KIT.iter().map(|d| d.name).collect();
+        assert_eq!(names.len(), PADS);
+        let mut wrong = Vec::new();
+        for key in 0..128u8 {
+            let mut p = Voices::<Drums>::new(48000.0);
+            let (mut l, mut r) = (vec![0.0f32; 48000 * 8], vec![0.0f32; 48000 * 8]);
+            p.note_on(key, 0.78, None, &v);
+            p.render(&mut l, &mut r, &v);
+            let peak = l.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            let name = pad(usize::from(key)).map(|n| KIT[n].name);
+            if !name.map_or(peak == 0.0, |_| (0.1..1.3).contains(&peak)) {
+                wrong.push(format!("{key} {name:?}: peak {peak:.3}"));
+            }
+            if p.has_voices() {
+                wrong.push(format!("{key} {name:?} goes on"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The first settings are those of C3, as in projects saved when the instrument had sixteen drums.
+    #[test]
+    fn the_first_drums_keep_their_place() {
+        assert_eq!((pad(36), pad(51), pad(0), pad(52), pad(119), pad(120)), (Some(0), Some(15), Some(16), Some(52), Some(119), None));
+        assert_eq!((Drums::defs()[0].id, Drums::defs()[15 * EACH].name), ("1_hz", "Ride frequency"));
+        let all: std::collections::BTreeSet<_> = (0..PADS).filter_map(pad).collect();
+        assert_eq!(all.len(), PADS);
+    }
+}

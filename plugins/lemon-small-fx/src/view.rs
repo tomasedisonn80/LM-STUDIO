@@ -457,13 +457,24 @@ fn choices(ui: &mut Ui, id: &str, x: f32, top: f32, min: i32, names: &[&str]) {
     }
 }
 
-/// The pages' names in a row, the shown one lit.
+/// The most pages named in one row; more are the keys of a keyboard, an octave to a row.
+const TABS_IN_A_ROW: usize = 24;
+
+/// The rows the names of this many pages take.
+pub fn tab_rows(pages: usize) -> usize {
+    if pages > TABS_IN_A_ROW { pages.div_ceil(12) } else { 1 }
+}
+
+/// The pages' names in rows, the shown one lit.
 fn tabs(ui: &mut Ui, rect: Rect, names: &[&str]) {
-    let w = rect.w / names.len().max(1) as f32;
+    let rows = tab_rows(names.len());
+    let cols = names.len().div_ceil(rows).max(1);
+    let (w, h) = (rect.w / cols as f32, rect.h / rows as f32);
+    let gap = if rows > 1 { 3.0 } else { 0.0 };
     let lh = ui.c.line_height(LABEL);
     for (i, name) in names.iter().enumerate() {
         let target = Target::Tab(i);
-        let r = Rect::new(rect.x + i as f32 * w, rect.y, w - 4.0, rect.h);
+        let r = Rect::new(rect.x + (i % cols) as f32 * w, rect.y + (i / cols) as f32 * h, w - 4.0, h - gap);
         let st = ui.state(r, &target);
         lemon::plug_button(ui.c, r, 5.0, st);
         let ink = if ui.st.tab == i { brand::MAIN } else if st.hover { brand::TEXT } else { plug::DIM };

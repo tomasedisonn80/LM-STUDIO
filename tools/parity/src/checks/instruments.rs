@@ -577,16 +577,20 @@ fn drums(c: &mut Vec<Check>) {
     const SYNTH: &str = "Fruity DrumSynth Live";
     add(c, "drumsynth-patches", SYNTH, "DrumSynth Live has 120 patches, each on a key from C0 to B9", |_| {
         let p = Player::instrument(SYNTH)?;
-        // Keys as loud and as bright as each other play the same patch; noise makes no two strokes quite equal.
-        let mut patches: Vec<(f64, f64)> = Vec::new();
+        // Keys alike in their stroke, their ring and their brightness play the same patch; noise makes no two strokes
+        // quite equal.
+        let mut patches: Vec<[f64; 3]> = Vec::new();
+        let mut again = Vec::new();
         for key in 0..120 {
-            let a = p.play(&[press(key, 0.0, 0.2)], 0.25);
-            let (loud, bright) = (level(&a, 0.0, 0.2), brightness(&a.left, a.rate));
-            if loud > -60.0 && !patches.iter().any(|(l, b)| (l - loud).abs() < 1.0 && (b / bright - 1.0).abs() < 0.08) {
-                patches.push((loud, bright));
+            let a = p.play(&[press(key, 0.0, 0.5)], 0.6);
+            let heard = [level(&a, 0.0, 0.1), level(&a, 0.1, 0.6), 12.0 * brightness(&a.left, a.rate).log2()];
+            if heard[0] > -60.0 && !patches.iter().any(|p| p.iter().zip(&heard).all(|(a, b)| (a - b).abs() < 1.0)) {
+                patches.push(heard);
+            } else {
+                again.push(key);
             }
         }
-        Ok(Outcome { pass: patches.len() == 120, measured: format!("{} different sounds on 120 keys", patches.len()) })
+        Ok(Outcome { pass: patches.len() == 120, measured: format!("{} different sounds on 120 keys (no new one on keys {again:?})", patches.len()) })
     });
     add(c, "drumsynth-mono", SYNTH, "DrumSynth Live's Mono patch cuts itself, a Poly one does not", |_| {
         let at = |mode| {

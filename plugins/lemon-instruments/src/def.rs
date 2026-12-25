@@ -287,7 +287,8 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     let mut cards: Vec<Card> = Vec::new();
     let mut controls = Vec::new();
     let pages: Vec<&'static str> = page.secs.iter().filter_map(|s| s.tab).collect();
-    let first = if pages.is_empty() { 28.0 } else { 58.0 };
+    let tabs = lemon_small_fx::view::tab_rows(pages.len()) as f32 * 22.0;
+    let first = if pages.is_empty() { 28.0 } else { 36.0 + tabs };
     // Where each page's cards and controls start.
     let mut starts = Vec::new();
     let (mut x, mut y, mut from, mut wide, mut low) = (SIDE, first, 0, 0.0f32, 0.0f32);
@@ -416,7 +417,7 @@ pub fn spec(page: &'static Page, defs: &'static [Def], text: fn(usize, i32) -> S
     y += 8.0;
     if !pages.is_empty() {
         assert!(page.secs[0].tab.is_some(), "{}: every card on a page", page.name);
-        let mut paged = vec![Control::Tabs { rect: Rect::new(SIDE, 8.0, wide - 2.0 * SIDE + 4.0, 22.0), names: Vec::leak(pages) }];
+        let mut paged = vec![Control::Tabs { rect: Rect::new(SIDE, 8.0, wide - 2.0 * SIDE + 4.0, tabs), names: Vec::leak(pages) }];
         let (mut all_cards, mut all_controls) = (cards.into_iter(), controls.into_iter());
         for (n, &(card, control)) in starts.iter().enumerate() {
             let end = starts.get(n + 1).copied().unwrap_or((usize::MAX, usize::MAX));

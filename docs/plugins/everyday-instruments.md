@@ -12,7 +12,7 @@ added from the channel rack's plugin picker.
 | Lemon Mini | MiniSynth | Not read: plays its own starting sound |
 | Lemon Groove | GMS | Not read: plays its own starting sound |
 | Lemon Harmonics | Harmless | Not read: plays its own starting sound. The first hundred settings have the numbers of Harmless' automatable controls |
-| Lemon Drum Synth | DrumSynth Live | Not read: plays its own kit of sixteen drums, repeated along the keyboard |
+| Lemon Drum Synth | DrumSynth Live | Not read: plays its own kit of 120 drums, one on each key from C0 to B9 |
 | Lemon Zones | DirectWave, DirectWave Player | Not read, but the recordings the channel names are played where they are on this computer |
 | Lemon Flow | FLEX | Not read: picks one of its own forty sounds by the names in the channel's data |
 | Lemon Chop | Slicex | The loop and its slice markers are read; the other settings are not |
@@ -29,7 +29,7 @@ added from the channel rack's plugin picker.
   them; whether FL Studio passes over them is not tested.
 
 - **Not here yet:** Harmless' custom timbres and the effect of a note's release velocity; DrumSynth Live's samples, its
-  120 separate patches (sixteen drums repeat along the keyboard), its morphing between drums and its sends.
+  morphing between drums and its sends.
 
 ## Lemon Zones and DirectWave
 

@@ -106,7 +106,7 @@ use live::Live;
 use params::FxParams;
 
 /// The most settings an effect here, or an instrument described the same way (`lemon-instruments`), has.
-pub const MAX: usize = 768;
+pub const MAX: usize = 3360;
 
 /// The id of a [`Control::File`] that takes a sampled instrument: its dialog also lists SoundFonts and the like.
 pub const PROGRAM_FILE: &str = "sounds";

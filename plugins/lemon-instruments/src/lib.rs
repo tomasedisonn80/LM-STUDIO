@@ -17,6 +17,7 @@ pub mod bass;
 pub mod chop;
 pub mod deep;
 pub mod def;
+pub mod drum_kit;
 pub mod drums;
 pub mod flow;
 pub mod groove;

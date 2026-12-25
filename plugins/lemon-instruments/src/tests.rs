@@ -87,7 +87,7 @@ fn holds<I: Instrument>() {
         for x in [I::defs()[k].range.0, I::defs()[k].range.1] {
             let mut v = v.clone();
             v[k] = x;
-            let (l, r, _) = play::<I>(&v, if drums { 36 + (k / 44).min(15) as u8 } else { 48 }, 0.1, 0.1);
+            let (l, r, _) = play::<I>(&v, if drums { 36 + (k / 44).min(15) as u8 } else if I::NAME == drums::Drums::NAME { 36 + (k / 28) as u8 % 84 } else { 48 }, 0.1, 0.1);
             let p = peak(&l).max(peak(&r));
             assert!(p < 8.0, "{} {} {x}: {p}", I::NAME, I::defs()[k].id);
         }
