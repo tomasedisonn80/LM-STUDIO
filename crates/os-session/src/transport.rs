@@ -103,6 +103,9 @@ const RING_QUIET_LEVEL: f32 = 1.584_893_1e-5;
 /// tick it is what a live edit or note waits for.
 const MARGIN_MIN: f64 = 0.003;
 const MARGIN_MAX: f64 = 0.006;
+/// What each block the feeder came late for adds to the margin, in seconds, until it is `MARGIN_MAX`: a computer that
+/// needs longer than `MARGIN_MIN` to wake and render gets it, and only that one waits longer for a live edit.
+const MARGIN_STEP: f64 = 0.001;
 /// Settings, Mix at buffer boundaries (`IN_SWITCH`) and Triple buffer (`TRIPLE`): what is queued beyond the block instead
 /// of the usual margin. Read at every fill, so a change is heard at once.
 static BUFFERING: AtomicU8 = AtomicU8::new(0);
@@ -220,6 +223,8 @@ pub struct Shared {
     plugin_late: AtomicU64,
     /// Those of them where the queue was empty (the feeder was late), and the device's own.
     feeder_late: AtomicU64,
+    /// `MARGIN_STEP`s added to the margin since the program started.
+    margin_steps: AtomicU32,
     device_late: AtomicU64,
     /// Nanoseconds the feeder of the stream that plays spent rendering since the program started.
     render_ns: AtomicU64,
@@ -1255,7 +1260,7 @@ impl Transport {
         let block = u64::from(self.block().max(64));
         let margin = (f64::from(rate) * MARGIN_MAX) as u64;
         let device = info.filter(|d| d.host == crate::device::ASIO).map_or(0, |d| u64::from(d.latency.unwrap_or(0)) + u64::from(d.input_latency.unwrap_or(0)));
-        device + 2 * block + margin + tick + block + self::margin(block, rate)
+        device + 2 * block + margin + tick + block + self::margin(block, rate, self.shared.margin_steps.load(Ordering::Relaxed))
     }
 
     /// What plays next may not be what `update` last sent: its next project goes whole.
@@ -1911,14 +1916,16 @@ struct Feeder {
     generation: Option<u64>,
 }
 
-/// Frames a stream keeps queued beyond a device block of `block` frames (see `MARGIN_MIN`, `BUFFERING`).
-fn margin(block: u64, rate: u32) -> u64 {
-    margin_with(BUFFERING.load(Ordering::Relaxed), block, rate)
+/// Frames a stream keeps queued beyond a device block of `block` frames (see `MARGIN_MIN`, `BUFFERING`), `steps`
+/// times `MARGIN_STEP` more than usual.
+fn margin(block: u64, rate: u32, steps: u32) -> u64 {
+    margin_with(BUFFERING.load(Ordering::Relaxed), block, rate, steps)
 }
 
-fn margin_with(buffering: u8, block: u64, rate: u32) -> u64 {
+fn margin_with(buffering: u8, block: u64, rate: u32, steps: u32) -> u64 {
     let frames = |seconds: f64| (f64::from(rate) * seconds) as u64;
-    let usual = if buffering & IN_SWITCH != 0 { 0 } else { block.clamp(frames(MARGIN_MIN), frames(MARGIN_MAX)) };
+    let least = frames(MARGIN_MIN + f64::from(steps) * MARGIN_STEP).min(frames(MARGIN_MAX));
+    let usual = if buffering & IN_SWITCH != 0 { 0 } else { block.clamp(least, frames(MARGIN_MAX)) };
     usual + if buffering & TRIPLE != 0 { block } else { 0 }
 }
 
@@ -1973,7 +1980,7 @@ impl Feeder {
         let w = self.queue.w as u64;
         // Rendered as the block is asked for (`host`), nothing waits beyond it.
         let hosted = self.meters && self.shared.host.get().is_some();
-        let want = w * (block + if hosted { 0 } else { margin(block, self.rate) });
+        let want = w * (block + if hosted { 0 } else { margin(block, self.rate, self.shared.margin_steps.load(Ordering::Relaxed)) });
         // While the callback still plays the engine before, what that left queued does not count.
         let from = if self.queue.playing.load(Ordering::Acquire) == self.epoch { 0 } else { self.epoch_at };
         let queued = |q: &Queue| q.written.load(Ordering::Acquire).saturating_sub(q.read.load(Ordering::Acquire).max(from));
@@ -3805,6 +3812,10 @@ impl Renderer {
             } else if !ended {
                 self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                 self.shared.feeder_late.fetch_add(1, Ordering::Relaxed);
+                let most = ((MARGIN_MAX - MARGIN_MIN) / MARGIN_STEP).ceil() as u32;
+                if self.shared.margin_steps.load(Ordering::Relaxed) < most {
+                    self.shared.margin_steps.fetch_add(1, Ordering::Relaxed);
+                }
                 if peak > SILENT || self.peak > SILENT {
                     self.shared.heard.fetch_add(1, Ordering::Relaxed);
                 }
@@ -4557,7 +4568,7 @@ mod tests {
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
         // The queue keeps the largest block, the margin and less than a tick, not more.
         let queued = r.queue.queued() / 2;
-        assert!(queued < 2048 + margin(2048, 48000) + 300, "{queued} frames queued");
+        assert!(queued < 2048 + margin(2048, 48000, 0) + 300, "{queued} frames queued");
     }
 
     #[test]
@@ -4585,11 +4596,14 @@ mod tests {
     /// One more block, but 3 to 6 ms (spec: audio/devices.md "Render-ahead").
     #[test]
     fn the_margin_is_a_block_from_3_to_6_ms() {
-        assert_eq!([64, 128, 256, 512, 2048].map(|b| margin(b, 44100)), [132, 132, 256, 264, 264]);
-        assert_eq!([64, 128, 256, 512].map(|b| margin(b, 96000)), [288, 288, 288, 512]);
-        assert_eq!([64, 512, 2048].map(|b| margin_with(IN_SWITCH, b, 44100)), [0, 0, 0], "nothing beyond the block");
-        assert_eq!([64, 512, 2048].map(|b| margin_with(TRIPLE, b, 44100)), [196, 776, 2312], "a block more");
-        assert_eq!(margin_with(IN_SWITCH | TRIPLE, 512, 44100), 512);
+        assert_eq!([64, 128, 256, 512, 2048].map(|b| margin(b, 44100, 0)), [132, 132, 256, 264, 264]);
+        assert_eq!([64, 128, 256, 512].map(|b| margin(b, 96000, 0)), [288, 288, 288, 512]);
+        assert_eq!([64, 512, 2048].map(|b| margin_with(IN_SWITCH, b, 44100, 0)), [0, 0, 0], "nothing beyond the block");
+        assert_eq!([64, 512, 2048].map(|b| margin_with(TRIPLE, b, 44100, 0)), [196, 776, 2312], "a block more");
+        assert_eq!(margin_with(IN_SWITCH | TRIPLE, 512, 44100, 0), 512);
+        assert_eq!([0, 1, 2, 3, 9].map(|steps| margin(64, 48000, steps)), [144, 192, 240, 288, 288], "a late block adds 1 ms");
+        assert_eq!([0, 3].map(|steps| margin(256, 48000, steps)), [256, 288]);
+        assert_eq!(margin_with(IN_SWITCH, 64, 48000, 3), 0);
     }
 
     /// When the device asks for a block, the queue holds that block and the margin, and less than one tick more
@@ -4608,7 +4622,7 @@ mod tests {
                 r.render(&mut block);
             }
             let a = shared.ahead.take().expect("blocks recorded");
-            let least = n as u64 + margin(n as u64, 48000);
+            let least = n as u64 + margin(n as u64, 48000, 0);
             assert!(a.min >= least && a.max < least + tick, "blocks of {n}: {}..{} frames, want {least}..{}", a.min, a.max, least + tick);
             assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
         }
@@ -4742,7 +4756,7 @@ mod tests {
         let slot = Arc::new(Mutex::new(Slot { engine: Some(e), generation: None, epoch: 0, fade_in: false, reset: 0 }));
         let mut f = Feeder::new(slot, queue.clone(), shared, ctl, 48000, Instruments::default());
         f.fill(256);
-        let want = 256 + margin(256, 48000);
+        let want = 256 + margin(256, 48000, 0);
         let frames = queue.written.load(Ordering::Relaxed) / 2;
         assert!(frames < want + 4096, "one fill rendered {frames} frames for {want} wanted ({} blocks)", calls.load(Ordering::Relaxed));
     }
