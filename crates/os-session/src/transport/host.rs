@@ -384,9 +384,20 @@ impl HostPlayer {
     /// Stops what plays, as the Stop button does; the effects' tails ring on.
     fn stop(&mut self) {
         // What the user started in Lemon Studio itself plays on.
-        if self.mine.take() != Some(self.shared.generation.load(Ordering::Acquire)) {
+        if self.mine != Some(self.shared.generation.load(Ordering::Acquire)) {
+            self.mine = None;
             return;
         }
+        // At this frame: the audio thread may come to it later, and an export is far on by then.
+        if let Some((slot, queue)) = self.host.main()
+            && let Ok(mut s) = slot.lock()
+            && s.generation == self.mine
+            && let Some(e) = s.engine.as_mut()
+        {
+            e.pause();
+            queue.read.store(queue.written.load(Ordering::Acquire), Ordering::Release);
+        }
+        self.mine = None;
         self.shared.generation.fetch_add(1, Ordering::AcqRel);
         self.shared.marker_hold.store(0, Ordering::Relaxed);
         self.shared.marker_resumed.store(0, Ordering::Relaxed);
