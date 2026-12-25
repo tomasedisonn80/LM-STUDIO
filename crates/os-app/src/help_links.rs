@@ -62,7 +62,7 @@ impl crate::app::App {
                     }
                     Err(e) => {
                         let text = os_lang::tr!("The manual could not be written: {}", e);
-                        self.tell(crate::dialog::Kind::Warning, "Manual", vec![(text.clone(), false)]);
+                        self.tell(crate::dialog::Kind::Warning, "Lemon Studio manual", vec![(text.clone(), false)]);
                         text
                     }
                 }

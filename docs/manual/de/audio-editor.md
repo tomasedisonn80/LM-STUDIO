@@ -1,0 +1,21 @@
+# Der Audio-Editor
+
+*Tesla* ist der Audio-Editor von Lemon Studio. Öffne ihn aus dem Menü eines Audioclips oder auf einer Mixer-Spur mit {key:Mixer/Open audio editor}.
+
+## Bearbeiten
+
+- Ziehe, um einen Teil auszuwählen. Was du dann tust, wirkt auf die Auswahl, oder auf alles, wenn nichts ausgewählt ist.
+- Die Menüs schneiden, kopieren, blenden, normalisieren, kehren um, dehnen und ändern die Tonhöhe.
+- Er hat ein eigenes Rückgängig, Änderungen im Editor vermischen sich also nicht mit denen am Song.
+
+## Säubern und korrigieren
+
+Er kann Rauschen und Hall entfernen, die Tonhöhe einer Stimme Note für Note korrigieren und das Timing an das Raster anpassen.
+
+## Aufnehmen
+
+Öffne ihn auf einer Mixer-Spur und drücke seinen Aufnahmeknopf, um aufzunehmen, was die Spur spielt, ohne den Arranger anzufassen.
+
+## Das Ergebnis zurückholen
+
+Ziehe die Welle aus dem Editor in den Arranger oder das Rack, oder nimm den Knopf, der sie in den Arranger setzt. Ein aus dem Arranger geöffneter Clip lässt sich an seiner Stelle zurückspeichern.

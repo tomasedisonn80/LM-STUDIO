@@ -5,7 +5,7 @@
 ## The choices that matter
 
 - **Play**: the whole song, or the current pattern. If the song is not offered, the arranger is empty.
-- **Tail**: *Ring out* waits for the last reverb and echo to fade. *Cut* stops at the last bar. *Wrap* puts the tail at the start, for loops.
+- **Tail**: **Ring out** waits for the last reverb and echo to fade. **Cut** stops at the last bar. **Wrap** puts the tail at the start, for loops.
 - **Formats**: WAV or FLAC for further work and for releases, MP3, OGG or M4A for sending. You can write several at once.
 - **WAV**: 24-bit suits nearly everything. 32-bit float keeps peaks over 0 dB.
 - **Split mixer tracks** writes a file for each track, for someone else to mix.

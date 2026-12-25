@@ -1,7 +1,7 @@
 # The manual
 
-Lemon Studio comes with its manual: F1 opens the page about the window or plugin in front. It is in English, in our own
-words, and is built into the program from the files in `docs/manual`, so it needs no internet and fits the version.
+Lemon Studio comes with its manual: F1 opens the page about the window or plugin in front, in the interface's language (English, Spanish,
+French, German or Simplified Chinese). It is in our own words, and is built into the program from the files in `docs/manual`, so it needs no internet and fits the version.
 
 | File | What it is |
 |---|---|
@@ -9,6 +9,7 @@ words, and is built into the program from the files in `docs/manual`, so it need
 | `plugins.md` | A section per built-in plugin |
 | `controls.txt` | Every plugin's controls, written by the program. Do not edit it |
 | `style.css` | How the pages look |
+| `es`, `fr`, `de`, `zh-CN` | The same pages and `plugins.md` translated |
 
 ## Changing it
 
@@ -24,6 +25,13 @@ Pages are Markdown with headings, lists, `**bold**`, `*italics*`, code and `[lin
 - `{key:Undo}` shows the shortcut of an action as the person has set it. Where several windows have an action of that
   name, write `{key:Mixer/Solo}`. `{{keys:Mixer}}` on a line of its own is the table of all of that window's shortcuts.
 - Bold is only for names seen on the screen, and menus are written `**FILE > Export audio...**`.
+
+## Translations
+
+A page changed in English needs the same change in the four language folders; a test compares names, shortcuts, links and
+the number of headings, items and paragraphs. A translated `plugins.md` has no `@` line. Leave names in bold in English
+there too: the program shows each as the interface has it in that language, so they always match the screen. The short
+texts around the pages, kinds of plugin and controls come from the interface's catalogs (`docs/translations.md`).
 
 ## What the tests catch
 

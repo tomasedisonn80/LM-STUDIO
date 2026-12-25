@@ -10,6 +10,10 @@
 //! (`crate::manual_controls`). Shortcuts are filled in from the key map in use. The tests below fail when a page names a
 //! menu entry, shortcut, page or plugin that is not there, or when a plugin has no page.
 //!
+//! `docs/manual/<language>` holds the same files translated ([`BOOKS`]); the pages come in the interface's language, and
+//! in English where a translation is missing. Names in bold stay English in the files and are shown as the interface
+//! shows them ([`on_screen`]), so a translated page always names what is on the screen.
+//!
 //! Addresses in the program are `manual:` and a page's name ([`page_address`], [`plugin_address`]).
 
 use crate::app::{App, State, Win};
@@ -49,6 +53,47 @@ const PAGES: &[(&str, &str)] = pages![
 ];
 
 const PLUGIN_TEXT: &str = include_str!("../../../docs/manual/plugins.md");
+const INDEX_TEXT: &str = include_str!("../../../docs/manual/pages/index.md");
+
+/// The manual in one of the interface's other languages: a page by its name, and the plugins' sections, which hold only
+/// the name and the text (the facts of the second line are read from [`PLUGIN_TEXT`]).
+struct Book {
+    tag: &'static str,
+    pages: &'static [(&'static str, &'static str)],
+    plugins: &'static str,
+}
+
+macro_rules! book {
+    ($tag:literal) => {
+        book!($tag, "index", "first-song", "toolbar", "instrument-rack", "piano-roll", "arranger", "mixer", "browser", "plugin-window", "recording", "automation", "projects", "exporting", "audio-editor", "settings", "tools", "shortcuts")
+    };
+    ($tag:literal, $($name:literal),*) => {
+        Book {
+            tag: $tag,
+            pages: &[$(($name, include_str!(concat!("../../../docs/manual/", $tag, "/", $name, ".md")))),*],
+            plugins: include_str!(concat!("../../../docs/manual/", $tag, "/plugins.md")),
+        }
+    };
+}
+
+const BOOKS: &[Book] = &[book!("es"), book!("fr"), book!("de"), book!("zh-CN")];
+
+/// The manual in the interface's language, when there is one.
+fn book() -> Option<&'static Book> {
+    let tag = os_lang::current().tag();
+    BOOKS.iter().find(|b| b.tag == tag)
+}
+
+/// A written page's text in the interface's language, or else in English.
+fn written(page: &str) -> Option<&'static str> {
+    let english = || PAGES.iter().chain([&("index", INDEX_TEXT)]).find(|p| p.0 == page).map(|p| p.1);
+    book().and_then(|b| b.pages.iter().find(|p| p.0 == page)).map(|p| p.1).or_else(english)
+}
+
+/// The plugins' sections of a translated `plugins.md`, as (name, text).
+fn sections(text: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    text.split("## ").skip(1).filter_map(|s| s.split_once('\n')).map(|(name, text)| (name.trim(), text))
+}
 
 /// A built-in plugin's section of `plugins.md`.
 pub struct Entry {
@@ -99,9 +144,8 @@ fn title_of(text: &'static str) -> &'static str {
 pub fn title(address: &str) -> Option<&'static str> {
     let page = address.strip_prefix(SCHEME).unwrap_or(address);
     match page {
-        "index" => Some("Lemon Studio manual"),
-        "plugins" => Some("Plugins"),
-        _ => PAGES.iter().find(|p| p.0 == page).map(|p| title_of(p.1)).or_else(|| entries().iter().find(|e| slug(e.name) == page).map(|e| e.name)),
+        "plugins" => Some(os_lang::t("Plugins")),
+        _ => written(page).map(title_of).or_else(|| entries().iter().find(|e| slug(e.name) == page).map(|e| e.name)),
     }
 }
 
@@ -156,7 +200,7 @@ impl App {
 
 const STYLE: &str = include_str!("../../../docs/manual/style.css");
 /// The list of plugins' search box: hides what does not have the words typed.
-const FIND: &str = "<input id=find type=search placeholder='Find a plugin, or the FL Studio one it stands in for' autofocus>\
+const FIND: &str = "\
 <script>const box=document.getElementById('find');box.oninput=()=>{const w=box.value.toLowerCase().split(/\\s+/);\
 for(const s of document.querySelectorAll('section')){let any=false;for(const r of s.querySelectorAll('tr')){\
 const on=w.every(x=>(r.textContent+' '+s.dataset.kind).toLowerCase().includes(x));r.hidden=!on;any=any||on}s.hidden=!any}}</script>";
@@ -164,7 +208,7 @@ const on=w.every(x=>(r.textContent+' '+s.dataset.kind).toLowerCase().includes(x)
 /// Every page as (file name, web page).
 pub fn build() -> Vec<(String, String)> {
     let mut out = vec![("index.html".into(), whole("index", &index())), ("plugins.html".into(), whole("plugins", &plugin_list()))];
-    out.extend(PAGES.iter().map(|(page, text)| (format!("{page}.html"), whole(page, &html(text)))));
+    out.extend(PAGES.iter().map(|(page, text)| (format!("{page}.html"), whole(page, &html(written(page).unwrap_or(text))))));
     out.extend(entries().iter().map(|e| (format!("{}.html", slug(e.name)), whole(&slug(e.name), &plugin_page(e)))));
     out
 }
@@ -173,25 +217,25 @@ pub fn build() -> Vec<(String, String)> {
 fn whole(page: &str, body: &str) -> String {
     let title = escape(title(page).unwrap_or_default());
     let mut nav = String::new();
-    for (p, name) in [("index", "Contents")].into_iter().chain(PAGES.iter().map(|p| (p.0, title_of(p.1)))).chain([("plugins", "Plugins")]) {
+    for (p, name) in [("index", os_lang::t("Contents"))].into_iter().chain(PAGES.iter().map(|p| (p.0, title_of(written(p.0).unwrap_or(p.1))))).chain([("plugins", os_lang::t("Plugins"))]) {
         let here = if p == page || (p == "plugins" && page.starts_with("plugin-") && page != "plugin-window") { " class=here" } else { "" };
         let _ = write!(nav, "<a{here} href=\"{p}.html\">{}</a>", escape(name));
     }
     format!(
-        "<!DOCTYPE html><html lang=en><head><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>{title}</title><style>{STYLE}</style></head><body><nav>{nav}</nav><main>{body}<footer>Lemon Studio {}</footer></main></body></html>",
+        "<!DOCTYPE html><html lang={}><head><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>{title}</title><style>{STYLE}</style></head><body><nav>{nav}</nav><main>{body}<footer>Lemon Studio {}</footer></main></body></html>",
+        if book().is_some() { os_lang::current().tag() } else { "en" },
         escape(&crate::version::staged())
     )
 }
 
 fn index() -> String {
-    let mut out = html(
-        "# Lemon Studio manual\n\nPress {key:Help index} anywhere in Lemon Studio to open the page about the window or plugin in front.\n\nNew here? Start with [your first song](first-song).\n\n## Pages\n",
-    );
+    let mut out = html(written("index").unwrap_or(INDEX_TEXT));
     out += "<ul>";
     for (page, text) in PAGES {
-        let _ = write!(out, "<li><a href=\"{page}.html\">{}</a></li>", escape(title_of(text)));
+        let _ = write!(out, "<li><a href=\"{page}.html\">{}</a></li>", escape(title_of(written(page).unwrap_or(text))));
     }
-    let _ = write!(out, "<li><a href=\"plugins.html\">Plugins</a>: all {} instruments, effects and tools</li></ul>", entries().len());
+    let all = os_lang::tr!("all {} instruments, effects and tools", entries().len());
+    let _ = write!(out, "<li><a href=\"plugins.html\">{}</a>: {}</li></ul>", escape(os_lang::t("Plugins")), escape(&all));
     out
 }
 
@@ -203,9 +247,14 @@ fn plugin_list() -> String {
             kinds.push(e.kind);
         }
     }
-    let mut out = format!("<h1>Plugins</h1><p>Everything here comes with Lemon Studio.</p>{FIND}");
+    let mut out = format!(
+        "<h1>{}</h1><p>{}</p><input id=find type=search placeholder=\"{}\" autofocus>{FIND}",
+        escape(os_lang::t("Plugins")),
+        escape(os_lang::t("Everything here comes with Lemon Studio.")),
+        escape(os_lang::t("Find a plugin, or the FL Studio one it stands in for"))
+    );
     for kind in kinds {
-        let _ = write!(out, "<section data-kind=\"{0}\"><h2>{0}</h2><table>", escape(kind));
+        let _ = write!(out, "<section data-kind=\"{0}\"><h2>{0}</h2><table>", escape(os_lang::t(kind)));
         for e in all.iter().filter(|e| e.kind == kind) {
             let _ = write!(out, "<tr><td><a href=\"{}.html\">{}</a></td><td>{}</td></tr>", slug(e.name), escape(e.name), e.like.map(escape).unwrap_or_default());
         }
@@ -215,32 +264,93 @@ fn plugin_list() -> String {
 }
 
 fn plugin_page(e: &Entry) -> String {
-    let mut out = format!("<h1>{}</h1><p class=facts>{}", escape(e.name), escape(e.kind));
+    let mut out = format!("<h1>{}</h1><p class=facts>{}", escape(e.name), escape(os_lang::t(e.kind)));
     if let Some(like) = e.like {
         let loads = match e.loads {
             "yes" => "Its settings load from FL Studio projects.",
             "partly" => "Some of its settings load from FL Studio projects.",
             _ => "Its settings can not be read from FL Studio projects, so set the sound up again here.",
         };
-        let _ = write!(out, ". Does the job of FL Studio's {}. {loads}", escape(like));
+        let _ = write!(out, ". {} {}", escape(&os_lang::tr!("Does the job of FL Studio's {}.", like)), escape(os_lang::t(loads)));
     }
     out += "</p>";
-    out += &html(e.text);
-    out += "<p>How presets, automation and the window's menu work is the same for all plugins: see <a href=\"plugin-window.html\">instrument and effect windows</a>.</p>";
+    let text = book().and_then(|b| sections(b.plugins).find(|s| s.0 == e.name)).map_or(e.text, |s| s.1);
+    out += &html(text);
+    let more = escape(os_lang::t("How presets, automation and the window's menu work is the same for all plugins:"));
+    let _ = write!(out, "<p>{more} <a href=\"plugin-window.html\">{}</a></p>", escape(title("plugin-window").unwrap_or_default()));
     let controls = crate::manual_controls::of(e.name);
     if !controls.is_empty() {
-        out += "<h2>Controls</h2><table><tr><th>Control</th><th>From</th><th>To</th><th>Starts at</th></tr>";
+        let _ = write!(out, "<h2>{}</h2><table><tr>", escape(os_lang::t("Controls")));
+        for head in ["Control", "Minimum", "Maximum", "Starts at"] {
+            let _ = write!(out, "<th>{}</th>", escape(os_lang::t(head)));
+        }
+        out += "</tr>";
         let mut group = "";
         for c in &controls {
             if c.group != group {
                 group = c.group;
-                let _ = write!(out, "<tr><th colspan=4 class=group>{}</th></tr>", escape(group));
+                let _ = write!(out, "<tr><th colspan=4 class=group>{}</th></tr>", escape(&control(group)));
             }
-            let _ = write!(out, "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", escape(c.name), escape(c.from), escape(c.to), escape(c.start));
+            let _ = write!(out, "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>", escape(&control(c.name)), escape(os_lang::t(c.from)), escape(os_lang::t(c.to)), escape(os_lang::t(c.start)));
         }
         out += "</table>";
     }
     out
+}
+
+/// A plugin control's name, as the hints on the screen have it. The same few hundred names come again and again, and
+/// finding the template of one ("Band {} gain") takes a while, so each is looked up once.
+fn control(name: &'static str) -> String {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local!(static SEEN: RefCell<HashMap<(String, &'static str), String>> = RefCell::default());
+    let key = (os_lang::current().tag().to_string(), name);
+    SEEN.with(|s| s.borrow_mut().entry(key).or_insert_with(|| {
+        // Only the first of many alike has a row: `Pad 1 pitch (and 15 more like it)`.
+        let alike = name.strip_suffix(" more like it)").and_then(|n| n.rsplit_once(" (and "));
+        match alike {
+            Some((first, more)) => os_lang::tr!("{} (and {} more like it)", numbered(first), more),
+            None => numbered(name),
+        }
+    }).clone())
+}
+
+/// `os_lang::made`, also for a control named after its number (`1 Drive`).
+fn numbered(name: &str) -> String {
+    let made = os_lang::made(name);
+    match name.split_once(' ') {
+        Some((n, rest)) if made == name && n.bytes().all(|b| b.is_ascii_digit()) => format!("{n} {}", os_lang::t(rest)),
+        _ => made.into_owned(),
+    }
+}
+
+/// A name in bold (`FILE > Export audio...`) as the interface has it on the screen, where a menu's dots or another case
+/// may differ from the page's.
+fn on_screen(name: &str) -> String {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    // The labels of the language used last, by their small letters.
+    thread_local!(static LABELS: RefCell<(String, HashMap<String, String>)> = RefCell::default());
+    let language = os_lang::current();
+    let Some(catalog) = language.catalog() else { return name.into() };
+    LABELS.with(|l| {
+        let (tag, labels) = &mut *l.borrow_mut();
+        if tag != language.tag() {
+            *tag = language.tag().into();
+            *labels = catalog.entries().filter(|e| e.0.is_none()).map(|e| (e.1.to_lowercase(), e.2.to_string())).collect();
+        }
+        let one = |part: &str| {
+            // A caption in capitals (TRACK) is drawn as it is when it has no translation of its own.
+            if part == part.to_uppercase() {
+                return catalog.get(part).unwrap_or(part).to_string();
+            }
+            let small = part.to_lowercase();
+            let found = catalog.get(part).or_else(|| labels.get(&small).map(String::as_str));
+            let dotted = || labels.get(&format!("{small}...")).map(|t| t.trim_end_matches("...").trim_end_matches('\u{2026}'));
+            found.or_else(dotted).unwrap_or(part).to_string()
+        };
+        name.split(" > ").map(one).collect::<Vec<_>>().join(" > ")
+    })
 }
 
 fn escape(t: &str) -> String {
@@ -296,8 +406,8 @@ fn html(text: &str) -> String {
         } else if let Some(cat) = table {
             out += "<table>";
             for (i, a) in ACTIONS.iter().enumerate().filter(|(_, a)| a.cat.name() == cat) {
-                let shown = keys(i).map_or_else(|| "none".into(), |k| format!("<kbd>{}</kbd>", escape(&k)));
-                let _ = write!(out, "<tr><td>{}</td><td>{shown}</td></tr>", escape(a.name));
+                let shown = keys(i).map_or_else(|| os_lang::owned("no shortcut set"), |k| format!("<kbd>{}</kbd>", escape(&k)));
+                let _ = write!(out, "<tr><td>{}</td><td>{shown}</td></tr>", escape(os_lang::t(a.name)));
             }
             out += "</table>";
         } else if plain {
@@ -319,7 +429,7 @@ fn inline(text: &str) -> String {
             let Some((inner, after)) = rest.strip_prefix(open).and_then(|r| r.split_once(close)) else { continue };
             out += &match open {
                 "`" => format!("<code>{}</code>", escape(inner)),
-                "**" => format!("<b>{}</b>", inline(inner)),
+                "**" => format!("<b>{}</b>", inline(&on_screen(inner))),
                 "*" => format!("<i>{}</i>", inline(inner)),
                 "[" => match inner.split_once("](") {
                     Some((label, page)) => format!("<a href=\"{}.html\">{}</a>", escape(page), inline(label)),
@@ -327,7 +437,7 @@ fn inline(text: &str) -> String {
                 },
                 _ => match action(inner) {
                     // The page still reads well when the person took the action's shortcut away.
-                    Some(i) => keys(i).map_or_else(|| "no shortcut set".into(), |k| format!("<kbd>{}</kbd>", escape(&k))),
+                    Some(i) => keys(i).map_or_else(|| os_lang::owned("no shortcut set"), |k| format!("<kbd>{}</kbd>", escape(&k))),
                     None => escape(inner),
                 },
             };
@@ -523,6 +633,71 @@ mod tests {
             }
         }
         assert!(missing.is_empty(), "not on the screen: {missing:#?}");
+    }
+
+    /// What a page has besides its words: names in bold, shortcuts, links, and how many headings, items and paragraphs.
+    fn shape(text: &'static str) -> Vec<String> {
+        let mut out: Vec<String> = text.split("**").skip(1).step_by(2).map(|t| format!("bold {t}")).collect();
+        out.extend(between(text, "{key:", "}").into_iter().map(|t| format!("key {t}")));
+        out.extend(between(text, "](", ")").into_iter().map(|t| format!("link {t}")));
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            out.push(line.split(' ').next().filter(|w| matches!(*w, "#" | "##" | "-")).unwrap_or("text").to_string());
+        }
+        out.sort();
+        out
+    }
+
+    /// The translations have every page and plugin, with the same names, shortcuts, links and parts as the English.
+    #[test]
+    fn translations_match_the_english_pages() {
+        // Folders of sounds keep their English names on the disk, so the translations have them in italics.
+        let folders = ["bold Drums", "bold Kicks", "bold Recorded"];
+        let same = |what: String, english: &'static str, other: &'static str| {
+            let mut english = shape(english);
+            english.retain(|s| !folders.contains(&s.as_str()));
+            assert_eq!(shape(other), english, "{what} differs from the English page: update its translation");
+        };
+        for book in BOOKS {
+            for (page, text) in PAGES.iter().chain([&("index", INDEX_TEXT)]) {
+                let other = book.pages.iter().find(|p| p.0 == *page).unwrap_or_else(|| panic!("{} has no {page}", book.tag));
+                same(format!("docs/manual/{}/{page}.md", book.tag), text, other.1);
+            }
+            let translated: Vec<_> = sections(book.plugins).collect();
+            for e in entries() {
+                let s = translated.iter().find(|s| s.0 == e.name).unwrap_or_else(|| panic!("docs/manual/{}/plugins.md has no {}", book.tag, e.name));
+                same(format!("docs/manual/{}/plugins.md, {}", book.tag, e.name), e.text, s.1);
+            }
+            assert_eq!(translated.len(), entries().len(), "{}", book.tag);
+        }
+    }
+
+    /// The pages come in the interface's language, with the names in bold as the interface has them.
+    #[test]
+    fn pages_are_in_the_language() {
+        os_lang::set_for_this_thread(os_lang::find("de"));
+        let start = std::time::Instant::now();
+        let pages = build();
+        let took = start.elapsed();
+        let title = title("manual:mixer");
+        os_lang::set_for_this_thread(None);
+        if let Some(dir) = std::env::var_os("OS_MANUAL_SHOT") {
+            println!("{took:?}");
+            for tag in ["de", "es", "fr", "zh-CN", "en"] {
+                os_lang::set_for_this_thread(os_lang::find(tag));
+                write_to(&std::path::Path::new(&dir).join(tag)).unwrap();
+            }
+            os_lang::set_for_this_thread(None);
+        }
+        let page = |name: &str| &pages.iter().find(|p| p.0 == name).unwrap().1;
+        assert_eq!(title, Some("Der Mixer"));
+        assert!(page("exporting.html").contains("<b>DATEI &gt; Audio exportieren...</b>"), "{}", page("exporting.html"));
+        assert!(page("mixer.html").contains("<b>TRACK</b>"), "a caption the interface leaves in English");
+        assert!(page("mixer.html").contains("<html lang=de>") && page("mixer.html").contains("<h1>Der Mixer</h1>"));
+        assert!(page("plugin-lemon-keys.html").contains("Flügel") && page("plugin-lemon-keys.html").contains("<h2>Regler</h2>"));
+        for (name, page) in &pages {
+            assert!(!page.contains("**") && !page.contains("{key"), "{name} has markup left");
+        }
+        assert!(build().iter().any(|p| p.1.contains("<h1>The mixer</h1>")), "English again");
     }
 
     #[test]

@@ -14266,6 +14266,1899 @@ msgctxt "genre"
 msgid "Keys"
 msgstr "Claviers"
 
+msgid "Contents"
+msgstr "Sommaire"
+
+msgid "Everything here comes with Lemon Studio."
+msgstr "Tout ce qui figure ici est fourni avec Lemon Studio."
+
+msgid "Find a plugin, or the FL Studio one it stands in for"
+msgstr "Trouver un plugin, ou celui de FL Studio qu'il remplace"
+
+msgid "all {} instruments, effects and tools"
+msgstr "les {} instruments, effets et outils"
+
+msgid "Does the job of FL Studio's {}."
+msgstr "Remplit le rôle de {} de FL Studio."
+
+msgid "Its settings load from FL Studio projects."
+msgstr "Ses réglages se chargent depuis les projets FL Studio."
+
+msgid "Some of its settings load from FL Studio projects."
+msgstr "Certains de ses réglages se chargent depuis les projets FL Studio."
+
+msgid "Its settings can not be read from FL Studio projects, so set the sound up again here."
+msgstr "Ses réglages ne peuvent pas être lus dans les projets FL Studio : refaites le son ici."
+
+msgid "How presets, automation and the window's menu work is the same for all plugins:"
+msgstr "Les préréglages, l'automation et le menu de la fenêtre fonctionnent de la même façon pour tous les plugins :"
+
+msgid "Controls"
+msgstr "Contrôles"
+
+msgid "Lowest"
+msgstr "Minimum"
+
+msgid "Starts at"
+msgstr "Valeur de départ"
+
+msgid "no shortcut set"
+msgstr "aucun raccourci défini"
+
+msgid "Samplers"
+msgstr "Échantillonneurs"
+
+msgid "Keys and strings"
+msgstr "Claviers et cordes"
+
+msgid "Synthesizers"
+msgstr "Synthétiseurs"
+
+msgid "Drum synthesizers"
+msgstr "Synthétiseurs de batterie"
+
+msgid "Equalizers and filters"
+msgstr "Égaliseurs et filtres"
+
+msgid "Delay and reverb"
+msgstr "Delay et réverbération"
+
+msgid "Pitch and voice"
+msgstr "Hauteur et voix"
+
+msgid "Stereo and level"
+msgstr "Stéréo et niveau"
+
+msgid "Rhythm and time"
+msgstr "Rythme et temps"
+
+msgid "Note tools"
+msgstr "Outils de notes"
+
+msgid "Meters and tools"
+msgstr "Indicateurs et outils"
+
+msgid "Stop"
+msgstr "Arrêter"
+
+msgid "Project picker"
+msgstr "Sélecteur de projet"
+
+msgid "Tail"
+msgstr "Fin du son"
+
+msgid "Wrap"
+msgstr "Reporter au début"
+
+msgid "Formats"
+msgstr "Formats"
+
+msgid "Make bridged"
+msgstr "Exécuter via un pont"
+
+msgid "Restart plugin"
+msgstr "Redémarrer le plugin"
+
+msgid "Preset"
+msgstr "Préréglage"
+
+msgid "Muffle"
+msgstr "Étouffer"
+
+msgid "Interpolate 1 to 8"
+msgstr "Interpoler de 1 à 8"
+
+msgid "Morph"
+msgstr "Morphing"
+
+msgid "Delta"
+msgstr "Delta"
+
+msgid "Hall"
+msgstr "Grande salle"
+
+msgid "Swap L and R"
+msgstr "Permuter G et D"
+
+msgid "Mono lows"
+msgstr "Graves en mono"
+
+msgid "Platter"
+msgstr "Plateau"
+
+msgid "Compile"
+msgstr "Compiler"
+
+msgid "Lemon Studio manual"
+msgstr "Manuel de Lemon Studio"
+
+msgid "{} (and {} more like it)"
+msgstr "{} (et {} autres semblables)"
+
+msgid "Part A attack"
+msgstr "Partie A, attaque"
+
+msgid "Part A blur"
+msgstr "Partie A, flou"
+
+msgid "Part A blur across partials"
+msgstr "Partie A, flou entre partiels"
+
+msgid "Part A blur attack"
+msgstr "Partie A, attaque du flou"
+
+msgid "Part A blur decay"
+msgstr "Partie A, déclin du flou"
+
+msgid "Part A clipping of loud partials"
+msgstr "Partie A, écrêtage des partiels forts"
+
+msgid "Part A decay"
+msgstr "Partie A, déclin"
+
+msgid "Part A detune"
+msgstr "Partie A, désaccord"
+
+msgid "Part A envelope attack"
+msgstr "Partie A, attaque de l'enveloppe"
+
+msgid "Part A envelope decay"
+msgstr "Partie A, déclin de l'enveloppe"
+
+msgid "Part A envelope release"
+msgstr "Partie A, relâchement de l'enveloppe"
+
+msgid "Part A envelope sustain"
+msgstr "Partie A, maintien de l'enveloppe"
+
+msgid "Part A envelope to pitch"
+msgstr "Partie A, enveloppe vers la hauteur"
+
+msgid "Part A file formants kept"
+msgstr "Partie A, formants du fichier conservés"
+
+msgid "Part A file loop"
+msgstr "Partie A, boucle du fichier"
+
+msgid "Part A file sharpening"
+msgstr "Partie A, netteté du fichier"
+
+msgid "Part A file speed"
+msgstr "Partie A, vitesse du fichier"
+
+msgid "Part A file start"
+msgstr "Partie A, début du fichier"
+
+msgid "Part A filters: 1, both side by side, 2 after 1"
+msgstr "Partie A, filtres : 1, les deux en parallèle, 2 après 1"
+
+msgid "Part A harmonizer"
+msgstr "Partie A, harmoniseur"
+
+msgid "Part A harmonizer copies"
+msgstr "Partie A, copies de l'harmoniseur"
+
+msgid "Part A harmonizer strength"
+msgstr "Partie A, intensité de l'harmoniseur"
+
+msgid "Part A high partials"
+msgstr "Partie A, partiels aigus"
+
+msgid "Part A low partials"
+msgstr "Partie A, partiels graves"
+
+msgid "Part A low partials kept from the filters"
+msgstr "Partie A, partiels graves non filtrés"
+
+msgid "Part A middle partials"
+msgstr "Partie A, partiels moyens"
+
+msgid "Part A on"
+msgstr "Partie A, activée"
+
+msgid "Part A order of units"
+msgstr "Partie A, ordre des unités"
+
+msgid "Part A phase"
+msgstr "Partie A, phase"
+
+msgid "Part A phaser"
+msgstr "Partie A, phaser"
+
+msgid "Part A phaser key tracking"
+msgstr "Partie A, suivi de clavier du phaser"
+
+msgid "Part A phaser kind"
+msgstr "Partie A, type de phaser"
+
+msgid "Part A phaser offset"
+msgstr "Partie A, décalage du phaser"
+
+msgid "Part A phaser speed"
+msgstr "Partie A, vitesse du phaser"
+
+msgid "Part A phases: random partials to free running"
+msgstr "Partie A, phases : de partiels aléatoires à libres"
+
+msgid "Part A pitch"
+msgstr "Partie A, hauteur"
+
+msgid "Part A plays the file"
+msgstr "Partie A, joue le fichier"
+
+msgid "Part A pluck"
+msgstr "Partie A, pincement"
+
+msgid "Part A pluck also shortens the blur"
+msgstr "Partie A, le pincement raccourcit aussi le flou"
+
+msgid "Part A prism"
+msgstr "Partie A, prisme"
+
+msgid "Part A prism follows the levels"
+msgstr "Partie A, le prisme suit les niveaux"
+
+msgid "Part A prism mode"
+msgstr "Partie A, mode du prisme"
+
+msgid "Part A release"
+msgstr "Partie A, relâchement"
+
+msgid "Part A sub partial an octave down"
+msgstr "Partie A, sous-partiel une octave plus bas"
+
+msgid "Part A sub partials all below the note"
+msgstr "Partie A, sous-partiels tous sous la note"
+
+msgid "Part A sustain"
+msgstr "Partie A, maintien"
+
+msgid "Part A timbre blending"
+msgstr "Partie A, fusion des timbres"
+
+msgid "Part A timbre mix"
+msgstr "Partie A, mélange des timbres"
+
+msgid "Part A tremolo"
+msgstr "Partie A, trémolo"
+
+msgid "Part A tremolo across the sides"
+msgstr "Partie A, trémolo entre les côtés"
+
+msgid "Part A tremolo speed"
+msgstr "Partie A, vitesse du trémolo"
+
+msgid "Part A unison phase"
+msgstr "Partie A, phase de l'unisson"
+
+msgid "Part A unison pitch"
+msgstr "Partie A, hauteur de l'unisson"
+
+msgid "Part A unison with every other voice inverted"
+msgstr "Partie A, unisson avec une voix sur deux inversée"
+
+msgid "Part A volume"
+msgstr "Partie A, volume"
+
+msgid "Part B attack"
+msgstr "Partie B, attaque"
+
+msgid "Part B blur"
+msgstr "Partie B, flou"
+
+msgid "Part B blur across partials"
+msgstr "Partie B, flou entre partiels"
+
+msgid "Part B blur attack"
+msgstr "Partie B, attaque du flou"
+
+msgid "Part B blur decay"
+msgstr "Partie B, déclin du flou"
+
+msgid "Part B clipping of loud partials"
+msgstr "Partie B, écrêtage des partiels forts"
+
+msgid "Part B decay"
+msgstr "Partie B, déclin"
+
+msgid "Part B detune"
+msgstr "Partie B, désaccord"
+
+msgid "Part B envelope attack"
+msgstr "Partie B, attaque de l'enveloppe"
+
+msgid "Part B envelope decay"
+msgstr "Partie B, déclin de l'enveloppe"
+
+msgid "Part B envelope release"
+msgstr "Partie B, relâchement de l'enveloppe"
+
+msgid "Part B envelope sustain"
+msgstr "Partie B, maintien de l'enveloppe"
+
+msgid "Part B envelope to pitch"
+msgstr "Partie B, enveloppe vers la hauteur"
+
+msgid "Part B file formants kept"
+msgstr "Partie B, formants du fichier conservés"
+
+msgid "Part B file loop"
+msgstr "Partie B, boucle du fichier"
+
+msgid "Part B file sharpening"
+msgstr "Partie B, netteté du fichier"
+
+msgid "Part B file speed"
+msgstr "Partie B, vitesse du fichier"
+
+msgid "Part B file start"
+msgstr "Partie B, début du fichier"
+
+msgid "Part B filters: 1, both side by side, 2 after 1"
+msgstr "Partie B, filtres : 1, les deux en parallèle, 2 après 1"
+
+msgid "Part B harmonizer"
+msgstr "Partie B, harmoniseur"
+
+msgid "Part B harmonizer copies"
+msgstr "Partie B, copies de l'harmoniseur"
+
+msgid "Part B harmonizer strength"
+msgstr "Partie B, intensité de l'harmoniseur"
+
+msgid "Part B high partials"
+msgstr "Partie B, partiels aigus"
+
+msgid "Part B low partials"
+msgstr "Partie B, partiels graves"
+
+msgid "Part B low partials kept from the filters"
+msgstr "Partie B, partiels graves non filtrés"
+
+msgid "Part B middle partials"
+msgstr "Partie B, partiels moyens"
+
+msgid "Part B on"
+msgstr "Partie B, activée"
+
+msgid "Part B order of units"
+msgstr "Partie B, ordre des unités"
+
+msgid "Part B phase"
+msgstr "Partie B, phase"
+
+msgid "Part B phaser"
+msgstr "Partie B, phaser"
+
+msgid "Part B phaser key tracking"
+msgstr "Partie B, suivi de clavier du phaser"
+
+msgid "Part B phaser kind"
+msgstr "Partie B, type de phaser"
+
+msgid "Part B phaser offset"
+msgstr "Partie B, décalage du phaser"
+
+msgid "Part B phaser speed"
+msgstr "Partie B, vitesse du phaser"
+
+msgid "Part B phases: random partials to free running"
+msgstr "Partie B, phases : de partiels aléatoires à libres"
+
+msgid "Part B pitch"
+msgstr "Partie B, hauteur"
+
+msgid "Part B plays the file"
+msgstr "Partie B, joue le fichier"
+
+msgid "Part B pluck"
+msgstr "Partie B, pincement"
+
+msgid "Part B pluck also shortens the blur"
+msgstr "Partie B, le pincement raccourcit aussi le flou"
+
+msgid "Part B prism"
+msgstr "Partie B, prisme"
+
+msgid "Part B prism follows the levels"
+msgstr "Partie B, le prisme suit les niveaux"
+
+msgid "Part B prism mode"
+msgstr "Partie B, mode du prisme"
+
+msgid "Part B release"
+msgstr "Partie B, relâchement"
+
+msgid "Part B sub partial an octave down"
+msgstr "Partie B, sous-partiel une octave plus bas"
+
+msgid "Part B sub partials all below the note"
+msgstr "Partie B, sous-partiels tous sous la note"
+
+msgid "Part B sustain"
+msgstr "Partie B, maintien"
+
+msgid "Part B timbre blending"
+msgstr "Partie B, fusion des timbres"
+
+msgid "Part B timbre mix"
+msgstr "Partie B, mélange des timbres"
+
+msgid "Part B tremolo"
+msgstr "Partie B, trémolo"
+
+msgid "Part B tremolo across the sides"
+msgstr "Partie B, trémolo entre les côtés"
+
+msgid "Part B tremolo speed"
+msgstr "Partie B, vitesse du trémolo"
+
+msgid "Part B unison phase"
+msgstr "Partie B, phase de l'unisson"
+
+msgid "Part B unison pitch"
+msgstr "Partie B, hauteur de l'unisson"
+
+msgid "Part B unison with every other voice inverted"
+msgstr "Partie B, unisson avec une voix sur deux inversée"
+
+msgid "Part B volume"
+msgstr "Partie B, volume"
+
+msgid "Generator A key to rate"
+msgstr "Générateur A, touche vers la vitesse"
+
+msgid "Generator A leaves its loop when the key is let go"
+msgstr "Générateur A, quitte sa boucle au relâchement de la touche"
+
+msgid "Generator A loop"
+msgstr "Générateur A, boucle"
+
+msgid "Generator A mix"
+msgstr "Générateur A, mixage"
+
+msgid "Generator A mute"
+msgstr "Générateur A, muet"
+
+msgid "Generator A rate"
+msgstr "Générateur A, vitesse"
+
+msgid "Generator A spectrum"
+msgstr "Générateur A, spectre"
+
+msgid "Generator A velocity to rate"
+msgstr "Générateur A, vélocité vers la vitesse"
+
+msgid "Generator B key to rate"
+msgstr "Générateur B, touche vers la vitesse"
+
+msgid "Generator B leaves its loop when the key is let go"
+msgstr "Générateur B, quitte sa boucle au relâchement de la touche"
+
+msgid "Generator B loop"
+msgstr "Générateur B, boucle"
+
+msgid "Generator B mix"
+msgstr "Générateur B, mixage"
+
+msgid "Generator B mute"
+msgstr "Générateur B, muet"
+
+msgid "Generator B rate"
+msgstr "Générateur B, vitesse"
+
+msgid "Generator B spectrum"
+msgstr "Générateur B, spectre"
+
+msgid "Generator B velocity to rate"
+msgstr "Générateur B, vélocité vers la vitesse"
+
+msgid "Generator C key to rate"
+msgstr "Générateur C, touche vers la vitesse"
+
+msgid "Generator C leaves its loop when the key is let go"
+msgstr "Générateur C, quitte sa boucle au relâchement de la touche"
+
+msgid "Generator C loop"
+msgstr "Générateur C, boucle"
+
+msgid "Generator C mix"
+msgstr "Générateur C, mixage"
+
+msgid "Generator C mute"
+msgstr "Générateur C, muet"
+
+msgid "Generator C rate"
+msgstr "Générateur C, vitesse"
+
+msgid "Generator C spectrum"
+msgstr "Générateur C, spectre"
+
+msgid "Generator C velocity to rate"
+msgstr "Générateur C, vélocité vers la vitesse"
+
+msgid "Generator D key to rate"
+msgstr "Générateur D, touche vers la vitesse"
+
+msgid "Generator D leaves its loop when the key is let go"
+msgstr "Générateur D, quitte sa boucle au relâchement de la touche"
+
+msgid "Generator D loop"
+msgstr "Générateur D, boucle"
+
+msgid "Generator D mix"
+msgstr "Générateur D, mixage"
+
+msgid "Generator D mute"
+msgstr "Générateur D, muet"
+
+msgid "Generator D rate"
+msgstr "Générateur D, vitesse"
+
+msgid "Generator D spectrum"
+msgstr "Générateur D, spectre"
+
+msgid "Generator D velocity to rate"
+msgstr "Générateur D, vélocité vers la vitesse"
+
+msgid "Effect 1 feedback"
+msgstr "Effet 1, réinjection"
+
+msgid "Effect 1 inverted feedback"
+msgstr "Effet 1, réinjection inversée"
+
+msgid "Effect 1 inverted mix"
+msgstr "Effet 1, mixage inversé"
+
+msgid "Effect 1 kind"
+msgstr "Effet 1, type"
+
+msgid "Effect 1 mix"
+msgstr "Effet 1, mixage"
+
+msgid "Effect 1 tempo sync"
+msgstr "Effet 1, synchro au tempo"
+
+msgid "Effect 1 time: echo, flanger delay, reverb decay"
+msgstr "Effet 1, temps : écho, retard du flanger, déclin de la réverbération"
+
+msgid "Effect 1 tone: high cut, phaser frequency, lo-fi filter"
+msgstr "Effet 1, timbre : coupe-haut, fréquence du phaser, filtre lo-fi"
+
+msgid "Effect 2 feedback"
+msgstr "Effet 2, réinjection"
+
+msgid "Effect 2 inverted feedback"
+msgstr "Effet 2, réinjection inversée"
+
+msgid "Effect 2 inverted mix"
+msgstr "Effet 2, mixage inversé"
+
+msgid "Effect 2 kind"
+msgstr "Effet 2, type"
+
+msgid "Effect 2 mix"
+msgstr "Effet 2, mixage"
+
+msgid "Effect 2 tempo sync"
+msgstr "Effet 2, synchro au tempo"
+
+msgid "Effect 2 time: echo, flanger delay, reverb decay"
+msgstr "Effet 2, temps : écho, retard du flanger, déclin de la réverbération"
+
+msgid "Effect 2 tone: high cut, phaser frequency, lo-fi filter"
+msgstr "Effet 2, timbre : coupe-haut, fréquence du phaser, filtre lo-fi"
+
+msgid "Oscillator 1 octave up"
+msgstr "Oscillateur 1, une octave plus haut"
+
+msgid "Oscillator 1 on"
+msgstr "Oscillateur 1, activé"
+
+msgid "Oscillator 1 two octaves up"
+msgstr "Oscillateur 1, deux octaves plus haut"
+
+msgid "Oscillator 1 warm"
+msgstr "Oscillateur 1, chaleureux"
+
+msgid "Oscillator 2 octave up"
+msgstr "Oscillateur 2, une octave plus haut"
+
+msgid "Oscillator 2 on"
+msgstr "Oscillateur 2, activé"
+
+msgid "Oscillator 2 two octaves up"
+msgstr "Oscillateur 2, deux octaves plus haut"
+
+msgid "Oscillator 2 warm"
+msgstr "Oscillateur 2, chaleureux"
+
+msgid "Oscillator 3 octave up"
+msgstr "Oscillateur 3, une octave plus haut"
+
+msgid "Oscillator 3 on"
+msgstr "Oscillateur 3, activé"
+
+msgid "Oscillator 3 two octaves up"
+msgstr "Oscillateur 3, deux octaves plus haut"
+
+msgid "Oscillator 3 warm"
+msgstr "Oscillateur 3, chaleureux"
+
+msgid "LFO 1 free running"
+msgstr "LFO 1, libre"
+
+msgid "LFO 1 tempo sync"
+msgstr "LFO 1, synchro au tempo"
+
+msgid "LFO 2 free running"
+msgstr "LFO 2, libre"
+
+msgid "LFO 2 tempo sync"
+msgstr "LFO 2, synchro au tempo"
+
+msgid "Leave A"
+msgstr "Ne pas corriger A"
+
+msgid "Leave A#"
+msgstr "Ne pas corriger A#"
+
+msgid "Leave B"
+msgstr "Ne pas corriger B"
+
+msgid "Leave C"
+msgstr "Ne pas corriger C"
+
+msgid "Leave C#"
+msgstr "Ne pas corriger C#"
+
+msgid "Leave D"
+msgstr "Ne pas corriger D"
+
+msgid "Leave D#"
+msgstr "Ne pas corriger D#"
+
+msgid "Leave E"
+msgstr "Ne pas corriger E"
+
+msgid "Leave F"
+msgstr "Ne pas corriger F"
+
+msgid "Leave F#"
+msgstr "Ne pas corriger F#"
+
+msgid "Leave G"
+msgstr "Ne pas corriger G"
+
+msgid "Leave G#"
+msgstr "Ne pas corriger G#"
+
+msgid "Equalizer 1.8K Hz (6 dB)"
+msgstr "Égaliseur 1.8K Hz (6 dB)"
+
+msgid "Equalizer 1.8K Hz (12 dB)"
+msgstr "Égaliseur 1.8K Hz (12 dB)"
+
+msgid "Equalizer 1.8K Hz (18 dB)"
+msgstr "Égaliseur 1.8K Hz (18 dB)"
+
+msgid "Equalizer 4K Hz (6 dB)"
+msgstr "Égaliseur 4K Hz (6 dB)"
+
+msgid "Equalizer 4K Hz (12 dB)"
+msgstr "Égaliseur 4K Hz (12 dB)"
+
+msgid "Equalizer 4K Hz (18 dB)"
+msgstr "Égaliseur 4K Hz (18 dB)"
+
+msgid "Equalizer 8K Hz (6 dB)"
+msgstr "Égaliseur 8K Hz (6 dB)"
+
+msgid "Equalizer 8K Hz (12 dB)"
+msgstr "Égaliseur 8K Hz (12 dB)"
+
+msgid "Equalizer 8K Hz (18 dB)"
+msgstr "Égaliseur 8K Hz (18 dB)"
+
+msgid "Equalizer 14K Hz (6 dB)"
+msgstr "Égaliseur 14K Hz (6 dB)"
+
+msgid "Equalizer 14K Hz (12 dB)"
+msgstr "Égaliseur 14K Hz (12 dB)"
+
+msgid "Equalizer 14K Hz (18 dB)"
+msgstr "Égaliseur 14K Hz (18 dB)"
+
+msgid "Chance to cutoff"
+msgstr "Hasard vers coupure"
+
+msgid "Chance to pan"
+msgstr "Hasard vers panoramique"
+
+msgid "Chance to speed"
+msgstr "Hasard vers vitesse"
+
+msgid "Chance to start"
+msgstr "Hasard vers départ"
+
+msgid "Chance to volume"
+msgstr "Hasard vers volume"
+
+msgid "Chance to decay"
+msgstr "Hasard vers déclin"
+
+msgid "Chance to pitch"
+msgstr "Hasard vers hauteur"
+
+msgid "Envelope to cutoff"
+msgstr "Enveloppe vers coupure"
+
+msgid "Envelope to pan"
+msgstr "Enveloppe vers panoramique"
+
+msgid "Envelope to speed"
+msgstr "Enveloppe vers vitesse"
+
+msgid "Envelope to start"
+msgstr "Enveloppe vers départ"
+
+msgid "Envelope to volume"
+msgstr "Enveloppe vers volume"
+
+msgid "Envelope to decay"
+msgstr "Enveloppe vers déclin"
+
+msgid "Envelope to pitch"
+msgstr "Enveloppe vers hauteur"
+
+msgid "LFO to cutoff"
+msgstr "LFO vers coupure"
+
+msgid "LFO to pan"
+msgstr "LFO vers panoramique"
+
+msgid "LFO to speed"
+msgstr "LFO vers vitesse"
+
+msgid "LFO to start"
+msgstr "LFO vers départ"
+
+msgid "LFO to volume"
+msgstr "LFO vers volume"
+
+msgid "LFO to decay"
+msgstr "LFO vers déclin"
+
+msgid "LFO to pitch"
+msgstr "LFO vers hauteur"
+
+msgid "Modulation X to cutoff"
+msgstr "Modulation X vers coupure"
+
+msgid "Modulation X to pan"
+msgstr "Modulation X vers panoramique"
+
+msgid "Modulation X to speed"
+msgstr "Modulation X vers vitesse"
+
+msgid "Modulation X to start"
+msgstr "Modulation X vers départ"
+
+msgid "Modulation X to volume"
+msgstr "Modulation X vers volume"
+
+msgid "Modulation X to decay"
+msgstr "Modulation X vers déclin"
+
+msgid "Modulation X to pitch"
+msgstr "Modulation X vers hauteur"
+
+msgid "Modulation Y to cutoff"
+msgstr "Modulation Y vers coupure"
+
+msgid "Modulation Y to pan"
+msgstr "Modulation Y vers panoramique"
+
+msgid "Modulation Y to speed"
+msgstr "Modulation Y vers vitesse"
+
+msgid "Modulation Y to start"
+msgstr "Modulation Y vers départ"
+
+msgid "Modulation Y to volume"
+msgstr "Modulation Y vers volume"
+
+msgid "Modulation Y to decay"
+msgstr "Modulation Y vers déclin"
+
+msgid "Modulation Y to pitch"
+msgstr "Modulation Y vers hauteur"
+
+msgid "Velocity to cutoff"
+msgstr "Vélocité vers coupure"
+
+msgid "Velocity to pan"
+msgstr "Vélocité vers panoramique"
+
+msgid "Velocity to speed"
+msgstr "Vélocité vers vitesse"
+
+msgid "Velocity to start"
+msgstr "Vélocité vers départ"
+
+msgid "Velocity to volume"
+msgstr "Vélocité vers volume"
+
+msgid "Velocity to decay"
+msgstr "Vélocité vers déclin"
+
+msgid "Velocity to pitch"
+msgstr "Vélocité vers hauteur"
+
+msgid "Panning amount"
+msgstr "Quantité du panoramique"
+
+msgid "Panning attack"
+msgstr "Attaque du panoramique"
+
+msgid "Panning attack tension"
+msgstr "Tension d'attaque du panoramique"
+
+msgid "Panning decay"
+msgstr "Déclin du panoramique"
+
+msgid "Panning decay tension"
+msgstr "Tension du déclin du panoramique"
+
+msgid "Panning delay"
+msgstr "Retard du panoramique"
+
+msgid "Panning envelope"
+msgstr "Enveloppe du panoramique"
+
+msgid "Panning hold"
+msgstr "Tenue du panoramique"
+
+msgid "Panning release"
+msgstr "Relâchement du panoramique"
+
+msgid "Panning release tension"
+msgstr "Tension du relâchement du panoramique"
+
+msgid "Panning sustain"
+msgstr "Maintien du panoramique"
+
+msgid "Panning tempo"
+msgstr "Tempo du panoramique"
+
+msgid "Panning position"
+msgstr "Position du panoramique"
+
+msgid "Pitch amount"
+msgstr "Quantité de la hauteur"
+
+msgid "Pitch attack"
+msgstr "Attaque de la hauteur"
+
+msgid "Pitch attack tension"
+msgstr "Tension d'attaque de la hauteur"
+
+msgid "Pitch decay"
+msgstr "Déclin de la hauteur"
+
+msgid "Pitch decay tension"
+msgstr "Tension du déclin de la hauteur"
+
+msgid "Pitch delay"
+msgstr "Retard de la hauteur"
+
+msgid "Pitch envelope"
+msgstr "Enveloppe de la hauteur"
+
+msgid "Pitch hold"
+msgstr "Tenue de la hauteur"
+
+msgid "Pitch release"
+msgstr "Relâchement de la hauteur"
+
+msgid "Pitch release tension"
+msgstr "Tension du relâchement de la hauteur"
+
+msgid "Pitch sustain"
+msgstr "Maintien de la hauteur"
+
+msgid "Pitch tempo"
+msgstr "Tempo de la hauteur"
+
+msgid "Pitch position"
+msgstr "Position de la hauteur"
+
+msgid "Volume amount"
+msgstr "Quantité du volume"
+
+msgid "Volume attack"
+msgstr "Attaque du volume"
+
+msgid "Volume attack tension"
+msgstr "Tension d'attaque du volume"
+
+msgid "Volume decay"
+msgstr "Déclin du volume"
+
+msgid "Volume decay tension"
+msgstr "Tension du déclin du volume"
+
+msgid "Volume delay"
+msgstr "Retard du volume"
+
+msgid "Volume envelope"
+msgstr "Enveloppe du volume"
+
+msgid "Volume hold"
+msgstr "Tenue du volume"
+
+msgid "Volume release"
+msgstr "Relâchement du volume"
+
+msgid "Volume release tension"
+msgstr "Tension du relâchement du volume"
+
+msgid "Volume sustain"
+msgstr "Maintien du volume"
+
+msgid "Volume tempo"
+msgstr "Tempo du volume"
+
+msgid "Volume position"
+msgstr "Position du volume"
+
+msgid "Pitch LFO amount"
+msgstr "Quantité du LFO de hauteur"
+
+msgid "Pitch LFO attack"
+msgstr "Attaque du LFO de hauteur"
+
+msgid "Pitch LFO delay"
+msgstr "Retard du LFO de hauteur"
+
+msgid "Pitch LFO global"
+msgstr "Mode global du LFO de hauteur"
+
+msgid "Pitch LFO shape"
+msgstr "Forme du LFO de hauteur"
+
+msgid "Pitch LFO speed"
+msgstr "Vitesse du LFO de hauteur"
+
+msgid "Pitch LFO tempo"
+msgstr "Tempo du LFO de hauteur"
+
+msgid "Volume LFO amount"
+msgstr "Quantité du LFO de volume"
+
+msgid "Volume LFO attack"
+msgstr "Attaque du LFO de volume"
+
+msgid "Volume LFO delay"
+msgstr "Retard du LFO de volume"
+
+msgid "Volume LFO global"
+msgstr "Mode global du LFO de volume"
+
+msgid "Volume LFO shape"
+msgstr "Forme du LFO de volume"
+
+msgid "Volume LFO speed"
+msgstr "Vitesse du LFO de volume"
+
+msgid "Volume LFO tempo"
+msgstr "Tempo du LFO de volume"
+
+msgid "Pitch LFO - Amount"
+msgstr "LFO de hauteur - Quantité"
+
+msgid "Pitch LFO - Attack time"
+msgstr "LFO de hauteur - Temps d'attaque"
+
+msgid "Pitch LFO - Predelay time"
+msgstr "LFO de hauteur - Temps de prédélai"
+
+msgid "Pitch LFO - Shape"
+msgstr "LFO de hauteur - Forme"
+
+msgid "Pitch LFO - Speed"
+msgstr "LFO de hauteur - Vitesse"
+
+msgid "Volume LFO - Amount"
+msgstr "LFO de volume - Quantité"
+
+msgid "Volume LFO - Attack time"
+msgstr "LFO de volume - Temps d'attaque"
+
+msgid "Volume LFO - Predelay time"
+msgstr "LFO de volume - Temps de prédélai"
+
+msgid "Volume LFO - Shape"
+msgstr "LFO de volume - Forme"
+
+msgid "Volume LFO - Speed"
+msgstr "LFO de volume - Vitesse"
+
+msgid "Sustain amp curve"
+msgstr "Courbe de niveau du maintien"
+
+msgid "Sustain delay time"
+msgstr "Temps de retard du maintien"
+
+msgid "Sustain diffusion"
+msgstr "Diffusion du maintien"
+
+msgid "Sustain diffusion delay"
+msgstr "Retard de diffusion du maintien"
+
+msgid "Sustain drive"
+msgstr "Saturation du maintien"
+
+msgid "Sustain effect"
+msgstr "Effet du maintien"
+
+msgid "Sustain feedback"
+msgstr "Réinjection du maintien"
+
+msgid "Sustain mix"
+msgstr "Mixage du maintien"
+
+msgid "Sustain part"
+msgstr "Partie du maintien"
+
+msgid "Sustain tempo sync"
+msgstr "Synchro au tempo du maintien"
+
+msgid "Sustain tilt"
+msgstr "Inclinaison du maintien"
+
+msgid "Sustain time curve"
+msgstr "Courbe de temps du maintien"
+
+msgid "Sustain warmth"
+msgstr "Chaleur du maintien"
+
+msgid "Transient amp curve"
+msgstr "Courbe de niveau du transitoire"
+
+msgid "Transient delay time"
+msgstr "Temps de retard du transitoire"
+
+msgid "Transient diffusion"
+msgstr "Diffusion du transitoire"
+
+msgid "Transient diffusion delay"
+msgstr "Retard de diffusion du transitoire"
+
+msgid "Transient drive"
+msgstr "Saturation du transitoire"
+
+msgid "Transient effect"
+msgstr "Effet du transitoire"
+
+msgid "Transient feedback"
+msgstr "Réinjection du transitoire"
+
+msgid "Transient mix"
+msgstr "Mixage du transitoire"
+
+msgid "Transient part"
+msgstr "Partie du transitoire"
+
+msgid "Transient tempo sync"
+msgstr "Synchro au tempo du transitoire"
+
+msgid "Transient tilt"
+msgstr "Inclinaison du transitoire"
+
+msgid "Transient time curve"
+msgstr "Courbe de temps du transitoire"
+
+msgid "Transient warmth"
+msgstr "Chaleur du transitoire"
+
+msgid "High gain on"
+msgstr "Gain activé, aigus"
+
+msgid "High mute"
+msgstr "Muet, aigus"
+
+msgid "High resonance"
+msgstr "Résonance, aigus"
+
+msgid "High send"
+msgstr "Envoi, aigus"
+
+msgid "High send mute"
+msgstr "Envoi muet, aigus"
+
+msgid "High send solo"
+msgstr "Solo de l'envoi, aigus"
+
+msgid "High slope"
+msgstr "Pente, aigus"
+
+msgid "High solo"
+msgstr "Solo, aigus"
+
+msgid "High bypass"
+msgstr "Contournement, aigus"
+
+msgid "High frequency"
+msgstr "Fréquence, aigus"
+
+msgid "Mid gain on"
+msgstr "Gain activé, médiums"
+
+msgid "Mid mute"
+msgstr "Muet, médiums"
+
+msgid "Mid resonance"
+msgstr "Résonance, médiums"
+
+msgid "Mid send"
+msgstr "Envoi, médiums"
+
+msgid "Mid send mute"
+msgstr "Envoi muet, médiums"
+
+msgid "Mid send solo"
+msgstr "Solo de l'envoi, médiums"
+
+msgid "Mid slope"
+msgstr "Pente, médiums"
+
+msgid "Mid solo"
+msgstr "Solo, médiums"
+
+msgid "Mid bypass"
+msgstr "Contournement, médiums"
+
+msgid "Mid frequency"
+msgstr "Fréquence, médiums"
+
+msgid "Low gain on"
+msgstr "Gain activé, graves"
+
+msgid "Low mute"
+msgstr "Muet, graves"
+
+msgid "Low resonance"
+msgstr "Résonance, graves"
+
+msgid "Low send"
+msgstr "Envoi, graves"
+
+msgid "Low send mute"
+msgstr "Envoi muet, graves"
+
+msgid "Low send solo"
+msgstr "Solo de l'envoi, graves"
+
+msgid "Low slope"
+msgstr "Pente, graves"
+
+msgid "Low solo"
+msgstr "Solo, graves"
+
+msgid "Low bypass"
+msgstr "Contournement, graves"
+
+msgid "Low frequency"
+msgstr "Fréquence, graves"
+
+msgid "X maximum"
+msgstr "X : maximum"
+
+msgid "X minimum"
+msgstr "X : minimum"
+
+msgid "X position"
+msgstr "X : position"
+
+msgid "X tension"
+msgstr "X : tension"
+
+msgid "Y maximum"
+msgstr "Y : maximum"
+
+msgid "Y minimum"
+msgstr "Y : minimum"
+
+msgid "Y position"
+msgstr "Y : position"
+
+msgid "Y tension"
+msgstr "Y : tension"
+
+msgid "Z maximum"
+msgstr "Z : maximum"
+
+msgid "Z minimum"
+msgstr "Z : minimum"
+
+msgid "Z position"
+msgstr "Z : position"
+
+msgid "Z tension"
+msgstr "Z : tension"
+
+msgid "A tenth of the times"
+msgstr "Un dixième des temps"
+
+msgid "Acceleration"
+msgstr "Accélération"
+
+msgid "Algorithm"
+msgstr "Algorithme"
+
+msgid "Amp 1"
+msgstr "Ampli 1"
+
+msgid "Amp 2"
+msgstr "Ampli 2"
+
+msgid "Analysis channel"
+msgstr "Canal d'analyse"
+
+msgid "Arpeggiator period"
+msgstr "Période de l'arpégiateur"
+
+msgid "Arpeggiator shape"
+msgstr "Forme de l'arpégiateur"
+
+msgid "Arpeggiator tempo sync"
+msgstr "Synchro de l'arpégiateur au tempo"
+
+msgid "Auto gain"
+msgstr "Gain automatique"
+
+msgid "Auto gain trim"
+msgstr "Ajustement du gain automatique"
+
+msgid "Auto threshold"
+msgstr "Seuil automatique"
+
+msgid "Auto threshold trim"
+msgstr "Ajustement du seuil automatique"
+
+msgid "Bands"
+msgstr "Bandes"
+
+msgid "Bandwidth"
+msgstr "Largeur de bande"
+
+msgid "Boundary"
+msgstr "Limite"
+
+msgid "Carrier mix"
+msgstr "Mixage de la porteuse"
+
+msgid "Color frequency"
+msgstr "Fréquence de la couleur"
+
+msgid "Color gain"
+msgstr "Gain de la couleur"
+
+msgid "Crossover cutoff"
+msgstr "Fréquence de croisement"
+
+msgid "Crusher"
+msgstr "Réducteur de bits"
+
+msgid "Crusher amount"
+msgstr "Quantité du réducteur de bits"
+
+msgid "Crusher low pass"
+msgstr "Passe-bas du réducteur de bits"
+
+msgid "DC block"
+msgstr "Blocage du continu"
+
+msgid "DC filter"
+msgstr "Filtre du continu"
+
+msgid "Decimator"
+msgstr "Décimateur"
+
+msgid "Decimator and quantizer"
+msgstr "Décimateur et quantificateur"
+
+msgid "Delay 1"
+msgstr "Retard 1"
+
+msgid "Delay 2"
+msgstr "Retard 2"
+
+msgid "Delay high pass"
+msgstr "Passe-haut du retard"
+
+msgid "Delay keeps pitch"
+msgstr "Le retard garde la hauteur"
+
+msgid "Delay low pass"
+msgstr "Passe-bas du retard"
+
+msgid "Delay mode"
+msgstr "Mode du retard"
+
+msgid "Detector"
+msgstr "Détecteur"
+
+msgid "Detuning"
+msgstr "Désaccord"
+
+msgid "Diffusion depth"
+msgstr "Profondeur de diffusion"
+
+msgid "Diffusion mix"
+msgstr "Mixage de diffusion"
+
+msgid "Distortion amount"
+msgstr "Quantité de distorsion"
+
+msgid "Distortion low pass"
+msgstr "Passe-bas de la distorsion"
+
+msgid "Dry - wet"
+msgstr "Direct - traité"
+
+msgid "Dry/wet"
+msgstr "Direct/traité"
+
+msgid "Echo filter"
+msgstr "Filtre de l'écho"
+
+msgid "Effect on"
+msgstr "Effet activé"
+
+msgid "Emphasis"
+msgstr "Accentuation"
+
+msgid "Emphasis amount"
+msgstr "Quantité d'accentuation"
+
+msgid "Emphasis mode"
+msgstr "Mode d'accentuation"
+
+msgid "Engine"
+msgstr "Moteur"
+
+msgid "Envelope hold"
+msgstr "Tenue de l'enveloppe"
+
+msgid "Feedback high pass"
+msgstr "Passe-haut de la réinjection"
+
+msgid "Flanger"
+msgstr "Flanger"
+
+msgid "Flanger depth"
+msgstr "Profondeur du flanger"
+
+msgid "Flanger feedback"
+msgstr "Réinjection du flanger"
+
+msgid "Formant correction"
+msgstr "Correction des formants"
+
+msgid "Formant follow"
+msgstr "Suivi des formants"
+
+msgid "Formant shift"
+msgstr "Décalage des formants"
+
+msgid "Formants"
+msgstr "Formants"
+
+msgid "Gliding speed"
+msgstr "Vitesse du glissement"
+
+msgid "Global feedback"
+msgstr "Réinjection globale"
+
+msgid "Grain density"
+msgstr "Densité des grains"
+
+msgid "Grain duration"
+msgstr "Durée des grains"
+
+msgid "Grain jitter"
+msgstr "Irrégularité des grains"
+
+msgid "Grain random"
+msgstr "Hasard des grains"
+
+msgid "Harmonic weighting"
+msgstr "Pondération des harmoniques"
+
+msgid "Harmonics slope"
+msgstr "Pente des harmoniques"
+
+msgid "Highest frequency"
+msgstr "Fréquence la plus haute"
+
+msgid "Highest rate"
+msgstr "Vitesse la plus haute"
+
+msgid "Humanization"
+msgstr "Humanisation"
+
+msgid "Hyper chorus"
+msgstr "Hyper chorus"
+
+msgid "Increment"
+msgstr "Incrément"
+
+msgid "Increment from"
+msgstr "Incrément à partir de"
+
+msgid "Input high pass"
+msgstr "Passe-haut d'entrée"
+
+msgid "Instant recovery"
+msgstr "Récupération instantanée"
+
+msgid "Invert frequencies"
+msgstr "Inverser les fréquences"
+
+msgid "Invert polarity"
+msgstr "Inverser la polarité"
+
+msgid "Inverted phase"
+msgstr "Phase inversée"
+
+msgid "L/R phase"
+msgstr "Phase G/D"
+
+msgid "LFO pull"
+msgstr "Traction du LFO"
+
+msgid "Lead voice"
+msgstr "Voix principale"
+
+msgid "Legato"
+msgstr "Legato"
+
+msgid "Level matching"
+msgstr "Égalisation des niveaux"
+
+msgid "Linking"
+msgstr "Liaison"
+
+msgid "Lowest frequency"
+msgstr "Fréquence la plus basse"
+
+msgid "Lowest rate"
+msgstr "Vitesse la plus basse"
+
+msgid "Mallet noise phase"
+msgstr "Phase du bruit de la mailloche"
+
+msgid "Mallet noise the same each time"
+msgstr "Bruit de la mailloche toujours identique"
+
+msgid "Manual frequency"
+msgstr "Fréquence manuelle"
+
+msgid "Maximum frequency"
+msgstr "Fréquence maximale"
+
+msgid "Minimum frequency"
+msgstr "Fréquence minimale"
+
+msgid "Membrane cutoff"
+msgstr "Coupure de la membrane"
+
+msgid "Mid frequency's move after the stroke"
+msgstr "Déplacement de la fréquence médium après la frappe"
+
+msgid "Mid level's move after the stroke"
+msgstr "Déplacement du niveau médium après la frappe"
+
+msgid "Mid strokes after the first"
+msgstr "Médiums des frappes après la première"
+
+msgid "Mid-side balance"
+msgstr "Balance centre-côtés"
+
+msgid "Mid/side"
+msgstr "Centre/côtés"
+
+msgid "Modulator mix"
+msgstr "Mixage du modulateur"
+
+msgid "Morph amount"
+msgstr "Quantité de morphing"
+
+msgid "Morph target"
+msgstr "Cible du morphing"
+
+msgid "Multi-band"
+msgstr "Multibande"
+
+msgid "Octave filter"
+msgstr "Filtre d'octave"
+
+msgid "Output ceiling"
+msgstr "Plafond de sortie"
+
+msgid "Phaser"
+msgstr "Phaser"
+
+msgid "Pitch 1"
+msgstr "Hauteur 1"
+
+msgid "Pitch 2"
+msgstr "Hauteur 2"
+
+msgid "Pitch detector"
+msgstr "Détecteur de hauteur"
+
+msgid "Pitch mode"
+msgstr "Mode de hauteur"
+
+msgid "Place of the stroke"
+msgstr "Endroit de la frappe"
+
+msgid "Pogo effect"
+msgstr "Effet pogo"
+
+msgid "Post"
+msgstr "Après"
+
+msgid "Pre"
+msgstr "Avant"
+
+msgid "Pre gain limiter"
+msgstr "Limiteur avant le gain"
+
+msgid "Release mode"
+msgstr "Mode de relâchement"
+
+msgid "Reverb feedback"
+msgstr "Réinjection de la réverbération"
+
+msgid "Ring modulation"
+msgstr "Modulation en anneau"
+
+msgid "Sample tuning"
+msgstr "Accordage du sample"
+
+msgid "Saturation"
+msgstr "Saturation"
+
+msgid "Scratch"
+msgstr "Scratch"
+
+msgid "Second attack"
+msgstr "Deuxième attaque"
+
+msgid "Second bandwidth"
+msgstr "Deuxième largeur de bande"
+
+msgid "Second decay"
+msgstr "Deuxième déclin"
+
+msgid "Second envelope shape"
+msgstr "Forme de la deuxième enveloppe"
+
+msgid "Second frequency"
+msgstr "Deuxième fréquence"
+
+msgid "Send output"
+msgstr "Sortie d'envoi"
+
+msgid "Separation"
+msgstr "Séparation"
+
+msgid "Shape, square to round"
+msgstr "Forme, de carrée à ronde"
+
+msgid "Show the input"
+msgstr "Afficher l'entrée"
+
+msgid "Show the output"
+msgstr "Afficher la sortie"
+
+msgid "Shuffle"
+msgstr "Shuffle"
+
+msgid "Sibilant pass"
+msgstr "Passage des sifflantes"
+
+msgid "Sidechain high-pass"
+msgstr "Passe-haut du sidechain"
+
+msgid "Sidechain low-pass"
+msgstr "Passe-bas du sidechain"
+
+msgid "Smoothing time"
+msgstr "Temps de lissage"
+
+msgid "Snapping"
+msgstr "Aimantation"
+
+msgid "Stabilization"
+msgstr "Stabilisation"
+
+msgid "Stereo cross"
+msgstr "Croisement stéréo"
+
+msgid "Stereo link"
+msgstr "Liaison stéréo"
+
+msgid "Sweep start"
+msgstr "Début du balayage"
+
+msgid "Time 1"
+msgstr "Temps 1"
+
+msgid "Time 2"
+msgstr "Temps 2"
+
+msgid "Tone filter"
+msgstr "Filtre de timbre"
+
+msgid "Trance drop"
+msgstr "Chute du trance"
+
+msgid "Trance release"
+msgstr "Relâchement du trance"
+
+msgid "Trigger decay"
+msgstr "Déclin du déclencheur"
+
+msgid "Trigger spacing"
+msgstr "Espacement des déclencheurs"
+
+msgid "Triggers"
+msgstr "Déclencheurs"
+
+msgid "True peak"
+msgstr "Crête réelle"
+
+msgid "Vibrato rate"
+msgstr "Vitesse du vibrato"
+
+msgid "Vocal range"
+msgstr "Tessiture vocale"
+
+msgid "Vocoder mix"
+msgstr "Mixage du vocodeur"
+
+msgid "Wet processing"
+msgstr "Signal traité"
+
+msgid "Pad {} cut group (0: none)"
+msgstr "Pad {}, groupe de coupure (0 : aucun)"
+
+msgid "Pad {} high frequency"
+msgstr "Pad {}, fréquence des aigus"
+
+msgid "Pad {} high level"
+msgstr "Pad {}, niveau des aigus"
+
+msgid "Pad {} high resonance"
+msgstr "Pad {}, résonance des aigus"
+
+msgid "Pad {} hold"
+msgstr "Pad {}, tenue"
+
+msgid "Pad {} key"
+msgstr "Pad {}, touche"
+
+msgid "Pad {} lo-fi"
+msgstr "Pad {}, lo-fi"
+
+msgid "Pad {} low cut"
+msgstr "Pad {}, coupe-bas"
+
+msgid "Pad {} low cut resonance"
+msgstr "Pad {}, résonance du coupe-bas"
+
+msgid "Pad {} mallet amplitude"
+msgstr "Pad {}, amplitude de la mailloche"
+
+msgid "Pad {} mallet decay"
+msgstr "Pad {}, déclin de la mailloche"
+
+msgid "Pad {} mallet noise"
+msgstr "Pad {}, bruit de la mailloche"
+
+msgid "Pad {} mallet noise phase"
+msgstr "Pad {}, phase du bruit de la mailloche"
+
+msgid "Pad {} mallet noise the same each time"
+msgstr "Pad {}, bruit de la mailloche toujours identique"
+
+msgid "Pad {} material"
+msgstr "Pad {}, matériau"
+
+msgid "Pad {} membrane cutoff"
+msgstr "Pad {}, coupure de la membrane"
+
+msgid "Pad {} membrane decay"
+msgstr "Pad {}, déclin de la membrane"
+
+msgid "Pad {} mid decay"
+msgstr "Pad {}, déclin des médiums"
+
+msgid "Pad {} mid frequency"
+msgstr "Pad {}, fréquence des médiums"
+
+msgid "Pad {} mid frequency's move after the stroke"
+msgstr "Pad {}, déplacement de la fréquence médium après la frappe"
+
+msgid "Pad {} mid level"
+msgstr "Pad {}, niveau des médiums"
+
+msgid "Pad {} mid level's move after the stroke"
+msgstr "Pad {}, déplacement du niveau médium après la frappe"
+
+msgid "Pad {} mid resonance"
+msgstr "Pad {}, résonance des médiums"
+
+msgid "Pad {} mid strokes after the first"
+msgstr "Pad {}, médiums des frappes après la première"
+
+msgid "Pad {} mute"
+msgstr "Pad {}, muet"
+
+msgid "Pad {} output (0: main)"
+msgstr "Pad {}, sortie (0 : principale)"
+
+msgid "Pad {} panning"
+msgstr "Pad {}, panoramique"
+
+msgid "Pad {} pattern"
+msgstr "Pad {}, pattern"
+
+msgid "Pad {} pitch"
+msgstr "Pad {}, hauteur"
+
+msgid "Pad {} place of the stroke"
+msgstr "Pad {}, endroit de la frappe"
+
+msgid "Pad {} shape, square to round"
+msgstr "Pad {}, forme, de carrée à ronde"
+
+msgid "Pad {} size"
+msgstr "Pad {}, taille"
+
+msgid "Pad {} solo"
+msgstr "Pad {}, solo"
+
+msgid "Pad {} sweep decay"
+msgstr "Pad {}, déclin du balayage"
+
+msgid "Pad {} sweep level"
+msgstr "Pad {}, niveau du balayage"
+
+msgid "Pad {} sweep start"
+msgstr "Pad {}, début du balayage"
+
+msgid "Pad {} tension"
+msgstr "Pad {}, tension"
+
+msgid "Pad {} volume"
+msgstr "Pad {}, volume"
+
+msgid "Pad {} velocity target {}"
+msgstr "Pad {}, cible de vélocité {}"
+
+msgid "Pad {} velocity target {} at full velocity"
+msgstr "Pad {}, cible de vélocité {} à pleine vélocité"
+
+msgid "Slice {} attack"
+msgstr "Tranche {}, attaque"
+
+msgid "Slice {} cutoff"
+msgstr "Tranche {}, coupure"
+
+msgid "Slice {} detune"
+msgstr "Tranche {}, désaccord"
+
+msgid "Slice {} filter"
+msgstr "Tranche {}, filtre"
+
+msgid "Slice {} gain"
+msgstr "Tranche {}, gain"
+
+msgid "Slice {} hold"
+msgstr "Tranche {}, tenue"
+
+msgid "Slice {} pan"
+msgstr "Tranche {}, panoramique"
+
+msgid "Slice {} play to end"
+msgstr "Tranche {}, jouer jusqu'à la fin"
+
+msgid "Slice {} release"
+msgstr "Tranche {}, relâchement"
+
+msgid "Slice {} resonance"
+msgstr "Tranche {}, résonance"
+
+msgid "Slice {} reverse"
+msgstr "Tranche {}, inversé"
+
+msgid "Slice {} transpose"
+msgstr "Tranche {}, transposition"
+
+msgid "Oscillator {} attack"
+msgstr "Oscillateur {}, attaque"
+
+msgid "Oscillator {} decay"
+msgstr "Oscillateur {}, déclin"
+
+msgid "Oscillator {} detune"
+msgstr "Oscillateur {}, désaccord"
+
+msgid "Oscillator {} free running"
+msgstr "Oscillateur {}, libre"
+
+msgid "Oscillator {} frequency offset"
+msgstr "Oscillateur {}, décalage de fréquence"
+
+msgid "Oscillator {} level the attack starts from"
+msgstr "Oscillateur {}, niveau de départ de l'attaque"
+
+msgid "Oscillator {} release"
+msgstr "Oscillateur {}, relâchement"
+
+msgid "Oscillator {} sustain"
+msgstr "Oscillateur {}, maintien"
+
+msgid "Oscillator {} velocity"
+msgstr "Oscillateur {}, vélocité"
+
+msgid "Oscillator {} wave"
+msgstr "Oscillateur {}, onde"
+
+msgid "Pedal {} knob {}"
+msgstr "Pédale {}, potentiomètre {}"
+
+msgid "Pedal {} on"
+msgstr "Pédale {}, activée"
+
+msgid "Smooth {}"
+msgstr "Lissage {}"
+
+msgid "Equalizer 60 Hz (6 dB)"
+msgstr "Égaliseur 60 Hz (6 dB)"
+
+msgid "Equalizer 60 Hz (12 dB)"
+msgstr "Égaliseur 60 Hz (12 dB)"
+
+msgid "Equalizer 60 Hz (18 dB)"
+msgstr "Égaliseur 60 Hz (18 dB)"
+
 msgid "Save and back up"
 msgstr "Enregistrer et sauvegarder"
 
@@ -17947,14 +19840,8 @@ msgstr "Seuil de l'enveloppe"
 msgid "Envelope to"
 msgstr "Enveloppe vers"
 
-msgid "Envelope to cutoff"
-msgstr "Enveloppe → coupure"
-
 msgid "Envelope to filter"
 msgstr "Enveloppe → filtre"
-
-msgid "Envelope to pitch"
-msgstr "Enveloppe → hauteur"
 
 msgid "Envelope {} release"
 msgstr "Relâchement de l'enveloppe {}"
@@ -18703,9 +20590,6 @@ msgstr "Coupure des aigus"
 msgid "High freq"
 msgstr "Fréquence des aigus"
 
-msgid "High frequency"
-msgstr "Fréquence des aigus"
-
 msgid "High gain"
 msgstr "Gain des aigus"
 
@@ -19123,9 +21007,6 @@ msgstr "Synchro au tempo du LFO"
 msgid "LFO to"
 msgstr "LFO vers"
 
-msgid "LFO to cutoff"
-msgstr "LFO → coupure"
-
 msgid "LFO to filter"
 msgstr "LFO → filtre"
 
@@ -19135,14 +21016,8 @@ msgstr "LFO → filtres"
 msgid "LFO to level"
 msgstr "LFO → niveau"
 
-msgid "LFO to pitch"
-msgstr "LFO → hauteur"
-
 msgid "LFO to pulse width"
 msgstr "LFO → largeur d'impulsion"
-
-msgid "LFO to volume"
-msgstr "LFO → volume"
 
 msgid "LFO trigger"
 msgstr "Déclenchement du LFO"
@@ -19411,9 +21286,6 @@ msgstr "Résonance du coupe-bas"
 msgid "Low cutoff"
 msgstr "Coupure des graves"
 
-msgid "Low frequency"
-msgstr "Fréquence des graves"
-
 msgid "Low gain"
 msgstr "Gain des graves"
 
@@ -19461,9 +21333,6 @@ msgstr "Relâchement des graves"
 
 msgid "Low threshold"
 msgstr "Seuil des graves"
-
-msgid "Lowest"
-msgstr "Le plus bas"
 
 msgid "Lowest key it takes"
 msgstr "Touche la plus basse acceptée"
@@ -20727,9 +22596,6 @@ msgstr "Image"
 
 msgid "Pinch the trace's ends"
 msgstr "Pincer les extrémités du tracé"
-
-msgid "Pitch LFO amount"
-msgstr "Quantité de LFO de la hauteur"
 
 msgid "Pitch bend range"
 msgstr "Plage du pitch bend"
@@ -22630,9 +24496,6 @@ msgstr "Sensibilité de la vélocité"
 msgid "Velocity to attack"
 msgstr "Vélocité → attaque"
 
-msgid "Velocity to cutoff"
-msgstr "Vélocité → coupure"
-
 msgid "Velocity to filter"
 msgstr "Vélocité → filtre"
 
@@ -22665,9 +24528,6 @@ msgstr "Vélocité → portamento"
 
 msgid "Velocity to unison pitch"
 msgstr "Vélocité → hauteur de l'unisson"
-
-msgid "Velocity to volume"
-msgstr "Vélocité → volume"
 
 msgid "Vibration"
 msgstr "Vibration"
@@ -22732,20 +24592,8 @@ msgstr "Panoramique de la voix {}"
 msgid "Volume after the effects"
 msgstr "Volume après les effets"
 
-msgid "Volume attack"
-msgstr "Attaque du volume"
-
-msgid "Volume decay"
-msgstr "Déclin du volume"
-
-msgid "Volume envelope"
-msgstr "Enveloppe du volume"
-
 msgid "Volume from"
 msgstr "Volume depuis"
-
-msgid "Volume hold"
-msgstr "Maintien fixe du volume"
 
 msgid "Volume into the effects"
 msgstr "Volume vers les effets"
@@ -22753,17 +24601,11 @@ msgstr "Volume vers les effets"
 msgid "Volume mix"
 msgstr "Mixage du volume"
 
-msgid "Volume release"
-msgstr "Relâchement du volume"
-
 msgid "Volume slot"
 msgstr "Emplacement de volume"
 
 msgid "Volume smoothing"
 msgstr "Lissage du volume"
-
-msgid "Volume sustain"
-msgstr "Maintien du volume"
 
 msgid "Vowels"
 msgstr "Voyelles"
@@ -23772,12 +25614,6 @@ msgstr "Oublier le patch enregistré"
 
 msgid "Forget the stored sequence"
 msgstr "Oublier la séquence enregistrée"
-
-msgid "Pad {} pattern"
-msgstr "Pattern du pad {}"
-
-msgid "Pad {} output (0: main)"
-msgstr "Sortie du pad {} (0 : principale)"
 
 msgid "Click to set or clear a step, right-click for its loudness; a row is a pad, 4 bars long at most"
 msgstr "Clic pour placer ou effacer un pas, clic droit pour son intensité ; une ligne par pad, 4 mesures au plus"
