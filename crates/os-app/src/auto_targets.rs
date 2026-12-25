@@ -12,7 +12,9 @@ use os_ui::{Font, Rect};
 
 use crate::app::{Action, App, State, Ui, Win};
 use crate::control::command::Command;
+use crate::knobs::KnobId;
 use crate::playlist::{Cmd, PItem};
+use crate::typein::Target as Control;
 
 /// The undo step of a change to a clip's targets.
 pub const TARGETS: &str = "Automation clip targets";
@@ -42,6 +44,12 @@ pub enum THit {
     Add,
     Delete,
     Locate,
+    /// The selected target's link settings.
+    Edit,
+    /// The clip as events of the current pattern.
+    ToEvents,
+    /// The clip's instances, selected in the playlist.
+    Select,
     Row(usize),
 }
 
@@ -244,6 +252,24 @@ pub fn hit(app: &mut App, h: THit) -> Option<String> {
             (s.auto_links.sel, s.auto_links.of) = (sel.min(t.len().saturating_sub(1)), Some(ch));
             set_targets(s, ch, t)
         }
+        THit::Edit => {
+            let t = target::decode(*list.get(sel)?);
+            let row = |c: u16| s.session.project.channels.iter().position(|k| k.index == c);
+            let control = match t {
+                T::ChannelVolume(c) => row(c).map(|r| Control::Knob(KnobId::ChanVol(r))),
+                T::ChannelPan(c) => row(c).map(|r| Control::Knob(KnobId::ChanPan(r))),
+                T::MixerVolume(m) => Some(Control::Fader(m)),
+                t => crate::params::key_of(&s.session, t).map(|(key, index)| Control::Param(key, index)),
+            };
+            let Some(control) = control else { return Some("Right-click the control itself to link it".into()) };
+            app.remote_cmd(crate::remote::RCmd::Link(control));
+            None
+        }
+        THit::ToEvents => crate::auto_editor::to_events(s, ch),
+        THit::Select => {
+            crate::auto_editor::select_clips(s, ch);
+            None
+        }
         THit::Locate => {
             let t = *list.get(sel)?;
             locate(app, t)
@@ -294,7 +320,10 @@ pub fn paint_links(ui: &mut Ui, s: &State, ch: u16, r: Rect) {
     let adding = s.auto_links.adding == Some(ch);
     let mut bx = r.right() - 4.0;
     for (label, h, hint, on) in [
+        ("Select clips", THit::Select, "Select the clip in the playlist", false),
+        ("To events", THit::ToEvents, "Convert to events of the current pattern; the clip stays", false),
         ("Locate", THit::Locate, "Open the window that holds the selected target", false),
+        ("Edit", THit::Edit, "Open the link settings of the selected target", false),
         ("Delete", THit::Delete, "Remove the selected target", false),
         ("+", THit::Add, "Add: move controls to make them targets, click again to stop", adding),
     ] {
@@ -343,7 +372,6 @@ pub fn paint_links(ui: &mut Ui, s: &State, ch: u16, r: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::knobs::KnobId;
     use crate::playlist as pl;
     use os_ui::Canvas;
 

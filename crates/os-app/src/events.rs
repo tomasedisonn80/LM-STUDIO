@@ -883,7 +883,7 @@ fn target_items(s: &State) -> Vec<PItem> {
     items
 }
 
-fn change_target(s: &mut State, id: u32) -> Option<String> {
+pub(crate) fn change_target(s: &mut State, id: u32) -> Option<String> {
     use os_model::target;
     if target::same(s.events.target, id) {
         return None;

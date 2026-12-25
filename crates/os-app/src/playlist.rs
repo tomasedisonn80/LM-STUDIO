@@ -607,6 +607,9 @@ pub enum Cmd {
     QuantizeStarts,
     /// Shift+M: resizing audio clips stretches them (§9b).
     StretchMode,
+    /// An automation clip's Step and Slide switches (`crate::auto_editor`).
+    AutoStep,
+    AutoSlide,
     /// Collapse / expand the group the track leads or belongs to (§6a).
     GroupCollapse(u16),
     TrackUp(u16),
@@ -3150,6 +3153,8 @@ pub enum PlDrag {
     Marker { i: usize, dt: i64, t0: u32 },
     Point { ch: u16, clip: usize, i: usize, x0: f32, y0: f32, beat0: f64, v0: f64, lock: Option<bool> },
     Tension { ch: u16, i: usize, last_y: f32, tension: f32 },
+    /// Step editing on an automation clip: the previous beat and value.
+    Steps { ch: u16, clip: usize, last: (f64, f64) },
     /// An audio clip's fade-in (`out` false) or fade-out handle (§9a).
     Fade { clip: usize, out: bool },
     FadeTension { clip: usize, out: bool, y0: f32, t0: f32 },
@@ -3556,8 +3561,16 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 }
                 return app.invalidate();
             }
-            if !app.ctrl && edge(g.clip_rect(&c), x) == 0 && curve_dist(&s.session, &g, ci, x, y).is_some_and(|d| d <= 6.0) {
-                // Left-click on the curve adds a point (owner); FL's right-click adds one too.
+            if !right && !app.ctrl && s.auto_editor.step {
+                auto_begin(s, ch, ARRANGER_EDIT);
+                let last = (beat_at(&s.session, &g, &c, x), value_at_y(g.body(&c), y));
+                let u = f64::from(snap_unit(s, g.bar_w)) / f64::from(g.ppq);
+                crate::auto_editor::draw_steps(s, ch, last, last, Some(u), app.shift);
+                app.drag = Some(Drag::Pl(PlDrag::Steps { ch, clip: ci, last }));
+                return app.invalidate();
+            }
+            // A left click on the curve adds a point (owner), a right click anywhere on the clip's body (FL's manual).
+            if !app.ctrl && edge(g.clip_rect(&c), x) == 0 && (right && !app.rshift && !alt || curve_dist(&s.session, &g, ci, x, y).is_some_and(|d| d <= 6.0)) {
                 auto_begin(s, ch, ARRANGER_EDIT);
                 let beat = beat_at(&s.session, &g, &c, x);
                 let v = value_at_y(g.body(&c), y);
@@ -3950,6 +3963,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             | PlDrag::Marker { .. }
             | PlDrag::Point { .. }
             | PlDrag::Tension { .. }
+            | PlDrag::Steps { .. }
     );
     // Moving, resizing or slipping clips changes only those clips and the overview's miniature; an audio clip's fade,
     // tension or gain handle only that clip (and the hint bar). A stretch-mode resize changes every clip of the
@@ -3972,7 +3986,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     let before = moved.as_deref().map(|idx| rects(&app.state, idx));
     let (x, y) = app.mouse;
     let alt = app.alt;
-    let shift = app.shift;
+    let (shift, ctrl) = (app.shift, app.ctrl);
     let s = &mut app.state;
     let g = PGeom::new(s, grid);
     // Where what the magnet may move was: it is drawn on its way from there (spec: ui/animations.md §4.10).
@@ -4153,7 +4167,15 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                 Some(false) => beat = beat0,
                 None => {}
             }
-            move_point(&mut s.session, ch, i, beat, v);
+            // Ctrl keeps the point's time.
+            if ctrl {
+                beat = beat0;
+            }
+            if s.auto_editor.slide {
+                crate::auto_editor::slide_point(s, ch, i, beat, v);
+            } else {
+                move_point(&mut s.session, ch, i, beat, v);
+            }
             if let Some((point_beat, point_value)) = s.session.project.automation(ch)
                 .and_then(|a| a.points.get(i)).map(|point| (point.beat, point.value))
             {
@@ -4166,6 +4188,14 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                 v = point_value;
             }
             app.hint = Cow::Owned(value_text(&app.state, ch, v));
+        }
+        PlDrag::Steps { ch, clip, last } => {
+            let Some(c) = clips(&s.session).get(clip).copied() else { return };
+            let now = (beat_at(&s.session, &g, &c, x), value_at_y(g.body(&c), y));
+            let u = f64::from(snap_unit(s, g.bar_w)) / f64::from(g.ppq);
+            crate::auto_editor::draw_steps(s, ch, last, now, Some(u), shift);
+            app.drag = Some(Drag::Pl(PlDrag::Steps { ch, clip, last: now }));
+            app.hint = Cow::Owned(value_text(&app.state, ch, now.1));
         }
         PlDrag::Tension { ch, i, last_y, tension } => {
             // Apply the modifier to this motion only, so pressing it mid-drag does not jump.
@@ -5415,6 +5445,14 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
         Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoStep => {
+            s.auto_editor.step = !s.auto_editor.step;
+            None
+        }
+        Cmd::AutoSlide => {
+            s.auto_editor.slide = !s.auto_editor.slide;
+            None
+        }
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             Some(if s.playlist.stretch { "Stretch mode on: resizing an audio clip stretches it".into() } else { "Stretch mode off".into() })
@@ -7244,6 +7282,7 @@ pub fn clip_menu(state: &State, i: usize, x: f32, y: f32) -> Popup {
         PickKind::Automation => {
             items.push(PItem::new("Make unique", Cmd::ClipUnique(i)));
             if let ClipSource::Channel(ch) = c.source {
+                items.extend(crate::auto_editor::items(state));
                 items.push(crate::auto_tools::menu(ch));
             }
         }

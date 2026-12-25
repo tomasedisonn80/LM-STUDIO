@@ -243,6 +243,7 @@ pub enum Action {
     /// Automation clip settings: show the clip's targets.
     AutomationTargets(u16),
     AutomationClipOptions(u16),
+    AutoCurve,
     MidiOutResetMenu(usize),
     MidiControllers(usize),
     MidiControllerPages(usize),
@@ -1066,6 +1067,8 @@ pub enum Drag {
     Touch,
     /// A stroke in the event editor (spec: ui/event-editor.md §3).
     Events(crate::events::Stroke),
+    /// The curve in an automation clip's window.
+    AutoCurve(crate::auto_editor::Held),
     /// Vertical drag on the pattern name box steps the number (spec: ui/pattern-menu.md §1).
     PatternBox { y0: f32, p0: u16 },
     /// Move a floating window (offset of the mouse from its top-left).
@@ -1400,6 +1403,7 @@ pub struct State {
     pub multilink: crate::remote::Multi,
     /// An automation clip window's Target links list: Add on, the selected row (`crate::auto_targets`).
     pub auto_links: crate::auto_targets::Links,
+    pub auto_editor: crate::auto_editor::Editor,
     pub maximized: bool,
     pub piano: PianoState,
     pub playlist: crate::playlist::PlaylistState,
@@ -1985,6 +1989,7 @@ impl App {
                 link_box: None,
                 multilink: Default::default(),
                 auto_links: Default::default(),
+                auto_editor: Default::default(),
                 maximized: true,
                 piano: PianoState::default(),
                 playlist: crate::playlist::PlaylistState::default(),
@@ -7360,6 +7365,7 @@ impl App {
                 }
                 Drag::Touch => self.touch_drag(x, y),
                 Drag::Events(st) => self.events_drag(st, x, y),
+                Drag::AutoCurve(held) => self.auto_curve_drag(held, x, y),
                 Drag::PianoKeys { key } => {
                     if let Some(g) = self.piano_geom() {
                         let k = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
@@ -8369,6 +8375,7 @@ impl App {
             Some(Action::PianoDlg(crate::piano_dlg::Act::Keys)) => return self.piano_dlg_act(crate::piano_dlg::Act::Keys),
             // The event editor's right button draws a line (spec: ui/event-editor.md §3).
             Some(Action::Events(crate::events::EvAct::Graph)) => return self.events_press(true, false),
+            Some(Action::AutoCurve) => return self.auto_curve_press(true),
             Some(Action::PianoTarget) => {
                 // spec: ui/piano-target-channel.md §4
                 let row = self.state.selected_channel;
@@ -8722,6 +8729,7 @@ impl App {
             }
             Some(Drag::Touch) => self.touch_hold(None),
             Some(Drag::Events(st)) => self.events_release(st),
+            Some(Drag::AutoCurve(_)) => self.auto_curve_release(),
             Some(Drag::BarEdge { .. }) => self.state.piano.bar_span = None,
             Some(Drag::ThemeKnob { preview, .. } | Drag::PickSv(_, preview) | Drag::PickHue(_, preview)) => self.finish_theme_preview(&preview, true),
             _ => {}
@@ -9517,6 +9525,10 @@ impl App {
             return None;
         }
         // The event editor: time scrolls, Ctrl zooms (spec: ui/event-editor.md §3).
+        if area == Some(Action::AutoCurve) {
+            self.auto_curve_wheel(dy + dx, self.shift);
+            return None;
+        }
         if let Some(Action::Events(crate::events::EvAct::Graph | crate::events::EvAct::Ruler)) = area {
             self.events_wheel(dy + dx, ctrl);
             return None;
@@ -10023,6 +10035,9 @@ impl App {
         if self.pad_key(key, ctrl, alt) {
             return;
         }
+        if *key == Key::Named(NamedKey::Home) && !ctrl && !alt && !self.shift && self.auto_curve_home() {
+            return;
+        }
         // The detached editor gets keys from its own native window, independently of the main
         // window's floating order. The docked editor gets keys while it is in front there.
         let s = &self.state;
@@ -10272,7 +10287,7 @@ impl App {
     }
 
     /// The window the keys go to: the one in front in the main window, or the detached one with the keyboard.
-    fn front_window(&self) -> Option<Win> {
+    pub(crate) fn front_window(&self) -> Option<Win> {
         let s = &self.state;
         match s.surface {
             Some(w) => s.shown(w).then_some(w),
@@ -11369,6 +11384,7 @@ impl App {
                 crate::patterns::run(s, crate::patterns::Cmd::FindFirst, (at.x, at.y));
             }
             Action::AutomationTargets(ch) => self.open_automation_targets(ch),
+            Action::AutoCurve => self.auto_curve_press(false),
             Action::AutomationClipOptions(ch) => self.open_automation_clip_options(ch),
             Action::MidiOutResetMenu(row) => self.midi_out_reset_menu(row),
             Action::MidiControllers(row) => self.show_midi_controllers(row),
@@ -29037,9 +29053,13 @@ mod tests {
             frame(&mut b.app, &mut b.gone, None);
             b.set(vec![clip]);
             assert!(b.shows(x, y) > 0, "{src:?} is there");
-            // The right button deletes what it is on.
+            // The right button deletes what it is on; in the body of an automation clip it adds a point, so its title.
+            if src == sources[2] {
+                b.app.mouse_move(x, r.y + 3.0);
+            }
             b.app.mouse_down_right();
             b.app.mouse_up();
+            b.app.mouse_move(x, y);
             assert!(pl::clips(&b.app.state.session).is_empty(), "{src:?} was deleted");
             let seen = b.frames("the ripple", |b| [b.shows(x, y), b.shows(r.x, y), b.shows(r.x - 4.0, y), b.shows(r.x - 6.0, y)]);
             let all = format!("{src:?}: {seen:?}");

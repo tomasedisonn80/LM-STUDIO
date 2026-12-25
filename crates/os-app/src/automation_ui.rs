@@ -259,7 +259,10 @@ impl App {
             paste = paste.off();
         }
         let (x, y) = self.mouse;
-        let items = vec![copy, paste];
+        let mut items = vec![copy, paste, PItem::sep()];
+        items.extend(crate::auto_tools::menu(clip).children);
+        items.push(PItem::sep());
+        items.extend(crate::auto_editor::items(&self.state));
         self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
         self.invalidate();
     }
