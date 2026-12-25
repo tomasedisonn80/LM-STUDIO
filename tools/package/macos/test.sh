@@ -48,7 +48,8 @@ shot disk-image
 echo "== The app, dragged out of it"
 mkdir -p "$work/Applications"
 ditto "$app" "$work/Applications/$name"
-hdiutil detach "$mnt" -quiet || { sleep 3; hdiutil detach "$mnt" -quiet -force; }
+# "Resource busy" while macOS is still reading the volume.
+for try in 1 2 3 4 5 6; do hdiutil detach "$mnt" -force && break; sleep $((try * 2)); done
 mnt=""
 app="$work/Applications/$name"
 exe="$app/Contents/MacOS/lemonstudio"

@@ -40,6 +40,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# hdiutil fails with "Resource busy" while macOS is still reading a new volume (Finder, Spotlight, the malware scan): it
+# gets several tries, and says why the last one failed. For the commands that can simply be run again.
+again() {
+    local try
+    for try in 1 2 3 4 5 6 7; do
+        "$@" >"$work/again.log" 2>&1 && return 0
+        sleep $((try * 2))
+    done
+    echo "failed 7 times: $*" >&2
+    cat "$work/again.log" >&2
+    return 1
+}
+
 # What the window holds. Names starting with a dot are hidden by Finder.
 stage=$work/stage
 mkdir -p "$stage/.background"
@@ -78,7 +91,7 @@ TXT
 # A writable image to lay out, made into the compressed one at the end. The volume's name is the window's title.
 rw=$work/rw.dmg
 size=$(( $(du -sm "$stage" | cut -f1) + 40 ))
-hdiutil create -quiet -srcfolder "$stage" -volname "$name" -fs HFS+ -format UDRW -size "${size}m" "$rw"
+again hdiutil create -ov -srcfolder "$stage" -volname "$name" -fs HFS+ -format UDRW -size "${size}m" "$rw"
 mnt=$(hdiutil attach -readwrite -noverify -noautoopen "$rw" | awk -F'\t' '/\/Volumes\// { print $NF; exit }')
 disk=$(basename "$mnt")
 
@@ -124,9 +137,10 @@ fi
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$mnt/.DS_Store" ] && break; sleep 1; done
 chmod -Rf go-w "$mnt" || true
 sync
-hdiutil detach "$mnt" -quiet || { sleep 3; hdiutil detach "$mnt" -quiet -force; }
+unmount() { hdiutil detach "$mnt" || hdiutil detach "$mnt" -force || ! mount | grep -Fq " on $mnt ("; }
+again unmount
 mnt=""
 
 rm -f "$out"
-hdiutil convert -quiet "$rw" -format UDZO -imagekey zlib-level=9 -o "$out"
+again hdiutil convert "$rw" -ov -format UDZO -imagekey zlib-level=9 -o "$out"
 echo "$out"
