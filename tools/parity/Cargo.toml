@@ -9,6 +9,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+citrus = { path = "../../plugins/citrus", default-features = false, features = ["linked"] }
 lemon-instruments = { path = "../../plugins/lemon-instruments" }
 os-app = { path = "../../crates/os-app" }
 os-dsp.workspace = true
