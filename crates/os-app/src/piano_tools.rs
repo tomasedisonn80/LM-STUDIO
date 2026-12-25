@@ -40,6 +40,12 @@ pub enum NCmd {
     Dialog(crate::piano_dlg::Tool),
     Ghosts,
     EditableGhosts,
+    /// The background waveform on or off (Alt+N).
+    BackWave,
+    /// The keyboard as a list of note names (M), and what it labels.
+    KeyList(bool),
+    KeyLabels(piano::KeyLabels),
+    WhiteLabels,
     PreviewDuringPlayback,
     WheelNudge,
     ResizeFromLeft,
@@ -168,6 +174,24 @@ pub fn colour_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sub("Select by color", list(NCmd::SelectColour, None)),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// View ▸ Keyboard: its style and which keys carry a name.
+fn keyboard_menu(s: &State) -> PItem {
+    let p = &s.piano;
+    let item = |label: &'static str, c: NCmd| PItem::new(label, Cmd::Piano(c));
+    let label = |name, l| item(name, NCmd::KeyLabels(l)).mark(Mark::Radio(p.key_labels == l));
+    PItem::sub("Keyboard", vec![
+        PItem::head("Keyboard style"),
+        item("Piano", NCmd::KeyList(false)).key("M").mark(Mark::Radio(!p.key_list)),
+        item("List", NCmd::KeyList(true)).mark(Mark::Radio(p.key_list)),
+        PItem::head("Keyboard labels"),
+        label("None", piano::KeyLabels::None),
+        label("All notes", piano::KeyLabels::All),
+        label("Root notes", piano::KeyLabels::Root),
+        label("Highlighted notes", piano::KeyLabels::Scale),
+        item("White notes only", NCmd::WhiteLabels).mark(Mark::Check(p.white_labels)),
+    ])
 }
 
 pub fn helpers_menu(s: &State, x: f32, y: f32) -> Popup {
@@ -299,6 +323,8 @@ pub fn tools_menu(s: &State, x: f32, y: f32) -> Popup {
         crate::note_palette::menu(),
         item("Ghost channels", Ghosts).key("Alt+V").mark(Mark::Check(s.piano.ghosts)),
         item("Note grid highlights", Highlights).key("Alt+B").mark(Mark::Check(s.piano.highlights)),
+        item("Background waveform", BackWave).key("Alt+N").mark(Mark::Check(s.piano.wave_on && s.piano.wave.is_some())),
+        keyboard_menu(s),
         PItem { children: scale_items(s), ..item("Scale highlighting", ScaleMenu) },
         item("Show chord name for selection", ChordName).mark(Mark::Check(s.piano.chord_name)),
         marker_menu_item(s),
@@ -469,6 +495,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if alt && ctrl && !shift && is(c, "v") => NCmd::EditableGhosts,
         Key::Character(c) if alt && !ctrl && is(c, "v") => NCmd::Ghosts,
         Key::Character(c) if alt && !ctrl && !shift && is(c, "b") => NCmd::Highlights,
+        Key::Character(c) if alt && !ctrl && !shift && is(c, "n") => NCmd::BackWave,
+        Key::Character(c) if !ctrl && !alt && !shift && app.letters_free() && is(c, "m") => NCmd::KeyList(!app.state.piano.key_list),
         Key::Character(c) if alt && !ctrl && !shift && is(c, "t") => NCmd::AddMarker,
         Key::Character(c) if alt && !ctrl && shift && !app.state.song_mode() && is(c, "t") => NCmd::TimeSignature,
         Key::Character(c) if shift && !ctrl && !alt && is(c, "g") => NCmd::Group(true),
@@ -825,6 +853,26 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
             } else {
                 "Editable ghost notes off".into()
             }
+        }
+        NCmd::BackWave => {
+            if s.piano.wave.is_none() {
+                "Drop an audio file on the piano roll to see it behind the notes".into()
+            } else {
+                s.piano.wave_on = !s.piano.wave_on;
+                format!("Background waveform {}", if s.piano.wave_on { "on" } else { "off" })
+            }
+        }
+        NCmd::KeyList(on) => {
+            s.piano.key_list = on;
+            if on { "Keyboard style: List".into() } else { "Keyboard style: Piano".into() }
+        }
+        NCmd::KeyLabels(l) => {
+            s.piano.key_labels = l;
+            return None;
+        }
+        NCmd::WhiteLabels => {
+            s.piano.white_labels = !s.piano.white_labels;
+            return None;
         }
         NCmd::PreviewDuringPlayback => {
             s.session.settings.toggle(&crate::prefs::PIANO_PREVIEW_DURING_PLAYBACK);

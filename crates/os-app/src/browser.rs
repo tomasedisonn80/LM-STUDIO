@@ -722,6 +722,7 @@ impl App {
             Some(arrow.union(&name))
         };
         let r = match item {
+            Item::Sample(_) if win == Win::PianoRoll => self.piano_grid.filter(|g| g.contains(x, y)),
             Item::Pattern(_) | Item::Sample(_) => track.or(rack),
             Item::Channel(c) => {
                 let clip = s.session.project.channels.get(*c).is_some_and(|ch| matches!(ch.kind, ChannelKind::AudioClip | ChannelKind::Automation));
@@ -850,6 +851,8 @@ impl App {
                         true => format!("Added {} audio clips", more.len() + 1),
                         false => format!("Could not read {name} as audio"),
                     });
+                } else if win == Some(Win::PianoRoll) {
+                    crate::piano::set_wave(s, &path);
                 } else if win == Some(Win::ChannelRack) {
                     self.sample_to_rack(path, y);
                     for p in more {
@@ -1464,7 +1467,7 @@ pub fn autohide_move(s: &mut crate::app::State, x: f32, y: f32) -> bool {
 pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
     let b = |label: &'static str, c: BCmd| PItem::new(label, Cmd::Browser(c));
     let t = |label: &'static str, k: &'static str| b(label, BCmd::Toggle(k)).mark(Mark::Check(view::opt(s, k)));
-    // Options with no effect yet: greyed out, showing their default tick.
+    // Options with no effect yet: greyed out, showing their default tick (the browser is always docked).
     let dead = |label: &'static str, k: &'static str| PItem::not_yet(label).mark(Mark::Check(view::opt(s, k)));
     let searching = !s.browser_search.is_empty();
     let find = |label, key, dir| {
@@ -1495,7 +1498,7 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         PItem::head("View"),
         t("Auto-hide", view::OPT_AUTOHIDE),
         dead("Hide while dragging (when detached)", view::OPT_HIDEDRAG),
-        dead("Auto contrast text", view::OPT_CONTRAST),
+        t("Auto contrast text", view::OPT_CONTRAST),
         PItem::sub(
             "Show icons and text on tabs",
             [("Auto", 0u8), ("Icons", 1), ("Text", 2)].into_iter().map(|(l, k)| b(l, BCmd::Tabs(k)).mark(Mark::Radio(view::tabs_mode(s) == k))).collect(),

@@ -254,8 +254,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     lit.extend(s.piano.typed.iter().filter(|&&(c, _)| Some(c) == ch).map(|&(_, k)| k));
     lit.extend(f.sounding.iter().filter(|&&(c, _)| Some(c) == ch).map(|&(_, k)| i32::from(k)));
     ui.live(Live::Sounding, l.keys);
-    keyboard(ui, &l, &g, &lit, piano::label_root(s), drum_channel(midi, s.piano.colour));
+    let rows = if drum_channel(midi, s.piano.colour) { Rows::Drums } else if s.piano.key_list { Rows::List } else { Rows::Piano };
+    keyboard(ui, &l, &g, &lit, piano::label_root(s), rows, &piano::labelled(s));
     grid(ui, s, &l, &g, range);
+    background_wave(ui, s, &l, &g);
 
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
     ui.hit(l.grid, Action::PianoGrid, "Piano roll: click to add a note, drag a note to move it or its end to resize, right-click to delete");
@@ -644,25 +646,63 @@ fn ruler(ui: &mut Ui, l: &Layout, g: &Geom, range: Option<(f32, f32)>, marker: u
     ui.c.pop_clip();
 }
 
+/// How the keyboard draws its keys: as a piano, or a row with a name for each note or drum.
+#[derive(Clone, Copy, PartialEq)]
+enum Rows {
+    Piano,
+    List,
+    Drums,
+}
+
+/// The background waveform (Alt+N): the dropped audio from the pattern's start at the project's tempo, across the
+/// grid's height, faint enough to read the notes on it.
+fn background_wave(ui: &mut Ui, s: &State, l: &Layout, g: &Geom) {
+    let Some(path) = s.piano.wave.as_deref().filter(|_| s.piano.wave_on) else { return };
+    let Some(w) = s.session.samples.wave(&s.session.settings, path) else { return };
+    let frames_per_px = 60.0 / s.session.project.tempo.unwrap_or(120.0).max(1.0) / f64::from(s.session.project.ppq.max(1)) / f64::from(g.ppt) * f64::from(w.rate);
+    let sc = ui.c.scale.max(1.0);
+    let (mid, amp) = (l.grid.cy(), l.grid.h / 2.0 - 4.0);
+    let start = g.x_of(0.0).max(l.grid.x);
+    let first = f64::from(start - g.x_of(0.0));
+    let mut spans = Vec::new();
+    for j in 0..((l.grid.right() - start).max(0.0) * sc) as usize {
+        let a = (first + j as f64 / f64::from(sc)) * frames_per_px;
+        let (a, b) = (a as usize / w.per, (a + frames_per_px / f64::from(sc)) as usize / w.per);
+        if a >= w.len() {
+            break;
+        }
+        let b = b.max(a + 1).min(w.len());
+        let (lo, hi) = w.range_minmax_strided(a, b, ((b - a) / 16).max(1));
+        spans.push(((mid - hi.clamp(-1.0, 1.0) * amp - 0.35) * sc, (mid - lo.clamp(-1.0, 1.0) * amp + 0.35) * sc));
+    }
+    ui.c.push_clip(l.grid);
+    ui.c.fill_vspans((start * sc).floor() as i32, &spans, ui.t.text_faint.with_alpha(90));
+    ui.c.pop_clip();
+}
+
 /// `root`: the pitch class whose keys carry the octave labels, C unless a scale is chosen (spec:
 /// ui/piano-scale-highlighting.md §4).
-fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8, drums: bool) {
+fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8, rows: Rows, labels: &[bool; 12]) {
     let t = ui.t;
     let k = l.keys;
     ui.hit(k, Action::PianoKeys, "Keyboard");
     // Divider between keyboard and grid.
     ui.c.fill_rect(Rect::new(k.right(), l.grid.y, 1.0, k.h), t.s(0x131718));
     ui.c.push_clip(k);
-    if drums {
+    let labelled = |key: i32| labels[key.rem_euclid(12) as usize];
+    if rows != Rows::Piano {
+        let drums = rows == Rows::Drums;
         let (lo, hi) = g.visible_keys();
         for key in lo..=hi {
             let y = g.y_of(key);
-            let fill = if lit.contains(&key) { t.key_lit } else { t.key_white };
+            let dark = !drums && is_black(key);
+            let fill = if lit.contains(&key) { t.key_lit } else if dark { t.key_black } else { t.key_white };
             ui.c.fill_rect(Rect::new(k.x, y, k.w, g.row), fill);
             ui.c.fill_rect(Rect::new(k.x, y + g.row - 1.0, k.w, 1.0), t.key_white_left.shade(-0.12));
-            if g.row >= 10.0 {
-                let label = lemon_midi_out::drum_name(key).map_or_else(|| key_name(key).into(), std::borrow::Cow::Borrowed);
-                ui.c.text_clip(Font::new(11), k.x + 4.0, y + 1.0, k.w - 8.0, t.key_label, &label);
+            if g.row >= 10.0 && (drums || labelled(key)) {
+                let label = lemon_midi_out::drum_name(key).filter(|_| drums).map_or_else(|| key_name(key).into(), std::borrow::Cow::Borrowed);
+                let ink = if dark && !lit.contains(&key) { t.key_white } else { t.key_label };
+                ui.c.text_clip(Font::new(11), k.x + 4.0, y + 1.0, k.w - 8.0, ink, &label);
             }
         }
         ui.c.pop_clip();
@@ -706,7 +746,7 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8, drums: boo
                     ui.c.fill_rect_gradient(Rect::new(k.x, y, 45.0, row - 1.0), left, left, 0.0);
                     ui.c.fill_rect(Rect::new(k.x + 45.0, y - half, k.w - 46.0, row - 1.0 + half), t.key_c);
                 }
-                if row >= 10.0 && root == 0 {
+                if row >= 10.0 && labels[0] {
                     ui.c.text_right(Font::new(12), k.right() - 4.0, y + 1.0 + (row - ROW) / 2.0, t.key_label, &key_name(key));
                 }
                 ui.c.fill_rect(Rect::new(k.x, y + row - 1.0, k.w - 1.0, 1.0), sep);
@@ -719,6 +759,8 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8, drums: boo
             if !lit.contains(&key) {
                 ui.c.fill_rect(Rect::new(k.x + 45.0, y, k.w - 46.0, row - 1.0), t.key_c);
             }
+        }
+        if labelled(key) && row >= 10.0 && key.rem_euclid(12) != 0 && !is_black(key) {
             ui.c.text_right(Font::new(12), k.right() - 4.0, y + 1.0 + (row - ROW) / 2.0, t.key_label, &key_name(key));
         }
     }
@@ -739,11 +781,11 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8, drums: boo
             }
         }
     }
-    // A scale's root on a black key: light text on the key itself.
-    if root != 0 && is_black(i32::from(root)) && row >= 10.0 {
-        for key in (lo..=hi).filter(|k| k.rem_euclid(12) == i32::from(root)) {
+    // A black key's name: light text on the key itself.
+    if row >= 10.0 {
+        for key in (lo..=hi).filter(|&k| is_black(k) && labelled(k)) {
             let y = g.y_of(key);
-            ui.c.text_right(Font::new(12), k.x + 47.0, y + 1.0 + (row - ROW) / 2.0, t.key_white, &key_name(key));
+            ui.c.text_right(Font::new(12), k.x + 43.0, y + 1.0 + (row - ROW) / 2.0, t.key_white, &key_name(key));
         }
     }
     ui.c.pop_clip();

@@ -1232,6 +1232,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let scroll = if skip_rows { 0.0 } else { s.browser_scroll.min((rows.len() as f32 * row_h - list.h).max(0.0)).max(0.0) };
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
+    let contrast = opt(s, OPT_CONTRAST);
+    let bg = t.browser_row_hi;
+    let strong = if u32::from(bg.r) * 3 + u32::from(bg.g) * 6 + u32::from(bg.b) > 1400 { Color::rgb(0x000000) } else { Color::rgb(0xffffff) };
     for (i, row) in rows.iter().enumerate() {
         let y = top + row_h * i as f32 - scroll;
         if y + row_h < list.y || y > list.bottom() {
@@ -1266,6 +1269,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         };
         let c = if row.bright { base.shade(0.12) } else if row.depth > 0 { base.shade(-0.06) } else { base };
         let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { c };
+        // Auto contrast text (FL's manual, "Browser"): the text takes the ink that reads best, and closed folders show ▸.
+        let c = if contrast { strong } else { c };
+        if contrast && row.open == Some(false) && s.browser_search.is_empty() {
+            let (ax, cy) = (x - 8.0, y + row_h / 2.0);
+            for k in 0..4 {
+                let k = k as f32;
+                ui.c.fill_rect(Rect::new(ax + k, cy - 3.5 + k, 1.0, 7.0 - 2.0 * k), c);
+            }
+        }
         // Expander: only an opened node shows its ▾ in the gutter (FL screenshots, spec §2).
         if row.open == Some(true) && s.browser_search.is_empty() {
             let (ax, cy) = (x - 9.0, y + row_h / 2.0);

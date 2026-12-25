@@ -346,6 +346,8 @@ pub const ACTIONS: &[Act] = &[
     a(Cat::PianoRoll, "Ghost notes", "Alt+V"),
     a(Cat::PianoRoll, "Editable ghost notes", "Ctrl+Alt+V"),
     a(Cat::PianoRoll, "Scale highlighting", "Alt+B"),
+    a(Cat::PianoRoll, "Background waveform", "Alt+N"),
+    a(Cat::PianoRoll, "Keyboard as a list", "M"),
     a(Cat::PianoRoll, "Add time marker", "Alt+T"),
     a(Cat::PianoRoll, "Add time signature", "Shift+Alt+T"),
     a(Cat::PianoRoll, "Next event lane", "Shift+F"),

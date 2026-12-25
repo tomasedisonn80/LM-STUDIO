@@ -5,7 +5,8 @@
 //! The piano roll: the tools, the mouse with its modifier keys, the note properties, the zoom levels and the keys.
 
 use os_app::app::{Action, Win};
-use os_app::piano::{Lane, Tool};
+use os_app::piano::{self, KeyLabels, Lane, Tool};
+use os_app::piano_tools::{self, NCmd};
 use os_model::Note;
 
 use super::{SHORTCUTS, both, same, used};
@@ -152,6 +153,49 @@ pub fn checks() -> Vec<Check> {
         picks("tool-select", "E", "Select", Tool::Select),
         picks("tool-zoom", "Z", "Zoom", Tool::Zoom),
         picks("tool-playback", "Y", "Playback", Tool::Playback),
+        tune("quantize-right-alt", SHORTCUTS, "right Alt and a right click quantizes the notes", |d| {
+            d.app.state.session.project.get_mut().patterns[0].notes.iter_mut().filter(|n| n.channel == 3).for_each(|n| n.position += 3);
+            d.settle();
+            let place = at(d, 5.0, 62)?;
+            d.drag(Right, "RAlt", place, place);
+            Ok(same(spans(d), TUNE.to_vec()))
+        }),
+        empty("back-wave", PIANO, "an audio file dropped on the piano roll shows behind the notes, and Alt+N hides it", |d| {
+            let file = d.project().channels[0].sample_path.clone().ok_or("no sample")?;
+            let over = at(d, 4.0, 60)?;
+            d.app.mouse_move(over.0, over.1);
+            d.app.drop_file(file.clone().into());
+            d.settle();
+            let shown = same((d.app.state.piano.wave.clone(), d.app.state.piano.wave_on), (Some(file), true));
+            d.key("Alt+N")?;
+            Ok(both(shown, same(d.app.state.piano.wave_on, false)))
+        }),
+        empty("back-wave-browser", PIANO, "a sample dragged from the browser to the piano roll does the same", |d| {
+            let file = d.project().channels[0].sample_path.clone().ok_or("no sample")?;
+            let over = at(d, 4.0, 60)?;
+            d.app.mouse_move(over.0, over.1);
+            d.app.browser_drop(os_app::views::browser::Item::Sample(file.clone()), true);
+            Ok(both(same(d.app.state.piano.wave.clone(), Some(file)), same(d.project().channels.len(), 4)))
+        }),
+        empty("keyboard-view", SHORTCUTS, "M switches how the keyboard looks", |d| {
+            d.key("M")?;
+            let list = same(d.app.state.piano.key_list, true);
+            d.key("M")?;
+            Ok(both(list, same(d.app.state.piano.key_list, false)))
+        }),
+        empty("key-labels", MENU, "keyboard labels: every note, the white ones only, the scale's notes, or none", |d| {
+            let mut got = Vec::new();
+            let count = |d: &Desk| piano::labelled(&d.app.state).iter().filter(|&&l| l).count();
+            got.push(count(d));
+            for l in [KeyLabels::All, KeyLabels::Scale, KeyLabels::None] {
+                piano_tools::run(&mut d.app, NCmd::KeyLabels(l));
+                got.push(count(d));
+            }
+            piano_tools::run(&mut d.app, NCmd::KeyLabels(KeyLabels::All));
+            piano_tools::run(&mut d.app, NCmd::WhiteLabels);
+            got.push(count(d));
+            Ok(same(got, vec![1, 12, 1, 0, 7]))
+        }),
         empty("draw", PIANO, "in Draw a left click adds a note at the nearest snap line", |d| {
             click(d, Left, "", 4.2, 60)?;
             Ok(same(mine(d).iter().map(|n| (n.position / STEP, n.key)).collect::<Vec<_>>(), vec![(4, 60)]))

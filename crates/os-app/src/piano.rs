@@ -190,6 +190,14 @@ pub struct PianoState {
     pub row_h: f32,
     /// Ghost channels: other channels' notes of the pattern drawn dimmed (§5, Alt+V).
     pub ghosts: bool,
+    /// The background waveform (Alt+N): the audio file dropped on the grid, drawn from the pattern's start, and whether
+    /// it shows.
+    pub wave: Option<String>,
+    pub wave_on: bool,
+    /// The keyboard's look and labels.
+    pub key_list: bool,
+    pub key_labels: KeyLabels,
+    pub white_labels: bool,
     /// Draw can move and resize visible ghost notes while the active channel stays selected.
     pub editable_ghosts: bool,
     /// Note grid highlights (Alt+B, spec: ui/piano-scale-highlighting.md §1): off, every row is drawn light.
@@ -252,6 +260,11 @@ impl Default for PianoState {
             row_h: ROW,
             ghosts: true,
             editable_ghosts: false,
+            wave: None,
+            wave_on: true,
+            key_list: false,
+            key_labels: KeyLabels::Root,
+            white_labels: false,
             highlights: true,
             chord_name: true,
             rng: crate::clip_colors::clock() | 1,
@@ -367,6 +380,10 @@ impl PianoState {
             row_h: self.row_h,
             ghosts: self.ghosts,
             editable_ghosts: self.editable_ghosts,
+            wave_on: self.wave_on,
+            key_list: self.key_list,
+            key_labels: self.key_labels,
+            white_labels: self.white_labels,
             highlights: self.highlights,
             chord_name: self.chord_name,
             scale_snap: self.scale_snap,
@@ -1800,6 +1817,46 @@ pub fn automatic(notes: &[Note]) -> u16 {
     let used = notes.iter().fold(0u16, |m, n| m | 1 << (n.key % 12));
     let first = notes.iter().min_by_key(|n| (n.position, n.key)).map_or(0, |n| (n.key % 12) as u8);
     os_model::detect_scale(used, first).map_or(0xFFF, |(i, root)| os_model::scale_keys(i, root))
+}
+
+/// Which keys of the piano roll's keyboard carry their note's name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyLabels {
+    None,
+    All,
+    /// The root of the highlighted scale, C without one.
+    #[default]
+    Root,
+    /// The notes of the highlighted scale.
+    Scale,
+}
+
+/// The keys to label, as a pitch class each.
+pub fn labelled(s: &State) -> [bool; 12] {
+    let root = label_root(s);
+    std::array::from_fn(|pc| {
+        let on = match s.piano.key_labels {
+            KeyLabels::None => false,
+            KeyLabels::All => true,
+            KeyLabels::Root => pc == usize::from(root),
+            KeyLabels::Scale => {
+                s.session.project.scale_highlight.and_then(|h| h.light_keys()).map_or(pc == usize::from(root), |keys| keys & 1 << pc != 0)
+            }
+        };
+        on && !(s.piano.white_labels && matches!(pc, 1 | 3 | 6 | 8 | 10))
+    })
+}
+
+/// Shows audio file `path` behind the notes, from the pattern's start.
+pub fn set_wave(s: &mut State, path: &str) {
+    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    s.message = Some(if s.session.samples.wave(&s.session.settings, path).is_some() {
+        s.piano.wave = Some(path.to_string());
+        s.piano.wave_on = true;
+        os_lang::tr!("{} shows behind the notes", name)
+    } else {
+        os_lang::tr!("Could not read {} as audio", name)
+    });
 }
 
 /// The pitch class the keyboard's root labels sit on (spec: ui/piano-scale-highlighting.md §4).

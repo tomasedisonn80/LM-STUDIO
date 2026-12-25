@@ -6091,6 +6091,10 @@ impl App {
             self.sample_to_rack(path.to_string_lossy().into_owned(), y);
             return;
         }
+        if self.top_hit(x, y).and_then(|h| h.win) == Some(Win::PianoRoll) {
+            crate::piano::set_wave(&mut self.state, &path.to_string_lossy());
+            return self.invalidate();
+        }
         let Some(grid) = self.pl_grid.filter(|g| g.contains(x, y)) else {
             self.state.message = Some("Drop audio files on the arranger to add audio clips".into());
             return self.invalidate();
