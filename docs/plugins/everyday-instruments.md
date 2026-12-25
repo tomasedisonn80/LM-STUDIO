@@ -29,7 +29,7 @@ added from the channel rack's plugin picker.
   them; whether FL Studio passes over them is not tested.
 
 - **Not here yet:** Harmless' custom timbres and the effect of a note's release velocity; DrumSynth Live's samples, its
-  morphing between drums and its sends.
+  120 separate patches (sixteen drums repeat along the keyboard), its morphing between drums and its sends.
 
 ## Lemon Zones and DirectWave
 

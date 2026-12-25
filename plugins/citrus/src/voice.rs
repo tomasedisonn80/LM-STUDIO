@@ -14,6 +14,8 @@ use std::f64::consts::PI;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
+use os_dsp::level::{pan_split_law, PanLaw};
+
 use crate::curve::{map_at, Lfo, Walk, GLOBAL, SYNCED};
 use crate::filter::{FilterRun, Glide, Inputs, Ramp, Shaper, SvfTables};
 use crate::num::{curve, flush, flush_le, lcg, round, s, TINY};
@@ -48,6 +50,7 @@ pub struct Ctx<'a> {
     /// Mod X / Y knobs.
     pub knobs: [i32; 2],
     pub host_mod: [f32; 2],
+    pub law: PanLaw,
 }
 
 impl Ctx<'_> {
@@ -934,6 +937,10 @@ impl Voice {
             let upan = if self.leader { 0.5 } else { self.uni.pan };
             let pan = ((self.levels.pan * 0.5 + upan + cell_pan + pan_v) * 2.0 - 1.0).clamp(-1.0, 1.0);
             let split = |pan: f32, level: f32| -> [f32; 2] {
+                if ctx.law == PanLaw::Triangular {
+                    let (l, r) = pan_split_law(level, pan, ctx.law);
+                    return [l, r];
+                }
                 let ang = (1.0 + f64::from(pan)) * PI / 4.0;
                 [s(ang.cos() * f64::from(level)), s(ang.sin() * f64::from(level))]
             };

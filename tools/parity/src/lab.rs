@@ -49,6 +49,13 @@ impl Lab {
         Ok(path.to_string_lossy().into_owned())
     }
 
+    /// Writes any other file beside the samples and gives its path.
+    pub fn file(&self, name: &str, bytes: &[u8]) -> Result<String, String> {
+        let path = self.dir.join("samples").join(name);
+        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     /// A sine at half of full scale, `seconds` long.
     pub fn sine(&self, hz: f64, seconds: f64) -> Result<String, String> {
         self.sample(&format!("sine-{hz}-{seconds}"), (seconds * f64::from(RATE)) as usize, |t| {

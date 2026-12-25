@@ -450,7 +450,10 @@ impl Plugin for CitrusPlugin {
                     }
                 }
                 // The channel's volume and pan from Lemon Studio (spec: plugins/host-link.md "Channel levels").
-                NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan, _), .. } => self.engine.set_channel(volume, pan),
+                NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan, triangular), .. } => {
+                    self.engine.set_triangular(triangular);
+                    self.engine.set_channel(volume, pan);
+                }
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as the other Lemon instruments.
                     self.bend = (value * 2.0 - 1.0) * 200.0;

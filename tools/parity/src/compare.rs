@@ -37,6 +37,49 @@ pub fn peak(x: &[f32]) -> f64 {
     x.iter().fold(0.0, |m, v| m.max(f64::from(v.abs())))
 }
 
+/// The frequency of the fundamental of a steady sound, whatever its shape, by the lag at which it repeats best (the
+/// YIN method: de Cheveigné and Kawahara, 2002). `None` for noise and silence, and outside 40 to 4000 Hz.
+pub fn fundamental(x: &[f32], rate: u32) -> Option<f64> {
+    let longest = rate as usize / 40;
+    let window = x.len().checked_sub(longest + 1)?.min(8192);
+    if window < longest || rms(x) < 1e-5 {
+        return None;
+    }
+    let mut sum = 0.0;
+    // How much the sound differs from itself `lag` later, against the mean of the shorter lags.
+    let differs: Vec<f64> = (0..=longest)
+        .map(|lag| {
+            let d: f64 = (0..window).map(|i| f64::from(x[i] - x[i + lag]).powi(2)).sum();
+            sum += d;
+            if lag == 0 || sum == 0.0 { 1.0 } else { d * lag as f64 / sum }
+        })
+        .collect();
+    let first = (rate as usize / 4000..longest).find(|&lag| differs[lag] < 0.15)?;
+    let lag = (first..longest).find(|&lag| differs[lag + 1] >= differs[lag])?;
+    let (a, b, c) = (differs[lag - 1], differs[lag], differs[lag + 1]);
+    let bend = a - 2.0 * b + c;
+    let place = lag as f64 + if bend > 0.0 { (a - c) / (2.0 * bend) } else { 0.0 };
+    Some(f64::from(rate) / place)
+}
+
+/// How bright a sound is: the root mean square of its frequencies in Hz, weighted by their power.
+pub fn brightness(x: &[f32], rate: u32) -> f64 {
+    let slope: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+    rms(&slope) / rms(x).max(1e-12) * f64::from(rate) / std::f64::consts::TAU
+}
+
+/// The level of the partial at `hz`.
+pub fn partial(x: &[f32], rate: u32, hz: f64) -> f64 {
+    let step = std::f64::consts::TAU * hz / f64::from(rate);
+    let n = x.len() as f64;
+    let (c, s) = x.iter().enumerate().fold((0.0, 0.0), |(c, s), (i, &v)| {
+        let i = i as f64;
+        let v = f64::from(v) * (1.0 - (std::f64::consts::TAU * i / n).cos());
+        (c + v * (step * i).cos(), s + v * (step * i).sin())
+    });
+    2.0 * c.hypot(s) / n
+}
+
 impl Audio {
     pub fn load(path: &std::path::Path) -> Result<Audio, String> {
         let s = os_engine::sample::load(path).map_err(|e| format!("{}: {e}", path.display()))?;

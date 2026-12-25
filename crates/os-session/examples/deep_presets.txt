@@ -8,8 +8,8 @@ Pads | Paper Lanterns | C5 | env: 300ms 1.5s 60 1.2s ; dco_saw off ; dco_pulse o
 Strings | Six Violas | C4 | env: 180ms 1s 85 500ms ; dco_pulse on ; dco_pwm 40 ; lfo_rate 50 ; vcf_cutoff 58 ; vcf_env 8 ; chorus I ; hpf 20
 Brass | Town Brass | C4 | env: 40ms 700ms 70 200ms ; vcf_cutoff 28 ; vcf_env 45 ; vcf_resonance 10 ; chorus I
 Bass | Corner Shop Bass | C2 | env: 2ms 400ms 45 80ms ; dco_sub on ; dco_sub_level 80 ; vcf_cutoff 25 ; vcf_env 40 ; vcf_resonance 30 ; chorus Off
-Bass | Square Boots | C2 | env: 2ms 250ms 20 60ms ; dco_saw off ; dco_pulse on ; dco_pwm_source Man ; dco_pwm 10 ; dco_sub on ; vcf_cutoff 30 ; vcf_env 35 ; chorus Off
-Keys | Rainy Organ | C4 | env: 2ms 300ms 90 60ms ; dco_saw off ; dco_pulse on ; dco_pwm_source Man ; dco_pwm 5 ; dco_sub on ; vcf_cutoff 50 ; vcf_env 5 ; vcf_key 80 ; chorus I + II
+Bass | Square Boots | C2 | env: 2ms 250ms 20 60ms ; dco_saw off ; dco_pulse on ; dco_pwm_source Man ; dco_pwm 55 ; dco_sub on ; vcf_cutoff 30 ; vcf_env 35 ; chorus Off
+Keys | Rainy Organ | C4 | env: 2ms 300ms 90 60ms ; dco_saw off ; dco_pulse on ; dco_pwm_source Man ; dco_pwm 52 ; dco_sub on ; vcf_cutoff 50 ; vcf_env 5 ; vcf_key 80 ; chorus I + II
 Plucks | Ticket Pluck | C5 | env: 2ms 350ms 0 300ms ; vcf_cutoff 30 ; vcf_env 50 ; vcf_resonance 35 ; chorus II ; hpf 15
 Arps | Commuter Arp | C4 | arpeggio on ; arpeggio_mode Up & down ; arpeggio_range 2 octaves ; env: 2ms 200ms 20 120ms ; vcf_cutoff 40 ; vcf_env 40 ; vcf_resonance 40 ; chorus I
 

@@ -242,12 +242,12 @@ impl Sound for Synth {
         let pitch = n.pitch + 12.0 * (c.v[OCTAVE] - 1) as f32 + 3.0 * c.n(DCO_LFO).powi(2) * lfo;
         let step = key_hz(pitch) / rate;
         let deep = 0.45 * c.n(PWM);
-        let width = 0.5
-            + match c.v[PWM_FROM] {
-                0 => deep * (0.5 + 0.5 * lfo),
-                1 => deep,
-                _ => deep * level,
-            };
+        let width = match c.v[PWM_FROM] {
+            0 => 0.5 + deep * (0.5 + 0.5 * lfo),
+            // By hand the slider is the width itself: a square at 50 %.
+            1 => c.n(PWM).clamp(0.04, 0.96),
+            _ => 0.5 + deep * level,
+        };
         let away = c.n(F_ENV) * 9.0 * level * if c.v[POLARITY] == 0 { 1.0 } else { -1.0 }
             + c.n(F_LFO) * 3.0 * lfo
             + c.n(F_KEY) * (pitch - 60.0) / 12.0;
