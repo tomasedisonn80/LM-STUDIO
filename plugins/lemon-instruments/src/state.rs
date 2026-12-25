@@ -214,16 +214,17 @@ pub fn blank<I: Instrument>() -> Vec<u8> {
 /// The block of now for one saved before the instrument's newest settings ([`Instrument::WAS`]). Where they would be,
 /// such a block has its text and the file's bytes: too few of them, or numbers no setting has.
 pub fn older<I: Instrument>(raw: &[u8]) -> Option<Vec<u8>> {
-    let (defs, was) = (I::defs(), I::WAS?);
+    let defs = I::defs();
+    let first = *I::WAS.last()?;
     let fits = |k: usize| int(raw, 4 * k).is_some_and(|v| (defs[k].range.0..=defs[k].range.1).contains(&v));
-    let whole = |n: usize| {
+    let whole = |n: &usize| {
         let len = int(raw, 4 * n).and_then(|l| usize::try_from(l).ok());
-        len.is_some_and(|l| l <= raw.len().saturating_sub(4 * n + 4))
+        len.is_some_and(|l| l <= raw.len().saturating_sub(4 * n + 4)) && (first..*n).all(fits)
     };
-    if (was..defs.len()).all(fits) && whole(defs.len()) || !whole(was) {
+    if whole(&defs.len()) {
         return None;
     }
-    let block = Block::read(raw, was)?;
+    let block = Block::read(raw, *I::WAS.iter().find(|n| whole(n))?)?;
     Some(Block { values: fitted::<I>(block.values), ..block }.to_bytes())
 }
 

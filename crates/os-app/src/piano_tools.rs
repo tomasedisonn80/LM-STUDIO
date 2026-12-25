@@ -41,6 +41,7 @@ pub enum NCmd {
     Ghosts,
     EditableGhosts,
     PreviewDuringPlayback,
+    WheelNudge,
     ResizeFromLeft,
     /// Note grid highlights on or off (Alt+B, spec: ui/piano-scale-highlighting.md §1).
     Highlights,
@@ -102,6 +103,9 @@ pub enum NCmd {
     OpenScore,
     SaveScore,
     RunScript,
+    /// Run the script last chosen again, on the notes as they are now.
+    RunLastScript,
+    QuickZoom(Zoom),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -205,8 +209,8 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::head("File"),
         item("Open score...", OpenScore),
         item("Save score as...", SaveScore),
-        PItem::new("Import MIDI file...", Cmd::MidiImport(true)),
-        PItem::new("Export as MIDI file...", Cmd::MidiExport(true)),
+        PItem::new("Import MIDI file...", Cmd::MidiImport(true)).key("Ctrl+M"),
+        PItem::new("Export as MIDI file...", Cmd::MidiExport(true)).key("Shift+Ctrl+M"),
         PItem::new("Paste from MIDI clipboard", Cmd::MidiClipboard(false)).key("Shift+Ctrl+V"),
         PItem::new("Copy to MIDI clipboard", Cmd::MidiClipboard(true)),
         PItem::new("Export as score sheet...", Cmd::ScoreSheet),
@@ -220,6 +224,8 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         range(item("Delete space", DeleteSpace).key("Ctrl+Del")),
         item(crate::prefs::PIANO_RESIZE_FROM_LEFT.label, ResizeFromLeft).key("Ctrl+Alt+Home")
             .mark(Mark::Check(s.session.settings.check(&crate::prefs::PIANO_RESIZE_FROM_LEFT))),
+        item(crate::prefs::PIANO_WHEEL_NUDGE.label, WheelNudge)
+            .mark(Mark::Check(s.session.settings.check(&crate::prefs::PIANO_WHEEL_NUDGE))),
         if s.song_mode() { signature.off() } else { signature },
         item("Group selected notes", Group(true)),
         item("Ungroup selected notes", Group(false)),
@@ -240,7 +246,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Editable ghost notes", EditableGhosts).key("Ctrl+Alt+V").mark(Mark::Check(s.piano.editable_ghosts)),
         item(crate::prefs::PIANO_PREVIEW_DURING_PLAYBACK.label, PreviewDuringPlayback)
             .mark(Mark::Check(s.session.settings.check(&crate::prefs::PIANO_PREVIEW_DURING_PLAYBACK))),
-        item("Event panel", EventPanel).mark(Mark::Check(!s.piano.split.panel_collapsed())),
+        item("Event panel", EventPanel).key("Shift+Enter").mark(Mark::Check(!s.piano.split.panel_collapsed())),
         item("Fit notes", FitNotes),
         marker_menu_item(s),
         PItem::head("New notes"),
@@ -256,12 +262,13 @@ pub fn tools_menu(s: &State, x: f32, y: f32) -> Popup {
     use NCmd::*;
     let items = vec![
         PItem::head("File"),
-        PItem::new("Import MIDI file...", Cmd::MidiImport(true)),
-        PItem::new("Export as MIDI file...", Cmd::MidiExport(true)),
+        PItem::new("Import MIDI file...", Cmd::MidiImport(true)).key("Ctrl+M"),
+        PItem::new("Export as MIDI file...", Cmd::MidiExport(true)).key("Shift+Ctrl+M"),
         PItem::new("Paste from MIDI clipboard", Cmd::MidiClipboard(false)).key("Shift+Ctrl+V"),
         PItem::new("Copy to MIDI clipboard", Cmd::MidiClipboard(true)),
         PItem::new("Export as score sheet...", Cmd::ScoreSheet),
         item("Run Python script...", RunScript),
+        if crate::piano_script::has_last() { item("Run last script again", RunLastScript).key("Ctrl+Alt+Y") } else { item("Run last script again", RunLastScript).key("Ctrl+Alt+Y").off() },
         item("Apply note commands (JSON)...", ImportNoteBatch),
         PItem::head("Edit"),
         item("Duplicate", Duplicate).key("Ctrl+B"),
@@ -273,7 +280,7 @@ pub fn tools_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Quick quantize start times", Quantize { strength: 100, starts_only: true }).key("Shift+Q"),
         item("Quantize...", Dialog(Tool::Quantize)).key("Alt+Q"),
         item("Quick legato", Legato).key("Ctrl+L"),
-        item("Articulate...", Dialog(Tool::Articulate)),
+        item("Articulate...", Dialog(Tool::Articulate)).key("Alt+L"),
         item("Quick chop", QuickChop).key("Ctrl+U"),
         item("Chop...", Dialog(Tool::Chop)).key("Alt+U"),
         item("Strum...", Strum).key("Alt+S"),
@@ -285,7 +292,7 @@ pub fn tools_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Randomize...", Dialog(Tool::Randomize)).key("Alt+R"),
         PItem::new("Riff machine...", Cmd::RiffMachine).key("Alt+E"),
         item("Generate riff...", Dialog(Tool::Riff)),
-        item("Chord progression...", Dialog(Tool::Chords)),
+        item("Chord progression...", Dialog(Tool::Chords)).key("Alt+P"),
         item("Scale levels...", Dialog(Tool::Levels)).key("Alt+X"),
         item("LFO...", Dialog(Tool::Lfo)).key("Alt+O"),
         PItem::head("View"),
@@ -415,6 +422,10 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     use crate::keys::{Key, NamedKey};
     let shift = app.shift;
     let is = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
+    if shift && !ctrl && !alt && let Some(&(_, zoom)) = ZOOM_KEYS.iter().find(|&&(d, _)| app.shift_digit(key, d)) {
+        quick_zoom(app, zoom);
+        return true;
+    }
     let cmd = match key {
         Key::Character(c) if ctrl && is(c, "q") => NCmd::Quantize { strength: 100, starts_only: false },
         Key::Character(c) if shift && !ctrl && !alt && is(c, "q") => NCmd::Quantize { strength: 100, starts_only: true },
@@ -437,6 +448,20 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if alt && !ctrl && is(c, "x") => NCmd::Dialog(crate::piano_dlg::Tool::Levels),
         Key::Character(c) if alt && !ctrl && is(c, "o") => NCmd::Dialog(crate::piano_dlg::Tool::Lfo),
         Key::Character(c) if alt && !ctrl && is(c, "r") => NCmd::Dialog(crate::piano_dlg::Tool::Randomize),
+        Key::Character(c) if alt && !ctrl && !shift && is(c, "l") => NCmd::Dialog(crate::piano_dlg::Tool::Articulate),
+        Key::Character(c) if alt && !ctrl && !shift && is(c, "p") => NCmd::Dialog(crate::piano_dlg::Tool::Chords),
+        Key::Character(c) if alt && !ctrl && !shift && is(c, "c") => NCmd::Recolour(app.state.piano.colour),
+        Key::Character(c) if ctrl && alt && !shift && is(c, "y") => NCmd::RunLastScript,
+        Key::Character(c) if ctrl && !alt && is(c, "m") => {
+            if shift { app.export_midi_dialog(true) } else { app.import_midi_dialog(true) }
+            return true;
+        }
+        Key::Named(NamedKey::Enter) if shift && !ctrl && !alt => NCmd::EventPanel,
+        Key::Character(c) if !ctrl && !alt && !shift && app.letters_free() && is(c, "n") => {
+            app.state.piano.tool = piano::Tool::PaintDrum;
+            app.invalidate();
+            return true;
+        }
         Key::Character(c) if alt && !ctrl && !shift && is(c, "e") => {
             crate::riff_machine::open(app);
             return true;
@@ -507,6 +532,79 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     }
     app.invalidate();
     true
+}
+
+/// A view of the piano roll picked by Shift and a digit, or in the Zoom tool's right-click menu.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Zoom {
+    /// The playhead in the middle.
+    Centre,
+    /// This many bars across the window, from the left edge of the view.
+    Bars(u8),
+    /// As far out as time zooms.
+    Out,
+    /// The time selection.
+    Selection,
+    /// The channel's notes, without changing the rows.
+    Notes,
+}
+
+const ZOOM_KEYS: [(u8, Zoom); 7] = [
+    (0, Zoom::Centre), (1, Zoom::Bars(8)), (2, Zoom::Bars(4)), (3, Zoom::Bars(1)),
+    (4, Zoom::Out), (5, Zoom::Selection), (6, Zoom::Notes),
+];
+
+/// The Zoom tool's right-click menu.
+pub fn zoom_menu(s: &State, x: f32, y: f32) -> Popup {
+    let zoom = |label, zoom, key| item(label, NCmd::QuickZoom(zoom)).key(key);
+    let selection = zoom("On selection", Zoom::Selection, "Shift+5");
+    let items = vec![
+        zoom("Quick zoom 1", Zoom::Bars(8), "Shift+1"),
+        zoom("Quick zoom 2", Zoom::Bars(4), "Shift+2"),
+        zoom("Quick zoom 3", Zoom::Bars(1), "Shift+3"),
+        zoom("Zoom out far", Zoom::Out, "Shift+4"),
+        if s.piano.range.is_some_and(|(a, b)| a < b) { selection } else { selection.off() },
+        zoom("Fit the notes", Zoom::Notes, "Shift+6"),
+        zoom("Center on the playhead", Zoom::Centre, "Shift+0"),
+    ];
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+fn quick_zoom(app: &mut App, zoom: Zoom) {
+    let Some(grid) = app.piano_grid else { return };
+    let s = &mut app.state;
+    let ppq = f32::from(s.session.project.ppq.max(4));
+    let left = s.piano.scroll_x;
+    let bar = s.session.project.bar_ticks() as f32;
+    // The first tick in view and the ticks across the window.
+    let (from, ticks) = match zoom {
+        Zoom::Centre => {
+            let transport = &s.session.transport;
+            let at = if transport.playing() && !transport.song() { transport.tick() as f32 } else { s.session.pat_pos as f32 };
+            let ticks = grid.w * ppq / s.piano.px_per_beat;
+            (at - ticks / 2.0, ticks)
+        }
+        Zoom::Bars(n) => (left, f32::from(n) * bar),
+        Zoom::Out => (0.0, f32::INFINITY),
+        Zoom::Selection => match s.piano.range {
+            Some((a, b)) if a < b => (a as f32, (b - a) as f32),
+            _ => return,
+        },
+        Zoom::Notes => {
+            let ch = piano::channel(s);
+            let spans = piano::notes(&s.session).iter().filter(|n| Some(n.channel) == ch)
+                .map(|n| (n.position, n.position + piano::shown_len(&s.session, n)));
+            let Some((a, b)) = spans.reduce(|(a, b), (c, d)| (a.min(c), b.max(d))) else { return };
+            (a as f32, (b - a).max(1) as f32)
+        }
+    };
+    if zoom != Zoom::Centre {
+        s.piano.zoom_back = Some((s.piano.px_per_beat, s.piano.scroll_x, s.piano.scroll_y));
+        s.piano.px_per_beat = (grid.w * ppq / ticks).clamp(6.0, 1600.0);
+    }
+    s.piano.scroll_x = from.max(0.0);
+    piano::clamp_scroll(s, grid.h);
+    app.invalidate();
 }
 
 /// PgUp / PgDn: zoom time around the mouse when it is over the grid, else around the grid's left edge (§3a).
@@ -732,6 +830,10 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
             s.session.settings.toggle(&crate::prefs::PIANO_PREVIEW_DURING_PLAYBACK);
             return None;
         }
+        NCmd::WheelNudge => {
+            s.session.settings.toggle(&crate::prefs::PIANO_WHEEL_NUDGE);
+            return None;
+        }
         NCmd::ResizeFromLeft => {
             s.session.settings.toggle(&crate::prefs::PIANO_RESIZE_FROM_LEFT);
             return None;
@@ -909,6 +1011,14 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
                 s.piano_dlg.riff.change(change);
                 crate::piano_dlg::preview(s);
             }
+            return None;
+        }
+        NCmd::RunLastScript => {
+            crate::piano_script::run_last(app);
+            return None;
+        }
+        NCmd::QuickZoom(zoom) => {
+            quick_zoom(app, zoom);
             return None;
         }
         NCmd::RunScript => {

@@ -6,8 +6,8 @@
 //! envelope, accents and slides, a sixteen-step sequence, a hard distortion, delay and reverb.
 //!
 //! It plays the channels of FL's Transistor Bass, whose manual page its controls follow: a velocity of 100 and more is
-//! an accent, overlapping notes slide. Its 128 programs are not here: an instance holds one patch and one sequence, a
-//! line of text. The saved state's layout is not public, so a file's bytes are kept and its sound is not read.
+//! an accent, overlapping notes slide. A key can choose one of 128 programs, a patch and a sequence, and keys on
+//! MIDI channel 13 (notes of colour 13) move the sequence. The saved state's layout is not public, so a file's bytes are kept and its sound is not read.
 
 use std::sync::Arc;
 
@@ -304,6 +304,8 @@ pub struct Machine {
     bank: Option<Arc<Stored>>,
     /// The program a key chose.
     program: Option<u8>,
+    /// Semitones the last key on MIDI channel 13 moves the sequence by.
+    moved: i32,
     starting: Vec<Play>,
     lfo: Phase,
     lfo_level: f32,
@@ -364,6 +366,7 @@ impl Sound for Machine {
         Machine {
             bank: None,
             program: None,
+            moved: 0,
             starting: parse("").unwrap_or_default(),
             lfo: Phase(0.0),
             lfo_level: 0.0,
@@ -406,6 +409,12 @@ impl Sound for Machine {
         let swing = 0.33 * c.n(SHUFFLE) * if index % 2 == 0 { 1.0 } else { -1.0 };
         if c.on(SEQ) { 15.0 / Self::tempo(c) * (1.0 + swing) } else { 0.0 }
     }
+    fn steer(&mut self, key: u8, c: &Ctx) -> bool {
+        if c.on(SEQ) {
+            self.moved = i32::from(key) - 60;
+        }
+        c.on(SEQ)
+    }
     fn beat(&mut self, c: &Ctx, held: &[(u8, f32)], index: u32) -> Beat {
         let Some(last) = held.last() else { return Beat::REST };
         let auto = c.on(AUTO);
@@ -418,7 +427,7 @@ impl Sound for Machine {
         let Some(key) = s.key else { return Beat::REST };
         // A program's sequence plays as written; else the key played moves it, C5 leaving it as it is.
         let away = own.map_or(i32::from(last.0) - 60, |(_, p)| p.2);
-        let key = (i32::from(key) + away + c.v[TRANSPOSE]).clamp(0, 127) as u8;
+        let key = (i32::from(key) + away + self.moved + c.v[TRANSPOSE]).clamp(0, 127) as u8;
         Beat::one(key, if s.accent { 1.0 } else { 0.6 }, if s.slide { 1.0 } else { (0.05 + 0.9 * c.n(GATE)).min(0.95) })
     }
 
@@ -596,6 +605,7 @@ impl Sound for Machine {
     fn reset(&mut self) {
         self.lines.iter_mut().chain(&mut self.before).chain(self.diffuse.iter_mut().flatten()).for_each(Line::clear);
         self.room.clear();
+        self.moved = 0;
     }
 }
 
@@ -608,7 +618,7 @@ instrument!(
     b"LemonStudioAcidB",
     [Synthesizer],
     &["Transistor Bass"],
-    const WAS: Option<usize> = Some(PROGRAM);
+    const WAS: &'static [usize] = &[PROGRAM];
 );
 
 #[cfg(test)]
@@ -721,6 +731,26 @@ mod tests {
         let h = check::play::<Acid>(&set, &text, &[(40, 0.8, 0.0, 1.0)], 1.0, 0.0);
         let (a4, a3) = (h.tone(440.0 / 2.0, 0.2, 0.9), h.tone(110.0, 0.2, 0.9));
         assert!(a4 > 0.03 && a4 > 10.0 * a3, "{a4} {a3}");
+    }
+
+    #[test]
+    fn channel_13_moves_the_sequence() {
+        let mut v: Vec<i32> = DEFS.iter().map(|d| d.start).collect();
+        (v[SEQ], v[RES]) = (1, 0);
+        let mut voices = crate::voices::Voices::<Acid>::new(44100.0);
+        voices.sound.take(Machine::load("A3~").map(Arc::new));
+        let mut tones = |voices: &mut crate::voices::Voices<Acid>| {
+            let (mut l, mut r) = (vec![0.0; 22050], vec![0.0; 22050]);
+            voices.render(&mut l, &mut r, &v);
+            let h = check::Heard { l, r, rings: true };
+            [110.0, 220.0].map(|hz| h.tone(hz, 0.15, 0.5))
+        };
+        voices.note_from(0, 60, 0.8, Some(1), &v);
+        let low = tones(&mut voices);
+        voices.note_from(12, 72, 0.8, Some(2), &v);
+        assert_eq!(voices.take_ended().collect::<Vec<_>>(), [(72, Some(2))]);
+        let high = tones(&mut voices);
+        assert!(low[0] > 0.03 && high[0] < 0.1 * low[0], "{low:?} {high:?}");
     }
 
     #[test]

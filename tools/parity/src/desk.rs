@@ -31,6 +31,9 @@ impl Desk {
     /// that letters are shortcuts.
     pub fn open(lab: &Lab, project: &Project) -> Result<Desk, String> {
         os_app::transport::headless();
+        // The choices the last check made go. Never a user's own: only the folder `own_settings` gave this program.
+        let settings = std::env::var_os("OPENSTUDIO_USER_DIR").ok_or("no settings folder of its own (own_settings)")?;
+        let _ = std::fs::remove_dir_all(settings);
         os_app::settings_file::store().clear();
         let path = lab.file("desk.flp", &project_file(project)?)?;
         let mut app = App::new(None);

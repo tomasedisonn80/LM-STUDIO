@@ -5,13 +5,14 @@
 //! What the windows do when they are used: each check does an action the manual describes ([`crate::desk`]) and looks at
 //! what changed.
 
+mod piano;
 mod rack;
 
-use os_model::{ChannelKind, Clip, ClipSource, MixerTrack, Note, Pattern, Project};
+use os_model::{Clip, ClipSource, MixerTrack, Note, Pattern, Project};
 
 use super::{Check, Outcome, behaves};
 use crate::desk::Desk;
-use crate::lab::{BEAT, Lab, STEP, channel, note, sampler, song};
+use crate::lab::{BEAT, Lab, note, sampler, song};
 
 const SHORTCUTS: &str = "basics_shortcuts.htm";
 const SEQUENCER: &str = "Channel rack and sequencer";
@@ -64,12 +65,12 @@ fn studio(lab: &Lab) -> Result<Project, String> {
         c.set_id(id);
     }
     p.arrangements[0].clips = clips;
-    let _ = (ChannelKind::Sampler, channel, STEP);
     Ok(p)
 }
 
 pub fn checks() -> Vec<Check> {
     let mut checks = Vec::new();
     checks.extend(rack::checks());
+    checks.extend(piano::checks());
     checks
 }

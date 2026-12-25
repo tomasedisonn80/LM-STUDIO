@@ -7,8 +7,7 @@
 //! two envelopes and an LFO; a modulation matrix and the effects are shared.
 //!
 //! It plays the channels of FL's Harmor, whose manual page its controls follow. A part can play the partials of an
-//! audio file named in the text line. Not here: Harmor's drawn envelopes for every target, images as sound, strumming
-//! and changing the order of its units. The saved state's layout is not public: a file's bytes are kept, and only the
+//! audio file named in the text line, or a picture; its units can be put in another order. The saved state's layout is not public: a file's bytes are kept, and only the
 //! kind of patch is guessed from its name.
 
 use std::sync::{Arc, LazyLock};
@@ -24,7 +23,7 @@ use crate::def::{line, made, sec, tab, Def, Page, Unit};
 use crate::instrument;
 use crate::parts::{drive, key_hz, Chorus, Env, Noise, Phase, Pole};
 use crate::state;
-use crate::voices::{Ctx, Mode, Note, Sound, STEP};
+use crate::voices::{Ctx, Mode, Note, Sound, Strum, Way, STEP};
 use lemon_small_fx::Control;
 use os_ui::Rect;
 
@@ -88,9 +87,33 @@ const E_PART: usize = P_LENGTH + 2;
 const E_TARGET: usize = E_PART + 1;
 const E_SOURCE: usize = E_PART + 2;
 const E_POINT: usize = E_PART + 3;
-const COUNT: usize = E_PART + 4;
+const STRUM: usize = E_PART + 4;
+const S_TIME: usize = STRUM + 1;
+const S_BEND: usize = STRUM + 2;
+const MOD: usize = STRUM + 3;
+const FAST: usize = MOD + 3;
+const UNITS: usize = FAST + 1;
+const FX: usize = UNITS + PARTS;
+const COUNT: usize = FX + 1;
 
-const SOURCES: [&str; 7] = ["None", "Mod wheel", "Pitch wheel", "Velocity", "Key", "Envelope", "LFO"];
+const SOURCES: [&str; 12] = [
+    "None",
+    "Mod wheel",
+    "Pitch wheel",
+    "Velocity",
+    "Key",
+    "Envelope",
+    "LFO",
+    "Mod X",
+    "Mod Y",
+    "Mod Z",
+    "Aftertouch",
+    "Release speed",
+];
+/// What a part does to its row of partials, in its first order.
+const UNIT_NAMES: [&str; 7] =
+    ["Clip", "Harmonizer", "Blur across partials", "Filters, pluck, phaser", "EQ", "Blur", "Prism"];
+const FX_NAMES: [&str; 5] = ["Distortion", "Chorus", "Delay", "Reverb", "Compression"];
 const TARGETS: [&str; 20] = [
     "None",
     "Volume",
@@ -153,7 +176,7 @@ const DRAWS: [&str; MOVES + SHAPED.len()] = {
     to
 };
 /// What a curve that moves something is read by.
-const BY: [&str; 6] = ["Time", "LFO", "Velocity", "Key", "Mod wheel", "Chance"];
+const BY: [&str; 9] = ["Time", "LFO", "Velocity", "Key", "Mod wheel", "Chance", "Mod X", "Mod Y", "Mod Z"];
 const POINT_NAMES: [&str; drawn::POINTS] = [
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
     "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
@@ -316,6 +339,18 @@ static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
     add(s("draw_target"), s("What the curve is for"), "", list(&DRAWS, 0));
     add(s("draw_source"), s("What the curve is read by"), "", list(&BY, 0));
     add(s("draw_point"), s("Point of the curve"), "", list(&POINT_NAMES, 0));
+    add(s("strum"), s("Strumming of chords"), "", list(&["Off", "Up", "Down", "Alternate", "Random"], 0));
+    add(s("strum_time"), s("Time from a chord's first note to its last"), "TIME", time(250));
+    add(s("strum_tension"), s("Strumming quicker or slower at its end"), "TENSION", mid(0));
+    add(s("mod_x"), s("Modulation X"), "X", mid(0));
+    add(s("mod_y"), s("Modulation Y"), "Y", mid(0));
+    add(s("mod_z"), s("Modulation Z"), "Z", mid(0));
+    add(s("release_velocity"), s("Release velocity to the length of the release"), "REL VEL", pct(0));
+    for part in ["a", "b"] {
+        let name = format!("Part {} order of units", part.to_uppercase());
+        add(format!("{part}_units"), name, "", count(0, drawn::orders(7), 0));
+    }
+    add(s("fx_order"), s("Order of effects"), "", count(0, drawn::orders(5), 0));
     assert_eq!(t.len(), COUNT);
     t
 });
@@ -370,6 +405,13 @@ const PAGE: Page = Page {
         tab("DRAWN & PICTURE", "PLAY A PICTURE", 1, 4),
         sec("PICTURE", 1, 0).panel(420.0, &PICTURED),
         line("CURVES", 4, 4).panel(WIDTH, &DRAWING),
+        tab("PLAY & ORDER", "STRUM", 1, 3),
+        sec("MODULATION X, Y, Z", 1, 3),
+        sec("RELEASE", 1, 1),
+        line("PART A", 2, 1).panel(200.0, &[order_of::<UNITS_A>("a_units")]),
+        sec("PART B", 2, 1).panel(200.0, &[order_of::<UNITS_B>("b_units")]),
+        sec("EFFECTS", 2, 1).panel(200.0, &[order_of::<FX>("fx_order")]),
+        line("FILES FOR TIMBRES SET TO CUSTOM", 2, 0).panel(WIDTH, &OWN_WAVES),
     ],
     picture: None,
     text: Some(crate::def::Line {
@@ -409,6 +451,53 @@ const PICTURED: [Control; 1] = [Control::File {
 }];
 
 const WIDTH: f32 = 760.0;
+const UNITS_A: usize = UNITS;
+const UNITS_B: usize = UNITS + 1;
+
+/// The list of units or effects setting `K` puts in order.
+const fn order_of<const K: usize>(id: &'static str) -> Control {
+    Control::Graph {
+        id,
+        rect: Rect::new(0.0, 0.0, 200.0, 124.0),
+        help: "Sound goes from the top to the bottom; click one to move it down, right-click to move it up",
+        draw: |c, r, _, v, mouse| {
+            if K == FX {
+                drawn::paint_order(c, r, &FX_NAMES, v[K], mouse)
+            } else {
+                drawn::paint_order(c, r, &UNIT_NAMES, v[K], mouse)
+            }
+        },
+        edit: |raw, v, s| {
+            let new = if K == FX { drawn::edit_order::<5>(v[K], s) } else { drawn::edit_order::<7>(v[K], s) };
+            drawn::with_values(raw, COUNT, &[(K, new?)])
+        },
+    }
+}
+
+macro_rules! wave {
+    ($id:literal, $caption:literal, $x:literal, $y:literal) => {
+        Control::File {
+            id: $id,
+            x0: $x,
+            y0: $y,
+            x1: $x + 370.0,
+            y1: $y + 20.0,
+            show: |b| {
+                let path = state::piece(state::text(b, COUNT), $id);
+                let missing = !path.is_empty() && !std::path::Path::new(path).is_file();
+                (path.into(), if missing { "There is no such file" } else { $caption }.into())
+            },
+            edit: |b, t| state::with_piece(b, COUNT, $id, t),
+        }
+    };
+}
+
+const OWN_WAVES: [Control; 4] = [
+    wave!("wave_a1", "Part A, timbre 1: the whole file is one cycle", 0.0, 8.0),
+    wave!("wave_a2", "Part A, timbre 2", 390.0, 8.0),
+    wave!("wave_b1", "Part B, timbre 1", 0.0, 68.0),
+    wave!("wave_b2", "Part B, timbre 2", 390.0, 68.0),
+];
 
 macro_rules! button {
     ($at:literal, $id:literal, $caption:literal, $help:literal, $on:expr, $act:expr) => {
@@ -423,7 +512,7 @@ macro_rules! button {
     };
 }
 
-const DRAWING: [Control; 11] = [
+const DRAWING: [Control; 12] = [
     Control::List { id: "draw_part", rect: Rect::new(0.0, 0.0, 60.0, 20.0), names: &PART_NAMES },
     Control::List { id: "draw_target", rect: Rect::new(66.0, 0.0, 170.0, 20.0), names: &DRAWS },
     Control::Label { x: 256.0, y: 4.0, text: "BY" },
@@ -472,6 +561,22 @@ const DRAWING: [Control; 11] = [
     button!(4, "clear_curve", "CLEAR", "Forget this curve", |_| false, |b, v| {
         Some(state::with_piece(b, COUNT, &shown(b, v).0, ""))
     }),
+    button!(
+        5,
+        "line_kind",
+        "LINE TYPE",
+        "Another kind of line to the chosen point; drag the line to bend it",
+        |_| false,
+        |b, v| {
+            let (name, mut curve) = shown(b, v);
+            let point = (v[E_POINT] as usize).min(curve.knees.len() - 1);
+            // The first point has no line to it.
+            let point = if point == 0 { 1 } else { point };
+            let knee = curve.knees.get_mut(point)?;
+            knee.kind = (knee.kind + 1) % drawn::LINES.len() as u8;
+            drawn::with_values(&state::with_piece(b, COUNT, &name, &curve.write()), COUNT, &[(E_POINT, point as i32)])
+        }
+    ),
 ];
 
 /// Whether the shown curve runs over seconds.
@@ -539,6 +644,10 @@ impl Drawn {
         let shapes: [Option<Table>; SHAPED.len()] =
             std::array::from_fn(|s| get(MOVES + s, 0).or_else(|| chosen(s).then(|| plain(s))).map(|c| c.table()));
         let timbres = std::array::from_fn(|t| {
+            let own = format!("wave_{}{}", ["a", "b"][part], t + 1);
+            if let Some(row) = super::waves::file_partials(state::piece(text, &own)) {
+                return row;
+            }
             let table = shapes[S_TIMBRE + t].as_ref();
             let plain = plain(S_TIMBRE + t);
             // Nine octaves of partials.
@@ -718,6 +827,12 @@ fn phased(kind: i32, t: f32) -> f32 {
     }
 }
 
+/// Modulation X, Y and Z of a note, -1..1: the knobs, and what the note has of its own.
+fn free(n: &Note, c: &Ctx) -> [f32; 3] {
+    let own = [n.x, n.y, 0.0];
+    std::array::from_fn(|k| (own[k] + c.n(MOD + k)).clamp(-1.0, 1.0))
+}
+
 impl Synth {
     #[allow(clippy::too_many_arguments)]
     fn part(
@@ -737,7 +852,10 @@ impl Synth {
         let past = len as f32 * dt;
         let q = |k: usize| c.n(at + k);
         let h = &mut v.half[p];
-        let (amp, env) = (adsr(c, at + A_ATT), adsr(c, at + E_ATT));
+        let (mut amp, mut env) = (adsr(c, at + A_ATT), adsr(c, at + E_ATT));
+        // Let go quickly the release is up to four times shorter, slowly as much longer.
+        let hurry = if n.on { 1.0 } else { 4f32.powf(c.n(FAST) * (1.0 - 2.0 * n.release)) };
+        (amp.release, env.release) = (amp.release * hurry, env.release * hurry);
         let from = h.amp.level();
         for _ in 0..len {
             h.amp.step(&amp, dt);
@@ -761,7 +879,8 @@ impl Synth {
                 2 => curve.at(n.velocity),
                 3 => curve.at(f32::from(n.key) / 127.0),
                 4 => curve.at(c.wheel),
-                _ => curve.at(0.5 + 0.5 * h.any[0]),
+                5 => curve.at(0.5 + 0.5 * h.any[0]),
+                k => curve.at(0.5 + 0.5 * free(n, c)[k - 6]),
             };
             if *target == 1 {
                 drawn_level *= y;
@@ -836,47 +955,7 @@ impl Synth {
                 level[k] = (a.powf(sharp) * kept + if a > 1e-3 { 0.25 * (1.0 - kept) } else { 0.0 }) * 0.8;
             }
         }
-        let clip = q(CLIP);
-        if clip > 0.0 {
-            let top = (1.0 - clip).powi(2) * 0.6 + 0.004;
-            level[..most].iter_mut().for_each(|x| *x = x.min(top) * (1.0 + 1.5 * clip));
-        }
-
-        // Copies of the row further up.
-        let amount = (q(H_AMT) + add[12]).clamp(0.0, 1.0);
-        if amount > 0.0 {
-            copy[..most].copy_from_slice(&level[..most]);
-            let (jump, gap) = (2f32.powf(q(H_SHIFT)), c.v[at + H_GAP] as f32);
-            let (mut times, mut more, mut gain) = (1.0, 0.0, amount);
-            for _ in 0..c.v[at + H_WIDTH] {
-                times *= jump;
-                more += gap;
-                for k in 0..most {
-                    let to = ((k + 1) as f32 * times + more).round() as usize;
-                    if to > most {
-                        break;
-                    }
-                    level[to - 1] += copy[k] * gain;
-                }
-                gain *= q(H_STR);
-            }
-        }
-
-        // Blur across the row, both ways, and over time.
-        let across = q(B_HARM);
-        if across > 0.0 {
-            let keep = 0.97 * across.sqrt();
-            for up in [true, false] {
-                let mut run = 0.0;
-                for i in 0..most {
-                    let k = if up { i } else { most - 1 - i };
-                    run += (level[k] - run) * (1.0 - keep);
-                    level[k] = run;
-                }
-            }
-        }
-
-        // Filters, pluck, phaser and tilt.
+        // What the filters, the pluck and the phaser are set to.
         let sway = 2.0 * q(L_FILTER) * lfo;
         let key = (pitch - 60.0) / 12.0;
         struct Set {
@@ -915,70 +994,6 @@ impl Synth {
         h.phaser = (h.phaser + 4.0 * q(X_SPEED).abs() * q(X_SPEED) * past).fract();
         let wave = 0.1 + 3.9 * q(X_WIDTH);
         let kept = q(PROTECT);
-        let tilt = [q(LOW), q(MIDDLE), q(HIGH)].map(|x| 10f32.powf(0.9 * x));
-        let flat = tilt == [1.0; 3];
-        for k in 0..most {
-            let o = table.octaves[k];
-            let through = |f: usize| {
-                let s = &set[f];
-                if s.kind == 0 {
-                    return 1.0;
-                }
-                let g = match shape(S_FILTER + f).filter(|_| s.kind == OWN) {
-                    Some(own) => own.at(0.5 + (o - s.at) / (4.0 * s.wide)).powi(2),
-                    None => passes(s.kind, o - s.at, s.wide),
-                };
-                let chance = ((chances[f] ^ (k as u32).wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b) >> 24)
-                    as f32
-                    / 100.0;
-                if let Some(own) = shape(S_PEAK + f).filter(|_| s.shape == OWN) {
-                    let y = 2.0 * own.at(0.5 + (o - s.peak) / (4.0 * s.narrow)) - 1.0;
-                    return g * (1.0 + s.res * if y > 0.0 { 9.0 * y } else { y });
-                }
-                g * peaks(s.shape, o - s.peak, s.narrow, s.res, chance)
-            };
-            let (f1, f2) = (through(0), through(1));
-            // To the left the two side by side, to the right the second one after the first.
-            let m = blend.abs();
-            let mut g = if blend == 0.0 && set[1].kind == 0 {
-                f1
-            } else if blend <= 0.0 {
-                f1 * (1.0 - m) + f2 * m
-            } else {
-                f1 * (1.0 - m) + f1 * f2 * m
-            };
-            if dies > 0.0 {
-                let own = shape(S_PLUCK).map_or(1.0, |t| 16f32.powf(2.0 * t.at(o / 9.0) - 1.0));
-                g *= (-since * dies * own * (0.15 + 0.12 * (k as f32) * (hz / 220.0))).max(-40.0).exp();
-            }
-            if phaser > 0.0 {
-                let x = match c.v[at + X_SCALE] {
-                    0 => (o + note) / wave,
-                    1 => (k + 1) as f32 * hz / (400.0 * wave),
-                    _ => (k + 1) as f32 * 0.125 * wave,
-                };
-                let own = shape(S_PHASER).filter(|_| c.v[at + X_KIND] == OWN);
-                let y =
-                    own.map_or_else(|| phased(c.v[at + X_KIND], x - offset), |t| t.at((x - offset).rem_euclid(1.0)));
-                g *= 1.0 - phaser + phaser * y;
-            }
-            // The lowest partials can be kept from all of it.
-            if kept > 0.0 && k < 4 {
-                g = g.max(kept * (1.0 - 0.2 * k as f32));
-            }
-            if !flat {
-                let f = o + note;
-                let (low, high) =
-                    ((1.0 - (f - 7.3).max(0.0) / 1.5).clamp(0.0, 1.0), ((f - 10.8) / 1.5).clamp(0.0, 1.0));
-                g *= tilt[0].powf(low) * tilt[2].powf(high) * tilt[1].powf(1.0 - low.max(high));
-            }
-            // Ten octaves from 20 Hz, 18 dB up or down.
-            if let Some(eq) = shape(S_EQ) {
-                g *= 10f32.powf(1.8 * eq.at((o + note - 4.32) / 10.0) - 0.9);
-            }
-            level[k] *= g;
-        }
-
         let stack = &mut self.stacks[v.stack];
         let layer = &mut stack.layers[p];
         let blur = (q(B_MIX) + add[15]).clamp(0.0, 1.0);
@@ -987,25 +1002,148 @@ impl Synth {
             near(c.secs(at + B_ATT)),
             near(if c.on(at + PLUCK_BLUR) { c.secs(at + B_DEC) * (1.0 - 0.95 * pluck) } else { c.secs(at + B_DEC) }),
         );
-        for (x, b) in level[..most].iter_mut().zip(&mut layer.blurred) {
-            *b += (*x - *b) * if *x > *b { rise } else { fall };
-            *x += (*b - *x) * blur;
-        }
-
-        // Where the partials are: the row, bent by the prism.
         let prism = q(R_AMT) + add[11];
         let follow = q(R_VOL);
-        for k in 0..most {
-            let m = (k + 1) as f32;
-            let own = shape(S_PRISM).map_or(1.0, |t| 2.0 * t.at(table.octaves[k] / 9.0) - 1.0);
-            let much = own * prism * (1.0 - follow + follow * (level[k] * m).min(1.0));
-            ratio[k] = if much == 0.0 {
-                m
-            } else if c.v[at + R_MODE] == 0 {
-                m * (1.0 + 0.25 * much * much.abs() * (m - 1.0) / (1.0 + 0.1 * (m - 1.0)))
-            } else {
-                (m + 0.5 * much * (m - 1.0).min(24.0)).max(0.05)
-            };
+        for unit in drawn::order::<7>(c.v[UNITS + p]) {
+            match unit {
+                0 => {
+                    let clip = q(CLIP);
+                    if clip > 0.0 {
+                        let top = (1.0 - clip).powi(2) * 0.6 + 0.004;
+                        level[..most].iter_mut().for_each(|x| *x = x.min(top) * (1.0 + 1.5 * clip));
+                    }
+                }
+                1 => {
+                    // Copies of the row further up.
+                    let amount = (q(H_AMT) + add[12]).clamp(0.0, 1.0);
+                    if amount > 0.0 {
+                        copy[..most].copy_from_slice(&level[..most]);
+                        let (jump, gap) = (2f32.powf(q(H_SHIFT)), c.v[at + H_GAP] as f32);
+                        let (mut times, mut more, mut gain) = (1.0, 0.0, amount);
+                        for _ in 0..c.v[at + H_WIDTH] {
+                            times *= jump;
+                            more += gap;
+                            for k in 0..most {
+                                let to = ((k + 1) as f32 * times + more).round() as usize;
+                                if to > most {
+                                    break;
+                                }
+                                level[to - 1] += copy[k] * gain;
+                            }
+                            gain *= q(H_STR);
+                        }
+                    }
+                }
+                2 => {
+                    // Blur across the row, both ways, and over time.
+                    let across = q(B_HARM);
+                    if across > 0.0 {
+                        let keep = 0.97 * across.sqrt();
+                        for up in [true, false] {
+                            let mut run = 0.0;
+                            for i in 0..most {
+                                let k = if up { i } else { most - 1 - i };
+                                run += (level[k] - run) * (1.0 - keep);
+                                level[k] = run;
+                            }
+                        }
+                    }
+                }
+                3 => {
+                    for k in 0..most {
+                        let o = table.octaves[k];
+                        let through = |f: usize| {
+                            let s = &set[f];
+                            if s.kind == 0 {
+                                return 1.0;
+                            }
+                            let g = match shape(S_FILTER + f).filter(|_| s.kind == OWN) {
+                                Some(own) => own.at(0.5 + (o - s.at) / (4.0 * s.wide)).powi(2),
+                                None => passes(s.kind, o - s.at, s.wide),
+                            };
+                            let chance = ((chances[f] ^ (k as u32).wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b)
+                                >> 24) as f32
+                                / 100.0;
+                            if let Some(own) = shape(S_PEAK + f).filter(|_| s.shape == OWN) {
+                                let y = 2.0 * own.at(0.5 + (o - s.peak) / (4.0 * s.narrow)) - 1.0;
+                                return g * (1.0 + s.res * if y > 0.0 { 9.0 * y } else { y });
+                            }
+                            g * peaks(s.shape, o - s.peak, s.narrow, s.res, chance)
+                        };
+                        let (f1, f2) = (through(0), through(1));
+                        // To the left the two side by side, to the right the second one after the first.
+                        let m = blend.abs();
+                        let mut g = if blend == 0.0 && set[1].kind == 0 {
+                            f1
+                        } else if blend <= 0.0 {
+                            f1 * (1.0 - m) + f2 * m
+                        } else {
+                            f1 * (1.0 - m) + f1 * f2 * m
+                        };
+                        if dies > 0.0 {
+                            let own = shape(S_PLUCK).map_or(1.0, |t| 16f32.powf(2.0 * t.at(o / 9.0) - 1.0));
+                            g *= (-since * dies * own * (0.15 + 0.12 * (k as f32) * (hz / 220.0))).max(-40.0).exp();
+                        }
+                        if phaser > 0.0 {
+                            let x = match c.v[at + X_SCALE] {
+                                0 => (o + note) / wave,
+                                1 => (k + 1) as f32 * hz / (400.0 * wave),
+                                _ => (k + 1) as f32 * 0.125 * wave,
+                            };
+                            let own = shape(S_PHASER).filter(|_| c.v[at + X_KIND] == OWN);
+                            let y = own.map_or_else(
+                                || phased(c.v[at + X_KIND], x - offset),
+                                |t| t.at((x - offset).rem_euclid(1.0)),
+                            );
+                            g *= 1.0 - phaser + phaser * y;
+                        }
+                        // The lowest partials can be kept from all of it.
+                        if kept > 0.0 && k < 4 {
+                            g = g.max(kept * (1.0 - 0.2 * k as f32));
+                        }
+                        level[k] *= g;
+                    }
+                }
+                4 => {
+                    let tilt = [q(LOW), q(MIDDLE), q(HIGH)].map(|x| 10f32.powf(0.9 * x));
+                    let flat = tilt == [1.0; 3];
+                    for k in 0..most {
+                        let (o, mut g) = (table.octaves[k], 1.0);
+                        if !flat {
+                            let f = o + note;
+                            let (low, high) =
+                                ((1.0 - (f - 7.3).max(0.0) / 1.5).clamp(0.0, 1.0), ((f - 10.8) / 1.5).clamp(0.0, 1.0));
+                            g *= tilt[0].powf(low) * tilt[2].powf(high) * tilt[1].powf(1.0 - low.max(high));
+                        }
+                        // Ten octaves from 20 Hz, 18 dB up or down.
+                        if let Some(eq) = shape(S_EQ) {
+                            g *= 10f32.powf(1.8 * eq.at((o + note - 4.32) / 10.0) - 0.9);
+                        }
+                        level[k] *= g;
+                    }
+                }
+                5 => {
+                    for (x, b) in level[..most].iter_mut().zip(&mut layer.blurred) {
+                        *b += (*x - *b) * if *x > *b { rise } else { fall };
+                        *x += (*b - *x) * blur;
+                    }
+                }
+                // Where the partials are: the row, bent by the prism.
+                _ => {
+                    for k in 0..most {
+                        let m = (k + 1) as f32;
+                        let own = shape(S_PRISM).map_or(1.0, |t| 2.0 * t.at(table.octaves[k] / 9.0) - 1.0);
+                        let much = own * prism * (1.0 - follow + follow * (level[k] * m).min(1.0));
+                        ratio[k] = if much == 0.0 {
+                            m
+                        } else if c.v[at + R_MODE] == 0 {
+                            m * (1.0 + 0.25 * much * much.abs() * (m - 1.0) / (1.0 + 0.1 * (m - 1.0)))
+                        } else {
+                            (m + 0.5 * much * (m - 1.0).min(24.0)).max(0.05)
+                        };
+                    }
+                }
+            }
         }
 
         // Out: every unison voice reads the same table.
@@ -1127,6 +1265,10 @@ impl Sound for Synth {
     fn glide(&self, c: &Ctx) -> f32 {
         if c.v[SLIDE] == 0 { 0.0 } else { c.secs(GLIDE) }
     }
+    fn strum(&self, c: &Ctx) -> Option<Strum> {
+        let way = [None, Some(Way::Up), Some(Way::Down), Some(Way::Turns), Some(Way::Random)][c.v[STRUM] as usize]?;
+        Some(Strum { time: c.secs(S_TIME), way, tension: c.n(S_BEND) })
+    }
     fn slides_tied_only(&self, _c: &Ctx) -> bool {
         true
     }
@@ -1178,7 +1320,9 @@ impl Sound for Synth {
         self.stacks[v.stack].seen = c.time + 1;
         let first = &v.half[0];
         let lfo = crate::parts::sine(first.lfo.phase.0);
-        let sources = [0.0, c.wheel, c.pitch, n.velocity, (n.pitch - 60.0) / 60.0, first.env.level(), lfo];
+        let [x, y, z] = free(n, c);
+        let key = (n.pitch - 60.0) / 60.0;
+        let sources = [0.0, c.wheel, c.pitch, n.velocity, key, first.env.level(), lfo, x, y, z, n.pressure, n.release];
         let mut add = [0.0f32; TARGETS.len()];
         for k in (ROUTES..PICTURE).step_by(3) {
             add[c.v[k + 2] as usize] += sources[c.v[k] as usize] * c.n(k + 1);
@@ -1201,60 +1345,78 @@ impl Sound for Synth {
         for x in l.iter_mut().chain(r.iter_mut()) {
             *x *= pre;
         }
-        let amount = c.n(D_AMT);
-        if amount > 0.0 {
-            let (lean, wet, cut) = (0.4 * c.n(D_ASYM), c.n(D_WET), crate::parts::smooth(c.hz(D_TONE), c.rate));
-            for (s, x) in [&mut *l, &mut *r].into_iter().enumerate() {
-                for x in x.iter_mut() {
-                    // Off centre into the curve, and back.
-                    let y = drive(*x + lean, amount) - drive(lean, amount);
-                    *x += (self.tone[s].step(y, cut) - *x) * wet;
+        for effect in drawn::order::<5>(c.v[FX]) {
+            match effect {
+                0 => {
+                    let amount = c.n(D_AMT);
+                    if amount > 0.0 {
+                        let (lean, wet, cut) =
+                            (0.4 * c.n(D_ASYM), c.n(D_WET), crate::parts::smooth(c.hz(D_TONE), c.rate));
+                        for (s, x) in [&mut *l, &mut *r].into_iter().enumerate() {
+                            for x in x.iter_mut() {
+                                // Off centre into the curve, and back.
+                                let y = drive(*x + lean, amount) - drive(lean, amount);
+                                *x += (self.tone[s].step(y, cut) - *x) * wet;
+                            }
+                        }
+                    }
+                }
+                1 => {
+                    if c.on(CHORUS) {
+                        self.chorus.run(l, r, super::lfo_hz(c.v[CHORUS + 2]) as f32, c.n(CHORUS + 1), c.n(CHORUS + 3));
+                    }
+                }
+                2 => {
+                    if c.on(DELAY) {
+                        let t = delay(c);
+                        let side = c.n(DELAY + 4);
+                        let time = [t * (1.0 - 0.5 * side.max(0.0)), t * (1.0 + 0.5 * side.min(0.0))];
+                        self.echoes.run(
+                            l,
+                            r,
+                            &Echoing {
+                                time,
+                                feedback: c.n(DELAY + 3),
+                                depth: 0.0,
+                                low_cut: 80.0,
+                                high_cut: 9000.0,
+                                mix: c.n(DELAY + 5),
+                                cross: side != 0.0,
+                            },
+                        );
+                    }
+                }
+                3 => {
+                    if c.on(REVERB) {
+                        let high = c.hz(REVERB + 3);
+                        self.hall.run(
+                            l,
+                            r,
+                            room_time(c.v[REVERB + 2]) as f32,
+                            0.4 + 1.6 * c.n(REVERB + 1),
+                            high,
+                            high * (1.0 - 0.9 * c.n(REVERB + 4)),
+                            1.0,
+                            c.n(REVERB + 5),
+                        );
+                    }
+                }
+                _ => {
+                    let press = c.n(COMP);
+                    let (up, down) = (1.0 - (-1.0 / (0.003 * c.rate)).exp(), 1.0 - (-1.0 / (0.12 * c.rate)).exp());
+                    for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+                        let peak = a.abs().max(b.abs());
+                        self.level += (peak - self.level) * if peak > self.level { up } else { down };
+                        let g = if press > 0.0 { (0.35 / self.level.max(0.03)).powf(0.75 * press) } else { 1.0 };
+                        *a *= g;
+                        *b *= g;
+                    }
                 }
             }
         }
-        if c.on(CHORUS) {
-            self.chorus.run(l, r, super::lfo_hz(c.v[CHORUS + 2]) as f32, c.n(CHORUS + 1), c.n(CHORUS + 3));
-        }
-        if c.on(DELAY) {
-            let t = delay(c);
-            let side = c.n(DELAY + 4);
-            let time = [t * (1.0 - 0.5 * side.max(0.0)), t * (1.0 + 0.5 * side.min(0.0))];
-            self.echoes.run(
-                l,
-                r,
-                &Echoing {
-                    time,
-                    feedback: c.n(DELAY + 3),
-                    depth: 0.0,
-                    low_cut: 80.0,
-                    high_cut: 9000.0,
-                    mix: c.n(DELAY + 5),
-                    cross: side != 0.0,
-                },
-            );
-        }
-        if c.on(REVERB) {
-            let high = c.hz(REVERB + 3);
-            self.hall.run(
-                l,
-                r,
-                room_time(c.v[REVERB + 2]) as f32,
-                0.4 + 1.6 * c.n(REVERB + 1),
-                high,
-                high * (1.0 - 0.9 * c.n(REVERB + 4)),
-                1.0,
-                c.n(REVERB + 5),
-            );
-        }
-        let press = c.n(COMP);
         let post = 1.4 * c.n(POST);
-        let (up, down) = (1.0 - (-1.0 / (0.003 * c.rate)).exp(), 1.0 - (-1.0 / (0.12 * c.rate)).exp());
-        for (a, b) in l.iter_mut().zip(r) {
-            let peak = a.abs().max(b.abs());
-            self.level += (peak - self.level) * if peak > self.level { up } else { down };
-            let g = if press > 0.0 { (0.35 / self.level.max(0.03)).powf(0.75 * press) } else { 1.0 } * post;
-            *a *= g;
-            *b *= g;
+        for x in l.iter_mut().chain(r.iter_mut()) {
+            *x *= post;
         }
     }
 
@@ -1292,7 +1454,7 @@ instrument!(
     b"LemonStudioPrism",
     [Synthesizer],
     &["Harmor", "Harmor_x64"],
-    const WAS: Option<usize> = Some(PICTURE);,
+    const WAS: &'static [usize] = &[STRUM, PICTURE];,
     fn guess(words: &[String], v: &mut [i32], _text: &mut String) {
         let kind = patch_of(words);
         suit(kind, v, A_ATT);
@@ -1424,6 +1586,72 @@ mod tests {
             let far = own.l.iter().zip(&other.l).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
             assert!(far > 1e-3 && own.peak() < 4.0 && plain.peak() > 0.0, "{shape}: {far} {}", own.peak());
         }
+    }
+
+    #[test]
+    fn units_and_effects_can_change_places() {
+        let note = [(57, 0.8, 0.0, 0.9)];
+        let far = |set: &[(&str, i32)], id: &'static str, order: i32| {
+            let (one, two) = (heard(set, "", &note), heard(&[set, &[(id, order)]].concat(), "", &note));
+            assert!(two.peak() < 4.0);
+            one.l.iter().zip(&two.l).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()))
+        };
+        // The low pass after the harmonizer takes away what the harmonizer adds after it.
+        let first = drawn::order_index(&[3, 0, 1, 2, 4, 5, 6]);
+        let set = [("a_harmonizer", 800), ("a_filter1_kind", 1), ("a_filter1_freq", 500)];
+        assert!(far(&set, "a_units", first) > 0.01);
+        assert_eq!(far(&set, "b_units", first), 0.0);
+        let last = drawn::order_index(&[1, 2, 3, 4, 0]);
+        assert!(far(&[("distortion", 800), ("delay_on", 1), ("delay_time", 500)], "fx_order", last) > 0.01);
+    }
+
+    #[test]
+    fn chords_are_strummed() {
+        let chord = [(48, 0.8, 0.0, 0.9), (55, 0.8, 0.0, 0.9), (64, 0.8, 0.0, 0.9)];
+        let time = (0..=1000).find(|v| crate::def::seconds(*v) >= 0.4).unwrap();
+        let sine = "\nshape_a0=|0 1|0.05 0";
+        let starts = |way: i32| {
+            let h = heard(&[("strum", way), ("strum_time", time)], sine, &chord);
+            [130.8, 196.0, 329.6]
+                .map(|hz| (0..9).find(|k| h.tone(hz, *k as f32 * 0.1, *k as f32 * 0.1 + 0.1) > 0.02).unwrap_or(9))
+        };
+        assert_eq!((starts(0), starts(1)), ([0; 3], [0, 2, 4]));
+        assert_eq!(starts(2), [4, 2, 0]);
+        // A chord's first note after another is down, then.
+        assert_eq!(starts(3), starts(1));
+    }
+
+    #[test]
+    fn notes_have_modulation_of_their_own() {
+        let mut v = starts();
+        let set = |v: &mut Vec<i32>, id: &str, x: i32| v[check::place::<Prism>(id)] = x;
+        for (id, x) in [("route1_source", 7), ("route1_amount", 1000), ("route1_dest", 3), ("a_filter1_kind", 0)] {
+            set(&mut v, id, x);
+        }
+        let mut voices = crate::voices::Voices::<Prism>::new(44100.0);
+        voices.sound.take(Synth::load("\nshape_a0=|0 1|0.05 0").map(Arc::new));
+        v[check::place::<Prism>("a_timbre1")] = CUSTOM as i32;
+        voices.note_on(45, 1.0, Some(1), &v);
+        voices.modulate(45, Some(1), 0, 0.5);
+        let (mut l, mut r) = (vec![0.0; 22050], vec![0.0; 22050]);
+        voices.render(&mut l, &mut r, &v);
+        let h = check::Heard { l, r, rings: true };
+        // Half of two octaves.
+        assert!(h.tone(220.0, 0.1, 0.5) > 10.0 * h.tone(110.0, 0.1, 0.5));
+    }
+
+    fn starts() -> Vec<i32> {
+        TABLE.iter().map(|d| d.start).collect()
+    }
+
+    #[test]
+    fn a_file_is_a_timbre() {
+        let file = check::wav(
+            &(0..600).map(|i| 0.8 * (std::f32::consts::TAU * 3.0 * i as f32 / 600.0).sin()).collect::<Vec<_>>(),
+        );
+        let text = state::put_piece("", "wave_a1", file.path().to_str().unwrap());
+        let h = heard(&[("a_filter1_kind", 0)], &text, &[(57, 0.8, 0.0, 0.9)]);
+        assert!(h.tone(660.0, 0.1, 0.8) > 20.0 * h.tone(220.0, 0.1, 0.8));
     }
 
     #[test]

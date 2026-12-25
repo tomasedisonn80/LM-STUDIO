@@ -12,7 +12,7 @@
 #
 # Needs only macOS: hdiutil makes the disk image, and Finder lays out its window (AppleScript), which stores the layout
 # in the image's .DS_Store. The art is tools/package/art.py's, kept in the repository (macos/art/<channel>), drawn for a
-# window of 660 x 440 points with the icons at (170, 190) and (490, 190), and the note at (580, 44): change those there and here together.
+# window of 660 x 440 points with the icons at (170, 198) and (490, 198), and the note at (554, 54): change those there and here together.
 #
 # Finder lays the window out only where it can run: on a Mac with someone logged in, or a CI runner, which has Finder.
 # Where it can't, the .dmg is still made, with Finder's plain window, and a warning says so.
@@ -100,9 +100,11 @@ if [ -f "$mnt/.VolumeIcon.icns" ] && command -v SetFile >/dev/null; then
     SetFile -a C "$mnt"
 fi
 
+# Finder moves every icon down when one is nearer the top than 54, and shows a scroll bar when one is nearer the right
+# edge than 106.
 # The window: no toolbar, the background, the icons on their wells and the note top right, out of the drag's way. The
 # bounds are the window's frame, so its height is the picture's plus Finder's title bar.
-note="set position of item \"How to open.txt\" of container window to {580, 44}"
+note="set position of item \"How to open.txt\" of container window to {554, 54}"
 $notarized && note=""
 layout() {
     osascript <<APPLESCRIPT
@@ -118,8 +120,8 @@ tell application "Finder"
         set icon size of opts to 80
         set text size of opts to 13
         set background picture of opts to file ".background:background.tiff"
-        set position of item "$appname" of container window to {170, 190}
-        set position of item "Applications" of container window to {490, 190}
+        set position of item "$appname" of container window to {170, 198}
+        set position of item "Applications" of container window to {490, 198}
         $note
         close
         open

@@ -20,6 +20,8 @@ pub mod report;
 /// Gives the session a settings folder of its own under `out`, so that a render does not depend on this machine's
 /// settings. Call it before any render and before starting threads.
 pub fn own_settings(out: &std::path::Path) {
+    // The app takes only a whole path.
+    let settings = std::path::absolute(out.join("settings")).unwrap_or_else(|_| out.join("settings"));
     // SAFETY: called at the start of the program, while it has one thread.
-    unsafe { std::env::set_var("OPENSTUDIO_USER_DIR", out.join("settings")) };
+    unsafe { std::env::set_var("OPENSTUDIO_USER_DIR", settings) };
 }

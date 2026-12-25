@@ -59,12 +59,57 @@ pub(crate) fn time(x: f32) -> f32 {
 /// The most points of a curve.
 pub(crate) const POINTS: usize = 32;
 
+/// The kinds of line between two points; [`Knee::bend`] bends the first five, and sets how often the others turn.
+pub(crate) const LINES: [&str; 10] =
+    ["Curve", "S curve", "Sine", "S sine", "Hold", "Stairs", "Smooth stairs", "Pulse", "Wave", "Triangle"];
+
+/// How far a line of a kind is from one point to the next at `f` of the way, 0..1.
+fn along(kind: u8, f: f32, bend: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let bent = |f: f32| if bend == 0.0 { f } else { f.powf(8f32.powf(bend)) };
+    // Both halves of an S bend towards the middle.
+    let double = |f: f32| if f < 0.5 { 0.5 * bent(2.0 * f) } else { 1.0 - 0.5 * bent(2.0 - 2.0 * f) };
+    // 1 to 32 turns, 6 in the middle.
+    let turns = (0.5 * (1.0 + bend) * 32f32.log2()).exp2().round();
+    let turn = (f * turns).fract();
+    match kind {
+        1 => double(f),
+        2 => (0.5 * PI * bent(f)).sin(),
+        3 => 0.5 - 0.5 * (PI * double(f)).cos(),
+        4 => {
+            if f < 1.0 {
+                0.0
+            } else {
+                1.0
+            }
+        }
+        5 => ((f * (turns + 1.0)).floor() / turns).min(1.0),
+        6 => {
+            let x = turn;
+            ((f * turns).floor() + x * x * (3.0 - 2.0 * x)) / turns
+        }
+        7 => {
+            if f >= 1.0 || turn >= 0.5 {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        // They end on the point: half a turn is left out.
+        8 => 0.5 - 0.5 * (TAU * f * (turns - 0.5)).cos(),
+        9 => 1.0 - (2.0 * (f * (turns - 0.5)).fract() - 1.0).abs(),
+        _ => bent(f),
+    }
+}
+
 /// A point of a curve: where, how high (0..1), and how the line to it bends (-1 early, 1 late).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Knee {
     pub x: f32,
     pub y: f32,
     pub bend: f32,
+    /// The kind of the line to it, of [`LINES`].
+    pub kind: u8,
 }
 
 /// A line through points, over seconds or over a range from 0 to 1.
@@ -80,11 +125,11 @@ pub(crate) struct Curve {
 
 impl Curve {
     pub fn of(points: &[(f32, f32)]) -> Curve {
-        let knees = points.iter().map(|&(x, y)| Knee { x, y, bend: 0.0 }).collect();
+        let knees = points.iter().map(|&(x, y)| Knee { x, y, bend: 0.0, kind: 0 }).collect();
         Curve { knees, around: None, beats: false }
     }
 
-    /// `x y bend` for each point, `|` between them; before them `loop a b` and `beats`.
+    /// `x y bend`, and the line's kind where it is not the first, for each point, `|` between them; before them `loop a b` and `beats`.
     pub fn read(line: &str) -> Option<Curve> {
         let mut parts = line.split('|');
         let mut head = parts.next()?.split_whitespace();
@@ -102,7 +147,9 @@ impl Curve {
                 let mut words = p.split_whitespace().map(|w| w.parse::<f32>().ok().filter(|x| x.is_finite()));
                 let mut next = || words.next().flatten();
                 let (x, y) = (next()?.clamp(0.0, LONGEST), next()?.clamp(0.0, 1.0));
-                Some(Knee { x, y, bend: next().unwrap_or(0.0).clamp(-1.0, 1.0) })
+                let bend = next().unwrap_or(0.0).clamp(-1.0, 1.0);
+                let kind = next().map_or(0, |k| k.clamp(0.0, LINES.len() as f32 - 1.0) as u8);
+                Some(Knee { x, y, bend, kind })
             })
             .collect::<Option<Vec<_>>>()?;
         knees.sort_by(|a, b| a.x.total_cmp(&b.x));
@@ -118,6 +165,9 @@ impl Curve {
         }
         for k in &self.knees {
             out.push_str(&format!("|{:.4} {:.3} {:.2}", k.x, k.y, k.bend));
+            if k.kind != 0 {
+                out.push_str(&format!(" {}", k.kind));
+            }
         }
         out.trim().into()
     }
@@ -130,7 +180,7 @@ impl Curve {
         let a = self.knees[j - 1];
         let Some(b) = self.knees.get(j) else { return a.y };
         let f = ((x - a.x) / (b.x - a.x).max(1e-6)).clamp(0.0, 1.0);
-        a.y + (b.y - a.y) * if b.bend == 0.0 { f } else { f.powf(8f32.powf(b.bend)) }
+        a.y + (b.y - a.y) * along(b.kind, f, b.bend)
     }
 
     /// The height `t` seconds into a note that was let go at `gone`.
@@ -185,7 +235,7 @@ impl Curve {
                     Some((k.min(last), true))
                 }
                 (true, None) if self.knees.len() < POINTS => {
-                    self.knees.insert(next, Knee { x: to.0, y: to.1, bend: 0.0 });
+                    self.knees.insert(next, Knee { x: to.0, y: to.1, bend: 0.0, kind: 0 });
                     shift(&mut self.around, &|n| if n >= next { n + 1 } else { n });
                     Some((next, true))
                 }
@@ -202,7 +252,14 @@ impl Curve {
         }
         if let Some(k) = s.held.checked_sub(LINE).filter(|k| *k < self.knees.len()) {
             // Up lifts the line, whichever way it goes.
-            let way = if self.knees[k].y >= self.knees[k - 1].y { -2.0 } else { 2.0 };
+            let turns = self.knees[k].kind > 4;
+            let way = if turns {
+                2.0
+            } else if self.knees[k].y >= self.knees[k - 1].y {
+                -2.0
+            } else {
+                2.0
+            };
             let bend = &mut self.knees[k].bend;
             *bend = (*bend + way * (s.to.1 - s.from.1)).clamp(-1.0, 1.0);
             return Some((k, true));
@@ -266,6 +323,72 @@ impl Table {
     }
 }
 
+/// The `index`-th way to order `N` things; 0 leaves them as they are.
+pub(crate) fn order<const N: usize>(index: i32) -> [usize; N] {
+    let (mut index, mut used) = (index.max(0) as usize, [false; N]);
+    std::array::from_fn(|k| {
+        let ways: usize = (1..N - k).product();
+        let at = (index / ways).min(N - k - 1);
+        index %= ways;
+        let n = (0..N).filter(|n| !used[*n]).nth(at).unwrap_or(0);
+        used[n] = true;
+        n
+    })
+}
+
+/// How many ways there are, less one.
+pub(crate) const fn orders(n: i32) -> i32 {
+    let (mut all, mut k) = (1, 2);
+    while k <= n {
+        all *= k;
+        k += 1;
+    }
+    all - 1
+}
+
+/// The number [`order`] makes this order of.
+pub(crate) fn order_index<const N: usize>(order: &[usize; N]) -> i32 {
+    (0..N).fold(0, |sum, k| {
+        let below = order[k + 1..].iter().filter(|x| **x < order[k]).count();
+        sum + below * (1..N - k).product::<usize>()
+    }) as i32
+}
+
+/// A list whose order can be changed, the first at the top.
+pub(crate) fn paint_order<const N: usize>(
+    c: &mut os_ui::Canvas,
+    r: os_ui::Rect,
+    names: &[&str; N],
+    index: i32,
+    mouse: Option<(f32, f32)>,
+) {
+    const FONT: os_ui::Font = os_ui::Font::new(10).bold();
+    let (h, over) = (r.h / N as f32, mouse.map(|m| ((1.0 - m.1) * N as f32) as usize));
+    let lh = c.line_height(FONT);
+    for (k, n) in order::<N>(index).into_iter().enumerate() {
+        let y = r.y + h * k as f32;
+        let at = (y + (h - lh) / 2.0).round();
+        let white = os_theme::Color::rgb(0xffffff);
+        if over == Some(k) {
+            c.fill_rect(os_ui::Rect::new(r.x + 1.0, y + 1.0, r.w - 2.0, h - 2.0), white.with_alpha(20));
+        }
+        c.text(FONT, r.x + 8.0, at, os_theme::design::lemon::MAIN, &(k + 1).to_string());
+        c.text(FONT, r.x + 24.0, at, white.with_alpha(210), os_ui::lang::t(names[n]));
+    }
+}
+
+/// A click moves an entry down, a right click up; the new number.
+pub(crate) fn edit_order<const N: usize>(index: i32, s: &lemon_small_fx::Stroke) -> Option<i32> {
+    let at = ((1.0 - s.to.1) * N as f32) as usize;
+    let other = if s.right { at.checked_sub(1)? } else { at + 1 };
+    if !s.first || at >= N || other >= N {
+        return None;
+    }
+    let mut all = order::<N>(index);
+    all.swap(at, other);
+    Some(order_index(&all))
+}
+
 /// The state with some of the settings changed.
 pub(crate) fn with_values(raw: &[u8], count: usize, set: &[(usize, i32)]) -> Option<Vec<u8>> {
     let mut block = crate::state::Block::read(raw, count)?;
@@ -295,6 +418,29 @@ mod tests {
         let fast = Curve { beats: true, around: None, ..c.clone() };
         assert_eq!(fast.over(0.25, None, 120.0), 0.5);
         assert!((c.table().at(0.5) - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn every_line_goes_from_point_to_point() {
+        for kind in 0..LINES.len() as u8 {
+            for bend in [-1.0, -0.4, 0.0, 0.5, 1.0] {
+                let ends = [0.0, 1.0].map(|f| along(kind, f, bend));
+                assert!(ends[0].abs() < 1e-4 && (ends[1] - 1.0).abs() < 1e-4, "{kind} {bend}: {ends:?}");
+                assert!((0..=100).all(|k| (-1e-4..1.0001).contains(&along(kind, k as f32 / 100.0, bend))), "{kind}");
+            }
+        }
+        let c = Curve::read("|0 0 0|1 1 0.5 5").unwrap();
+        assert_eq!((c.knees[1].kind, Curve::read(&c.write()).unwrap()), (5, c.clone()));
+    }
+
+    #[test]
+    fn every_order_has_its_number() {
+        assert_eq!((order::<4>(0), orders(4)), ([0, 1, 2, 3], 23));
+        assert!((0..24).all(|k| order_index(&order::<4>(k)) == k));
+        let click = |y, right| lemon_small_fx::Stroke { to: (0.5, y), first: true, right, ..Default::default() };
+        assert_eq!(edit_order::<4>(0, &click(0.9, false)).map(order), Some([1, 0, 2, 3]));
+        assert_eq!(edit_order::<4>(0, &click(0.1, true)).map(order), Some([0, 1, 3, 2]));
+        assert!(edit_order::<4>(0, &click(0.1, false)).is_none() && edit_order::<4>(0, &click(0.9, true)).is_none());
     }
 
     #[test]

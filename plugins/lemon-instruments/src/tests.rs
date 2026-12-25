@@ -193,7 +193,11 @@ fn a_public_kick_state_reads() {
 #[test]
 fn a_block_from_before_reads() {
     fn check<I: Instrument>() {
-        let was = I::WAS.unwrap();
+        for &was in I::WAS {
+            from::<I>(was);
+        }
+    }
+    fn from<I: Instrument>(was: usize) {
         let now = starts::<I>();
         assert!(was < now.len(), "{}", I::NAME);
         for text in ["", "C3 C3!", "/a/long enough/path of a sound file that goes on and on.wav"] {
