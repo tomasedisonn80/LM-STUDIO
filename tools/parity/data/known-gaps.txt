@@ -32,3 +32,4 @@ visual.fruity-db-meter # Lemon Level Meter does this, but a project's own slot d
 sequencer.eighth-meter # 0.000, 0.500, 1.000 s
 sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms
 sampler.declick-smooth-in # half way after 0.0 ms, full after 0.0 ms
+effects.reeverb2-decay # 1.48 s at 1 s, 4.32 s at 3 s

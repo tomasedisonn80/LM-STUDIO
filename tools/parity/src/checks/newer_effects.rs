@@ -16,22 +16,22 @@ use crate::lab::Lab;
 use crate::player::Value::{At, To};
 use crate::player::{Player, Value};
 
-type Settings<'a> = &'a [(&'a str, Value)];
+pub(super) type Settings<'a> = &'a [(&'a str, Value)];
 
 /// A sine on both sides.
-fn sine(hz: f64, level: f64) -> impl Fn(f64) -> (f32, f32) {
+pub(super) fn sine(hz: f64, level: f64) -> impl Fn(f64) -> (f32, f32) {
     move |t| {
         let v = ((t * hz * TAU).sin() * level) as f32;
         (v, v)
     }
 }
 
-fn run(name: &str, settings: Settings, seconds: f64, f: impl Fn(f64) -> (f32, f32)) -> Result<Audio, String> {
+pub(super) fn run(name: &str, settings: Settings, seconds: f64, f: impl Fn(f64) -> (f32, f32)) -> Result<Audio, String> {
     Ok(Player::effect(name)?.with(settings)?.through(seconds, f))
 }
 
 /// How far the effect's sound is from what went in, in dB of it: far below 0 when nothing changed.
-fn changed(name: &str, settings: Settings) -> Result<f64, String> {
+pub(super) fn changed(name: &str, settings: Settings) -> Result<f64, String> {
     let sound = |t: f64| ((t * 330.0 * TAU).sin() as f32 * 0.3, (t * 990.0 * TAU).sin() as f32 * 0.2);
     let out = run(name, settings, 1.0, sound)?;
     let same: Vec<f32> = (0..out.left.len()).map(|i| sound(i as f64 / f64::from(out.rate)).0).collect();
@@ -46,7 +46,7 @@ fn changed(name: &str, settings: Settings) -> Result<f64, String> {
 }
 
 /// An amount at its lowest that leaves the sound as it is.
-fn untouched(name: &'static str, settings: Settings<'static>) -> impl Fn(&Lab) -> Result<Outcome, String> + 'static {
+pub(super) fn untouched(name: &'static str, settings: Settings<'static>) -> impl Fn(&Lab) -> Result<Outcome, String> + 'static {
     move |_| {
         let d = changed(name, settings)?;
         Ok(Outcome { pass: d < -40.0, measured: format!("the difference is {d:.0} dB of the sound") })
@@ -54,13 +54,13 @@ fn untouched(name: &'static str, settings: Settings<'static>) -> impl Fn(&Lab) -
 }
 
 /// The level of a steady tone behind the effect, in dB against its level before it, left and right.
-fn gain(name: &str, settings: Settings, hz: f64, level: f64) -> Result<(f64, f64), String> {
+pub(super) fn gain(name: &str, settings: Settings, hz: f64, level: f64) -> Result<(f64, f64), String> {
     let out = run(name, settings, 2.0, sine(hz, level))?;
     let of = |x: &[f32]| db(rms(x) * SQRT_2 / level);
     Ok((of(out.left_between(1.0, 1.9)), of(out.right_between(1.0, 1.9))))
 }
 
-fn add(to: &mut Vec<Check>, id: &str, page: &str, expected: &str, measure: impl Fn(&Lab) -> Result<Outcome, String> + 'static) {
+pub(super) fn add(to: &mut Vec<Check>, id: &str, page: &str, expected: &str, measure: impl Fn(&Lab) -> Result<Outcome, String> + 'static) {
     to.push(behaves(&format!("effects.{id}"), "Effects", &format!("plugins/{}.htm", page.replace(' ', "%20")), expected, measure));
 }
 
@@ -107,7 +107,7 @@ fn convolved(path: &str, settings: &[(usize, f64)]) -> Result<Audio, String> {
 }
 
 /// The sum of the sound within 5 ms of `t` seconds: a click's level whatever a resampler makes of its shape.
-fn peak_near(x: &[f32], t: f64) -> f32 {
+pub(super) fn peak_near(x: &[f32], t: f64) -> f32 {
     let at = |s: f64| ((s * f64::from(crate::player::RATE)) as usize).min(x.len());
     x[at(t - 0.005)..at(t + 0.005)].iter().sum()
 }

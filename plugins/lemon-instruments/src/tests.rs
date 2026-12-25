@@ -210,6 +210,7 @@ fn a_block_from_before_reads() {
             }
         }
     }
+    check::<drums::Drums>();
     check::<deep::acid::Acid>();
     check::<deep::drumhead::Drumhead>();
     check::<deep::morph::Morph>();

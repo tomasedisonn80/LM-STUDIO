@@ -28,6 +28,15 @@ pub enum Value {
     At(f64),
     /// The value it shows as this text.
     To(&'static str),
+    /// The place whose shown number is nearest to this, with "k" for thousands ("1.15 kHz" is 1150).
+    Near(f64),
+}
+
+/// The number at the start of a shown value.
+fn number(text: &str) -> Option<f64> {
+    let end = text.find(|c: char| !(c.is_ascii_digit() || "+-.".contains(c))).unwrap_or(text.len());
+    let thousands = text[end..].trim_start().starts_with("kHz");
+    Some(text[..end].parse::<f64>().ok()? * if thousands { 1000.0 } else { 1.0 })
 }
 
 /// A key held from `on` to `off` seconds.
@@ -104,6 +113,15 @@ impl Player {
                 let info = infos.iter().find(|i| i.name == *name).ok_or_else(|| format!("no setting {name:?}"))?;
                 let place = match value {
                     Value::At(place) => *place,
+                    Value::Near(wanted) => {
+                        // The settings change with each other's ranges ("Tempo sync"), so what is shown is asked for here.
+                        let off = |i: u32| {
+                            let text = p.param_text(info.id, f64::from(i) / 2000.0)?;
+                            Some((number(&text)? - wanted).abs())
+                        };
+                        let best = (0..=2000).filter_map(|i| Some((off(i)?, i))).min_by(|a, b| a.0.total_cmp(&b.0));
+                        f64::from(best.ok_or_else(|| format!("{name:?} shows no numbers"))?.1) / 2000.0
+                    }
                     Value::To(text) => {
                         let steps = (info.max - info.min).round().max(1.0) as u32;
                         (0..=steps)
@@ -172,7 +190,8 @@ impl Player {
     /// The settings take hold, and the plugin has loaded what it plays.
     fn settle(&self, p: &mut dyn Plugin) {
         p.set_offline(true);
-        for _ in 0..4 {
+        // An effect's levels glide from their first values to these.
+        for _ in 0..if p.desc().is_instrument() { 4 } else { RATE as usize / BLOCK } {
             p.idle();
             let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
             if p.desc().is_instrument() { Instrument::process(p, RATE, &mut l, &mut r) } else { p.process_fx(RATE, &mut l, &mut r) }
