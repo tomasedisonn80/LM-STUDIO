@@ -14256,7 +14256,7 @@ msgstr "{} 不接受该预设"
 
 msgctxt "key"
 msgid "Shift"
-msgstr "Shift"
+msgstr "Shift 键"
 
 msgctxt "genre"
 msgid "Voices"

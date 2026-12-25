@@ -14241,7 +14241,7 @@ msgid "How loud the presets are heard here"
 msgstr "Volumen con el que se oyen aquí los preajustes"
 
 msgid "Hear the presets by moving over them (as holding Shift)"
-msgstr "Oír los preajustes al pasar por encima (como al mantener Shift)"
+msgstr "Oír los preajustes al pasar por encima (como al mantener Mayús)"
 
 msgid "Add the presets clicked to the selection (as holding Ctrl)"
 msgstr "Añadir a la selección los preajustes pulsados (como al mantener Ctrl)"
@@ -14266,7 +14266,7 @@ msgstr "{} no acepta el preajuste"
 
 msgctxt "key"
 msgid "Shift"
-msgstr "Shift"
+msgstr "Mayús"
 
 msgctxt "genre"
 msgid "Voices"
