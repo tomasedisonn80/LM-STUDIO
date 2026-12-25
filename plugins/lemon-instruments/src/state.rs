@@ -110,6 +110,42 @@ pub fn with_piece(b: &[u8], n: usize, name: &str, to: &str) -> Vec<u8> {
     }
 }
 
+/// Whether a line's value is the path of one file. A folder, and a file that names others beside it, can't be moved by
+/// itself.
+fn is_file_path(value: &str) -> bool {
+    let b = value.as_bytes();
+    let rooted = value.starts_with("./") || value.starts_with('/') || value.starts_with(r"\\") || (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\'));
+    let ending = value.rsplit(['/', '\\']).next().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
+    rooted && ending.is_some_and(|e| !matches!(e.as_str(), "sfz" | "dwp")) && !std::path::Path::new(value).is_dir()
+}
+
+/// The text with other paths where `map` gives one: on its first line, and after the `=` of the others. `None` when
+/// nothing changes.
+pub fn map_files(text: &str, map: &mut dyn FnMut(&str) -> Option<String>) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<String> = text
+        .split('\n')
+        .enumerate()
+        .map(|(n, line)| {
+            let from = if n == 0 { 0 } else { line.find('=').map_or(line.len(), |k| k + 1) };
+            let (name, value) = line.split_at(from);
+            match is_file_path(value.trim()).then(|| map(value.trim())).flatten() {
+                Some(to) if to != value => {
+                    changed = true;
+                    format!("{name}{to}")
+                }
+                _ => line.into(),
+            }
+        })
+        .collect();
+    changed.then(|| lines.join("\n"))
+}
+
+/// Whether a file's state has settings of ours after its own bytes.
+pub fn is_added_to(fl: &[u8]) -> bool {
+    split(fl).1.is_some()
+}
+
 pub fn int(b: &[u8], at: usize) -> Option<i32> {
     b.get(at..at + 4).map(|s| i32::from_le_bytes(s.try_into().unwrap()))
 }

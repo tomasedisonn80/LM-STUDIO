@@ -421,6 +421,16 @@ pub struct Entry {
     pub file_sample: bool,
     pub sample: fn(&[u8]) -> String,
     pub with_sample: fn(&[u8], &str) -> Vec<u8>,
+    /// The plugin's saved state with other paths for the files its text names; `None` when none of them changes.
+    pub map_files: fn(&[u8], &mut dyn FnMut(&str) -> Option<String>) -> Option<Vec<u8>>,
+}
+
+fn map_files<I: Instrument>(blob: &[u8], map: &mut dyn FnMut(&str) -> Option<String>) -> Option<Vec<u8>> {
+    let raw = params::fl_from_plugin_state(I::spec(), blob)?;
+    let raw = I::older(&raw).unwrap_or(raw);
+    let mut block = state::Block::read(&raw, I::defs().len())?;
+    block.text = state::map_files(&block.text, map)?;
+    Some(params::plugin_state_from_fl(I::spec(), &block.to_bytes()))
 }
 
 fn sample<I: Instrument>(blob: &[u8]) -> String {
@@ -450,6 +460,7 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
         file_sample: I::FILE_SAMPLE,
         sample: sample::<I>,
         with_sample: with_sample::<I>,
+        map_files: map_files::<I>,
     }
 }
 

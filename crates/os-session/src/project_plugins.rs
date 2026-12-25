@@ -645,6 +645,7 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
             let other = switched_format(descriptor, &r);
             let owner = ProgramOwner::Channel(ses.project.channels[row].id.0);
             let state = other.is_none().then(|| programs.get_or_init(|| Programs::read(file)).startup(owner, &r, descriptor));
+            let state = state.map(|state| if is_builtin(descriptor) { crate::instruments::found(&ses.settings, &r.name, state.to_vec()).into() } else { state });
             (other, ses.plugins.create_with(row, i, state.as_deref()))
         });
         match made {

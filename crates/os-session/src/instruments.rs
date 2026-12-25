@@ -54,6 +54,26 @@ pub fn imported(name: &str, raw: &[u8]) -> Option<(&'static str, Vec<u8>)> {
     for_file(name).filter(|e| (e.plays)(raw)).map(|e| (e.name, (e.plugin_state_from_fl)(raw)))
 }
 
+/// The channel's stored state with other paths for the files its instrument plays. A file's own bytes are left alone:
+/// only what Lemon Studio saved is changed.
+pub(crate) fn map_media(ch: &Channel, raw: &[u8], map: &mut dyn FnMut(&str) -> Option<String>) -> Option<Vec<u8>> {
+    if let Some(mut saved) = crate::project_plugins::wrapped_channel(ch) {
+        let entry = named(&saved.name).filter(|_| saved.vendor == "Lemon Studio")?;
+        saved.state = (entry.map_files)(&saved.state, map)?;
+        return Some(os_flp::wrapper::encode(Some(raw), &saved));
+    }
+    let entry = of_channel(ch).filter(|_| lemon_instruments::state::is_added_to(raw))?;
+    (entry.fl_from_plugin_state)(&(entry.map_files)(&(entry.plugin_state_from_fl)(raw), map)?)
+}
+
+/// The plugin's state with the files a project keeps beside itself where they are on this computer: the instrument
+/// loads them on a thread that knows no project.
+pub(crate) fn found(settings: &crate::settings_file::SettingsStore, name: &str, state: Vec<u8>) -> Vec<u8> {
+    let Some(entry) = named(name) else { return state };
+    let mut find = |path: &str| path.starts_with("./").then(|| crate::plugins::resolve_sample(settings, path));
+    (entry.map_files)(&state, &mut find).unwrap_or(state)
+}
+
 impl Plugins {
     /// The file's state of the instrument on rack row `row`; `None` when the row hosts something else, or the file's
     /// plugin has no place for its settings.
@@ -125,6 +145,7 @@ pub fn sync_instruments(s: &mut crate::session::Session) {
             let empty = (entry.sample)(&blob).is_empty();
             state = Some(if empty { (entry.with_sample)(&blob, &crate::plugins::resolve_sample(&s.settings, path)) } else { blob });
         }
+        let state = state.map(|state| found(&s.settings, entry.name, state));
         match s.plugins.create_with(row, index, state.as_deref()) {
             Ok(_) => {
                 s.hosted_rows.push(row);
@@ -238,6 +259,59 @@ mod tests {
             sync_instruments(&mut again);
             assert_eq!(held(&again), wavs[1], "{}", entry.name);
         }
+    }
+
+    /// The files an instrument's text names go into a zipped project and play from beside it.
+    #[test]
+    fn a_zip_holds_the_instruments_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let wavs = ["one", "two"].map(|n| {
+            let path = dir.path().join(n).join("Loop.wav");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let hz = if n == "one" { 0.02 } else { 0.05 };
+            let tone: Vec<f32> = (0..96000).map(|i| (i as f32 * hz).sin() * 0.5).collect();
+            os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48000, &tone).unwrap();
+            path.to_str().unwrap().to_string()
+        });
+        // A new channel, and one of a file's Slicex that was changed here.
+        let name = "Lemon Chop";
+        let entry = named(name).unwrap();
+        let mut second = String::new();
+        let blob = (entry.with_sample)(&(entry.plugin_state_from_fl)(&[]), &format!("{}\ndeck_b={}", wavs[0], wavs[1]));
+        let mut s = session(crate::projects::test_project());
+        s.project.get_mut().channels.truncate(1);
+        let row = crate::projects::add_plugin_channel(s.project.get_mut(), name);
+        let index = s.plugins.index_of(name).unwrap();
+        s.plugins.create_with(row, index, Some(&blob)).unwrap();
+        s.hosted_rows.push(row);
+        let old = (entry.fl_from_plugin_state)(&(entry.with_sample)(&(entry.plugin_state_from_fl)(b"\x02\0\0\0some state\0"), &wavs[0])).unwrap();
+        crate::projects::add_plugin_channel_in(&mut s, entry.file_names[0], "Old".into(), old);
+        crate::project_plugins::store_hosted(s.project.get_mut(), &s.plugins);
+        let mut project = s.project.clone();
+        let mut pack = crate::zipped::Pack { project: "Song.flp".into(), ..Default::default() };
+        pack.gather(&s.settings, &mut project).unwrap();
+        assert_eq!((pack.files.len(), pack.missing.len()), (2, 0));
+        // Opened elsewhere, with the originals gone.
+        let there = dir.path().join("there");
+        std::fs::create_dir_all(&there).unwrap();
+        for (from, to) in &pack.files {
+            std::fs::rename(from, there.join(to)).unwrap();
+        }
+        os_engine::sample::set_thread_search_folders(vec![there.clone()]);
+        let mut again = session(project);
+        crate::project_plugins::sync_wrapped(&mut again);
+        sync_instruments(&mut again);
+        for at in [row, row + 1] {
+            assert_eq!(again.plugins.descriptor(at).unwrap().name, name);
+            let state = again.plugins.hosted[&at].plugin.lock().unwrap().save_state_now().unwrap();
+            assert_eq!((entry.sample)(&state), there.join("Loop.wav").to_str().unwrap());
+            (entry.map_files)(&state, &mut |p| {
+                second = p.into();
+                None
+            });
+            assert!(std::path::Path::new(&second).is_file() && sounds(&again, at) > 0.01);
+        }
+        os_engine::sample::set_thread_search_folders(Vec::new());
     }
 
     /// An instrument added from the picker sounds, and the saved project plays it again.

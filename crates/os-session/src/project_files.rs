@@ -345,6 +345,9 @@ fn map_plugin_media(ch: &os_model::Channel, raw: &[u8], mut map: impl FnMut(&str
     {
         return Ok(Some(state.to_bytes()));
     }
+    if let Some(state) = crate::instruments::map_media(ch, raw, &mut |path| map(path, false)) {
+        return Ok(Some(state));
+    }
     if crate::soundfont::is_soundfont(ch) {
         return crate::soundfont::map_media(raw, |path| map(path, true));
     }

@@ -55,8 +55,8 @@ its editor, or drop a file on it.
 - **Time stretching** keeps a recording's length on every key, or fits it to a number of beats.
 - **Programs:** a folder of folders, or a SoundFont, holds several. **BY COLOR** plays the one after the chosen for each
   note color, sixteen at once.
-- **Not here yet:** recordings bundled in the project itself. A project saved as a zip file doesn't hold them either, so
-  keep the folder beside it.
+- **A project saved as a zip file** holds the audio file or SoundFont that Lemon Zones plays, as it does for the other
+  instruments here. A folder of recordings or an SFZ file is not put in: keep it beside the project.
 
 ## Lemon Flow and FLEX
 
@@ -64,9 +64,8 @@ Lemon Flow has forty finished sounds, eight macros that work on all of them (ton
 space and air), and an edit page with FLEX's panels: pitch, filter, envelopes, master filter, delay, reverb and limiter.
 
 FLEX's packs are Image-Line's and can't be read, so a FLEX channel does not sound as it did. If its data names a preset
-such as "Deep Reese", a sound of that kind plays; otherwise the piano does. The macros
-are not the ones the FLEX preset had. The page has a search
-over the sounds' names and kinds, and an arpeggiator. There is no pack store.
+such as "Deep Reese", a sound of that kind plays; otherwise the piano does. The macros are not the ones the FLEX
+preset had. The page has a search over the sounds' names and kinds, and an arpeggiator. There is no pack store.
 
 ## Lemon Chop and Slicex
 
