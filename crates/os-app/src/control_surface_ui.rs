@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use os_engine::effects::control_surface::{self, Control, ControlKind, Surface};
+use os_engine::effects::control_surface::{self, Control, ControlKind, Properties, Surface};
 
 use crate::app::{App, Drag, State, Win};
 use crate::control::command::Command;
@@ -16,6 +16,9 @@ use crate::playlist::{Cmd, EditTarget, Mark, PItem, Popup};
 pub enum Field {
     Name,
     Level,
+    Range,
+    Speed,
+    Hint,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -366,11 +369,12 @@ fn menu(app: &mut App, owner: u32, output: usize, (x, y): (f32, f32)) {
     down.enabled = row + 1 < surface.controls().len();
     let value_label = if control.kind == ControlKind::Xy { "Set position..." } else { "Set value..." };
     let mut value = PItem::new(value_label, edit(Field::Level));
-    value.enabled = control.kind != ControlKind::Momentary;
+    value.enabled = !matches!(control.kind, ControlKind::Momentary | ControlKind::Label);
     let mut items = vec![value, PItem::new("Rename...", edit(Field::Name)).key("F2")];
     if control.kind != ControlKind::Xy {
         items.push(PItem::sub("Control type", types));
     }
+    items.push(PItem::sub("Properties", properties_items(owner, control)));
     let parameter = |label, output| PItem::new(label, Cmd::Mixer(MCmd::SurfaceParameter(owner, usize::from(output))));
     let routes = |label, output| PItem::sub(label, crate::automation_ui::surface_output_items(s, owner, output, last.as_ref()));
     if let Some(y) = control.y {
@@ -378,14 +382,46 @@ fn menu(app: &mut App, owner: u32, output: usize, (x, y): (f32, f32)) {
         items.push(parameter("Y axis automation and MIDI...", y.id));
         items.push(routes("X output routing", output));
         items.push(routes("Y output routing", y.id));
-    } else {
+    } else if control.kind != ControlKind::Label {
         if control.kind != ControlKind::Momentary {
             items.push(parameter("Automation and MIDI...", output));
         }
         items.push(routes("Output routing", output));
     }
-    items.extend([PItem::sep(), up, down, PItem::new(remove, layout(SurfaceLayout::Remove { output }))]);
+    let mut duplicate = PItem::new("Duplicate", layout(SurfaceLayout::Duplicate { output }));
+    duplicate.enabled = if control.y.is_some() { surface.can_insert_xy() } else { surface.can_insert() };
+    items.extend([PItem::sep(), up, down, duplicate, PItem::new(remove, layout(SurfaceLayout::Remove { output }))]);
     s.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+}
+
+/// The entries for a control's range, default value, speed, color and hint.
+fn properties_items(owner: u32, control: &Control) -> Vec<PItem> {
+    let (output, now) = (control.id, &control.properties);
+    let edit = |field| Cmd::Mixer(MCmd::EditSurfaceControl(owner, usize::from(output), field));
+    let set = |properties| Cmd::Mixer(MCmd::EditSurfaceLayout(owner, SurfaceLayout::Properties { output, properties }));
+    let mut items = Vec::new();
+    if control.kind.is_continuous() {
+        items.push(PItem::new("Set range...", edit(Field::Range)));
+        items.push(PItem::new("Show percent", set(Properties { range: None, ..now.clone() })).mark(Mark::Check(now.range.is_none())));
+        items.push(PItem::new("Set speed...", edit(Field::Speed)));
+    }
+    if control.kind.is_continuous() && control.y.is_none() || control.kind == ControlKind::Switch {
+        items.push(PItem::new("Use current value as default", set(Properties { default: control.level, ..now.clone() })));
+        let mut reset = PItem::new("Reset to default value", Cmd::Mixer(MCmd::ResetSurfaceControl(owner, usize::from(output))));
+        reset.enabled = control.level != control.kind.adjust_level(now.default);
+        items.push(reset);
+    }
+    let color = |c: Option<os_model::Rgb>| set(Properties { color: c.map(|c| [c.r, c.g, c.b]), ..now.clone() });
+    items.push(PItem::sub("Change color...", crate::mixer::color_items(color)));
+    items.push(PItem::new("Set hint...", edit(Field::Hint)));
+    items
+}
+
+/// Back to its default value.
+pub fn reset(s: &mut State, owner: u32, output: usize) -> Option<String> {
+    let surface = read(s, owner).filter(|_| current(s, owner))?;
+    let control = surface.get(output).filter(|c| c.y.is_none())?;
+    set_level(s, owner, control, control.properties.default, None).err()
 }
 
 pub fn parameter_menu(s: &mut State, owner: u32, output: usize, (x, y): (f32, f32)) {
@@ -456,11 +492,16 @@ impl App {
                 self.state.control_surface.focus = output;
                 self.state.raise(Win::ControlSurface);
                 match control.kind {
+                    // One with a speed of its own moves from where it is.
+                    ControlKind::Fader if control.properties.speed != 100 => {
+                        self.drag = Some(Drag::SurfaceKnob { owner, output, y0: self.mouse.0, level: control.level });
+                    }
+                    ControlKind::Label => {}
                     ControlKind::Fader => {
                         self.drag = Some(Drag::SurfaceLevel(owner, output));
                         self.surface_drag(self.mouse.0, self.mouse.1);
                     }
-                    ControlKind::Knob => {
+                    ControlKind::Knob | ControlKind::Digits => {
                         self.drag = Some(Drag::SurfaceKnob { owner, output, y0: self.mouse.1, level: control.level });
                     }
                     ControlKind::Switch => {
@@ -478,17 +519,18 @@ impl App {
     }
 
     pub fn surface_drag(&mut self, x: f32, y: f32) {
-        let (owner, output, kind) = match self.drag {
-            Some(Drag::SurfaceLevel(owner, output)) => (owner, output, ControlKind::Fader),
-            Some(Drag::SurfaceXy(owner, output)) => (owner, output, ControlKind::Xy),
-            Some(Drag::SurfaceKnob { owner, output, .. }) => (owner, output, ControlKind::Knob),
+        use ControlKind::{Digits, Fader, Knob, Xy};
+        let (owner, output, kinds): (_, _, &[ControlKind]) = match self.drag {
+            Some(Drag::SurfaceLevel(owner, output)) => (owner, output, &[Fader]),
+            Some(Drag::SurfaceXy(owner, output)) => (owner, output, &[Xy]),
+            Some(Drag::SurfaceKnob { owner, output, .. }) => (owner, output, &[Knob, Digits, Fader]),
             _ => return,
         };
         let Some(surface) = read(&self.state, owner).filter(|_| current(&self.state, owner)) else {
             self.finish_surface_drag();
             return;
         };
-        let Some(row) = surface.row(output).filter(|&row| surface.controls()[row].kind == kind) else {
+        let Some(row) = surface.row(output).filter(|&row| kinds.contains(&surface.controls()[row].kind)) else {
             self.finish_surface_drag();
             return;
         };
@@ -497,7 +539,12 @@ impl App {
         let normalized = |at: f32| (at.clamp(0.0, 1.0) * 10_000.0).round() as u16;
         let result = match self.drag {
             Some(Drag::SurfaceKnob { y0, level, .. }) => {
-                let level = (f32::from(level) + (y0 - y) * 100.0).clamp(0.0, 10_000.0).round() as u16;
+                let moved = if control.kind == Fader {
+                    (x - y0) * 10_000.0 / crate::views::control_surface::slider(&self.state, row).w
+                } else {
+                    (y0 - y) * 100.0
+                };
+                let level = (f32::from(level) + moved * f32::from(control.properties.speed) / 100.0).clamp(0.0, 10_000.0).round() as u16;
                 set_level(&mut self.state, owner, control, level, run)
             }
             Some(Drag::SurfaceXy(..)) => {
@@ -579,15 +626,15 @@ pub fn key(s: &mut State, key: &crate::keys::Key, shift: bool) -> bool {
         Key::Named(NamedKey::Enter | NamedKey::F2) => {
             reveal_focus(s);
             let r = crate::views::control_surface::slider(s, row);
-            let field = if *key == Key::Named(NamedKey::F2) { Field::Name } else { Field::Level };
+            let field = if *key == Key::Named(NamedKey::F2) || control.kind == ControlKind::Label { Field::Name } else { Field::Level };
             edit(s, owner, output, field, (r.x, r.y));
         }
-        Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight) if control.kind != ControlKind::Momentary => {
+        Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight) if !matches!(control.kind, ControlKind::Momentary | ControlKind::Label) => {
             let right = *key == Key::Named(NamedKey::ArrowRight);
             let level = if control.kind == ControlKind::Switch {
                 if right { 10_000 } else { 0 }
             } else {
-                let step = if right { 100 } else { -100 };
+                let step = i32::from(control.properties.speed) * if right { 1 } else { -1 };
                 (i32::from(control.level) + step).clamp(0, 10_000) as u16
             };
             s.message = set_level(s, owner, control, level, None).err();
@@ -599,7 +646,7 @@ pub fn key(s: &mut State, key: &crate::keys::Key, shift: bool) -> bool {
 
 pub fn edit(s: &mut State, owner: u32, output: usize, field: Field, at: (f32, f32)) {
     if !current(s, owner) || read(s, owner).is_none_or(|surface|
-        surface.get(output).is_none_or(|control| field == Field::Level && control.kind == ControlKind::Momentary)
+        surface.get(output).is_none_or(|control| field == Field::Level && matches!(control.kind, ControlKind::Momentary | ControlKind::Label))
     ) {
         return;
     }
@@ -609,9 +656,21 @@ pub fn edit(s: &mut State, owner: u32, output: usize, field: Field, at: (f32, f3
     }
 }
 
-pub fn level_text(kind: ControlKind, level: u16, y: Option<u16>) -> String {
-    if matches!(kind, ControlKind::Switch | ControlKind::Momentary) {
+/// A number in hundredths, with as few decimals as it needs.
+fn number_text(n: i32) -> String {
+    format!("{}", f64::from(n) / 100.0)
+}
+
+pub fn level_text(control: &Control, level: u16, y: Option<u16>) -> String {
+    if control.kind == ControlKind::Label {
+        return String::new();
+    }
+    if matches!(control.kind, ControlKind::Switch | ControlKind::Momentary) {
         return String::from(if level == 0 { "Off" } else { "On" });
+    }
+    if control.properties.range.is_some() {
+        let x = number_text(control.properties.shown(level));
+        return y.map_or_else(|| x.clone(), |y| format!("{x}, {}", number_text(control.properties.shown(y))));
     }
     let x = f32::from(level) / 100.0;
     if let Some(y) = y {
@@ -625,7 +684,13 @@ pub fn edit_text(s: &State, owner: u32, output: usize, field: Field) -> String {
     let Some(control) = surface.get(output) else { return String::new() };
     match field {
         Field::Name => control.name.clone(),
-        Field::Level => level_text(control.kind, control.level, control.y.map(|axis| axis.level)),
+        Field::Level => level_text(control, control.level, control.y.map(|axis| axis.level)),
+        Field::Range => {
+            let (a, b) = control.properties.range.unwrap_or((0, 10_000));
+            format!("{} to {}", number_text(a), number_text(b))
+        }
+        Field::Speed => format!("{}%", control.properties.speed),
+        Field::Hint => control.properties.hint.clone(),
     }
 }
 
@@ -637,21 +702,46 @@ pub fn accept(s: &mut State, owner: u32, output: usize, field: Field, text: &str
     let text = text.trim();
     let surface = read(s, owner).ok_or("the Control Surface slot is gone")?;
     let control = surface.get(output).ok_or("no such surface control")?;
+    if matches!(field, Field::Range | Field::Speed | Field::Hint) {
+        let mut properties = control.properties.clone();
+        match field {
+            Field::Range => {
+                let end = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.abs() <= 100_000.0).map(|x| (x * 100.0).round() as i32);
+                let ends = text.split_once(" to ").or_else(|| text.split_once(',')).and_then(|(a, b)| Some((end(a)?, end(b)?)));
+                properties.range = Some(ends.filter(|(a, b)| a != b).ok_or("Enter two different numbers, such as -24 to 24")?);
+            }
+            Field::Speed => {
+                let speed = text.trim_end_matches('%').trim().parse().ok().filter(|v| (1..=1000).contains(v));
+                properties.speed = speed.ok_or("Enter a speed from 1% to 1000%")?;
+            }
+            _ => properties.hint = text.into(),
+        }
+        if properties.hint.len() > control_surface::MAX_HINT_BYTES {
+            return Err("This hint is too long".into());
+        }
+        let command = Command::EditSurfaceLayout { owner, edit: SurfaceLayout::Properties { output: control.id, properties } };
+        return crate::control_ui::command(s, command.name(), None, vec![command]).map(|_| ());
+    }
     if control.kind == ControlKind::Momentary {
         return Err("Hold the momentary switch to turn it on".into());
     }
-    let percent = |s: &str| s.trim().trim_end_matches('%').trim().parse::<f64>()
-        .ok().filter(|value| (0.0..=100.0).contains(value)).map(|value| (value * 100.0).round() as u16);
+    let range = control.properties.range;
+    let percent = |s: &str| if range.is_some() {
+        control.properties.level_of(s.trim().parse().ok()?)
+    } else {
+        s.trim().trim_end_matches('%').trim().parse::<f64>()
+        .ok().filter(|value| (0.0..=100.0).contains(value)).map(|value| (value * 100.0).round() as u16)
+    };
     if control.kind == ControlKind::Xy {
         let position = text.split_once(',').and_then(|(x, y)| Some([percent(x)?, percent(y)?]))
-            .ok_or("Enter X and Y percentages, separated by a comma")?;
+            .ok_or(if range.is_some() { "Enter X and Y inside the range, separated by a comma" } else { "Enter X and Y percentages, separated by a comma" })?;
         return set_position(s, owner, control, position, None);
     }
     let level = if control.kind == ControlKind::Switch {
         if text.eq_ignore_ascii_case("on") { 10_000 } else if text.eq_ignore_ascii_case("off") { 0 }
         else { return Err("Enter On or Off".into()); }
     } else {
-        percent(text).ok_or("Enter a control value from 0% to 100%")?
+        percent(text).ok_or(if range.is_some() { "Enter a number inside the control's range" } else { "Enter a control value from 0% to 100%" })?
     };
     set_level(s, owner, control, level, None)
 }
@@ -663,6 +753,44 @@ mod tests {
     use crate::keys::{Key, NamedKey};
     use crate::mixer::MHit;
     use os_model::target::TEMPO;
+
+    #[test]
+    fn properties_are_set_shown_and_undone() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        assert_eq!(add(&mut app.state), None);
+        let owner = app.state.control_surface.owner;
+        let now = |app: &App| read(&app.state, owner).unwrap().get(1).unwrap().clone();
+        let s = &mut app.state;
+        accept(s, owner, 1, Field::Range, "-24 to 24").unwrap();
+        accept(s, owner, 1, Field::Speed, "50%").unwrap();
+        accept(s, owner, 1, Field::Hint, "How far the filter opens").unwrap();
+        assert!(accept(s, owner, 1, Field::Range, "3 to 3").is_err() && accept(s, owner, 1, Field::Speed, "0").is_err());
+        accept(s, owner, 1, Field::Level, "12").unwrap();
+        assert!(accept(s, owner, 1, Field::Level, "25").is_err(), "outside the range");
+        assert_eq!((edit_text(s, owner, 1, Field::Level), edit_text(s, owner, 1, Field::Range)), ("12".into(), "-24 to 24".into()));
+        let set = properties_items(owner, &now(&app)).into_iter().find(|i| i.label == "Use current value as default").unwrap();
+        let Cmd::Mixer(MCmd::EditSurfaceLayout(_, edit)) = set.cmd else { panic!() };
+        let s = &mut app.state;
+        assert_eq!(layout(s, owner, edit), None);
+        accept(s, owner, 1, Field::Level, "-24").unwrap();
+        assert_eq!((reset(s, owner, 1), now(&app).level), (None, 7500));
+        assert_eq!(set_kind(&mut app.state, owner, 2, ControlKind::Label), None);
+        assert_eq!(set_kind(&mut app.state, owner, 1, ControlKind::Digits), None);
+        // A drag of 10 pixels is 10 percent, at half the speed 5.
+        app.drag = Some(Drag::SurfaceKnob { owner, output: 1, y0: 100.0, level: 5000 });
+        app.surface_drag(0.0, 90.0);
+        app.finish_surface_drag();
+        assert_eq!(now(&app).level, 5500);
+        let slot = app.state.session.project.mixer.iter().flat_map(|t| t.slots.iter().flatten()).find(|p| p.id.0 == owner).unwrap();
+        let outputs: Vec<u16> = crate::edit::automation::slot_outputs(slot).iter().map(|o| o.0).collect();
+        assert_eq!(outputs, [0, 1, 3], "a label has no output");
+        assert_eq!(layout(&mut app.state, owner, SurfaceLayout::Duplicate { output: 1 }), None);
+        let copy = read(&app.state, owner).unwrap().controls()[2].clone();
+        assert_eq!((copy.id, copy.properties.hint.as_str()), (4, "How far the filter opens"));
+        crate::history_ui::undo(&mut app.state);
+        assert!(read(&app.state, owner).unwrap().get(4).is_none());
+    }
 
     #[test]
     fn tools_control_builder_creates_reopens_and_applies_linked_control_presets() {

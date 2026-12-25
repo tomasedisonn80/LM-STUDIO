@@ -84,7 +84,7 @@ pub mod clip_colors_ui;
 pub mod clock;
 pub mod control;
 pub mod control_ui;
-mod control_surface_ui;
+pub mod control_surface_ui;
 pub mod cpu;
 pub use os_session::data_folder;
 pub mod data_folder_ui;

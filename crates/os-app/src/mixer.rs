@@ -202,6 +202,7 @@ pub enum MCmd {
     AddControlSurface,
     ControlBuilder(crate::control_surface_ui::BuilderAction),
     EditSurfaceControl(u32, usize, crate::control_surface_ui::Field),
+    ResetSurfaceControl(u32, usize),
     SetSurfaceKind(u32, usize, os_engine::effects::control_surface::ControlKind),
     SurfaceParameter(u32, usize),
     EditSurfaceLayout(u32, crate::edit::automation::SurfaceLayout),
@@ -2380,6 +2381,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::RepairPatcherSidechain { owner, source } => crate::container_ui::reconnect_patcher_sidechain(s, owner, source),
         MCmd::AddControlSurface => crate::control_surface_ui::add(s),
         MCmd::ControlBuilder(action) => crate::control_surface_ui::run_builder(s, action),
+        MCmd::ResetSurfaceControl(owner, output) => crate::control_surface_ui::reset(s, owner, output),
         MCmd::SetSurfaceKind(owner, output, kind) => crate::control_surface_ui::set_kind(s, owner, output, kind),
         MCmd::SurfaceParameter(owner, output) => {
             crate::control_surface_ui::parameter_menu(s, owner, output, at);

@@ -123,7 +123,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
             ui.c.stroke_rrect(row, 5.0, 1.0, t.glyph);
         }
         let y = y_of(row, ui.c.line_height(label));
-        ui.c.text_clip(label, row.x + 7.0, y, 108.0, t.text, &control.name);
+        let ink = control.properties.color.map_or(t.text, |[r, g, b]| os_ui::Color::rgb(u32::from_be_bytes([0, r, g, b])));
+        if control.properties.color.is_some() {
+            ui.c.fill_rrect(Rect::new(row.x + 1.0, row.y + 6.0, 3.0, row.h - 12.0), 1.5, ink);
+        }
+        let room = if control.kind == ControlKind::Label { row.w - 14.0 } else { 108.0 };
+        ui.c.text_clip(label, row.x + 7.0, y, room, if control.kind == ControlKind::Label { ink } else { t.text }, &control.name);
         let act = Action::ControlSurface(Act::Level(owner, output));
         let (hit, gesture) = match control.kind {
             ControlKind::Fader => (track.outset(6.0), "Drag to adjust"),
@@ -131,8 +136,13 @@ pub fn paint(ui: &mut Ui, s: &State) {
             ControlKind::Switch => (Rect::new(track.cx() - 22.0, track.cy() - 14.0, 44.0, 28.0), "Click to toggle"),
             ControlKind::Momentary => (Rect::new(track.cx() - 22.0, track.cy() - 14.0, 44.0, 28.0), "Hold for On"),
             ControlKind::Xy => (track, "Drag to set X and Y"),
+            ControlKind::Digits => (Rect::new(track.cx() - 40.0, track.cy() - 13.0, 80.0, 26.0), "Drag up or down to adjust"),
+            ControlKind::Label => (row, "Label"),
         };
-        let hint = format!("{}. {gesture}. Right-click for control options.", control.name);
+        let hint = match control.properties.hint.as_str() {
+            "" => format!("{}. {gesture}. Right-click for control options.", control.name),
+            own => own.to_string(),
+        };
         let hover = ui.hit_in(view, hit, act.clone(), hint);
         let state = kit::State::new(hover, ui.down(hit, &act), false);
         let held = control.kind == ControlKind::Momentary && s.session.transport.surface_press().current() == Some((owner, control.id));
@@ -145,13 +155,23 @@ pub fn paint(ui: &mut Ui, s: &State) {
             ControlKind::Fader => {
                 inst::hslider(ui.c, t, track.x - 6.0, track.right() + 6.0, track.cy(), level, state);
             }
-            ControlKind::Knob => inst::dial(ui.c, t, track.cx(), track.cy(), 13.0, 2.0, level, false, t.glyph, state),
+            ControlKind::Knob => inst::dial(ui.c, t, track.cx(), track.cy(), 11.0, 13.0, level, false, if control.properties.color.is_some() { ink } else { t.glyph }, state),
             ControlKind::Switch => kit::lemon::toggle(ui.c, track.cx(), track.cy(), x_level != 0, state),
             ControlKind::Momentary => {
                 let button = Rect::new(track.cx() - 14.0, track.cy() - 9.0, 28.0, 18.0);
                 kit::button(ui.c, t, button, kit::State::new(hover, held, held));
                 kit::lemon::led(ui.c, t, button.cx(), button.cy(), 3.0, kit::State::new(hover, false, held));
             }
+            ControlKind::Digits => {
+                kit::sunken(ui.c, t, hit, t.window_body.shade(-0.35));
+                let text = control_surface_ui::level_text(control, x_level, None);
+                let font = Font::new(17);
+                let x = hit.cx() - ui.c.text_width(font, &text) / 2.0;
+                let y = y_of(hit, ui.c.line_height(font));
+                ui.c.text(font, x.round(), y, ink, &text);
+            }
+            // Its text is the row.
+            ControlKind::Label => continue,
             ControlKind::Xy => {
                 let pad = track.inset(5.0);
                 let yy = f32::from(y_level.unwrap_or(0)) / 10_000.0;
@@ -170,12 +190,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let hover = ui.hit_in(view, value, menu.clone(), "Value and layout options");
         let state = kit::State::new(hover, ui.down(value, &menu), false);
         kit::button(ui.c, t, value, state);
-        let text = if let Some(y) = y_level {
+        let text = if let Some(y) = y_level.filter(|_| control.properties.range.is_none()) {
             format!("{:.0} / {:.0}%", f32::from(x_level) / 100.0, f32::from(y) / 100.0)
         } else if held {
             "On".into()
         } else {
-            control_surface_ui::level_text(control.kind, x_level, None)
+            control_surface_ui::level_text(control, x_level, y_level)
         };
         let x = value.cx() - ui.c.text_width(label, &text) / 2.0;
         ui.c.text(label, x.round(), y, t.text, &text);

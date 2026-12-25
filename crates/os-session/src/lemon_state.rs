@@ -57,6 +57,7 @@ const CONTROL_SURFACE_TYPES: &str = "Control Surface control types";
 const CONTROL_SURFACE_MOMENTARY: &str = "Momentary Control Surface outputs";
 const CONTROL_SURFACE_AUTOMATION: &str = "Control Surface automation";
 const CONTROL_SURFACE_XY: &str = "X/Y Control Surface pads";
+const CONTROL_SURFACE_PROPERTIES: &str = "Control Surface properties";
 const CONTROL_SURFACE_EXPANDED: &str = "Expanded Control Surface layouts";
 const CONTAINER_AUDIO_ROUTING: &str = "Container audio routing";
 const CONTAINER_AUXILIARY_AUDIO: &str = "Container auxiliary audio routes";
@@ -76,6 +77,7 @@ const MIDI_OUT_CONTROLLERS: &str = "MIDI Out controller pages";
 const AUTOMATION_LFO_CONTINUATION: &str = "Automation LFO continuation";
 pub const FEATURES: &[&str] = &[
     CONTROL_SURFACE, CONTROL_SURFACE_LAYOUT, CONTROL_SURFACE_TYPES, CONTROL_SURFACE_MOMENTARY, CONTROL_SURFACE_EXPANDED, CONTROL_SURFACE_XY,
+    CONTROL_SURFACE_PROPERTIES,
     CONTROL_SURFACE_AUTOMATION, CONTAINER_AUDIO_ROUTING, CONTAINER_AUXILIARY_AUDIO, CONTAINER_AUXILIARY_OUTPUTS,
     CONTAINER_NOTE_INPUTS, CONTAINER_MACROS, CONTAINER_NOTE_ROUTES, CONTAINER_OUTPUT_TRACKS, CONTAINER_INPUT_PORTS, CONTAINER_EVENT_SOURCE_PORTS,
     PROJECT_MIDI, PROJECT_EXPRESSIVE_MIDI, PROJECT_NRPN, AUTOMATION_TEMPO_RANGE, CHANNEL_PITCH_RANGE, MIDI_OUT_CONTROLLERS, AUTOMATION_LFO_CONTINUATION,
@@ -107,6 +109,9 @@ fn used(s: &crate::session::Session) -> Vec<&'static str> {
     }
     if surfaces().any(|s| control_surface::has_xy_layout(&s.state)) {
         features.push(CONTROL_SURFACE_XY);
+    }
+    if surfaces().any(|s| control_surface::has_properties(&s.state)) {
+        features.push(CONTROL_SURFACE_PROPERTIES);
     }
     let p = &s.project;
     if p.automations.iter().any(|a| a.tempo_range != os_model::TempoRange::LEGACY) {

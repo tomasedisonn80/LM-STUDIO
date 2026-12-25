@@ -1810,6 +1810,8 @@ impl Command {
                     SurfaceLayout::InsertXy { .. } => "Add X/Y pad",
                     SurfaceLayout::Move { .. } => "Move surface control",
                     SurfaceLayout::Remove { .. } => "Remove surface control",
+                    SurfaceLayout::Duplicate { .. } => "Duplicate surface control",
+                    SurfaceLayout::Properties { .. } => "Surface control properties",
                     SurfaceLayout::ApplyPreset { .. } => "Apply Control Surface preset",
                 }
             }
@@ -3715,6 +3717,11 @@ impl Command {
                             .outputs().map(|axis| axis.id).collect();
                         surface.remove(output)?;
                         (None, removed)
+                    }
+                    SurfaceLayout::Duplicate { output } => (Some(surface.duplicate(output)?), Vec::new()),
+                    SurfaceLayout::Properties { output, properties } => {
+                        surface.set_properties(output, properties)?;
+                        (Some(output), Vec::new())
                     }
                     SurfaceLayout::ApplyPreset { state } => {
                         let preset = Surface::from_state(&state).ok_or("invalid Control Surface preset")?;

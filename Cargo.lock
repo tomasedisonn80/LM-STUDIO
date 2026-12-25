@@ -4278,6 +4278,7 @@ dependencies = [
  "os-dsp",
  "os-model",
  "os-paths",
+ "serde",
  "symphonia",
  "symphonia-codec-wavpack",
  "thiserror 2.0.21",

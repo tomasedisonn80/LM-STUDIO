@@ -6,6 +6,8 @@
 
 use std::sync::{atomic::{AtomicU64, Ordering}, Arc};
 
+use serde::{Deserialize, Serialize};
+
 use super::Effect;
 
 pub const NAME: &str = "Lemon Control Surface";
@@ -16,6 +18,10 @@ const LEGACY: u8 = 1;
 const ORDERED: u8 = 2;
 const TYPED: u8 = 3;
 const TWO_AXIS: u8 = 4;
+const PROPERTIES: u8 = 5;
+pub const MAX_HINT_BYTES: usize = 200;
+/// The largest number a range can end at, in hundredths.
+const RANGE_LIMIT: i32 = 10_000_000;
 // The high bit of the controller link's output word identifies the link.
 const OUTPUT_LIMIT: u16 = os_model::ControllerLink::FLAG;
 
@@ -27,10 +33,14 @@ pub enum ControlKind {
     Switch = 2,
     Momentary = 3,
     Xy = 4,
+    /// A number, dragged up and down.
+    Digits = 5,
+    /// Text between the controls; it has no output.
+    Label = 6,
 }
 
 impl ControlKind {
-    pub const ALL: [Self; 5] = [Self::Fader, Self::Knob, Self::Switch, Self::Momentary, Self::Xy];
+    pub const ALL: [Self; 7] = [Self::Fader, Self::Knob, Self::Switch, Self::Momentary, Self::Xy, Self::Digits, Self::Label];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -39,6 +49,8 @@ impl ControlKind {
             Self::Switch => "switch",
             Self::Momentary => "momentary",
             Self::Xy => "xy",
+            Self::Digits => "digits",
+            Self::Label => "label",
         }
     }
 
@@ -49,6 +61,8 @@ impl ControlKind {
             Self::Switch => "Latching switch",
             Self::Momentary => "Momentary switch",
             Self::Xy => "X/Y pad",
+            Self::Digits => "Number",
+            Self::Label => "Label",
         }
     }
 
@@ -56,11 +70,16 @@ impl ControlKind {
         Self::ALL.into_iter().find(|kind| kind.key() == key)
     }
 
+    /// Whether it has a value to drag, with a range and a speed.
+    pub fn is_continuous(self) -> bool {
+        matches!(self, Self::Fader | Self::Knob | Self::Digits | Self::Xy)
+    }
+
     pub fn adjust_level(self, level: u16) -> u16 {
         match self {
             Self::Switch => if level >= 5000 { 10_000 } else { 0 },
-            Self::Fader | Self::Knob | Self::Xy => level.min(10_000),
-            Self::Momentary => 0,
+            Self::Fader | Self::Knob | Self::Xy | Self::Digits => level.min(10_000),
+            Self::Momentary | Self::Label => 0,
         }
     }
 }
@@ -116,6 +135,79 @@ impl Levels {
     }
 }
 
+/// How a control looks and moves. Its output is the same whatever these are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Properties {
+    /// The numbers shown at both ends of the control, in hundredths. `None`: percent.
+    pub range: Option<(i32, i32)>,
+    /// The normalized level it goes back to, in ten-thousandths.
+    pub default: u16,
+    /// How far a drag moves it, in percent.
+    pub speed: u16,
+    pub color: Option<[u8; 3]>,
+    /// Shown in the hint bar over the control.
+    pub hint: String,
+}
+
+impl Default for Properties {
+    fn default() -> Self {
+        Self { range: None, default: 0, speed: 100, color: None, hint: String::new() }
+    }
+}
+
+impl Properties {
+    pub fn valid(&self) -> bool {
+        self.range.is_none_or(|(a, b)| a != b && a.abs() <= RANGE_LIMIT && b.abs() <= RANGE_LIMIT)
+            && self.default <= 10_000
+            && (1..=1000).contains(&self.speed)
+            && self.hint.len() <= MAX_HINT_BYTES
+            && !self.hint.chars().any(char::is_control)
+    }
+
+    /// The number a level shows, in hundredths.
+    pub fn shown(&self, level: u16) -> i32 {
+        let (a, b) = self.range.unwrap_or((0, 10_000));
+        (f64::from(a) + f64::from(b - a) * f64::from(level.min(10_000)) / 10_000.0).round() as i32
+    }
+
+    /// The level that shows a number, when it is in the range.
+    pub fn level_of(&self, number: f64) -> Option<u16> {
+        let (a, b) = self.range.unwrap_or((0, 10_000));
+        let place = (number * 100.0 - f64::from(a)) / f64::from(b - a);
+        (-1e-9..=1.0 + 1e-9).contains(&place).then(|| (place * 10_000.0).round().clamp(0.0, 10_000.0) as u16)
+    }
+
+    fn write(&self, state: &mut Vec<u8>) {
+        let (a, b) = self.range.unwrap_or((0, 0));
+        let start = state.len();
+        state.extend([0; 2]);
+        state.extend(a.to_le_bytes());
+        state.extend(b.to_le_bytes());
+        state.extend(self.default.to_le_bytes());
+        state.extend(self.speed.to_le_bytes());
+        state.push(u8::from(self.color.is_some()));
+        state.extend(self.color.unwrap_or_default());
+        state.extend(self.hint.as_bytes());
+        let len = (state.len() - start - 2) as u16;
+        state[start..start + 2].copy_from_slice(&len.to_le_bytes());
+    }
+
+    /// Reads what [`Properties::write`] wrote after the length.
+    fn read(b: &[u8]) -> Option<Self> {
+        let int = |at: usize| Some(i32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?));
+        let range = (int(0)?, int(4)?);
+        let p = Self {
+            range: (range != (0, 0)).then_some(range),
+            default: read_u16(b, 8)?,
+            speed: read_u16(b, 10)?,
+            color: (*b.get(12)? != 0).then_some(b.get(13..16)?.try_into().ok()?),
+            hint: std::str::from_utf8(b.get(16..)?).ok()?.into(),
+        };
+        p.valid().then_some(p)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Control {
     pub id: u16,
@@ -124,11 +216,12 @@ pub struct Control {
     /// The normalized output, in ten-thousandths.
     pub level: u16,
     pub y: Option<Axis>,
+    pub properties: Properties,
 }
 
 impl Control {
     fn new(id: u16) -> Self {
-        Self { id, name: format!("Control {}", id + 1), kind: ControlKind::Fader, level: 0, y: None }
+        Self { id, name: format!("Control {}", id + 1), kind: ControlKind::Fader, level: 0, y: None, properties: Properties::default() }
     }
 
     pub fn outputs(&self) -> impl Iterator<Item = Axis> {
@@ -165,7 +258,7 @@ impl Surface {
         for row in 0..count {
             let record = record(bytes, version, row)?;
             let level = read_u16(bytes, record.x_at)?;
-            let name = std::str::from_utf8(&bytes[record.x_at + 3..bytes.len() - record.rest.len()]).ok()?;
+            let name = std::str::from_utf8(&bytes[record.x_at + 3..record.name_end]).ok()?;
             let y = match record.y {
                 Some(axis) => Some(Axis { id: axis.id, level: read_u16(bytes, axis.at)? }),
                 None => None,
@@ -176,7 +269,12 @@ impl Surface {
             {
                 return None;
             }
-            controls.push(Control { id: record.id, name: name.into(), kind: record.kind, level, y });
+            let properties = if version >= PROPERTIES {
+                Properties::read(&bytes[record.name_end + 2..bytes.len() - record.rest.len()])?
+            } else {
+                Properties::default()
+            };
+            controls.push(Control { id: record.id, name: name.into(), kind: record.kind, level, y, properties });
             bytes = record.rest;
         }
         bytes.is_empty().then_some(Self { controls, next, version })
@@ -202,6 +300,9 @@ impl Surface {
             state.extend(control.level.to_le_bytes());
             state.push(control.name.len() as u8);
             state.extend(control.name.as_bytes());
+            if self.version >= PROPERTIES {
+                control.properties.write(&mut state);
+            }
         }
         state
     }
@@ -230,7 +331,7 @@ impl Surface {
 
     /// Editable input for a stable output ID. Momentary controls are driven by press/release only.
     pub fn input(&self, id: usize) -> Option<(&Control, Axis)> {
-        self.controls.iter().filter(|control| control.kind != ControlKind::Momentary)
+        self.controls.iter().filter(|control| !matches!(control.kind, ControlKind::Momentary | ControlKind::Label))
             .find_map(|control| control.outputs().find(|axis| usize::from(axis.id) == id).map(|axis| (control, axis)))
     }
 
@@ -242,15 +343,41 @@ impl Surface {
             }
             control.kind = kind;
             control.level = kind.adjust_level(control.level);
-            self.version = self.version.max(TYPED);
+            let since = if matches!(kind, ControlKind::Digits | ControlKind::Label) { PROPERTIES } else { TYPED };
+            self.version = self.version.max(since);
         }
         Ok(())
+    }
+
+    pub fn set_properties(&mut self, id: u16, properties: Properties) -> Result<(), &'static str> {
+        let control = self.get_mut(usize::from(id)).ok_or("no such surface control")?;
+        if !properties.valid() {
+            return Err("These properties are outside what a control can have");
+        }
+        if control.properties != properties {
+            control.properties = properties;
+            self.version = PROPERTIES;
+        }
+        Ok(())
+    }
+
+    /// A copy of a control after it, with outputs of its own.
+    pub fn duplicate(&mut self, id: u16) -> Result<u16, &'static str> {
+        let source = self.get(usize::from(id)).ok_or("no such surface control")?.clone();
+        let new = self.insert_control(Some(id), source.y.is_some())?;
+        let copy = self.get_mut(usize::from(new)).ok_or("no such surface control")?;
+        let y = copy.y.zip(source.y).map(|(axis, from)| Axis { level: from.level, ..axis });
+        *copy = Control { id: new, y, ..source };
+        let since = if copy.kind == ControlKind::Fader { ORDERED } else { TYPED };
+        self.version = self.version.max(since);
+        Ok(new)
     }
 
     /// A preset's IDs belong to its source surface. Keep each unambiguously matching local output.
     pub fn apply_preset(&mut self, preset: &Self) -> Result<Vec<u16>, &'static str> {
         if self.controls.len() == preset.controls.len() && self.controls.iter().zip(&preset.controls)
             .all(|(local, incoming)| local.name == incoming.name && local.kind == incoming.kind && local.level == incoming.level
+                && local.properties == incoming.properties
                 && local.y.map(|y| y.level) == incoming.y.map(|y| y.level))
         {
             return Ok(Vec::new());
@@ -316,7 +443,7 @@ impl Surface {
             control.kind = ControlKind::Xy;
             control.level = 5000;
             control.y = Some(Axis { id: allocate(&mut self.next)?, level: 5000 });
-            self.version = TWO_AXIS;
+            self.version = self.version.max(TWO_AXIS);
         }
         self.controls.insert(row, control);
         self.version = self.version.max(ORDERED);
@@ -355,15 +482,28 @@ pub fn valid_name(name: &str) -> bool {
 
 /// Dynamic layout data can be preserved by older readers but needs a newer engine to play.
 pub fn has_dynamic_layout(state: &[u8]) -> bool {
-    matches!(state.first().copied(), Some(ORDERED | TYPED | TWO_AXIS))
+    matches!(state.first().copied(), Some(ORDERED..=PROPERTIES))
 }
 
 pub fn has_typed_controls(state: &[u8]) -> bool {
-    matches!(state.first().copied(), Some(TYPED | TWO_AXIS))
+    matches!(state.first().copied(), Some(TYPED..=PROPERTIES))
 }
 
 pub fn has_xy_layout(state: &[u8]) -> bool {
-    state.first() == Some(&TWO_AXIS)
+    if state.first() == Some(&TWO_AXIS) {
+        return true;
+    }
+    let Some((version, _, count, mut bytes)) = header(state) else { return false };
+    (0..count).map_while(|row| {
+        let record = record(bytes, version, row)?;
+        bytes = record.rest;
+        Some(record.y.is_some())
+    }).any(|pad| pad)
+}
+
+/// Ranges, colors and the like, numbers and labels.
+pub fn has_properties(state: &[u8]) -> bool {
+    state.first() == Some(&PROPERTIES)
 }
 
 /// Earlier editors can only decode layouts with up to eight controls.
@@ -375,7 +515,7 @@ fn header(state: &[u8]) -> Option<(u8, u16, usize, &[u8])> {
     let version = *state.first()?;
     match version {
         LEGACY => Some((LEGACY, DEFAULT_COUNT as u16, DEFAULT_COUNT, &state[1..])),
-        ORDERED | TYPED | TWO_AXIS => {
+        ORDERED..=PROPERTIES => {
             let next = u16::from_le_bytes(state.get(1..3)?.try_into().ok()?);
             let count = usize::from(*state.get(3)?);
             (count <= MAX_CONTROLS && next <= OUTPUT_LIMIT).then_some((version, next, count, &state[4..]))
@@ -398,6 +538,7 @@ struct Record<'a> {
     kind: ControlKind,
     x_at: usize,
     y: Option<StoredAxis>,
+    name_end: usize,
     rest: &'a [u8],
 }
 
@@ -406,11 +547,11 @@ fn record(bytes: &[u8], version: u8, row: usize) -> Option<Record<'_>> {
     let (kind, offset) = match version {
         LEGACY => (ControlKind::Fader, 0),
         ORDERED => (ControlKind::Fader, 2),
-        TYPED | TWO_AXIS => (*ControlKind::ALL.get(usize::from(*bytes.get(2)?))?, 3),
+        TYPED..=PROPERTIES => (*ControlKind::ALL.get(usize::from(*bytes.get(2)?))?, 3),
         _ => return None,
     };
     let y = if kind == ControlKind::Xy {
-        if version != TWO_AXIS {
+        if version < TWO_AXIS {
             return None;
         }
         Some(StoredAxis { id: read_u16(bytes, offset)?, at: offset + 2 })
@@ -419,7 +560,9 @@ fn record(bytes: &[u8], version: u8, row: usize) -> Option<Record<'_>> {
     };
     let x_at = offset + if y.is_some() { 4 } else { 0 };
     let name_len = usize::from(*bytes.get(x_at + 2)?);
-    Some(Record { id, kind, x_at, y, rest: bytes.get(x_at + 3 + name_len..)? })
+    let name_end = x_at + 3 + name_len;
+    let end = name_end + if version >= PROPERTIES { 2 + usize::from(read_u16(bytes, name_end)?) } else { 0 };
+    Some(Record { id, kind, x_at, y, name_end, rest: bytes.get(end..)? })
 }
 
 /// Visit persisted positions without building a layout on the audio thread.
@@ -468,8 +611,8 @@ impl Effect for Surface {
     fn process(&mut self, _buf: &mut [f32]) {}
 
     fn control(&self, output: usize) -> Option<f32> {
-        self.controls.iter().flat_map(Control::outputs).find(|axis| usize::from(axis.id) == output)
-            .map(|axis| f32::from(axis.level) / 10_000.0)
+        self.controls.iter().filter(|c| c.kind != ControlKind::Label).flat_map(Control::outputs)
+            .find(|axis| usize::from(axis.id) == output).map(|axis| f32::from(axis.level) / 10_000.0)
     }
 
     fn set_control(&mut self, output: usize, level: u16) {
@@ -499,11 +642,37 @@ mod tests {
         let bytes = surface.state();
         assert_eq!(Surface::from_state(&bytes), Some(surface.clone()));
         assert!(Surface::from_state(&bytes[..bytes.len() - 1]).is_none());
-        assert!(Surface::from_state(&[TWO_AXIS + 1]).is_none());
+        assert!(Surface::from_state(&[PROPERTIES + 1]).is_none());
         assert_eq!(surface.control(2), Some(0.7375));
         let mut frames = [0.125, -0.31, 0.0, 1.0];
         surface.process(&mut frames);
         assert_eq!(frames, [0.125, -0.31, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn properties_numbers_and_labels_round_trip() {
+        let mut surface = Surface::default();
+        let plain = surface.state();
+        surface.set_properties(1, Properties::default()).unwrap();
+        assert_eq!(surface.state(), plain, "nothing new is written for nothing");
+        let hint = "Dub délais".to_string();
+        let set = Properties { range: Some((-2400, 2400)), default: 5000, speed: 25, color: Some([1, 2, 3]), hint };
+        surface.set_properties(1, set.clone()).unwrap();
+        surface.set_kind(1, ControlKind::Digits).unwrap();
+        surface.set_kind(2, ControlKind::Label).unwrap();
+        let pad = surface.insert_xy(None).unwrap();
+        let copy = surface.duplicate(1).unwrap();
+        assert_eq!(surface.row(usize::from(copy)), Some(2));
+        let mut bytes = surface.state();
+        assert_eq!(Surface::from_state(&bytes), Some(surface.clone()));
+        assert!(has_xy_layout(&bytes) && has_properties(&bytes) && has_typed_controls(&bytes));
+        assert!((0..bytes.len()).all(|n| Surface::from_state(&bytes[..n]).is_none()));
+        assert!(set_state_level(&mut bytes, usize::from(copy), 7500) && !set_state_level(&mut bytes, 2, 1));
+        let surface = Surface::from_state(&bytes).unwrap();
+        let copy = surface.get(usize::from(copy)).unwrap();
+        assert_eq!((copy.properties.shown(copy.level), copy.level), (1200, 7500));
+        assert_eq!((set.level_of(-24.0), set.level_of(0.0), set.level_of(25.0)), (Some(0), Some(5000), None));
+        assert!(surface.input(2).is_none() && surface.input(usize::from(pad)).is_some(), "a label takes no value");
     }
 
     #[test]

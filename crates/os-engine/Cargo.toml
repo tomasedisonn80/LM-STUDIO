@@ -9,6 +9,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 os-model.workspace = true
 os-dsp.workspace = true
 os-paths.workspace = true

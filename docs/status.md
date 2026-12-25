@@ -554,6 +554,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   linkable outputs. A layout supports up to 32 controls. Link clips, events, MIDI or internal controllers to the
   inputs. The open surface shows both axes and other controls at their audible positions during song and pattern
   playback. Stopping displays the saved positions.
+  A control's **Properties** set the range its value is shown in, a default value, the speed of a drag, a color and a
+  hint. **Number** shows a value as text, and **Label** is text without an output. The range changes what is shown and
+  typed: a link still gets 0 to 100%.
   Save and apply reusable layout presets from the editor or mixer slot. A preset keeps the output IDs of unique
   controls with matching names and types. Undo restores the previous controls and their routes together.
 - Single-control **MIDI Learn** pins a device input to a control in the project. **Override global mapping** stores

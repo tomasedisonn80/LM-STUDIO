@@ -18,6 +18,7 @@ mod playlist;
 mod preset_map;
 mod rack;
 mod sampler;
+mod surface;
 mod tools;
 mod transport;
 
@@ -89,6 +90,7 @@ pub fn checks() -> Vec<Check> {
     checks.extend(mixer::checks());
     checks.extend(browser::checks());
     checks.extend(transport::checks());
+    checks.extend(surface::checks());
     checks.extend(events::checks());
     checks.extend(automation::checks());
     checks.extend(channel::checks());

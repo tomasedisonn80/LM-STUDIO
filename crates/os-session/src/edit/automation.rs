@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 use os_model::target::{self, Target};
-use os_engine::effects::control_surface::{self, Surface};
+use os_engine::effects::control_surface::{self, ControlKind, Properties, Surface};
 use os_model::{ChannelKind, ControllerLink, Project, SlotPlugin};
 use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
@@ -72,7 +72,7 @@ pub fn controller_outputs(plugin: &SlotPlugin) -> &'static [&'static str] {
 pub fn slot_outputs(plugin: &SlotPlugin) -> Vec<(u16, Cow<'static, str>)> {
     if plugin.name == control_surface::NAME {
         return Surface::from_state(&plugin.state).map_or_else(Vec::new, |surface| {
-            surface.controls().iter().flat_map(|control| {
+            surface.controls().iter().filter(|control| control.kind != ControlKind::Label).flat_map(|control| {
                 control.outputs().map(|axis| {
                     let name = if control.y.is_none() {
                         control.name.clone()
@@ -120,6 +120,9 @@ pub enum SurfaceLayout {
     InsertXy { after: Option<u16> },
     Move { output: u16, earlier: bool },
     Remove { output: u16 },
+    Duplicate { output: u16 },
+    /// Its range, default value, speed, color and hint; the ones left out go back to what they are at first.
+    Properties { output: u16, properties: Properties },
     ApplyPreset { state: Vec<u8> },
 }
 
