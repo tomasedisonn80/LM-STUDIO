@@ -2150,6 +2150,7 @@ pub fn run() {
     let _ = std::thread::Builder::new().name("heal-audio".into()).stack_size(128 * 1024).spawn(device::heal_sound_server);
     let start = path.is_none() && guest.is_none();
     splash::step(&splash, splash::SETTINGS, if start { "Reading settings" } else { "Opening project" });
+    let opened = path.clone();
     let mut app = App::new(path);
     // The plugin editors open in this window system's frames.
     #[cfg(plugin_windows)]
@@ -2165,6 +2166,11 @@ pub fn run() {
         if !app.offer_crash_recovery() {
             app.startup_form();
         }
+    } else if let Some(project) = opened.filter(|_| guest.is_none()) {
+        app.offer_crash_recovery_of(&project);
+    }
+    if guest.is_none() {
+        app.finish_cut_recordings();
     }
     os_app::library_ui::start(&mut app);
     if let Some(at) = &control.control {

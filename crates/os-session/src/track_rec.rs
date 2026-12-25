@@ -271,6 +271,12 @@ fn complete(r: &TrackRec) -> bool {
 /// Follow the transport and place completed recording sessions in order. Defer placement during another
 /// recording so the newly placed audio cannot feed into the next take.
 pub fn tick_in(s: &mut Session, pos: u32, brush: Option<Brush>) {
+    // A writer gave up while the song still plays (a full disk, a drive that went away): recording stops, so that
+    // nobody plays on into nothing.
+    if s.track_rec.as_ref().is_some_and(|r| !r.ending && r.recs.iter().any(|(_, w)| w.as_ref().is_some_and(Recorder::done))) {
+        s.rec.armed = false;
+        finish_in(s);
+    }
     let next_rate = s.track_rec.as_ref().filter(|r| !r.ending).map_or(0, |r| r.takes.next_rate.load(Ordering::Acquire));
     if next_rate != 0 {
         finish_in(s);
@@ -348,7 +354,7 @@ fn begin(s: &mut Session, pos: u32) {
                 recs.push((t, Some(w)));
             }
             Err(e) => {
-                s.touched.views.push(View::Message(format!("Disk recording: {e}")));
+                s.touched.views.push(View::Warning(format!("This track is not being recorded: {e}")));
                 recs.push((t, None));
             }
         }
@@ -458,7 +464,7 @@ fn place(s: &mut Session, r: TrackRec, brush: Option<Brush>) {
     }
     let files = made.values().map(Vec::len).sum::<usize>();
     let mut msg = match (files, auto) {
-        (0, _) => errors.first().map_or_else(|| "Nothing was recorded".to_string(), |e| format!("Disk recording: {e}")),
+        (0, _) => "Nothing was recorded".to_string(),
         (_, false) => format!("Recorded {files} file(s) into the Recorded folder"),
         (_, true) => {
             let placed = place_recording_with_groups(s, made.iter().map(|(&m, takes)| (Some(m), takes.as_slice())), r.rate, brush, r.takes.looping);
@@ -475,8 +481,8 @@ fn place(s: &mut Session, r: TrackRec, brush: Option<Brush>) {
     if lost > 0 {
         msg = format!("{msg} ({lost} frames were lost: the disk was too slow)");
     }
-    if files > 0 && let Some(error) = errors.first() {
-        msg.push_str(&format!(". Disk recording: {error}"));
+    if let Some(error) = errors.first() {
+        s.touched.views.push(View::Warning(format!("The recording was cut off. {error}.")));
     }
     s.touched.views.push(View::Message(msg));
     s.touched.repaint = true;

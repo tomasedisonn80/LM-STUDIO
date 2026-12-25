@@ -65,7 +65,7 @@ impl App {
             }
         };
         if let Err(e) = self.one_click_begin(input, stream, editor) {
-            self.state.message = Some(os_lang::tr!("Audio recording: {}", e));
+            self.state.warnings.push(os_lang::tr!("Audio recording: {}", e));
             return self.invalidate();
         }
         if !self.state.song_mode() {

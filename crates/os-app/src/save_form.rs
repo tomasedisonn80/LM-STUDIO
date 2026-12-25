@@ -435,7 +435,7 @@ impl App {
             project.data_folder.get_or_insert_with(DataFolder::default).folder = folder.clone();
             copies.write_paths(project);
         };
-        if !self.save_to_with(f.file(), &mut apply) {
+        if !self.try_save(f.file(), &mut apply, crate::project_io::WriteKind::Project) {
             let problem = self.state.message.clone().unwrap_or_else(|| "Could not save the project".into());
             return self.reopen_failed_save_form(f, &problem);
         }

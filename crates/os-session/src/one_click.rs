@@ -76,12 +76,13 @@ pub fn begin_in(s: &mut Session, input: Input, stream: Option<InputStream>, edit
         return Err("Already recording audio".into());
     }
     let rate = stream.as_ref().map(|s| s.rate);
+    let known = rate.or_else(|| s.transport.opened().map(|d| d.rate)).unwrap_or(48000);
     let dir = crate::data_folder::resolve(&s.project, s.path.as_deref()).or_else(crate::user_dir::theme_dir).unwrap_or_else(std::env::temp_dir).join("Recorded");
     let name = capture::file_name(&crate::backup::project_name(s.path.as_deref()), chrono::Local::now().naive_local());
     let ppq = s.project.ppq.max(1);
     let timing = (!editor).then(|| std::sync::Arc::new(crate::capture::Ring::new(crate::capture::TICK_RING)));
     capture().start(input.first, input.stereo);
-    let recorder = match Recorder::start_input(dir.join(name), rate.unwrap_or(48000), ppq, timing.clone()) {
+    let recorder = match Recorder::start_input(dir.join(name), known, ppq, timing.clone()) {
         Ok(r) => r,
         Err(e) => {
             capture().stop();
@@ -193,8 +194,13 @@ pub fn tick_in(s: &mut Session, lock_len: Option<(os_model::ClipSource, u32)>) -
             r.est.0 += capture().frames() as f64 - (t.seconds() - r.start_secs) * f64::from(rate);
             r.est.1 += 1;
         }
-        if t.playing() && !t.paused() && s.rec.armed {
+        // The writer gave up (a full disk, a drive that went away): recording stops, so that nobody plays on into nothing.
+        let failed = r.recorder.as_ref().is_some_and(Recorder::done);
+        if t.playing() && !t.paused() && s.rec.armed && !failed {
             return None;
+        }
+        if failed {
+            s.rec.armed = false;
         }
         finish_in(s);
         return None;
@@ -243,7 +249,10 @@ pub fn tick_in(s: &mut Session, lock_len: Option<(os_model::ClipSource, u32)>) -
                 }
             }
         }
-        Err(e) => format!("Audio recording: {e}"),
+        Err(e) => {
+            s.touched.views.push(View::Warning(format!("The recording was cut off. {e}.")));
+            "Audio recording was cut off".into()
+        }
     };
     s.touched.views.push(View::Message(message));
     s.touched.repaint = true;

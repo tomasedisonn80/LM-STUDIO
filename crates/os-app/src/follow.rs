@@ -123,6 +123,7 @@ fn view(s: &mut State, v: crate::session::View) {
         }
         View::Retimed(from, to) => crate::app::retime_views(s, from, to),
         View::Message(m) => s.message = Some(m),
+        View::Warning(m) => s.warnings.push(m),
         View::AudioClipAdded { channel, clip } => {
             s.playlist.source = Some(os_model::ClipSource::Channel(channel));
             s.playlist.picker = crate::playlist::PickKind::Audio;

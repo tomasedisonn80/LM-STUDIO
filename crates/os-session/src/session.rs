@@ -170,6 +170,8 @@ pub enum View {
     TargetsMoved(crate::container::Moved),
     /// A message for the hint bar.
     Message(String),
+    /// Something of the user's could be lost: a message box says so.
+    Warning(String),
     /// Recording wrote notes of `channel` into `pattern`: the piano roll shows them, nothing selected (its time
     /// selection stays: it may be looping).
     Recorded { pattern: u16, channel: u16 },

@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicUsize
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod timing;
+pub mod unfinished;
 pub(crate) use timing::{TakeTick, TakeTiming, TICK_RING};
 
 /// One producer, one consumer ring: the device's callback pushes, the writer thread pops; neither locks.
@@ -614,6 +615,8 @@ impl Recorder {
             |collision| suffixed(&part, &format!("{collision}.wav")),
             |path| File::options().write(true).create_new(true).open(path),
         ).map_err(|e| format!("{}: {e}", file.display()))?;
+        // Until the WAVs are there, the next start can still make them (`unfinished`).
+        let mark = unfinished::Mark::new(&part, &file, rate);
         let stop = Arc::new(AtomicBool::new(false));
         let head = Arc::new(AtomicI64::new(0));
         let rate = Arc::new(AtomicU32::new(rate));
@@ -649,7 +652,7 @@ impl Recorder {
                         until = end.timeline_end.or(until);
                     }
                     write_capture(&mut w, &buf, samples / 2, &gaps)
-                        .map_err(|e| format!("{}: {e}", raw_path.display()))?;
+                        .map_err(|e| kept(&file, &raw_path, &e))?;
                     samples += buf.len() as u64;
                     for gap in &gaps {
                         let start = gap.before + missing_frames;
@@ -666,19 +669,22 @@ impl Recorder {
                     }
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 };
-                let raw = w.into_inner().map_err(|e| format!("{}: {e}", raw_path.display()))?;
+                let raw = w.into_inner().map_err(|e| kept(&file, &raw_path, e.error()))?;
                 let frames = samples / 2 + missing_frames;
                 if missing_frames != 0 {
                     // Seeking over a gap leaves it zero-filled, including a gap just before Stop.
-                    raw.set_len(frames * 8).map_err(|e| format!("{}: {e}", raw_path.display()))?;
+                    raw.set_len(frames * 8).map_err(|e| kept(&file, &raw_path, &e))?;
                 }
-                raw.sync_all().map_err(|e| format!("{}: {e}", raw_path.display()))?;
+                raw.sync_all().map_err(|e| kept(&file, &raw_path, &e))?;
                 drop(raw);
                 crate::replace_file::sync_parent(&raw_path);
                 let timing = CaptureTiming { ppq, points: &points, losses: &losses, bits: write_bits.load(Ordering::Acquire) };
                 let takes = finish_takes(&raw_path, &file, r.load(Ordering::Acquire), h.load(Ordering::Acquire), frames, &starts, timeline_end, timing)
-                    .map_err(|e| format!("{}: {e}. Captured audio remains in {}", file.display(), raw_path.display()))?;
+                    .map_err(|e| kept(&file, &raw_path, &e))?;
                 let _ = std::fs::remove_file(raw_path);
+                if let Some(mark) = mark {
+                    mark.done();
+                }
                 Ok(takes)
             })
             .map_err(|e| {
@@ -733,6 +739,11 @@ impl Drop for Recorder {
     fn drop(&mut self) {
         self.finish();
     }
+}
+
+/// What a take that could not be finished says. Its audio so far stays, and `unfinished` tries again at the next start.
+fn kept(file: &Path, raw: &Path, e: &io::Error) -> String {
+    format!("{}: {e}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts", file.display(), raw.display())
 }
 
 /// Try the available names until the caller's exclusive creation succeeds.

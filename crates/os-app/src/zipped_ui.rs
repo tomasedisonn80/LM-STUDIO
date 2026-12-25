@@ -430,6 +430,7 @@ mod tests {
         let broken = d.join("Broken.lemon");
         std::fs::write(&broken, b"incomplete project").unwrap();
         app.drop_file(broken);
+        app.dialog_click(crate::dialog::DHit::Button(0));
         assert!(app.state.session.zipping.is_some(), "an unsuccessful native open leaves the import pending");
         app.drop_file(later.clone());
         assert_eq!(app.state.tempo(), 142.0);

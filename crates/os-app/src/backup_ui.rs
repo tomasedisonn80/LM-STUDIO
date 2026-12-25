@@ -28,10 +28,13 @@ impl App {
                 // A project loading or an export rendering: at a later tick.
                 None => return,
                 Some(Err(e)) => {
-                    self.state.message = Some(os_lang::tr!("Backup failed: {}", e));
-                    self.invalidate();
+                    // Once, until one succeeds: work goes on without a safety net.
+                    if !std::mem::replace(&mut self.backup_failing, true) {
+                        self.state.warnings.push(format!("The project could not be backed up. Until this is solved, a crash loses what you have not saved.\n\n{e}"));
+                    }
+                    self.say(os_lang::tr!("Backup failed: {}", e));
                 }
-                Some(Ok(_)) => {}
+                Some(Ok(_)) => self.backup_failing = false,
             }
         }
         rearm(&mut self.state.session.backup, now);
@@ -65,11 +68,48 @@ impl App {
         Some(done)
     }
 
+    /// Shows what was found worth a message box, one box at a time.
+    pub(crate) fn warning_tick(&mut self) {
+        if let Some(got) = self.cut_recordings.as_ref().map(std::sync::mpsc::Receiver::try_recv) {
+            match got {
+                Ok(got) => {
+                    self.cut_recordings = None;
+                    self.state.warnings.extend(cut_text(&got));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.cut_recordings = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if !self.modal_open() && !self.state.warnings.is_empty() {
+            let text = self.state.warnings.remove(0);
+            self.tell(Kind::Warning, "Lemon Studio", spans(&[&text]));
+        }
+    }
+
+    /// At startup: the recordings the last run did not get to finish become WAV files, off the interface's thread.
+    pub fn finish_cut_recordings(&mut self) {
+        use crate::capture::unfinished;
+        let Some(dir) = unfinished::folder().filter(|d| d.is_dir()) else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let made = std::thread::Builder::new().name("finish recordings".into()).spawn(move || {
+            let _ = tx.send(unfinished::recover_in(&dir));
+        });
+        self.cut_recordings = made.is_ok().then_some(rx);
+    }
+
+    /// As `offer_crash_recovery` for the project the app was started with: the one that was open, not another's.
+    pub fn offer_crash_recovery_of(&mut self, project: &Path) -> bool {
+        let same = |a: &Path| std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(project).ok()).is_some_and(|(a, b)| a == b);
+        let found = recovery::pending().into_iter().filter(|s| s.project().is_some_and(same)).find_map(recovery::Snapshot::readable);
+        found.is_some_and(|snapshot| self.offer_snapshot(snapshot))
+    }
+
     /// Offers a readable autosave from an interrupted run when no project was supplied at launch.
     pub fn offer_crash_recovery(&mut self) -> bool {
-        let Some(snapshot) = recovery::pending().into_iter().find_map(recovery::Snapshot::readable) else {
-            return false;
-        };
+        recovery::pending().into_iter().find_map(recovery::Snapshot::readable).is_some_and(|snapshot| self.offer_snapshot(snapshot))
+    }
+
+    fn offer_snapshot(&mut self, snapshot: recovery::Snapshot) -> bool {
         let name = snapshot.project().and_then(Path::file_name)
             .map_or_else(|| "an untitled project".into(), |n| n.to_string_lossy());
         let filename = snapshot.backup().file_name().unwrap_or(snapshot.backup().as_os_str()).to_string_lossy();
@@ -107,6 +147,22 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// What a start says about the recordings that were cut off.
+fn cut_text(got: &crate::capture::unfinished::Recovered) -> Option<String> {
+    let mut parts = Vec::new();
+    if !got.files.is_empty() {
+        parts.push(format!("A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}", list(got.files.iter())));
+    }
+    if let Some((_, e)) = got.failed.first() {
+        parts.push(format!("A recording that was cut off could not be made into a WAV file yet ({e}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}", list(got.failed.iter().map(|f| &f.0))));
+    }
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
+fn list<'a>(files: impl Iterator<Item = &'a PathBuf>) -> String {
+    files.map(|f| f.display().to_string()).collect::<Vec<_>>().join("\n")
 }
 
 #[cfg(test)]
@@ -299,6 +355,62 @@ mod tests {
         assert_eq!(recovery::pending(), pending, "Save dismissed only the claimed journal");
         assert_eq!(std::fs::read(&latest).unwrap(), b"broken autosave");
         os_engine::sample::set_thread_search_folders(Vec::new());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A failed save, a damaged project and a warning each open a message box, one at a time: the hint bar alone is
+    /// covered by the hint of whatever the pointer rests on.
+    #[test]
+    fn failures_that_can_lose_work_open_a_message_box() {
+        let root = scratch("told");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut app = App::new(None);
+        app.state.set_tempo(151.0);
+        assert!(!app.save_to_result(root.join("no such folder").join("Song.lemon")));
+        let (_, text) = app.top_message().expect("a failed save is told");
+        assert!(text.contains("The project was not saved"), "{text}");
+        assert!(app.unsaved(), "the changes are still unsaved");
+        app.dialog_click(crate::dialog::DHit::Button(0));
+
+        let damaged = root.join("Damaged.lemon");
+        assert!(app.save_to_result(damaged.clone()));
+        let bytes = std::fs::read(&damaged).unwrap();
+        std::fs::write(&damaged, &bytes[..bytes.len() / 2]).unwrap();
+        assert!(!app.open_project_file(&damaged, crate::app::ProjectOrigin::Open));
+        let (_, text) = app.top_message().expect("a damaged project is told");
+        assert!(text.contains("Damaged.lemon could not be opened"), "{text}");
+        assert_eq!(app.state.tempo(), 151.0, "the open project stays");
+        assert_eq!(std::fs::read(&damaged).unwrap().len(), bytes.len() / 2, "the damaged file is left alone");
+
+        app.state.warnings.extend(["first".to_string(), "second".to_string()]);
+        app.warning_tick();
+        assert!(app.top_message().unwrap().1.contains("could not be opened"), "it waits for the open box");
+        for expected in ["first", "second"] {
+            app.dialog_click(crate::dialog::DHit::Button(0));
+            app.warning_tick();
+            assert_eq!(app.top_message().unwrap().1, expected);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Started with the project that was open in the crash, its autosave is offered; with another project, it is not.
+    #[test]
+    fn starting_with_the_interrupted_project_offers_its_autosave() {
+        let root = scratch("startup-named");
+        std::fs::create_dir_all(&root).unwrap();
+        let (song, other) = (root.join("Song.lemon"), root.join("Other.lemon"));
+        let mut running = App::new(None);
+        assert!(running.save_to_result(other.clone()) && running.save_to_result(song.clone()));
+        running.state.set_tempo(151.0);
+        running.write_backup(at(11, 5, 11, 0)).unwrap().unwrap();
+        recovery::simulate_interruption(&mut running.state.session);
+        drop(running);
+        let mut app = App::new(Some(other.clone()));
+        assert!(!app.offer_crash_recovery_of(&other));
+        let mut app = App::new(Some(song.clone()));
+        assert!(app.offer_crash_recovery_of(&song));
+        app.dialog_click(crate::dialog::DHit::Button(0));
+        assert_eq!((app.state.tempo(), app.state.session.path.as_deref()), (151.0, Some(song.as_path())));
         std::fs::remove_dir_all(root).unwrap();
     }
 

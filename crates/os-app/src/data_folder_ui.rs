@@ -365,7 +365,7 @@ impl App {
             }
             samples.write_paths(p);
         };
-        if rename_error.is_some() || !self.save_to_kind(target.clone(), &mut write_paths, kind) {
+        if rename_error.is_some() || !self.try_save(target.clone(), &mut write_paths, kind) {
             let mut current = if rename_error.is_some() { file_after.clone() } else { target };
             let mut problem = match rename_error {
                 Some(e) => format!("Could not rename {} ({e})", file_after.display()),

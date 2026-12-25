@@ -1395,6 +1395,8 @@ pub struct State {
     /// The toolbar's layout, its editor and the user's presets (spec: ui/toolbar-menu.md §8).
     pub bar: crate::toolbar::Bar,
     pub message: Option<String>,
+    /// Shown in message boxes as soon as none is open (`App::warning_tick`).
+    pub warnings: Vec<String>,
     pub toggles: Vec<&'static str>,
     /// Settings > MIDI's devices and status (`crate::midi_play`; spec: ui/midi-settings.md).
     pub midi: crate::midi_play::Page,
@@ -1757,6 +1759,10 @@ pub struct App {
     pub want_close: bool,
     /// Replacing or closing a project waits for recordings to be placed before asking about unsaved changes.
     next_after_recording: Option<(String, crate::dialog::Next)>,
+    /// Recordings that the last run did not finish are being made into WAVs (`App::finish_cut_recordings`).
+    pub(crate) cut_recordings: Option<std::sync::mpsc::Receiver<crate::capture::unfinished::Recovered>>,
+    /// The last autosave failed, and a message box said so.
+    pub(crate) backup_failing: bool,
     /// The window may close now (unsaved changes were answered): the shell ends the program.
     pub want_exit: bool,
     /// macOS: the answer to a Quit, for AppKit (`macos::answer_quit`).
@@ -1964,6 +1970,7 @@ impl App {
                 browser_index: Default::default(),
                 tempo_digits: std::cell::Cell::new([f32::INFINITY; 3]),
                 message: None,
+                warnings: Vec::new(),
                 monitor: crate::monitor::Monitor::with_cfg(load_monitor_cfg()),
                 cpu: crate::cpu::Cpu::saved(),
                 perf: crate::perf::Perf::default(),
@@ -2069,6 +2076,8 @@ impl App {
             want_maximize: false,
             want_close: false,
             next_after_recording: None,
+            cut_recordings: None,
+            backup_failing: false,
             want_exit: false,
             quit_answer: None,
             #[cfg(all(plugin_windows, target_os = "linux"))]
@@ -2172,6 +2181,7 @@ impl App {
             Ok(read) => (Ok(read), None),
             Err((e, legacy)) => (Err(e), legacy),
         };
+        let older = legacy.is_some();
         if let Some(v) = legacy {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let saved = if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
@@ -2225,6 +2235,11 @@ impl App {
             }
             Err(e) => {
                 self.state.message = Some(format!("Could not open {}: {e}", path.display()));
+                if !older {
+                    let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    let rest = format!(" could not be opened. The file may be damaged or incomplete, and it was left as it is.\n\n{e}\n\nFILE > Restore backup may have an earlier copy.");
+                    self.tell(crate::dialog::Kind::Warning, "Open", crate::dialog::spans(&["", &name, &rest]));
+                }
                 false
             }
         }
@@ -2378,8 +2393,20 @@ impl App {
         self.save_to_kind(target, edit, WriteKind::Project)
     }
 
-    /// Saves the active project with the selected media-path policy.
+    /// Saves the active project with the selected media-path policy. A message box says when it could not: the hint bar
+    /// alone is covered by the hint of what the pointer rests on, and the project would seem saved.
     pub(crate) fn save_to_kind(&mut self, target: PathBuf, edit: &mut dyn FnMut(&mut os_model::Project), kind: WriteKind<'_>) -> bool {
+        let saved = self.try_save(target, edit, kind);
+        if !saved {
+            let why = self.state.message.as_deref().unwrap_or_default().trim_start_matches("Save failed: ");
+            let why = format!("\n\n{why}\n\nYour changes are still open here. Use Save as to save them somewhere else.");
+            self.tell(crate::dialog::Kind::Warning, "Save", crate::dialog::spans(&["The project was not saved.", "", &why]));
+        }
+        saved
+    }
+
+    /// As `save_to_kind` for a caller that shows a failure (`State::message`) itself.
+    pub(crate) fn try_save(&mut self, target: PathBuf, edit: &mut dyn FnMut(&mut os_model::Project), kind: WriteKind<'_>) -> bool {
         let from_template = self.state.session.template_source.is_some();
         let (result, message) = self.write_with(&target, edit, kind);
         self.state.message = Some(message);
@@ -5276,8 +5303,7 @@ impl App {
             }
         }
         if let Some(e) = self.state.session.transport.take_error() {
-            self.state.message = Some(os_lang::tr!("Audio: {}", e));
-            self.invalidate();
+            self.say(os_lang::tr!("Audio: {}", e));
         }
         self.follow_device();
         // Options ▸ Focus selected channel on playback and Auto switch display filter (spec: ui/channel-rack.md §17).
@@ -5291,6 +5317,7 @@ impl App {
             self.invalidate();
         }
         self.record_tick();
+        self.warning_tick();
         if self.next_after_recording.is_some() && !self.modal_open() && !self.recording_unfinished()
             && let Some((doing, next)) = self.next_after_recording.take()
         {
@@ -17742,6 +17769,8 @@ mod tests {
             assert_eq!(top_file(&app).name.text, "Song 00.flp");
             let r = hit_rect(&app, &Action::Dlg(DHit::Accept));
             click(&mut app, &mut c, r);
+            assert!(app.top_message().is_some_and(|m| m.1.starts_with("Song 00.flp could not be opened")), "{:?}", app.top_message());
+            app.dialog_click(DHit::Button(0));
             assert!(!app.modal_open());
             assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Could not open")), "{:?}", app.state.message);
             // Esc cancels.
@@ -21867,6 +21896,7 @@ mod tests {
             app.state.piano.select(next, note.channel, vec![0]);
             app.save_to(blocked.clone());
             assert!(app.state.message.as_ref().is_some_and(|s| s.starts_with("Save failed")));
+            app.dialog_click(crate::dialog::DHit::Button(0));
             assert_eq!(notes(&app, first), preview);
             assert_eq!(notes(&app, next), baseline[1]);
             app.state.session.export = Some(("Test export".into(), 0.0));

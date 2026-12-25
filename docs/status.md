@@ -619,6 +619,11 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   when the newest copy is damaged. Media paths resolve from the original project's location during recovery.
 - After an interrupted session, startup can recover an autosave from that session. Recovery opens it as an unsaved
   project with its captured state. Other running instances keep their own autosaves.
+  Started with a project file, only that project's own autosave is offered
+- A recording that a crash or a full disk cuts off keeps its audio. The next start makes a WAV file of it and says where
+  it is; it is not placed in the arranger. Recording stops with a message when its disk is full
+- A project that can't be saved or opened, a failing autosave and a cut-off recording open a message box. A project cut
+  short or damaged does not open in part
 - FILE ▸ Revert to last backup opens the project's newest backup (asking about unsaved changes first, as Open
   does); Save as template... keeps a copy in the user folder's `Templates`, and New from template ▸ starts an
   untitled project from one (or Empty); Save to new project folder... saves into a folder named after the project,
