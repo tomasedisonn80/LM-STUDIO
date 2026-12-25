@@ -18,12 +18,12 @@ const PIANO: &str = "pianoroll.htm";
 const MENU: &str = "pianoroll_menu.htm";
 const AREA: &str = "Piano roll";
 
-type Done = Result<Outcome, String>;
+pub(super) type Done = Result<Outcome, String>;
 /// A note's start and end in steps from 0, and its key.
-type Span = (u32, u32, u16);
+pub(super) type Span = (u32, u32, u16);
 
 /// A check with an empty channel's piano roll in front.
-fn empty(id: &str, page: &str, expected: &str, act: impl Fn(&mut Desk) -> Done + 'static) -> Check {
+pub(super) fn empty(id: &str, page: &str, expected: &str, act: impl Fn(&mut Desk) -> Done + 'static) -> Check {
     used(&format!("piano.{id}"), AREA, page, expected, move |d| {
         d.app.state.selected_channel = 3;
         d.app.state.rack.select_only(3);
@@ -33,7 +33,7 @@ fn empty(id: &str, page: &str, expected: &str, act: impl Fn(&mut Desk) -> Done +
 }
 
 /// A check on four notes: steps 1 to 4 (key 60), 5 to 8 (62), 9 to 12 (64) and 13 to 16 (60).
-fn tune(id: &str, page: &str, expected: &str, act: impl Fn(&mut Desk) -> Done + 'static) -> Check {
+pub(super) fn tune(id: &str, page: &str, expected: &str, act: impl Fn(&mut Desk) -> Done + 'static) -> Check {
     empty(id, page, expected, move |d| {
         let p = d.app.state.session.project.get_mut();
         p.patterns[0].notes.extend([60, 62, 64, 60].iter().zip(0..).map(|(&key, i)| note(3, i * BEAT, BEAT, key)));
@@ -43,17 +43,17 @@ fn tune(id: &str, page: &str, expected: &str, act: impl Fn(&mut Desk) -> Done + 
     })
 }
 
-fn mine(d: &Desk) -> Vec<Note> {
+pub(super) fn mine(d: &Desk) -> Vec<Note> {
     let mut notes: Vec<Note> = d.notes().into_iter().filter(|n| n.channel == 3).collect();
     notes.sort_by_key(|n| (n.position, n.key));
     notes
 }
 
-fn spans(d: &Desk) -> Vec<Span> {
+pub(super) fn spans(d: &Desk) -> Vec<Span> {
     mine(d).iter().map(|n| (n.position / STEP, (n.position + n.length) / STEP, n.key)).collect()
 }
 
-const TUNE: [Span; 4] = [(0, 4, 60), (4, 8, 62), (8, 12, 64), (12, 16, 60)];
+pub(super) const TUNE: [Span; 4] = [(0, 4, 60), (4, 8, 62), (8, 12, 64), (12, 16, 60)];
 
 /// The keys of the selected notes, from the first to the last.
 fn chosen(d: &Desk) -> Vec<(u32, u16)> {
@@ -84,7 +84,7 @@ fn drag(d: &mut Desk, button: Button, held: &str, from: (f32, u16), to: (f32, u1
 }
 
 /// Selects the notes that start at these steps.
-fn select(d: &mut Desk, starts: &[u32]) {
+pub(super) fn select(d: &mut Desk, starts: &[u32]) {
     let s = &mut d.app.state;
     let pattern = s.pattern();
     let picked = d_notes(s).iter().enumerate().filter(|(_, n)| n.channel == 3 && starts.contains(&(n.position / STEP))).map(|(i, _)| i).collect();

@@ -87,9 +87,11 @@ fn click_bar_at(bars: &[(u64, u32, u16)], tick: u64) -> (u64, u32, u16) {
 }
 
 /// The spans of ticks a whole-song render of a song ending at `end` plays, in order (`Engine::follow_markers`; spec:
-/// audio/song-structure.md "Time markers"): from the Start marker (or 0), broken at skip markers.
+/// audio/song-structure.md "Time markers"): from the Start marker (or 0), broken at skip markers, to the last marker when
+/// it is past the last clip.
 pub fn rendered_spans(markers: &[os_model::TimeMarker], end: u64) -> Vec<(u64, u64)> {
     let m = marks::Marks::new(markers);
+    let end = if end == 0 { 0 } else { m.render_end(end) };
     let start = m.start().filter(|&s| s < end).unwrap_or(0);
     m.rendered(start, end)
 }
@@ -2576,7 +2578,7 @@ impl Engine {
         if self.marks.is_empty() || self.end_tick == 0 {
             return;
         }
-        let end = self.end_tick;
+        let end = self.marks.render_end(self.end_tick);
         let start = self.marks.start().filter(|&s| s < end).unwrap_or(0);
         let spans = self.marks.rendered(start, end);
         if start > 0 {

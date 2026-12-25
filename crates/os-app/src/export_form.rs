@@ -28,7 +28,7 @@ pub const SEG_HINTS: [&str; 3] = [
     "The sound after the end: cut it, let it ring out, or wrap it to the start (a seamless loop)",
 ];
 /// The checks, by `FHit::Check` number.
-pub const CHECKS: [&str; 12] = [
+pub const CHECKS: [&str; 13] = [
     "Dither",
     "HQ for plugins",
     "Split mixer tracks",
@@ -41,8 +41,9 @@ pub const CHECKS: [&str; 12] = [
     "Tempo",
     "Open the folder when done",
     "Gapless",
+    "All voices",
 ];
-pub const CHECK_HINTS: [&str; 12] = [
+pub const CHECK_HINTS: [&str; 13] = [
     "Triangular dither on 16 and 24-bit files",
     "Hosted plugins render in their high quality (offline) mode",
     "Also write every mixer track alone (WAV and FLAC), into a stems folder",
@@ -51,10 +52,11 @@ pub const CHECK_HINTS: [&str; 12] = [
     "Run the effects on the master",
     "Write the markers into WAV files",
     "Write the loop (the time selection, else the whole file) into WAV files",
-    "Write each note's start as a marker into WAV files (Pattern)",
+    "Write the start of each note and audio clip as a marker into WAV files",
     "Write the tempo into WAV files",
     "Show the file in the file manager when the export is done",
     "An Info frame first, so players that read it skip the encoder's delay (some DAWs still play it as silence)",
+    "Channels ignore their polyphony limit (one set to mono stays mono)",
 ];
 pub const TILE_HINTS: [&str; 5] =
     ["WAV: uncompressed audio", "FLAC: lossless compressed audio", "MP3: lossy compressed audio", "OGG: Ogg Vorbis lossy compressed audio", "M4A: AAC lossy compressed audio"];
@@ -109,6 +111,32 @@ pub struct ExportForm {
     pub tracks: Vec<u16>,
 }
 
+/// The ticks a whole song renders: from its start marker, without what skips pass over, to the last clip or marker.
+fn song_ticks(s: &crate::app::State) -> u64 {
+    let end = crate::edit::playlist::clips(&s.session).iter().map(|c| c.end()).max().unwrap_or(0);
+    let markers = s.session.project.arrangement().map_or(&[][..], |a| a.markers.as_slice());
+    os_engine::engine::rendered_spans(markers, u64::from(end)).iter().map(|&(a, b)| b - a).sum()
+}
+
+/// The ticks the arrangement's notes and audio clips start at, muted clips and tracks aside.
+fn sound_starts(s: &crate::app::State) -> Vec<u32> {
+    use os_model::ClipSource;
+    let p = &s.session.project;
+    let mut out = Vec::new();
+    for c in crate::edit::playlist::clips(&s.session).iter().filter(|c| !c.muted && crate::edit::playlist::track_on(&s.session, c.track)) {
+        match c.source {
+            ClipSource::Pattern(n) => {
+                let from = c.window.map_or(0, |w| w.0.max(0.0) as u32);
+                let notes = p.pattern(n).map_or(&[][..], |p| p.notes.as_slice());
+                out.extend(notes.iter().filter(|n| !n.muted() && n.position >= from && n.position - from < c.length).map(|n| c.position + n.position - from));
+            }
+            ClipSource::Channel(ch) if p.automation(ch).is_none() => out.push(c.position),
+            ClipSource::Channel(_) => {}
+        }
+    }
+    out
+}
+
 impl ExportForm {
     /// The span chosen, when Range is Selection and there is one.
     pub fn span(&self) -> Option<(u32, u32)> {
@@ -145,9 +173,10 @@ impl ExportForm {
             5 => (o.master_fx, true),
             6 => (o.markers, wav),
             7 => (o.loops, wav),
-            8 => (o.note_markers, wav && !self.song),
+            8 => (o.note_markers, wav),
             9 => (o.tempo, wav),
             10 => (o.reveal, true),
+            12 => (o.all_voices, true),
             _ => (o.mp3_gapless, o.formats[ex::MP3]),
         }
     }
@@ -166,6 +195,7 @@ impl ExportForm {
             8 => &mut o.note_markers,
             9 => &mut o.tempo,
             10 => &mut o.reveal,
+            12 => &mut o.all_voices,
             _ => &mut o.mp3_gapless,
         };
         *f = !*f;
@@ -305,7 +335,7 @@ impl App {
         let device_rate = crate::transport::Transport::device_rate().unwrap_or(44100);
         let tempo = s.session.project.tick_tempo(s.tempo());
         let secs_per_tick = 60.0 / tempo.max(1.0) / f64::from(s.session.project.ppq.max(1));
-        let song_end = crate::edit::playlist::clips(&s.session).iter().map(|c| c.end()).max().unwrap_or(0);
+        let song_end = song_ticks(s);
         let pat_len = crate::edit::notes::pattern_length(&s.session, s.pattern());
         let sel = |r: Option<(u32, u32)>| r.filter(|(a, b)| b > a);
         let mut name_field = Field::default();
@@ -320,7 +350,7 @@ impl App {
             selection: false,
             song_sel: sel(s.playlist.range),
             pat_sel: sel(s.piano.range),
-            song_secs: f64::from(song_end) * secs_per_tick,
+            song_secs: song_end as f64 * secs_per_tick,
             pat_secs: f64::from(pat_len) * secs_per_tick,
             secs_per_tick,
             o,
@@ -332,6 +362,11 @@ impl App {
             tracks: Vec::new(),
         };
         self.show_form(Body::Project(Form::Export(Box::new(f))));
+    }
+
+    /// The Export form, while it is open.
+    pub fn export_form(&mut self) -> Option<&ExportForm> {
+        top(self).map(|f| &*f)
     }
 
     /// A click on a part of the Export form; `Some` closes it with that answer. With a list open, a click picks from it
@@ -354,7 +389,7 @@ impl App {
             FHit::Seg(_, i) => f.o.tail = [Tail::Cut, Tail::Ring, Tail::Wrap][usize::from(i).min(2)],
             // A format toggles; the last one ticked stays.
             FHit::Tile(t) => {
-                let t = usize::from(t).min(3);
+                let t = usize::from(t).min(ex::FORMATS.len() - 1);
                 if !f.o.formats[t] || f.o.ticked().count() > 1 {
                     f.o.formats[t] = !f.o.formats[t];
                 }
@@ -494,8 +529,13 @@ impl App {
                 }
             }
         }
-        if o.note_markers && !f.song {
-            let mut starts: Vec<u64> = s.session.project.pattern(s.pattern()).map(|p| p.notes.iter().filter_map(|n| place(n.position)).collect()).unwrap_or_default();
+        if o.note_markers {
+            let p = &s.session.project;
+            let mut starts: Vec<u64> = if f.song {
+                sound_starts(s).into_iter().filter_map(place).collect()
+            } else {
+                p.pattern(s.pattern()).map(|p| p.notes.iter().filter_map(|n| place(n.position)).collect()).unwrap_or_default()
+            };
             starts.sort_unstable();
             starts.dedup();
             markers.extend(starts.into_iter().map(|t| ex::Marker { frame: frame(t), name: String::new() }));

@@ -55,7 +55,7 @@ fn chosen(d: &Desk) -> Vec<Span> {
     picked
 }
 
-fn geom(d: &Desk) -> Result<PGeom, String> {
+pub(super) fn geom(d: &Desk) -> Result<PGeom, String> {
     Ok(PGeom::new(&d.app.state, d.find(|a| *a == Action::PlaylistArea)?))
 }
 

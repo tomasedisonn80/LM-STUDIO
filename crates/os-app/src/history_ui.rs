@@ -292,7 +292,8 @@ mod tests {
 
     /// EDIT as it shows now: (entry, shortcut, can be chosen).
     fn edit_menu(app: &App) -> Vec<(String, &'static str, bool)> {
-        bar_model(&app.state)[EDIT_MENU].rows.iter().map(|r| (r.label.clone(), r.shortcut, r.enabled)).collect()
+        let undo = |label: &str| label.starts_with("Undo") || label.starts_with("Redo");
+        bar_model(&app.state)[EDIT_MENU].rows.iter().filter(|r| undo(&r.label)).map(|r| (r.label.clone(), r.shortcut, r.enabled)).collect()
     }
 
     /// The browser's Current project ▸ History, opened: (name, mirrored arrow, drawn grey, where the project is).

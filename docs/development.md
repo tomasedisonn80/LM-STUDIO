@@ -25,7 +25,7 @@ The render that `FILE > Export audio` does also runs without a window, hosting t
 opening an audio device:
 
 ```bash
-cargo run -p lemonstudio --release -- --render path/to/project.lemon out.wav [--rate 48000] [--seconds 30] [--from TICK] [--builtin-only]
+cargo run -p lemonstudio --release -- --render path/to/project.lemon out.wav [--formats wav,mp3] [--rate 48000] [--seconds 30] [--from TICK] [--builtin-only]
 ```
 
 `--builtin-only` hosts only Lemon Studio's own plugins, for a render that is the same on every machine.

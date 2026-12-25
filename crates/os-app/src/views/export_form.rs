@@ -113,7 +113,8 @@ fn quality(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
     }
     let cy = g.y + 116.0;
     check_k(ui, f, g.x + 12.0, cy, 0);
-    check_k(ui, f, g.x + 150.0, cy, 1);
+    check_k(ui, f, g.x + 84.0, cy, 1);
+    check_k(ui, f, g.x + 212.0, cy, 12);
 }
 
 /// Formats: a row per format, its tile (a toggle) and its settings, greyed while it is off.

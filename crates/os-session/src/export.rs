@@ -87,6 +87,8 @@ pub struct Options {
     /// FL and Lemon Studio play every frame, the Info frame as 1152 frames of silence (audio/sampler.md), so off is
     /// a file that sits earlier in a DAW and on is one that plays seamlessly elsewhere.
     pub mp3_gapless: bool,
+    /// Channels play all their voices, whatever their polyphony limit (one set to mono stays mono).
+    pub all_voices: bool,
 }
 
 impl Default for Options {
@@ -116,12 +118,13 @@ impl Default for Options {
             reveal: false,
             create_new: false,
             mp3_gapless: true,
+            all_voices: false,
         }
     }
 }
 
 /// The settings.txt keys of the switches, in `Options::flags` order.
-const FLAG_KEYS: [&str; 12] = [
+const FLAG_KEYS: [&str; 13] = [
     "export_dither",
     "export_hq",
     "export_split",
@@ -134,11 +137,12 @@ const FLAG_KEYS: [&str; 12] = [
     "export_tempo",
     "export_reveal",
     "export_mp3_gapless",
+    "export_all_voices",
 ];
 
 impl Options {
     /// The switches, in `FLAG_KEYS` order.
-    fn flags(&mut self) -> [&mut bool; 12] {
+    fn flags(&mut self) -> [&mut bool; 13] {
         [
             &mut self.dither,
             &mut self.hq,
@@ -152,6 +156,7 @@ impl Options {
             &mut self.tempo,
             &mut self.reveal,
             &mut self.mp3_gapless,
+            &mut self.all_voices,
         ]
     }
 

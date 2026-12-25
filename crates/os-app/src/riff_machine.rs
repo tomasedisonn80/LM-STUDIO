@@ -89,6 +89,30 @@ fn keys() -> Vec<String> {
     (0..=10).flat_map(|o| limit::KEYS.map(|k| format!("{k}{o}"))).collect()
 }
 
+/// TOOLS > Riff machine...: a new channel with a preset drawn from the instruments' own, then the Riff machine on it.
+pub fn on_new_channel(app: &mut App) {
+    use crate::presets;
+    let instruments: Vec<String> = app.state.session.plugins.available.iter().map(|a| presets::folder_name(&a.desc.name)).collect();
+    let melodic = |path: &std::path::Path| {
+        let p = path.to_string_lossy().to_lowercase();
+        !["drum", "kit", "perc", "fx", "effect", "loop", "noise"].iter().any(|w| p.contains(w))
+    };
+    let sounds: Vec<std::path::PathBuf> = presets::factory_plugins()
+        .into_iter()
+        .filter(|p| instruments.iter().any(|i| i == p))
+        .flat_map(|p| presets::factory(&app.state.session.settings, p))
+        .map(|p| p.path)
+        .filter(|p| melodic(p))
+        .collect();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64 | 1);
+    let pick = os_session::perform::Rng(now).below(sounds.len());
+    if let Some(m) = sounds.get(pick).and_then(|p| crate::presets_ui::in_new_channel(app, p)) {
+        app.say(m);
+    }
+    app.state.raise(crate::app::Win::PianoRoll);
+    open(app);
+}
+
 pub fn open(app: &mut App) {
     let s = &mut app.state;
     let Some(channel) = piano::channel(s) else { return };
