@@ -75,6 +75,13 @@ pub(crate) fn found(settings: &crate::settings_file::SettingsStore, name: &str, 
 }
 
 impl Plugins {
+    /// The instrument on rack row `row`, and its saved state.
+    pub(crate) fn instrument_state(&self, row: usize) -> Option<(&'static Entry, Vec<u8>)> {
+        let p = self.hosted.get(&row)?.lock_for_state()?;
+        let entry = named(&p.desc().name).filter(|_| crate::project_plugins::is_builtin(p.desc()))?;
+        Some((entry, p.save_state()?))
+    }
+
     /// The file's state of the instrument on rack row `row`; `None` when the row hosts something else, or the file's
     /// plugin has no place for its settings.
     pub fn instrument_file_state(&self, row: usize) -> Option<Vec<u8>> {
@@ -310,6 +317,66 @@ mod tests {
                 None
             });
             assert!(std::path::Path::new(&second).is_file() && sounds(&again, at) > 0.01);
+        }
+        os_engine::sample::set_thread_search_folders(Vec::new());
+    }
+
+    /// A folder of recordings and an SFZ file go into the zip with every recording, each in its place, and none of them
+    /// counts as unused.
+    #[test]
+    fn a_zip_holds_folders_and_sfz_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let wave = |path: &str| {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let tone: Vec<f32> = (0..96000).map(|i| (i as f32 * 0.02).sin() * 0.5).collect();
+            os_engine::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), 48000, &tone).unwrap();
+        };
+        ["Pad/Soft/a_C5.wav", "Pad/Loud/b_C5.wav", "Keys/Samples/k C5.wav"].map(wave);
+        std::fs::create_dir_all(dir.path().join("Keys/Programs")).unwrap();
+        std::fs::write(dir.path().join("Keys/Programs/Keys.sfz"), "<region> sample=../Samples/k C5.wav\n<region> sample=gone.wav\n<region> sample=*sine").unwrap();
+        let name = "Lemon Zones";
+        let entry = named(name).unwrap();
+        let mut s = session(crate::projects::test_project());
+        s.project.get_mut().channels.truncate(1);
+        let mut rows = Vec::new();
+        for path in ["Pad", "Keys/Programs/Keys.sfz", "Pad"] {
+            let blob = (entry.with_sample)(&(entry.plugin_state_from_fl)(&[]), dir.path().join(path).to_str().unwrap());
+            let row = crate::projects::add_plugin_channel(s.project.get_mut(), name);
+            let index = s.plugins.index_of(name).unwrap();
+            s.plugins.create_with(row, index, Some(&blob)).unwrap();
+            s.hosted_rows.push(row);
+            rows.push(row);
+        }
+        let used = crate::project_files::media_files(&s);
+        assert!(["Pad/Soft/a_C5.wav", "Keys/Samples/k C5.wav"].iter().all(|p| used.contains(&dir.path().join(p))));
+        crate::project_plugins::store_hosted(s.project.get_mut(), &s.plugins);
+        let mut project = s.project.clone();
+        let mut pack = crate::zipped::Pack { project: "Song.lemon".into(), ..Default::default() };
+        pack.gather(&s.settings, &mut project).unwrap();
+        let mut names: Vec<_> = pack.files.iter().map(|f| f.1.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["Keys/Programs/Keys.sfz", "Keys/Samples/k C5.wav", "Pad/Loud/b_C5.wav", "Pad/Soft/a_C5.wav"]);
+        assert_eq!(pack.missing, ["gone.wav"]);
+        let zip = dir.path().join("there").join("Song.zip");
+        std::fs::create_dir_all(zip.parent().unwrap()).unwrap();
+        let (done, total) = Default::default();
+        crate::zipped::write_zip(&zip, &os_flp::project::create(&project).unwrap().to_bytes().unwrap(), &pack, &done, &total).unwrap();
+        for old in ["Pad", "Keys"] {
+            std::fs::remove_dir_all(dir.path().join(old)).unwrap();
+        }
+        let opened = crate::zipped::unzip(&zip, None, &done, &total).unwrap();
+        let (_, project, _) = project_io::read(&opened).unwrap();
+        let beside = opened.parent().unwrap().to_owned();
+        os_engine::sample::set_thread_search_folders(vec![beside.clone()]);
+        let mut again = session(project);
+        crate::project_plugins::sync_wrapped(&mut again);
+        for (row, place) in rows.into_iter().zip(["Pad", "Keys/Programs/Keys.sfz", "Pad"]) {
+            let state = again.plugins.hosted[&row].plugin.lock().unwrap().save_state_now().unwrap();
+            let path = (entry.sample)(&state);
+            assert_eq!(std::path::Path::new(&path), beside.join(place));
+            let bank = lemon_instruments::bank::Bank::open(&path).unwrap();
+            assert_eq!(bank.programs.len(), if place == "Pad" { 2 } else { 1 });
         }
         os_engine::sample::set_thread_search_folders(Vec::new());
     }

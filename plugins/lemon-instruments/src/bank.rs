@@ -404,8 +404,8 @@ fn folders(path: &Path) -> Result<Bank, String> {
     Ok(Bank { programs: programs.collect() })
 }
 
-/// Recordings with a key are spread around their keys; those without one lie side by side from the drums' first key.
-fn folder(path: &Path) -> Result<Bank, String> {
+/// The audio files in a folder, by name.
+fn recordings(path: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(path)
         .map_err(|e| e.to_string())?
         .flatten()
@@ -414,6 +414,12 @@ fn folder(path: &Path) -> Result<Bank, String> {
         .collect();
     files.sort();
     files.truncate(MOST);
+    Ok(files)
+}
+
+/// Recordings with a key are spread around their keys; those without one lie side by side from the drums' first key.
+fn folder(path: &Path) -> Result<Bank, String> {
+    let files = recordings(path)?;
     let read: Vec<_> = files.iter().filter_map(|p| one(p).ok()).collect();
     let mut roots: Vec<u8> = read.iter().filter(|(_, r, known)| *known && r.keys.is_none()).map(|(z, ..)| z.root as u8).collect();
     roots.sort_unstable();
@@ -464,6 +470,93 @@ fn opcodes(text: &str) -> Vec<(String, BTreeMap<String, String>)> {
         }
     }
     out
+}
+
+/// The files a folder of recordings or an SFZ file needs, to take them along.
+pub struct Parts {
+    /// The folder they are all in.
+    pub root: PathBuf,
+    /// What a project names, from there: the SFZ file's place, or nothing for the folder itself.
+    pub entry: String,
+    /// Where each is, and its place from the root with `/` between its names.
+    pub files: Vec<(PathBuf, String)>,
+    /// Those that are not there, or that an SFZ file names by where they are on this computer.
+    pub missing: Vec<String>,
+}
+
+/// The path without the steps back in it.
+fn straight(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => _ = out.pop(),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+impl Parts {
+    /// `None` for what is neither a folder nor an SFZ file.
+    pub fn of(stored: &str) -> Option<Parts> {
+        let (path, kind) = Bank::path(stored)?;
+        let path = std::path::absolute(path).ok()?;
+        let mut parts = Parts { root: path.clone(), entry: String::new(), files: Vec::new(), missing: Vec::new() };
+        let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
+        if path.is_dir() {
+            let mut own = recordings(&path).ok()?;
+            if own.is_empty() {
+                let mut inside: Vec<PathBuf> = std::fs::read_dir(&path).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+                inside.sort();
+                own = inside.iter().take(128).filter_map(|p| recordings(p).ok()).flatten().collect();
+            }
+            found = own.into_iter().map(|p| (p.clone(), p)).collect();
+        } else if kind == "sfz" {
+            let from = path.parent()?;
+            let text = std::fs::read(&path).ok()?;
+            let mut folder = String::new();
+            found.push((path.clone(), path.clone()));
+            for (header, set) in opcodes(&String::from_utf8_lossy(&text)) {
+                if header == "control" {
+                    folder = set.get("default_path").cloned().unwrap_or(folder);
+                }
+                // A name with a star is a sound the player makes itself.
+                let Some(name) = set.get("sample").filter(|n| !n.starts_with('*')) else { continue };
+                let name = format!("{folder}{name}").replace('\\', "/");
+                let place = straight(&from.join(&name));
+                if found.iter().any(|f| f.1 == place) || parts.missing.contains(&name) {
+                    continue;
+                }
+                let is = if place.is_file() { Some(place.clone()) } else { resolve(&place.to_string_lossy()).filter(|p| p.is_file()) };
+                let fixed = Path::new(&name).has_root() || name.as_bytes().get(1) == Some(&b':');
+                match is.filter(|_| !fixed) {
+                    Some(is) => found.push((is, place)),
+                    None => parts.missing.push(name),
+                }
+            }
+            parts.root = from.to_path_buf();
+            while !found.iter().all(|f| f.1.starts_with(&parts.root)) {
+                parts.root.pop();
+            }
+        } else {
+            return None;
+        }
+        let place = |p: &Path| {
+            let names = p.strip_prefix(&parts.root).ok()?.iter().map(|c| c.to_str()).collect::<Option<Vec<_>>>()?;
+            Some(names.join("/"))
+        };
+        if kind == "sfz" && !path.is_dir() {
+            parts.entry = place(&path)?;
+        }
+        for (is, at) in &found {
+            match place(at) {
+                Some(name) => parts.files.push((is.clone(), name)),
+                None => parts.missing.push(at.to_string_lossy().into_owned()),
+            }
+        }
+        Some(parts)
+    }
 }
 
 /// The regions of an SFZ file with the opcodes that say where a recording plays. Its macros and

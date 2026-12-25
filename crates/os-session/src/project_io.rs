@@ -278,11 +278,11 @@ fn rebase_package_media(
         crate::project_files::visit_media(channel, |stored, _| {
             let relative = os_engine::sample::project_relative_path(stored)?;
             let sibling = source.join(&relative);
-            let actual = if sibling.is_file() {
+            let actual = if sibling.exists() {
                 sibling
             } else {
                 let resolved = std::path::absolute(crate::plugins::resolve_sample(settings, stored)).ok()?;
-                if !resolved.is_file() {
+                if !resolved.exists() {
                     if let Some(found) = os_engine::sample::in_search_folders(&destination_folders, &relative) {
                         conflict.get_or_insert_with(|| format!(
                             "Saving here would use {} for the missing sample {stored}. Relink it or pick another folder.", found.display()

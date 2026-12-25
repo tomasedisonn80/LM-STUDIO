@@ -141,7 +141,11 @@ pub fn export_data(app: &mut App, root: &Path) {
         let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
         total.store(pack.files.iter().map(|(p, _)| size(p)).sum(), Ordering::Relaxed);
         for (from, name) in &pack.files {
-            let n = std::fs::copy(from, d.join(name)).map_err(|e| format!("{}: {e}", from.display()))?;
+            let to = d.join(name);
+            if let Some(folder) = to.parent() {
+                std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+            }
+            let n = std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
             done.fetch_add(n, Ordering::Relaxed);
         }
         Ok(Done::Copied { dir: d, samples: pack.files.len(), missing: pack.missing })

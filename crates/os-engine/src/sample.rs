@@ -2050,14 +2050,18 @@ fn moved_windows_sample(stored: &str) -> Option<PathBuf> {
 }
 
 /// Find the full relative path under one of the supplied folders, with case correction.
+/// A folder of that name is taken where no file has it: an instrument can play all of one.
 pub fn in_search_folders(folders: &[PathBuf], path: &Path) -> Option<PathBuf> {
-    folders.iter().filter(|d| reachable(d)).find_map(|d| {
-        let p = d.join(path);
-        if p.is_file() {
-            return Some(p);
-        }
-        match_case(&p).filter(|p| p.is_file())
-    })
+    let find = |is: fn(&Path) -> bool| {
+        folders.iter().filter(|d| reachable(d)).find_map(|d| {
+            let p = d.join(path);
+            if is(&p) {
+                return Some(p);
+            }
+            match_case(&p).filter(|p| is(p))
+        })
+    };
+    find(Path::is_file).or_else(|| find(Path::is_dir))
 }
 
 /// A media reference explicitly relative to the project, with either slash as a separator.

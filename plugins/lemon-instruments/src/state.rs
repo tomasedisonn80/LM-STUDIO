@@ -110,13 +110,11 @@ pub fn with_piece(b: &[u8], n: usize, name: &str, to: &str) -> Vec<u8> {
     }
 }
 
-/// Whether a line's value is the path of one file. A folder, and a file that names others beside it, can't be moved by
-/// itself.
+/// Whether a line's value is the path of a file or a folder.
 fn is_file_path(value: &str) -> bool {
     let b = value.as_bytes();
     let rooted = value.starts_with("./") || value.starts_with('/') || value.starts_with(r"\\") || (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\'));
-    let ending = value.rsplit(['/', '\\']).next().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
-    rooted && ending.is_some_and(|e| !matches!(e.as_str(), "sfz" | "dwp")) && !std::path::Path::new(value).is_dir()
+    rooted && value.len() > 2
 }
 
 /// The text with other paths where `map` gives one: on its first line, and after the `=` of the others. `None` when

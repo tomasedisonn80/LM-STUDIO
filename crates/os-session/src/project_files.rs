@@ -153,7 +153,9 @@ pub fn media_files(session: &crate::session::Session) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     visit_project_media(session, |_, path, _| {
         if !path.trim().is_empty() {
-            paths.push(PathBuf::from(crate::plugins::resolve_sample(&session.settings, path)));
+            let real = crate::plugins::resolve_sample(&session.settings, path);
+            paths.extend(lemon_instruments::bank::Parts::of(&real).into_iter().flat_map(|p| p.files).map(|f| f.0));
+            paths.push(real.into());
         }
     });
     paths
@@ -175,6 +177,12 @@ fn visit_project_media(session: &crate::session::Session, mut inspect: impl FnMu
             && (!crate::slicer::is_slicer(channel) || lemon_slicer::params::second_from_plugin_state(&blob).is_some())
         {
             let _ = lemon_slicer::params::map_native_media(&blob, |path| {
+                inspect(row, path, true);
+                None
+            });
+        }
+        if let Some((entry, blob)) = plugins.instrument_state(row) {
+            (entry.map_files)(&blob, &mut |path| {
                 inspect(row, path, true);
                 None
             });
@@ -219,7 +227,7 @@ impl FolderMedia {
             if stored.is_empty() || (!plugin_state && !crate::osc3::is_osc3(&session.project.channels[row])) {
                 return;
             }
-            let Some(source) = library.resolve(stored).and_then(|p| absolute(&p).ok()).filter(|p| p.is_file()) else { return };
+            let Some(source) = library.resolve(stored).and_then(|p| absolute(&p).ok()).filter(|p| p.exists()) else { return };
             let Ok(relative) = source.strip_prefix(&from) else { return };
             let authored = stored.replace('\\', "/");
             let drive = authored.as_bytes().get(1..3) == Some(b":/");

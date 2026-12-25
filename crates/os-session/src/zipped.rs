@@ -343,11 +343,15 @@ impl Pack {
 
         let mut available = Vec::new();
         let mut latin1 = HashSet::new();
+        // Folders of recordings and SFZ files, by what the project calls them.
+        let mut together = std::collections::BTreeMap::new();
         for ch in &mut p.channels {
             crate::project_files::visit_media(ch, |stored, latin1_only| {
                 if !stored.trim().is_empty() {
                     let real = PathBuf::from(crate::plugins::resolve_sample(st, stored));
-                    if real.is_file() {
+                    if let Some(parts) = lemon_instruments::bank::Parts::of(&real.to_string_lossy()) {
+                        together.entry(stored.to_owned()).or_insert(parts);
+                    } else if real.is_file() {
                         if latin1_only {
                             latin1.insert(real.clone());
                         }
@@ -386,6 +390,28 @@ impl Pack {
             };
             paths.insert(stored, format!("./{name}"));
         }
+        let mut folders: HashMap<(PathBuf, String), String> = HashMap::new();
+        for (stored, parts) in together {
+            let known = (parts.root.clone(), parts.entry.clone());
+            let folder = match folders.get(&known) {
+                Some(folder) => folder.clone(),
+                None => {
+                    let folder = self.free_name(parts.root.file_name().and_then(|n| n.to_str()).filter(|n| portable_name(n) && !is_project(Path::new(n))).unwrap_or("Samples"));
+                    let mut names = HashSet::new();
+                    for (file, name) in parts.files {
+                        if portable_path(&name) && !is_project(Path::new(&name)) && names.insert(name.to_lowercase()) {
+                            self.files.push((file, format!("{folder}/{name}")));
+                        } else {
+                            self.missing.push(name);
+                        }
+                    }
+                    self.missing.extend(parts.missing.iter().map(|m| file_name(m).to_owned()));
+                    folders.insert(known, folder.clone());
+                    folder
+                }
+            };
+            paths.insert(stored, if parts.entry.is_empty() { format!("./{folder}") } else { format!("./{folder}/{}", parts.entry) });
+        }
         for ch in &mut p.channels {
             crate::project_files::visit_media(ch, |stored, _| paths.get(stored).cloned())?;
         }
@@ -404,7 +430,7 @@ impl Pack {
         let taken = |n: &str| {
             let lower = n.to_lowercase();
             self.project.to_lowercase() == lower
-                || self.files.iter().any(|(_, f)| f.to_lowercase() == lower)
+                || self.files.iter().any(|(_, f)| f.split('/').next().is_some_and(|f| f.to_lowercase() == lower))
                 || self.missing.iter().any(|f| f.to_lowercase() == lower)
         };
         if !taken(name) {
@@ -423,6 +449,11 @@ fn portable_name(name: &str) -> bool {
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.len() == 4 && matches!(&stem.as_bytes()[..3], b"COM" | b"LPT") && matches!(stem.as_bytes()[3], b'1'..=b'9'));
     crate::data_folder::valid_name(name) && name.trim() == name && !name.ends_with('.') && !reserved
+}
+
+/// Whether every folder and the file of a path in the zip have names that work everywhere.
+fn portable_path(path: &str) -> bool {
+    path.split('/').all(portable_name)
 }
 
 /// Writes the zip: the project file, then the samples, side by side at its top. Written beside `zip`, then moved in.
@@ -449,7 +480,7 @@ fn write_zip_with_limits(
     }
     let mut names = std::collections::HashSet::new();
     for name in std::iter::once(&pack.project).chain(pack.files.iter().map(|(_, name)| name)) {
-        if !portable_name(name) || !names.insert(name.to_lowercase()) {
+        if !portable_path(name) || !names.insert(name.to_lowercase()) {
             return Err(format!("Cannot store {name:?} as a unique portable archive filename"));
         }
     }
