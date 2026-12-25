@@ -52,6 +52,41 @@ pub fn register(kind: &str, proc_: WNDPROC) -> Vec<u16> {
     class
 }
 
+/// The windows whose code panicked ([`contained`]).
+static FAILED: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+
+/// Runs `on_message`, an editor's message code, for its window procedure. A panic must not leave a window procedure (it
+/// would end the whole process, the host with it): it stops here, and the window then keeps its last picture and gets
+/// no more messages but the one that ends it.
+///
+/// # Safety
+/// The arguments are those the system gave the window procedure.
+pub unsafe fn contained(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, on_message: unsafe fn(HWND, u32, WPARAM, LPARAM) -> LRESULT) -> LRESULT {
+    let failed = || FAILED.lock().unwrap_or_else(|e| e.into_inner());
+    let stopped = failed().contains(&(hwnd as usize));
+    if msg == WM_NCDESTROY {
+        // Handles are used again: the next window of this one starts afresh.
+        failed().retain(|w| *w != hwnd as usize);
+    }
+    if stopped && msg != WM_NCDESTROY {
+        // SAFETY: as this function's own.
+        return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
+    }
+    // SAFETY: as this function's own.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { on_message(hwnd, msg, wp, lp) })).unwrap_or_else(|_| {
+        if msg != WM_NCDESTROY {
+            failed().push(hwnd as usize);
+        }
+        // SAFETY: as this function's own. The mouse may be held by a drag that will not end by itself.
+        unsafe {
+            if GetCapture() == hwnd {
+                ReleaseCapture();
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+    })
+}
+
 /// Modifier keys held now.
 pub fn mods() -> (bool, bool, bool) {
     let down = |vk: u16| unsafe { GetKeyState(i32::from(vk)) } < 0;
@@ -437,5 +472,41 @@ pub fn type_in(owner: HWND, x: i32, y: i32, text: &str, scale: f32) -> Option<St
         DeleteObject(font);
         SetFocus(owner);
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A window whose code panics stays, stops being asked, and still closes; the process goes on.
+    #[test]
+    fn a_panic_stops_only_its_window() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static CALLS: AtomicU32 = AtomicU32::new(0);
+        static ENDED: AtomicU32 = AtomicU32::new(0);
+        unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+            unsafe { contained(hwnd, msg, wp, lp, on_message) }
+        }
+        unsafe fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+            if msg == WM_APP {
+                CALLS.fetch_add(1, Ordering::SeqCst);
+                panic!("on purpose");
+            }
+            if msg == WM_NCDESTROY {
+                ENDED.fetch_add(1, Ordering::SeqCst);
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+        }
+        let class = register("LemonContainedTest", Some(proc_));
+        let null = std::ptr::null_mut();
+        unsafe {
+            let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), WS_POPUP, 0, 0, 10, 10, null, null, GetModuleHandleW(std::ptr::null()), std::ptr::null());
+            assert!(!hwnd.is_null());
+            SendMessageW(hwnd, WM_APP, 0, 0);
+            SendMessageW(hwnd, WM_APP, 0, 0);
+            DestroyWindow(hwnd);
+        }
+        assert_eq!((CALLS.load(Ordering::SeqCst), ENDED.load(Ordering::SeqCst)), (1, 1));
     }
 }

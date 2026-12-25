@@ -1701,6 +1701,11 @@ mod win32 {
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        // SAFETY: the system's own arguments, passed on.
+        unsafe { os_plugkit::win::contained(hwnd, msg, wp, lp, on_message) }
+    }
+
+    unsafe fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         unsafe {
             if msg == WM_NCCREATE {
                 let cs = lp as *const CREATESTRUCTW;

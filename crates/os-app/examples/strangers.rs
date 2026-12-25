@@ -4,7 +4,8 @@
 
 //! Opens damaged files of every kind, as files from strangers may be, and reports what panics, hangs or takes too much
 //! memory: `cargo run -p os-app --example strangers -- KIND SECONDS SEED FILE...`, with whole files to damage. KIND is
-//! `library` (writes the starter library into the folder FILE, for files to damage), `project` (opened and played), `state` (the plugins' saved states; no files), `sample`, `bank` or `small` (MIDI, presets, scores, themes,
+//! `library` (writes the starter library into the folder FILE, for files to damage), `project` (opened and played), `state` (the plugins' saved states; no files), `window` (the plugins' windows opened
+//! with damaged states and clicked in; no files, Linux with an X11 display, such as `xvfb-run`), `sample`, `bank` or `small` (MIDI, presets, scores, themes,
 //! pictures, pages: every small reader gets each file). A panic is told once for each place in the code. The file being
 //! read is `strangers-KIND-SEED.*` in the temporary folder, for when the process dies; 0 SECONDS opens the files as they are.
 
@@ -19,6 +20,9 @@ static SEEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 static CASE: Mutex<Option<PathBuf>> = Mutex::new(None);
 static SINCE: AtomicU64 = AtomicU64::new(0);
 static PANICS: AtomicU64 = AtomicU64::new(0);
+/// The windows that opened, and those where the clicks changed the plugin's settings.
+static OPENED: AtomicU64 = AtomicU64::new(0);
+static CHANGED: AtomicU64 = AtomicU64::new(0);
 
 /// xorshift: the same damage for the same seed.
 struct Dice(u64);
@@ -176,6 +180,94 @@ fn state(d: &mut Dice, plugin: &os_host::SharedPlugin, whole: &[u8]) {
     });
 }
 
+/// An X11 window for the plugins' windows, and mouse input for them.
+#[cfg(target_os = "linux")]
+struct Desk {
+    c: x11rb::rust_connection::RustConnection,
+    root: u32,
+    parent: u32,
+}
+
+#[cfg(target_os = "linux")]
+impl Desk {
+    fn new() -> Desk {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{ConnectionExt as _, CreateWindowAux, WindowClass};
+        // Menus and type-in boxes would wait for an answer, and buttons would start other programs.
+        // SAFETY: no other thread reads the environment yet.
+        unsafe {
+            std::env::set_var("OPENSTUDIO_PLUGIN_NO_MODAL", "1");
+            std::env::set_var("PATH", "");
+        }
+        let (c, screen) = x11rb::connect(None).expect("an X11 display");
+        let root = c.setup().roots[screen].root;
+        let parent = c.generate_id().unwrap();
+        c.create_window(0, parent, root, 0, 0, 1600, 1200, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new()).unwrap();
+        c.map_window(parent).unwrap();
+        c.flush().unwrap();
+        Desk { c, root, parent }
+    }
+
+    /// Clicks, drags and wheel turns at random places of the open window.
+    fn play(&self, d: &mut Dice, (w, h): (u32, u32)) {
+        use x11rb::connection::Connection as _;
+        use x11rb::protocol::xproto::{
+            BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ButtonPressEvent, ConnectionExt as _, EventMask, KeyButMask, MOTION_NOTIFY_EVENT, MotionNotifyEvent, Motion,
+        };
+        let Some(child) = self.c.query_tree(self.parent).ok().and_then(|t| t.reply().ok()).and_then(|t| t.children.last().copied()) else { return };
+        for _ in 0..12 {
+            let (x, y) = (d.below(w as usize) as i16, d.below(h as usize) as i16);
+            let button = |kind, detail, x, y| ButtonPressEvent {
+                response_type: kind, detail, sequence: 0, time: 0, root: self.root, event: child, child: 0, root_x: x, root_y: y, event_x: x, event_y: y,
+                state: KeyButMask::default(), same_screen: true,
+            };
+            let motion = |x, y| MotionNotifyEvent {
+                response_type: MOTION_NOTIFY_EVENT, detail: Motion::NORMAL, sequence: 0, time: 0, root: self.root, event: child, child: 0, root_x: x, root_y: y,
+                event_x: x, event_y: y, state: KeyButMask::default(), same_screen: true,
+            };
+            let _ = self.c.send_event(false, child, EventMask::NO_EVENT, motion(x, y));
+            let which = [1, 1, 1, 3, 4, 5][d.below(6)];
+            let _ = self.c.send_event(false, child, EventMask::NO_EVENT, button(BUTTON_PRESS_EVENT, which, x, y));
+            if which == 1 {
+                let _ = self.c.send_event(false, child, EventMask::NO_EVENT, motion(x + d.below(80) as i16 - 40, y + d.below(80) as i16 - 40));
+            }
+            let _ = self.c.send_event(false, child, EventMask::NO_EVENT, button(BUTTON_RELEASE_EVENT, which, x, y));
+        }
+        let _ = self.c.flush();
+    }
+}
+
+/// Opens the plugin's window on a damaged state, plays in it and closes it.
+#[cfg(target_os = "linux")]
+fn window(d: &mut Dice, desk: &Desk, plugin: &os_host::SharedPlugin, whole: &[u8]) {
+    let b = damage_state(d, whole).unwrap_or_else(|| damage(d, whole));
+    if let Some(p) = CASE.lock().unwrap().as_ref() {
+        let _ = std::fs::write(p, &b);
+    }
+    guarded(|| {
+        let with = || plugin.lock().unwrap_or_else(|e| e.into_inner());
+        with().load_state(&b);
+        let Ok(size) = with().open_editor(desk.parent as usize as *mut std::ffi::c_void, 1.0) else { return };
+        OPENED.fetch_add(1, Ordering::SeqCst);
+        let before = with().save_state();
+        let (mut l, mut r) = ([0.1f32; 256], [0.1f32; 256]);
+        with().note_on(1, 60, 0.8);
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(25));
+            desk.play(d, size);
+            let mut p = with();
+            p.process(48_000, &mut l, &mut r);
+            p.process_fx(48_000, &mut l, &mut r);
+            p.idle();
+        }
+        std::thread::sleep(Duration::from_millis(40));
+        if with().save_state() != before {
+            CHANGED.fetch_add(1, Ordering::SeqCst);
+        }
+        with().close_editor();
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [kind, seconds, seed, files @ ..] = &args[..] else { panic!("KIND SECONDS SEED FILE...") };
@@ -211,7 +303,9 @@ fn main() {
     let mut d = Dice(seed.parse::<u64>().unwrap() * 0x9E37_79B9 + 1);
     let end = Instant::now() + Duration::from_secs(seconds.parse().unwrap());
     let mut count = 0u64;
-    if kind == "state" {
+    if kind == "state" || kind == "window" {
+        #[cfg(target_os = "linux")]
+        let desk = (kind == "window").then(Desk::new);
         let all: Vec<_> = os_session::plugins::builtin().into_iter().chain(os_session::plugins::builtin_effects()).collect();
         let make = |a: &os_session::plugins::Available| {
             let p = a.lib.clone().create(&a.desc.id).ok()?;
@@ -227,6 +321,13 @@ fn main() {
             let n = d.below(made.len());
             let (a, (p, whole)) = &made[n];
             let (seen, panics) = (SEEN.lock().unwrap().len(), PANICS.load(Ordering::SeqCst));
+            #[cfg(target_os = "linux")]
+            if let Some(desk) = &desk {
+                window(&mut d, desk, p, whole);
+            } else {
+                state(&mut d, p, whole);
+            }
+            #[cfg(not(target_os = "linux"))]
             state(&mut d, p, whole);
             if SEEN.lock().unwrap().len() > seen {
                 println!("    in {}", a.desc.name);
@@ -269,6 +370,9 @@ fn main() {
             });
             count += 1;
         }
+    }
+    if kind == "window" {
+        println!("{} windows opened, the clicks changed settings in {}", OPENED.load(Ordering::SeqCst), CHANGED.load(Ordering::SeqCst));
     }
     println!("{kind}: {count} files, {} places that panic", SEEN.lock().unwrap().len());
 }
