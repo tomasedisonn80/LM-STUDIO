@@ -22896,3 +22896,33 @@ msgstr "Partie B, timbre 2"
 
 msgid "Another kind of line to the chosen point; drag the line to bend it"
 msgstr "Un autre type de ligne jusqu'au point choisi ; glissez la ligne pour la courber"
+
+msgid "Consolidate from song start"
+msgstr "Consolider depuis le début du morceau"
+
+msgid "Select by selected source"
+msgstr "Sélectionner selon la source sélectionnée"
+
+msgid "Picker panel"
+msgstr "Panneau de sélection"
+
+msgid "Next kind of clip"
+msgstr "Type de clip suivant"
+
+msgid "Allow resizing from the left"
+msgstr "Autoriser le redimensionnement par la gauche"
+
+msgid "Playhead to the start"
+msgstr "Tête de lecture au début"
+
+msgid "Slice clip at the mouse"
+msgstr "Couper le clip à la souris"
+
+msgid "Extend track selection up"
+msgstr "Étendre la sélection de pistes vers le haut"
+
+msgid "Extend track selection down"
+msgstr "Étendre la sélection de pistes vers le bas"
+
+msgid "Zoom on performance clips"
+msgstr "Zoomer sur les clips de performance"

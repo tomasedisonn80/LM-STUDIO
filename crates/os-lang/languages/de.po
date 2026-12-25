@@ -22896,3 +22896,33 @@ msgstr "Part B, Timbre 2"
 
 msgid "Another kind of line to the chosen point; drag the line to bend it"
 msgstr "Andere Linienart zum gewählten Punkt; Linie ziehen, um sie zu biegen"
+
+msgid "Consolidate from song start"
+msgstr "Ab Songanfang konsolidieren"
+
+msgid "Select by selected source"
+msgstr "Nach gewählter Quelle auswählen"
+
+msgid "Picker panel"
+msgstr "Auswahlleiste"
+
+msgid "Next kind of clip"
+msgstr "Nächster Clip-Typ"
+
+msgid "Allow resizing from the left"
+msgstr "Größenänderung von links erlauben"
+
+msgid "Playhead to the start"
+msgstr "Abspielposition zum Anfang"
+
+msgid "Slice clip at the mouse"
+msgstr "Clip an der Maus schneiden"
+
+msgid "Extend track selection up"
+msgstr "Spurauswahl nach oben erweitern"
+
+msgid "Extend track selection down"
+msgstr "Spurauswahl nach unten erweitern"
+
+msgid "Zoom on performance clips"
+msgstr "Auf Performance-Clips zoomen"

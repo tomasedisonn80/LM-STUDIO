@@ -22896,3 +22896,33 @@ msgstr "声部 B，音色 2"
 
 msgid "Another kind of line to the chosen point; drag the line to bend it"
 msgstr "到所选点的另一种线条；拖动线条使其弯曲"
+
+msgid "Consolidate from song start"
+msgstr "从歌曲开头合并"
+
+msgid "Select by selected source"
+msgstr "按所选来源选择"
+
+msgid "Picker panel"
+msgstr "选择面板"
+
+msgid "Next kind of clip"
+msgstr "下一种剪辑类型"
+
+msgid "Allow resizing from the left"
+msgstr "允许从左侧调整长度"
+
+msgid "Playhead to the start"
+msgstr "播放头回到开头"
+
+msgid "Slice clip at the mouse"
+msgstr "在鼠标处切割剪辑"
+
+msgid "Extend track selection up"
+msgstr "向上扩展轨道选择"
+
+msgid "Extend track selection down"
+msgstr "向下扩展轨道选择"
+
+msgid "Zoom on performance clips"
+msgstr "缩放到演奏剪辑"
