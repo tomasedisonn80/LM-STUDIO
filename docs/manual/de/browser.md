@@ -13,7 +13,7 @@ Der Browser links ({key:Toggle browser}) findet Sounds, Presets, Plugins und Pro
 
 ## Etwas finden
 
-- {key:Browser find...} sucht nach dem Namen.
+- {key:Browser find...} sucht nach dem Namen. Die Wörter können in beliebiger Reihenfolge stehen; setze eine genaue Wortfolge in gerade Anführungszeichen (").
 - Klicke auf einen Sound, um ihn zu hören. Die Pfeiltasten gehen durch einen Ordner und spielen dabei alles an.
 - Klicke mit rechts auf eine Datei oder ein Plugin und wähle **Favorite**, um es unter dem Stern-Reiter zu behalten.
 - **Find sounds...** in den Optionen des Browsers sucht nach Art, Instrument, Tempo und Tonart.

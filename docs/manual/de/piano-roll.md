@@ -34,7 +34,7 @@ Jedes öffnet eine Vorschau, du hörst das Ergebnis also, bevor du es annimmst.
 
 ## Andere Instrumente sehen
 
-Geisternoten ({key:Ghost notes}) zeigen grau hinter deinen Noten, was die anderen Instrumente des Patterns spielen.
+Geisternoten ({key:Ghost notes}) zeigen grau hinter deinen Noten, was die anderen Instrumente des Patterns spielen. Ein Rechtsklick auf ihre Schaltfläche in der Leiste zeigt auch Noten aus anderen Patterns an.
 
 ## Slides
 

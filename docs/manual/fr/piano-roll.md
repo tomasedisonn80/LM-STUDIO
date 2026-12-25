@@ -34,7 +34,7 @@ Chacun ouvre un aperçu : vous entendez le résultat avant de l'accepter.
 
 ## Voir les autres instruments
 
-Les notes fantômes ({key:Ghost notes}) montrent ce que jouent les autres instruments du pattern, en gris derrière les vôtres.
+Les notes fantômes ({key:Ghost notes}) montrent ce que jouent les autres instruments du pattern, en gris derrière les vôtres. Faites un clic droit sur leur bouton dans la barre pour montrer aussi les notes d'autres patterns.
 
 ## Glissements
 

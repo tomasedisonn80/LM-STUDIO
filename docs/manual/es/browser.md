@@ -13,7 +13,7 @@ El navegador de la izquierda ({key:Toggle browser}) encuentra sonidos, preajuste
 
 ## Encontrar cosas
 
-- {key:Browser find...} busca por nombre.
+- {key:Browser find...} busca por nombre. Las palabras pueden ir en cualquier orden; escribe entre comillas una frase exacta.
 - Haz clic en un sonido para oírlo. Las flechas del teclado recorren una carpeta y lo hacen sonar todo a su paso.
 - Haz clic derecho en un archivo o plugin y elige **Favorite** para tenerlo en la pestaña de la estrella.
 - **Find sounds...**, en las opciones del navegador, busca por tipo, instrumento, tempo y tonalidad.

@@ -34,7 +34,7 @@ Each opens a preview, so you hear the result before you accept it.
 
 ## Seeing other instruments
 
-Ghost notes ({key:Ghost notes}) show what the other instruments of the pattern play, in grey behind yours.
+Ghost notes ({key:Ghost notes}) show what the other instruments of the pattern play, in grey behind yours. Right-click their button in the toolbar to show notes from other patterns too.
 
 ## Slides
 

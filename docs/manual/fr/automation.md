@@ -8,7 +8,7 @@ L'automation fait bouger un contrôle tout seul pendant la lecture : un filtre q
 2. Faites un clic droit dans le clip pour ajouter un point. Glissez les points pour les déplacer, et le petit cercle entre deux points pour courber la ligne.
 3. Faites un clic droit sur un point pour choisir la forme qui le suit, saisir une valeur ou le supprimer.
 
-Un clip se déplace, se coupe et se copie comme n'importe quel autre. Sa fenêtre a aussi un LFO qui ajoute un mouvement régulier, et une liste des contrôles qu'il déplace : un clip peut en déplacer plusieurs.
+Un clip se déplace, se coupe et se copie comme n'importe quel autre. Sa fenêtre a aussi un LFO qui ajoute un mouvement régulier, et une liste des contrôles qu'il déplace : un clip peut en déplacer plusieurs. Si vous bougez une commande à la main pendant la lecture, son clip n'y touche plus jusqu'au début du clip suivant de cette commande. Avec **Automation clips reset remote controls** désactivé dans le menu de l'arrangeur, il n'y touche plus jusqu'à ce que vous arrêtiez puis relanciez la lecture.
 
 ## Événements dans un pattern
 
@@ -16,7 +16,7 @@ Un clip se déplace, se coupe et se copie comme n'importe quel autre. Sa fenêtr
 
 ## Contrôleurs
 
-**MIDI learn...**, dans le même menu, suit un bouton de votre clavier. Les contrôleurs internes font la même chose sans les mains : *Lemon Peak Controller* suit le niveau d'un son, *Lemon Formula Controller* une formule.
+**MIDI learn...**, dans le même menu, suit un bouton de votre clavier. Les contrôleurs internes font la même chose sans les mains : *Lemon Peak Controller* suit le niveau d'un son, *Lemon Formula Controller* une formule. Une manette de jeu peut aussi jouer des notes et bouger des commandes : activez **Enable gamepads** dans les réglages MIDI et choisissez un script pour elle.
 
 ## Valeurs de départ
 

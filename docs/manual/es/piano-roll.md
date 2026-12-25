@@ -34,7 +34,7 @@ Cada una abre una vista previa, así que oyes el resultado antes de aceptarlo.
 
 ## Ver otros instrumentos
 
-Las notas fantasma ({key:Ghost notes}) muestran lo que tocan los demás instrumentos del patrón, en gris detrás de las tuyas.
+Las notas fantasma ({key:Ghost notes}) muestran lo que tocan los demás instrumentos del patrón, en gris detrás de las tuyas. Haz clic derecho en su botón de la barra para mostrar también notas de otros patrones.
 
 ## Deslizamientos
 

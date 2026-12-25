@@ -13,7 +13,7 @@ Le navigateur à gauche ({key:Toggle browser}) trouve sons, préréglages, plugi
 
 ## Trouver
 
-- {key:Browser find...} cherche par nom.
+- {key:Browser find...} cherche par nom. Les mots peuvent être dans n'importe quel ordre ; mettez une expression exacte entre guillemets droits (").
 - Cliquez sur un son pour l'écouter. Les flèches du clavier parcourent un dossier en jouant chaque son.
 - Faites un clic droit sur un fichier ou un plugin et choisissez **Favorite** pour le garder sous l'onglet étoile.
 - **Find sounds...**, dans les options du navigateur, cherche par type, instrument, tempo et tonalité.

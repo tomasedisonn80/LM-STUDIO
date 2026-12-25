@@ -13,7 +13,7 @@ The browser at the left ({key:Toggle browser}) finds sounds, presets, plugins an
 
 ## Finding things
 
-- {key:Browser find...} searches by name.
+- {key:Browser find...} searches by name. The words can stand in any order; put quotation marks around an exact phrase.
 - Click a sound to hear it. The arrow keys move through a folder and play as they go.
 - Right-click a file or plugin and choose **Favorite** to keep it under the star tab.
 - **Find sounds...** in the browser's options searches by type, instrument, tempo and key.
