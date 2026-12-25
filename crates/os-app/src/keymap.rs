@@ -239,6 +239,7 @@ pub const ACTIONS: &[Act] = &[
     a(Cat::Rack, "Shift steps right", "Shift+Ctrl+Right"),
     a(Cat::Rack, "Previous channel group", "PgUp"),
     a(Cat::Rack, "Next channel group", "PgDn"),
+    a(Cat::Rack, "Go to the arranger", "Ctrl+Enter"),
     a(Cat::Rack, "Delete selected...", "Alt+Del"),
     a(Cat::Rack, "Color selected with a gradient", "Shift+Alt+C"),
     a(Cat::Rack, "Color selected at random", "Ctrl+Alt+C"),

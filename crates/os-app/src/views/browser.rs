@@ -212,6 +212,9 @@ fn is_open(s: &State, key: &str) -> bool {
 
 /// The visible rows of the active tab, top to bottom (filtered while searching, spec §5).
 pub fn rows(s: &State) -> Vec<Row> {
+    if let Some(v) = crate::sounds_ui::rows(s) {
+        return v;
+    }
     if let Some(v) = crate::browser_tags::rows(s) {
         return v;
     }

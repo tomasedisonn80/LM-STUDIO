@@ -79,6 +79,7 @@ pub const SPEC: &Spec = &Spec {
     fields: &[],
     tail: &[],
     blank: None,
+    older: None,
     locate: None,
     size: (W as u32, H as u32),
     cards: &[],

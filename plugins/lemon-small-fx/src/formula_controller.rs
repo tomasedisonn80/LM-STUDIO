@@ -86,6 +86,7 @@ pub const SPEC: &Spec = &Spec {
     // A new instance's: no formula, the original's comments.
     tail: &NEW_AFTER_KNOBS,
     blank: None,
+    older: None,
     locate: None,
     size: (WIDTH as u32, HEIGHT as u32),
     cards: &CARDS,

@@ -44,7 +44,14 @@ pub struct Def {
     pub start: i32,
 }
 
-pub const fn def(id: &'static str, name: &'static str, cap: &'static str, unit: Unit, range: (i32, i32), start: i32) -> Def {
+pub const fn def(
+    id: &'static str,
+    name: &'static str,
+    cap: &'static str,
+    unit: Unit,
+    range: (i32, i32),
+    start: i32,
+) -> Def {
     Def { id, name, cap, unit, range, start }
 }
 
@@ -150,6 +157,9 @@ pub struct Sec {
     pub tab: Option<&'static str>,
     /// The first of the card's settings when they do not follow the card before.
     pub at: Option<usize>,
+    /// The card's own controls instead of its settings' usual ones: as wide as this, and placed from its corner. They
+    /// show the card's `count` settings.
+    pub panel: Option<(f32, &'static [Control])>,
 }
 
 impl Sec {
@@ -157,18 +167,22 @@ impl Sec {
         self.at = Some(setting);
         self
     }
+    pub const fn panel(mut self, width: f32, controls: &'static [Control]) -> Sec {
+        self.panel = Some((width, controls));
+        self
+    }
 }
 
 pub const fn sec(heading: &'static str, rows: usize, count: usize) -> Sec {
-    Sec { heading, rows, count, line: false, tab: None, at: None }
+    Sec { heading, rows, count, line: false, tab: None, at: None, panel: None }
 }
 
 pub const fn line(heading: &'static str, rows: usize, count: usize) -> Sec {
-    Sec { heading, rows, count, line: true, tab: None, at: None }
+    Sec { heading, rows, count, line: true, tab: None, at: None, panel: None }
 }
 
 pub const fn tab(name: &'static str, heading: &'static str, rows: usize, count: usize) -> Sec {
-    Sec { heading, rows, count, line: true, tab: Some(name), at: None }
+    Sec { heading, rows, count, line: true, tab: Some(name), at: None, panel: None }
 }
 
 /// The parts of a description the table does not hold.
@@ -245,7 +259,10 @@ impl Cell {
             Cell::Knob(_) => CELL.0,
             Cell::Choice(k) => letters(list(&defs[*k]).iter().map(|n| n.len()).max().unwrap_or(0)),
             Cell::Switches(ks) => letters(ks.iter().map(|&k| defs[k].cap.len()).max().unwrap_or(0)),
-            Cell::List(k) => columns(list(&defs[*k])) as f32 * (14.0 + 6.4 * list(&defs[*k]).iter().map(|n| n.len()).max().unwrap_or(0) as f32),
+            Cell::List(k) => {
+                columns(list(&defs[*k])) as f32
+                    * (14.0 + 6.4 * list(&defs[*k]).iter().map(|n| n.len()).max().unwrap_or(0) as f32)
+            }
         }
     }
 }
@@ -280,7 +297,16 @@ fn cells(defs: &[Def], from: usize, count: usize) -> Vec<Cell> {
 }
 
 /// The whole description. Its tables live as long as the program: an instrument's is made once.
-pub fn spec(page: &'static Page, area: Option<&'static Area>, defs: &'static [Def], text: fn(usize, i32) -> String, parse: fn(usize, &str) -> Option<i32>, blank: fn() -> Vec<u8>, wave: Option<Wave>) -> Spec {
+pub fn spec(
+    page: &'static Page,
+    area: Option<&'static Area>,
+    defs: &'static [Def],
+    text: fn(usize, i32) -> String,
+    parse: fn(usize, &str) -> Option<i32>,
+    blank: fn() -> Vec<u8>,
+    older: fn(&[u8]) -> Option<Vec<u8>>,
+    wave: Option<Wave>,
+) -> Spec {
     let settings: Vec<Setting> = defs
         .iter()
         .map(|d| Setting {
@@ -309,7 +335,15 @@ pub fn spec(page: &'static Page, area: Option<&'static Area>, defs: &'static [De
     // The last card of every line, stretched to the widest line in the end.
     let mut ends = Vec::new();
     if let Some(draw) = page.picture {
-        let h = page.secs.iter().take_while(|s| !s.line || std::ptr::eq(*s, &page.secs[0])).map(|s| s.rows).max().unwrap_or(1) as f32 * CELL.1 + 12.0;
+        let h = page
+            .secs
+            .iter()
+            .take_while(|s| !s.line || std::ptr::eq(*s, &page.secs[0]))
+            .map(|s| s.rows)
+            .max()
+            .unwrap_or(1) as f32
+            * CELL.1
+            + 12.0;
         cards.push(Card { x0: x, x1: x + PICTURE, y0: y, y1: y + h, heading: "SHAPE" });
         controls.push(Control::Picture { rect: Rect::new(x + 8.0, y + 8.0, PICTURE - 16.0, h - 16.0), draw });
         line_height = h;
@@ -328,7 +362,7 @@ pub fn spec(page: &'static Page, area: Option<&'static Area>, defs: &'static [De
             starts.push(if n > 0 { (cards.len(), controls.len()) } else { (0, 0) });
         }
         from = s.at.unwrap_or(from);
-        let cells = cells(defs, from, s.count);
+        let cells = cells(defs, from, if s.panel.is_some() { 0 } else { s.count });
         from += s.count;
         // A list taller than a row has its column to itself.
         let tall = |cell: &Cell| matches!(cell, Cell::List(k) if list(&defs[*k]).len() > 4);
@@ -345,30 +379,54 @@ pub fn spec(page: &'static Page, area: Option<&'static Area>, defs: &'static [De
                 }
             }
         }
-        let widths: Vec<f32> = (0..cols).map(|c| cells.iter().zip(&spots).filter(|(_, s)| s.0 == c).map(|(cell, _)| cell.width(defs)).fold(0.0, f32::max)).collect();
-        let inner: f32 = widths.iter().sum();
+        let widths: Vec<f32> = (0..cols)
+            .map(|c| {
+                cells.iter().zip(&spots).filter(|(_, s)| s.0 == c).map(|(cell, _)| cell.width(defs)).fold(0.0, f32::max)
+            })
+            .collect();
+        let inner = s.panel.map_or(widths.iter().sum::<f32>(), |p| p.0);
         // Wide enough for its heading.
         let w = (inner + 12.0).max(s.heading.len() as f32 * 9.0 + 16.0);
         let h = s.rows as f32 * CELL.1 + 12.0;
         let pad = (w - inner) / 2.0;
+        controls.extend(s.panel.iter().flat_map(|p| p.1).map(|c| lemon_small_fx::moved(*c, x + pad, y + 8.0)));
         for (cell, &(c, r)) in cells.iter().zip(&spots) {
             let left = x + pad + widths[..c].iter().sum::<f32>();
             let top = y + 8.0 + r as f32 * CELL.1;
             match cell {
                 Cell::Knob(k) => {
                     let bipolar = defs[*k].range.0 < 0 && defs[*k].range.1 > 0;
-                    controls.push(Control::Knob { id: defs[*k].id, cx: left + widths[c] / 2.0, cy: top + 22.0, r: 17.0, caption: defs[*k].cap, bipolar });
+                    controls.push(Control::Knob {
+                        id: defs[*k].id,
+                        cx: left + widths[c] / 2.0,
+                        cy: top + 22.0,
+                        r: 17.0,
+                        caption: defs[*k].cap,
+                        bipolar,
+                    });
                 }
-                Cell::Choice(k) => controls.push(Control::Choice { id: defs[*k].id, x: left + 6.0, top, names: list(&defs[*k]) }),
+                Cell::Choice(k) => {
+                    controls.push(Control::Choice { id: defs[*k].id, x: left + 6.0, top, names: list(&defs[*k]) })
+                }
                 Cell::Switches(ks) => {
                     for (n, &k) in ks.iter().enumerate() {
-                        controls.push(Control::Switch { id: defs[k].id, x: left + 6.0, y: top + 16.0 * n as f32, name: defs[k].cap });
+                        controls.push(Control::Switch {
+                            id: defs[k].id,
+                            x: left + 6.0,
+                            y: top + 16.0 * n as f32,
+                            name: defs[k].cap,
+                        });
                     }
                 }
                 Cell::List(k) => {
                     let rows = list(&defs[*k]).len().div_ceil(columns(list(&defs[*k])));
                     let height = (rows as f32 * 16.0).min(s.rows as f32 * CELL.1 - 4.0);
-                    controls.push(Control::Names { id: defs[*k].id, rect: Rect::new(left + 2.0, top, widths[c] - 4.0, height), cols: columns(list(&defs[*k])), names: list(&defs[*k]) });
+                    controls.push(Control::Names {
+                        id: defs[*k].id,
+                        rect: Rect::new(left + 2.0, top, widths[c] - 4.0, height),
+                        cols: columns(list(&defs[*k])),
+                        names: list(&defs[*k]),
+                    });
                 }
             }
         }
@@ -462,6 +520,7 @@ pub fn spec(page: &'static Page, area: Option<&'static Area>, defs: &'static [De
         fields: &[],
         tail: &[],
         blank: Some(blank),
+        older: Some(older),
         locate: None,
         size: (wide as u32, (y + 32.0) as u32),
         cards: Vec::leak(cards),
@@ -491,7 +550,8 @@ fn no_effect(_: u32, _: &[i32]) -> Box<dyn FxSound> {
 }
 
 /// Lengths in the song's time, and each in beats.
-pub const LENGTHS: [&str; 13] = ["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 bar", "2 bars"];
+pub const LENGTHS: [&str; 13] =
+    ["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 bar", "2 bars"];
 const BEATS: [f32; 13] = [0.125, 1.0 / 6.0, 0.25, 0.375, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0, 8.0];
 
 /// Length `v` of [`LENGTHS`] in seconds.

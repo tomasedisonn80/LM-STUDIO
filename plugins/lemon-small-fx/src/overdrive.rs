@@ -39,6 +39,7 @@ pub const SPEC: &Spec = &Spec {
     // Two ints FL's state ends with, 0 in every preset seen.
     tail: &[0; 8],
     blank: None,
+    older: None,
     locate: None,
     size: (530, 148),
     cards: &[

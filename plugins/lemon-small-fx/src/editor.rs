@@ -117,7 +117,13 @@ const AUDIO: [&str; 12] = ["wav", "flac", "ogg", "wv", "aif", "aiff", "mp3", "m4
 /// The sampled instruments a [`crate::PROGRAM_FILE`] field takes besides.
 const PROGRAMS: [&str; 3] = ["sf2", "sfz", "dwp"];
 
-fn kinds(spec: &Spec) -> Vec<&'static str> {
+use crate::PICTURE;
+const PICTURES: [&str; 4] = ["png", "jpg", "jpeg", "bmp"];
+
+fn kinds(spec: &Spec, id: &str) -> Vec<&'static str> {
+    if id == PICTURE || spec.name == "Lemon Image Synth" {
+        return PICTURES.to_vec();
+    }
     for c in spec.controls {
         match c {
             crate::Control::File { id: "address", .. } => return vec!["html", "htm", "xhtml", "txt"],
@@ -426,7 +432,11 @@ impl Logic {
 
     /// A file dropped on the editor goes to its file field; whether it has one.
     pub fn dropped(&mut self, path: &str) -> bool {
-        let id = self.spec.controls.iter().find_map(|c| matches!(c, crate::Control::File { .. }).then(|| c.id()));
+        let end = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let picture = PICTURES.contains(&end.as_str());
+        let fields = || self.spec.controls.iter().filter(|c| matches!(c, crate::Control::File { .. })).map(|c| c.id());
+        // A picture goes to the field for one, if there is one.
+        let id = fields().find(|id| (*id == PICTURE) == picture).or_else(|| fields().next());
         if let Some(id) = id {
             self.typed(id, path);
         }
@@ -1188,7 +1198,7 @@ mod win32 {
                         os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, i as isize);
                     }
                     Act::Browse(id) => {
-                        if let Some(path) = file_dialog(self.hwnd, &kinds(self.logic.spec)) {
+                        if let Some(path) = file_dialog(self.hwnd, &kinds(self.logic.spec, &id)) {
                             self.logic.typed(&id, &path);
                         }
                         repaint = true;
@@ -1453,7 +1463,7 @@ mod gui {
                         self.link.to_host(Cmd::Automate, i as isize);
                     }
                     Act::Browse(id) => {
-                        if let Some(path) = file_dialog(&self.win, kinds(self.logic.spec)) {
+                        if let Some(path) = file_dialog(&self.win, kinds(self.logic.spec, &id)) {
                             self.logic.typed(&id, &path);
                         }
                         self.dirty = true;

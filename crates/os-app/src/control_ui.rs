@@ -168,7 +168,6 @@ pub fn dry_run(s: &mut State, commands: Vec<Command>) -> Result<Vec<query::Chang
 }
 
 /// A proposal: `commands` checked by a dry run and kept for `accept` or `discard`. Returns its number and changes.
-#[cfg(test)]
 pub fn propose(s: &mut State, by: &By, name: &str, commands: Vec<Command>) -> Result<(u64, Vec<query::Change>), String> {
     let selected = s.selected_channel;
     crate::follow::around(s, |s| propose_in(&mut s.session, by, name, commands, selected))

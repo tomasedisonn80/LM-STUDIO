@@ -36,7 +36,7 @@ pub fn track_ids(s: &mut State) {
 }
 
 /// Track `t`'s id, for a command.
-fn id_of(s: &State, t: u16) -> Option<u32> {
+pub(crate) fn id_of(s: &State, t: u16) -> Option<u32> {
     track(&s.session, t).map(|m| m.id.0)
 }
 

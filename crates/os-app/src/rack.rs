@@ -2664,6 +2664,12 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             let j = if *k == NamedKey::PageUp { (i + all.len() - 1) % all.len() } else { (i + 1) % all.len() };
             RCmd::SetFilter(all[j])
         }
+        // FL Studio's manual, "Keyboard & Mouse Shortcuts": Focus Playlist.
+        Key::Named(NamedKey::Enter) if ctrl && !alt && !shift => {
+            s.raise(Win::Playlist);
+            app.invalidate();
+            return true;
+        }
         Key::Named(NamedKey::Delete) if alt => RCmd::DeleteSel,
         Key::Named(NamedKey::Escape) => {
             s.hide(Win::ChannelRack);

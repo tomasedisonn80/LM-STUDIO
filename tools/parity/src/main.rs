@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! `cargo run -p parity -- [--references DIR] [--out DIR] [--update-gaps]`: measures how closely Lemon Studio matches
+//! `cargo run -p parity -- [--references DIR] [--out DIR] [--only NAMES] [--update-gaps]`: measures how closely Lemon Studio matches
 //! FL Studio and writes `report.md` into the output folder (`target/parity`), with the project files it rendered.
+//! `--only rack.,mixer.solo` runs just the checks whose names start so, prints each and writes nothing.
 //! `docs/fl-parity.md` says how to read it and how to make references.
 //!
 //! Exit code: 0 when nothing got worse, 1 when a check outside `data/known-gaps.txt` or a reference fails, 2 when it
@@ -27,22 +28,27 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<bool, String> {
-    let usage = "usage: parity [--references DIR] [--out DIR] [--update-gaps]";
+    let usage = "usage: parity [--references DIR] [--out DIR] [--only NAMES] [--update-gaps]";
     let mut folder = std::env::var_os(references::FOLDER_VARIABLE).map(PathBuf::from);
     let mut out = PathBuf::from("target/parity");
     let mut update = false;
+    let mut only = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().map(PathBuf::from).ok_or(usage);
         match a.to_str() {
             Some("--references") => folder = Some(value()?),
             Some("--out") => out = value()?,
+            Some("--only") => only = Some(value()?),
             Some("--update-gaps") => update = true,
             _ => return Err(usage.into()),
         }
     }
     let lab = Lab::new(&out)?;
     parity::own_settings(&out);
+    if let Some(names) = only {
+        return Ok(some(&lab, &names.to_string_lossy()));
+    }
     let cases = folder.map(|dir| references::run(&dir, &out.join("references"))).transpose()?;
     let report = report::run(&lab, cases);
 
@@ -65,4 +71,16 @@ fn run() -> Result<bool, String> {
     let passed = report.rows.iter().filter(|r| r.pass).count();
     println!("{passed} of {} documented checks pass. Report: {}", report.rows.len(), path.display());
     Ok((update || regressions.is_empty()) && wrong.is_empty())
+}
+
+/// Runs the checks whose names start with one of `names` (separated by commas) and says what each found.
+fn some(lab: &Lab, names: &str) -> bool {
+    let mut all = true;
+    for check in parity::checks::all().iter().filter(|c| names.split(',').any(|n| c.id.starts_with(n))) {
+        lab.begin(&check.id);
+        let (pass, measured) = (check.measure)(lab).map_or_else(|e| (false, format!("could not be measured: {e}")), |o| (o.pass, o.measured));
+        println!("{} {}: {measured}", if pass { "pass" } else { "FAIL" }, check.id);
+        all &= pass;
+    }
+    all
 }

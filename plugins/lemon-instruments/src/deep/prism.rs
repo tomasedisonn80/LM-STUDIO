@@ -13,8 +13,9 @@
 
 use std::sync::{Arc, LazyLock};
 
+use super::drawn::{self, Curve, Table};
 use super::partials::{Bank, Partials};
-use super::waves::SHAPES;
+use super::waves::{CUSTOM, SHAPES};
 use super::{
     adsr, echo_time, patch_of, room_time, sides, speed, spread, suit, Echoes, Echoing, Hall, Patch, Sway, LFO_SHAPES,
     SYNCS,
@@ -24,6 +25,8 @@ use crate::instrument;
 use crate::parts::{drive, key_hz, Chorus, Env, Noise, Phase, Pole};
 use crate::state;
 use crate::voices::{Ctx, Mode, Note, Sound, STEP};
+use lemon_small_fx::Control;
+use os_ui::Rect;
 
 const WIDE: usize = 512;
 const PARTS: usize = 2;
@@ -77,7 +80,15 @@ const REVERB: usize = DELAY + 6;
 const COMP: usize = REVERB + 6;
 const ROUTES: usize = COMP + 1;
 const ROUTE_COUNT: usize = 8;
-const COUNT: usize = ROUTES + 3 * ROUTE_COUNT;
+const PICTURE: usize = ROUTES + 3 * ROUTE_COUNT;
+const P_LENGTH: usize = PICTURE + PARTS;
+const P_PARTIALS: usize = P_LENGTH + 1;
+// What the drawing page shows.
+const E_PART: usize = P_LENGTH + 2;
+const E_TARGET: usize = E_PART + 1;
+const E_SOURCE: usize = E_PART + 2;
+const E_POINT: usize = E_PART + 3;
+const COUNT: usize = E_PART + 4;
 
 const SOURCES: [&str; 7] = ["None", "Mod wheel", "Pitch wheel", "Velocity", "Key", "Envelope", "LFO"];
 const TARGETS: [&str; 20] = [
@@ -102,9 +113,51 @@ const TARGETS: [&str; 20] = [
     "File speed",
     "Formant",
 ];
-const FILTERS: [&str; 6] = ["Off", "Low pass", "Band pass", "Band stop", "High pass", "Phaser"];
-const PEAKS: [&str; 6] = ["Classic", "Wide bump", "Double cone", "Wormhole", "Noise", "Low pass"];
-const PHASERS: [&str; 6] = ["Classic", "Triangle", "Eggs", "Deep", "Twins", "Box"];
+const FILTERS: [&str; 7] = ["Off", "Low pass", "Band pass", "Band stop", "High pass", "Phaser", "Drawn"];
+const PEAKS: [&str; 7] = ["Classic", "Wide bump", "Double cone", "Wormhole", "Noise", "Low pass", "Drawn"];
+const PHASERS: [&str; 7] = ["Classic", "Triangle", "Eggs", "Deep", "Twins", "Box", "Drawn"];
+/// The last of those three: the shape is drawn.
+const OWN: i32 = 6;
+
+const PART_NAMES: [&str; PARTS] = ["A", "B"];
+/// What a drawn curve moves: [`TARGETS`] but the first, then the shapes, over partials or frequencies.
+const MOVES: usize = TARGETS.len() - 1;
+const SHAPED: [&str; 11] = [
+    "Timbre 1 levels",
+    "Timbre 2 levels",
+    "Partial phases",
+    "Prism by partial",
+    "Filter 1 shape",
+    "Filter 2 shape",
+    "Resonance 1 shape",
+    "Resonance 2 shape",
+    "Phaser shape",
+    "Pluck by partial",
+    "Equalizer",
+];
+const S_TIMBRE: usize = 0;
+const S_PHASE: usize = 2;
+const S_PRISM: usize = 3;
+const S_FILTER: usize = 4;
+const S_PEAK: usize = 6;
+const S_PHASER: usize = 8;
+const S_PLUCK: usize = 9;
+const S_EQ: usize = 10;
+const DRAWS: [&str; MOVES + SHAPED.len()] = {
+    let mut to = [""; MOVES + SHAPED.len()];
+    let mut k = 0;
+    while k < to.len() {
+        to[k] = if k < MOVES { TARGETS[k + 1] } else { SHAPED[k - MOVES] };
+        k += 1;
+    }
+    to
+};
+/// What a curve that moves something is read by.
+const BY: [&str; 6] = ["Time", "LFO", "Velocity", "Key", "Mod wheel", "Chance"];
+const POINT_NAMES: [&str; drawn::POINTS] = [
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+    "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32",
+];
 
 static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
     let mut t: Vec<Def> = Vec::with_capacity(COUNT);
@@ -255,6 +308,14 @@ static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
             list(&TARGETS, if n == 1 { 5 } else { 0 }),
         );
     }
+    add(s("a_picture"), s("Part A plays the picture"), "PART A", on(0));
+    add(s("b_picture"), s("Part B plays the picture"), "PART B", on(0));
+    add(s("picture_length"), s("Time across the picture"), "LENGTH", time(600));
+    add(s("picture_partials"), s("Partials up the picture"), "PARTIALS", count(8, WIDE as i32, 128));
+    add(s("draw_part"), s("Part to draw"), "", list(&PART_NAMES, 0));
+    add(s("draw_target"), s("What the curve is for"), "", list(&DRAWS, 0));
+    add(s("draw_source"), s("What the curve is read by"), "", list(&BY, 0));
+    add(s("draw_point"), s("Point of the curve"), "", list(&POINT_NAMES, 0));
     assert_eq!(t.len(), COUNT);
     t
 });
@@ -306,13 +367,16 @@ const PAGE: Page = Page {
         sec("COMP", 1, 1),
         line("ROUTES 1-4", 1, 12),
         line("ROUTES 5-8", 1, 12),
+        tab("DRAWN & PICTURE", "PLAY A PICTURE", 1, 4),
+        sec("PICTURE", 1, 0).panel(420.0, &PICTURED),
+        line("CURVES", 4, 4).panel(WIDTH, &DRAWING),
     ],
     picture: None,
     text: Some(crate::def::Line {
         id: "file",
         heading: "SOUND FILE",
         show: |b| {
-            let text = state::text(b, COUNT);
+            let text = state::piece(state::text(b, COUNT), "");
             let status = if text.is_empty() {
                 "The path of an audio file: a part with FILE on plays its partials"
             } else if std::path::Path::new(text).is_file() {
@@ -322,9 +386,218 @@ const PAGE: Page = Page {
             };
             (text.into(), status.into())
         },
-        edit: |b, t| state::with_text(b, COUNT, t),
+        edit: |b, t| state::with_piece(b, COUNT, "", t),
     }),
 };
+
+const PICTURED: [Control; 1] = [Control::File {
+    id: lemon_small_fx::PICTURE,
+    x0: 0.0,
+    y0: 8.0,
+    x1: 420.0,
+    y1: 28.0,
+    show: |b| {
+        let path = state::piece(state::text(b, COUNT), lemon_small_fx::PICTURE);
+        let status = match path {
+            "" => "A PNG, JPEG or BMP: time runs across it, partials go up, and light is loud",
+            p if std::path::Path::new(p).is_file() => "Played by the parts switched on beside this",
+            _ => "There is no such file",
+        };
+        (path.into(), status.into())
+    },
+    edit: |b, t| state::with_piece(b, COUNT, lemon_small_fx::PICTURE, t),
+}];
+
+const WIDTH: f32 = 760.0;
+
+macro_rules! button {
+    ($at:literal, $id:literal, $caption:literal, $help:literal, $on:expr, $act:expr) => {
+        Control::Button {
+            id: $id,
+            rect: Rect::new(100.0 * $at as f32, 240.0, 94.0, 20.0),
+            caption: $caption,
+            help: $help,
+            on: $on,
+            act: $act,
+        }
+    };
+}
+
+const DRAWING: [Control; 11] = [
+    Control::List { id: "draw_part", rect: Rect::new(0.0, 0.0, 60.0, 20.0), names: &PART_NAMES },
+    Control::List { id: "draw_target", rect: Rect::new(66.0, 0.0, 170.0, 20.0), names: &DRAWS },
+    Control::Label { x: 256.0, y: 4.0, text: "BY" },
+    Control::List { id: "draw_source", rect: Rect::new(276.0, 0.0, 110.0, 20.0), names: &BY },
+    Control::List { id: "draw_point", rect: Rect::new(392.0, 0.0, 60.0, 20.0), names: &POINT_NAMES },
+    Control::Graph {
+        id: "curve",
+        rect: Rect::new(0.0, 28.0, WIDTH, 204.0),
+        help: "Drag a point, or a line to bend it; right-click adds or removes a point. The middle moves nothing, the bottom is silence for a volume",
+        draw: |c, r, raw, v, _| {
+            let (_, curve) = shown(raw, v);
+            curve.paint(c, r, timed(v), v[E_POINT] as usize);
+        },
+        edit: |raw, v, s| {
+            let (name, mut curve) = shown(raw, v);
+            let (point, changed) = curve.draw_on(s, timed(v))?;
+            let raw = if changed { state::with_piece(raw, COUNT, &name, &curve.write()) } else { raw.to_vec() };
+            drawn::with_values(&raw, COUNT, &[(E_POINT, point as i32)])
+        },
+    },
+    button!(
+        0,
+        "wait_here",
+        "HOLD HERE",
+        "The curve waits at the chosen point until the key is let go",
+        |_| false,
+        |b, v| { looped(b, v, |_, p| Some((p, p))) }
+    ),
+    button!(1, "loop_from", "LOOP FROM", "The loop of a held note starts at the chosen point", |_| false, |b, v| {
+        looped(b, v, |a, p| Some((p, a.map_or(p, |a| a.1.max(p)))))
+    }),
+    button!(2, "loop_to", "LOOP TO", "The loop of a held note ends at the chosen point", |_| false, |b, v| {
+        looped(b, v, |a, p| Some((a.map_or(p, |a| a.0.min(p)), p)))
+    }),
+    button!(
+        3,
+        "in_beats",
+        "IN BEATS",
+        "The ruler's seconds are beats of the song",
+        |b| { state::Block::read(b, COUNT).is_some_and(|block| shown(b, &block.values).1.beats) },
+        |b, v| {
+            let (name, curve) = shown(b, v);
+            Some(state::with_piece(b, COUNT, &name, &Curve { beats: !curve.beats, ..curve }.write()))
+        }
+    ),
+    button!(4, "clear_curve", "CLEAR", "Forget this curve", |_| false, |b, v| {
+        Some(state::with_piece(b, COUNT, &shown(b, v).0, ""))
+    }),
+];
+
+/// Whether the shown curve runs over seconds.
+fn timed(v: &[i32]) -> bool {
+    (v[E_TARGET] as usize) < MOVES && v[E_SOURCE] == 0
+}
+
+/// A curve's name in the text: the part, what it is for, and for one that moves something what it is read by.
+fn name(part: usize, target: usize, source: usize) -> String {
+    let part = ["a", "b"][part];
+    if target < MOVES { format!("curve_{part}{target}_{source}") } else { format!("shape_{part}{}", target - MOVES) }
+}
+
+/// What a shape is before it is drawn.
+fn plain(shape: usize) -> Curve {
+    match shape {
+        0 | 1 => Curve::of(&[(0.0, 1.0), (0.35, 0.45), (1.0, 0.0)]),
+        S_PRISM => Curve::of(&[(0.0, 1.0), (1.0, 1.0)]),
+        4 | 5 => Curve::of(&[(0.0, 1.0), (0.5, 1.0), (0.7, 0.0), (1.0, 0.0)]),
+        6 | 7 => Curve::of(&[(0.0, 0.5), (0.4, 0.5), (0.5, 1.0), (0.6, 0.5), (1.0, 0.5)]),
+        S_PHASER => Curve::of(&[(0.0, 1.0), (0.5, 0.0), (1.0, 1.0)]),
+        _ => Curve::of(&[(0.0, 0.5), (1.0, 0.5)]),
+    }
+}
+
+/// The curve the page shows, with its name.
+fn shown(raw: &[u8], v: &[i32]) -> (String, Curve) {
+    let target = v[E_TARGET] as usize;
+    let name = name(v[E_PART] as usize, target, v[E_SOURCE] as usize);
+    let curve =
+        Curve::read(state::piece(state::text(raw, COUNT), &name)).unwrap_or_else(|| match target.checked_sub(MOVES) {
+            Some(shape) => plain(shape),
+            // The volume is at its full until a curve lowers it; the middle moves nothing else.
+            None => plain(if target == 0 { S_PRISM } else { S_EQ }),
+        });
+    (name, curve)
+}
+
+fn looped(raw: &[u8], v: &[i32], f: fn(Option<(usize, usize)>, usize) -> Option<(usize, usize)>) -> Option<Vec<u8>> {
+    let (name, mut curve) = shown(raw, v);
+    if !timed(v) {
+        return None;
+    }
+    curve.around = f(curve.around, (v[E_POINT] as usize).min(curve.knees.len() - 1));
+    Some(state::with_piece(raw, COUNT, &name, &curve.write()))
+}
+
+/// A part's curves, ready to play.
+struct Drawn {
+    /// What each moves (a place in [`TARGETS`]), and what it is read by.
+    moves: Vec<(usize, usize, Curve)>,
+    shapes: [Option<Table>; SHAPED.len()],
+    timbres: [[f32; WIDE]; 2],
+}
+
+impl Drawn {
+    fn read(text: &str, part: usize) -> Drawn {
+        let get = |target, source| Curve::read(state::piece(text, &name(part, target, source)));
+        let moves = (0..MOVES)
+            .flat_map(|t| (0..BY.len()).map(move |b| (t, b)))
+            .filter_map(|(t, b)| Some((t + 1, b, get(t, b)?)))
+            .collect();
+        // One that is only heard when it is chosen has its plain form; the others do nothing until they are drawn.
+        let chosen = |s: usize| (S_FILTER..=S_PHASER).contains(&s);
+        let shapes: [Option<Table>; SHAPED.len()] =
+            std::array::from_fn(|s| get(MOVES + s, 0).or_else(|| chosen(s).then(|| plain(s))).map(|c| c.table()));
+        let timbres = std::array::from_fn(|t| {
+            let table = shapes[S_TIMBRE + t].as_ref();
+            let plain = plain(S_TIMBRE + t);
+            // Nine octaves of partials.
+            let place = |k: usize| ((k + 1) as f32).log2() / 9.0;
+            let mut row: [f32; WIDE] =
+                std::array::from_fn(|k| table.map_or_else(|| plain.at(place(k)), |t| t.at(place(k))).powi(2));
+            let whole = row.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+            row.iter_mut().for_each(|x| *x /= whole);
+            row
+        });
+        Drawn { moves, shapes, timbres }
+    }
+}
+
+/// What the text holds.
+pub struct Loaded {
+    file: Option<Partials>,
+    picture: Option<Partials>,
+    parts: [Drawn; PARTS],
+}
+
+/// The middle C a picture is made for.
+const PICTURE_HZ: f32 = 261.63;
+
+/// A picture as partials over one second: its columns are moments, its rows partials from the bottom up.
+fn pictured(path: &str) -> Option<Partials> {
+    if path.is_empty() {
+        return None;
+    }
+    let image = crate::more::image::Image::read(path)?;
+    let frames = image.w.clamp(2, 2048);
+    let light = |x: usize, y: usize| {
+        let p = image.px[y * image.w + x];
+        let [r, g, b] = [p >> 16, p >> 8, p].map(|c| (c & 255) as f32 / 255.0);
+        0.3 * r + 0.59 * g + 0.11 * b
+    };
+    let mut levels = vec![0.0f32; frames * WIDE];
+    for (f, row) in levels.chunks_mut(WIDE).enumerate() {
+        let x = f * image.w / frames;
+        for (k, to) in row.iter_mut().enumerate() {
+            // The brightest of the pixels a partial covers, so that thin lines are not lost.
+            let (from, to_row) = (k * image.h / WIDE, ((k + 1) * image.h).div_ceil(WIDE).min(image.h));
+            *to = (from..to_row).map(|y| light(x, image.h - 1 - y)).fold(0.0, f32::max).powi(2);
+        }
+    }
+    let loudest = levels.chunks(WIDE).map(|r| r.iter().map(|x| x * x).sum::<f32>().sqrt()).fold(0.0, f32::max);
+    if loudest <= 0.0 {
+        return None;
+    }
+    levels.iter_mut().for_each(|x| *x *= 1.2 / loudest);
+    Some(Partials {
+        pitch: PICTURE_HZ,
+        hop: 1.0 / (frames - 1) as f32,
+        wide: WIDE,
+        frames,
+        levels,
+        bend: vec![1.0; frames],
+    })
+}
 
 /// The level of every partial of the timbres, and the octaves each partial lies above the note.
 struct Timbres {
@@ -353,7 +626,7 @@ const STACKS: usize = 26;
 
 pub struct Synth {
     stacks: Vec<Stack>,
-    file: Option<Arc<Partials>>,
+    bank: Option<Arc<Loaded>>,
     noise: Noise,
     chorus: Chorus,
     echoes: Echoes,
@@ -395,6 +668,8 @@ pub struct Voice {
     stack: usize,
     half: [Half; PARTS],
     t: f32,
+    /// When its key was let go.
+    gone: Option<f32>,
 }
 
 /// A filter's level `x` octaves above its frequency; `wide` octaves from full to nothing.
@@ -472,7 +747,28 @@ impl Synth {
         if from + to <= 0.0 {
             return !h.amp.done();
         }
+        let bank = self.bank.clone();
+        let drawn = bank.as_deref().map(|b| &b.parts[p]);
+        let shape = |s: usize| drawn.and_then(|d| d.shapes[s].as_ref());
         let e = h.env.level();
+        let turn = h.lfo.phase.0.rem_euclid(1.0);
+        // What the drawn curves add to the routes; the one for the volume is a level instead.
+        let (mut add, mut drawn_level) = (*add, 1.0);
+        for (target, by, curve) in drawn.iter().flat_map(|d| &d.moves) {
+            let y = match by {
+                0 => curve.over(v.t, v.gone, c.tempo),
+                1 => 0.5 + (curve.at(turn) - 0.5) * c.n(LFO_ALL),
+                2 => curve.at(n.velocity),
+                3 => curve.at(f32::from(n.key) / 127.0),
+                4 => curve.at(c.wheel),
+                _ => curve.at(0.5 + 0.5 * h.any[0]),
+            };
+            if *target == 1 {
+                drawn_level *= y;
+            } else {
+                add[*target] += 2.0 * y - 1.0;
+            }
+        }
         let lfo =
             h.lfo.step(c.v[at + L_SHAPE], speed(c.v[at + L_RATE], c.v[at + L_SYNC], c.tempo) * past) * c.n(LFO_ALL);
         let pitch = n.pitch
@@ -491,7 +787,11 @@ impl Synth {
 
         // The timbre.
         let mix = (q(T_MIX) + add[4]).clamp(0.0, 1.0);
-        let (one, two) = (&table.levels[c.v[at + T1] as usize], &table.levels[c.v[at + T2] as usize]);
+        let timbre = |t: usize| {
+            let which = c.v[at + T1 + t] as usize;
+            drawn.filter(|_| which == CUSTOM).map_or(&table.levels[which], |d| &d.timbres[t])
+        };
+        let (one, two) = (timbre(0), timbre(1));
         let mode = c.v[at + T_MODE];
         for k in 0..most {
             let (a, b) = (one[k], two[k]);
@@ -505,7 +805,9 @@ impl Synth {
         }
         // The file's partials take the timbre's place.
         let mut bend = 1.0;
-        if let Some(f) = self.file.as_deref().filter(|_| c.on(at + F_IN)) {
+        let picture = bank.as_deref().and_then(|b| b.picture.as_ref()).filter(|_| c.on(PICTURE + p));
+        let file = bank.as_deref().and_then(|b| b.file.as_ref()).filter(|_| c.on(at + F_IN));
+        if let Some(f) = picture.or(file) {
             let whole = f.seconds().max(1e-3);
             let start = (q(F_START) + add[17]).clamp(0.0, 1.0) * whole;
             let place = start + h.at;
@@ -514,15 +816,20 @@ impl Synth {
                 1 => place.rem_euclid(whole),
                 _ => whole - (place.rem_euclid(2.0 * whole) - whole).abs(),
             };
-            h.at += past * 2.0 * (q(F_SPEED) + add[18]);
+            // A picture is a second long until it is stretched, and as many partials high as asked for.
+            let (long, high) = match picture {
+                Some(_) => (c.secs(P_LENGTH).max(0.02), WIDE as f32 / c.v[P_PARTIALS] as f32),
+                None => (1.0, 1.0),
+            };
+            h.at += past / long * 2.0 * (q(F_SPEED) + add[18]);
             bend = f.at(place, copy);
             let kept = q(F_LEVEL);
             let sharp = 1.0 + 1.5 * q(F_SHARP);
             // Formants kept: a partial takes the level the file has at that frequency, whatever the note.
             let form = (q(F_FORM) + add[19]).clamp(0.0, 1.0);
-            let stretch = (hz / f.pitch).powf(form);
+            let stretch = (hz / f.pitch).powf(form) * high;
             for k in 0..most {
-                let x = (k + 1) as f32 * stretch - 1.0;
+                let x = if high > 1.0 { (k as f32 + 0.5) * stretch - 0.5 } else { (k + 1) as f32 * stretch - 1.0 };
                 let (i, g) = (x.max(0.0) as usize, x.max(0.0).fract());
                 let get = |i: usize| if i < WIDE { copy[i] } else { 0.0 };
                 let a = get(i) + (get(i + 1) - get(i)) * g;
@@ -617,10 +924,17 @@ impl Synth {
                 if s.kind == 0 {
                     return 1.0;
                 }
-                let g = passes(s.kind, o - s.at, s.wide);
+                let g = match shape(S_FILTER + f).filter(|_| s.kind == OWN) {
+                    Some(own) => own.at(0.5 + (o - s.at) / (4.0 * s.wide)).powi(2),
+                    None => passes(s.kind, o - s.at, s.wide),
+                };
                 let chance = ((chances[f] ^ (k as u32).wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b) >> 24)
                     as f32
                     / 100.0;
+                if let Some(own) = shape(S_PEAK + f).filter(|_| s.shape == OWN) {
+                    let y = 2.0 * own.at(0.5 + (o - s.peak) / (4.0 * s.narrow)) - 1.0;
+                    return g * (1.0 + s.res * if y > 0.0 { 9.0 * y } else { y });
+                }
                 g * peaks(s.shape, o - s.peak, s.narrow, s.res, chance)
             };
             let (f1, f2) = (through(0), through(1));
@@ -634,7 +948,8 @@ impl Synth {
                 f1 * (1.0 - m) + f1 * f2 * m
             };
             if dies > 0.0 {
-                g *= (-since * dies * (0.15 + 0.12 * (k as f32) * (hz / 220.0))).max(-40.0).exp();
+                let own = shape(S_PLUCK).map_or(1.0, |t| 16f32.powf(2.0 * t.at(o / 9.0) - 1.0));
+                g *= (-since * dies * own * (0.15 + 0.12 * (k as f32) * (hz / 220.0))).max(-40.0).exp();
             }
             if phaser > 0.0 {
                 let x = match c.v[at + X_SCALE] {
@@ -642,7 +957,10 @@ impl Synth {
                     1 => (k + 1) as f32 * hz / (400.0 * wave),
                     _ => (k + 1) as f32 * 0.125 * wave,
                 };
-                g *= 1.0 - phaser + phaser * phased(c.v[at + X_KIND], x - offset);
+                let own = shape(S_PHASER).filter(|_| c.v[at + X_KIND] == OWN);
+                let y =
+                    own.map_or_else(|| phased(c.v[at + X_KIND], x - offset), |t| t.at((x - offset).rem_euclid(1.0)));
+                g *= 1.0 - phaser + phaser * y;
             }
             // The lowest partials can be kept from all of it.
             if kept > 0.0 && k < 4 {
@@ -653,6 +971,10 @@ impl Synth {
                 let (low, high) =
                     ((1.0 - (f - 7.3).max(0.0) / 1.5).clamp(0.0, 1.0), ((f - 10.8) / 1.5).clamp(0.0, 1.0));
                 g *= tilt[0].powf(low) * tilt[2].powf(high) * tilt[1].powf(1.0 - low.max(high));
+            }
+            // Ten octaves from 20 Hz, 18 dB up or down.
+            if let Some(eq) = shape(S_EQ) {
+                g *= 10f32.powf(1.8 * eq.at((o + note - 4.32) / 10.0) - 0.9);
             }
             level[k] *= g;
         }
@@ -675,7 +997,8 @@ impl Synth {
         let follow = q(R_VOL);
         for k in 0..most {
             let m = (k + 1) as f32;
-            let much = prism * (1.0 - follow + follow * (level[k] * m).min(1.0));
+            let own = shape(S_PRISM).map_or(1.0, |t| 2.0 * t.at(table.octaves[k] / 9.0) - 1.0);
+            let much = own * prism * (1.0 - follow + follow * (level[k] * m).min(1.0));
             ratio[k] = if much == 0.0 {
                 m
             } else if c.v[at + R_MODE] == 0 {
@@ -689,7 +1012,7 @@ impl Synth {
         let tremble = std::f32::consts::TAU * h.wobble.step(super::lfo_hz(c.v[at + T_SPEED]) as f32 * past);
         let (depth, gap) = (q(T_DEPTH), q(T_GAP) * std::f32::consts::PI);
         let trem = [1.0 - depth * (0.5 + 0.5 * tremble.sin()), 1.0 - depth * (0.5 + 0.5 * (tremble + gap).sin())];
-        let loud = share * (q(VOL) + add[1]).clamp(0.0, 1.5) * (1.0 - q(L_VOL) * (0.5 - 0.5 * lfo)) * 0.5
+        let loud = share * drawn_level * (q(VOL) + add[1]).clamp(0.0, 1.5) * (1.0 - q(L_VOL) * (0.5 - 0.5 * lfo)) * 0.5
             / (order as f32).sqrt();
         let (pl, pr) = sides(q(PAN) + add[2]);
         let (mut a, mut b) = ([0.0f32; STEP], [0.0f32; STEP]);
@@ -758,14 +1081,15 @@ impl Synth {
 
 impl Sound for Synth {
     type Voice = Voice;
-    type Bank = Partials;
+    type Bank = Loaded;
+    const PLAYS_ON: bool = true;
 
     fn new(rate: f32) -> Synth {
         LazyLock::force(&TIMBRES);
         let layer = || Layer { banks: vec![Bank::new(); MOST], blurred: [0.0; WIDE] };
         Synth {
             stacks: (0..STACKS).map(|_| Stack { layers: [layer(), layer()], seen: 0 }).collect(),
-            file: None,
+            bank: None,
             noise: Noise::new(81),
             chorus: Chorus::new(rate),
             echoes: Echoes::new(rate),
@@ -783,11 +1107,15 @@ impl Sound for Synth {
         }
     }
 
-    fn load(text: &str) -> Option<Partials> {
-        Partials::load(text, WIDE)
+    fn load(text: &str) -> Option<Loaded> {
+        Some(Loaded {
+            file: Partials::load(state::piece(text, ""), WIDE),
+            picture: pictured(state::piece(text, lemon_small_fx::PICTURE)),
+            parts: std::array::from_fn(|p| Drawn::read(text, p)),
+        })
     }
-    fn take(&mut self, bank: Option<Arc<Partials>>) -> Option<Arc<Partials>> {
-        std::mem::replace(&mut self.file, bank)
+    fn take(&mut self, bank: Option<Arc<Loaded>>) -> Option<Arc<Loaded>> {
+        std::mem::replace(&mut self.bank, bank)
     }
 
     fn mode(&self, c: &Ctx) -> Mode {
@@ -812,12 +1140,14 @@ impl Sound for Synth {
             let layer = &mut self.stacks[stack].layers[p];
             layer.blurred = [0.0; WIDE];
             let random = c.n(at + P_RAND);
+            let bent = self.bank.as_ref().and_then(|b| b.parts[p].shapes[S_PHASE].as_ref());
             let free = if random > 0.0 { random * self.noise.unit() } else { 0.0 };
             for u in 0..(c.v[at + U_ORDER] as usize).clamp(1, MOST) {
                 let wave = c.n(at + P_START) + free + if u > 0 { c.n(at + U_PHASE) * self.noise.unit() } else { 0.0 };
                 for k in 0..WIDE {
                     let own = if random < 0.0 { -random * self.noise.unit() } else { 0.0 };
-                    layer.banks[u].place(k, ((k + 1) as f32 * wave + own).fract());
+                    let drawn = bent.map_or(0.0, |t| t.at(((k + 1) as f32).log2() / 9.0) - 0.5);
+                    layer.banks[u].place(k, ((k + 1) as f32 * wave + own + drawn).rem_euclid(1.0));
                 }
             }
             let speed = f64::from(speed(c.v[at + L_RATE], c.v[at + L_SYNC], c.tempo));
@@ -833,10 +1163,11 @@ impl Sound for Synth {
                 subs: [0.0; 3],
             }
         });
-        Voice { stack, half, t: 0.0 }
+        Voice { stack, half, t: 0.0, gone: None }
     }
 
     fn release(&mut self, v: &mut Voice, _n: &Note) {
+        v.gone = Some(v.t);
         for h in &mut v.half {
             h.amp.release();
             h.env.release();
@@ -849,7 +1180,7 @@ impl Sound for Synth {
         let lfo = crate::parts::sine(first.lfo.phase.0);
         let sources = [0.0, c.wheel, c.pitch, n.velocity, (n.pitch - 60.0) / 60.0, first.env.level(), lfo];
         let mut add = [0.0f32; TARGETS.len()];
-        for k in (ROUTES..COUNT).step_by(3) {
+        for k in (ROUTES..PICTURE).step_by(3) {
             add[c.v[k + 2] as usize] += sources[c.v[k] as usize] * c.n(k + 1);
         }
         let feel = 1.0 - c.n(VEL) * (1.0 - n.velocity);
@@ -961,6 +1292,7 @@ instrument!(
     b"LemonStudioPrism",
     [Synthesizer],
     &["Harmor", "Harmor_x64"],
+    const WAS: Option<usize> = Some(PICTURE);,
     fn guess(words: &[String], v: &mut [i32], _text: &mut String) {
         let kind = patch_of(words);
         suit(kind, v, A_ATT);
@@ -1035,8 +1367,92 @@ mod tests {
         // Part B is part A again; its settings are tried switched on alone, below.
         let mut silent: Vec<&str> = TABLE[PART..GLOBAL].iter().map(|d| d.id).collect();
         silent.extend(["bend_range", "polyphony"]);
+        silent.extend(TABLE[PICTURE..].iter().map(|d| d.id));
         silent.extend(TABLE[F_IN..=F_SHARP].iter().map(|d| d.id));
         check::every_setting_counts::<Prism>(&on, &silent, 0.4);
+    }
+
+    const BARE: [(&str, i32); 4] =
+        [("a_filter1_kind", 0), ("a_timbre1", CUSTOM as i32), ("velocity", 0), ("a_release", 700)];
+
+    fn heard(set: &[(&str, i32)], text: &str, notes: &[check::Played]) -> check::Heard {
+        check::play::<Prism>(&[&BARE[..], set].concat(), text, notes, 1.0, 0.0)
+    }
+
+    #[test]
+    fn drawn_curves_move_their_targets() {
+        let note = [(57, 0.8, 0.0, 0.5)];
+        let curve = |target: &str, by: usize, line: &str| {
+            let t = DRAWS.iter().position(|d| *d == target).unwrap();
+            state::put_piece("", &name(0, t, by), line)
+        };
+        // A sine that comes up over half a second and waits there; let go, it falls to nothing.
+        let sine = "shape_a0=|0 1|0.05 0";
+        let volume = curve("Volume", 0, "loop 1 1|0 0|0.4 1|0.6 0");
+        let h = heard(&[], &format!("{volume}\n{sine}"), &note);
+        assert!(h.rms(0.0, 0.05) < 0.25 * h.rms(0.42, 0.5) && h.rms(0.8, 0.9) < 0.01 * h.rms(0.42, 0.5));
+        // An octave up is half of the pitch's two octaves.
+        let pitch = curve("Pitch", 2, "|0 0.75|1 0.75");
+        let h = heard(&[], &format!("{pitch}\n{sine}"), &note);
+        assert!(h.tone(440.0, 0.1, 0.5) > 20.0 * h.tone(220.0, 0.1, 0.5));
+        // Without one, nothing moves.
+        let h = heard(&[], &format!("\n{sine}"), &note);
+        assert!(h.tone(220.0, 0.1, 0.5) > 20.0 * h.tone(440.0, 0.1, 0.5));
+    }
+
+    #[test]
+    fn drawn_shapes_are_heard() {
+        let note = [(57, 0.8, 0.0, 0.9)];
+        let play = |set: &[(&str, i32)], text: &str| heard(set, text, &note);
+        let ratio = |h: &check::Heard| h.tone(880.0, 0.1, 0.9) / h.tone(220.0, 0.1, 0.9);
+        let flat = "\nshape_a0=|0 1|1 1";
+        assert!((ratio(&play(&[], flat)) - 1.0).abs() < 0.05);
+        // A filter that lets only what lies above it through, and an equalizer that takes the top away.
+        let high = format!("{flat}\nshape_a4=|0 0|0.45 0|0.55 1");
+        let set = [("a_filter1_kind", OWN), ("a_filter1_freq", 480), ("a_filter1_key", 0)];
+        assert!(ratio(&play(&set, &high)) > 5.0, "{}", ratio(&play(&set, &high)));
+        assert!(ratio(&play(&[], &format!("{flat}\nshape_a10=|0 1|0.6 0"))) < 0.5);
+        let plain = play(&[], flat);
+        for (set, shape) in [
+            (vec![], "shape_a2=|0 0|1 1"),
+            (vec![("a_prism", 300)], "shape_a3=|0 0|1 1"),
+            (vec![("a_filter1_kind", 1), ("a_filter1_shape", OWN), ("a_filter1_res", 800)], "shape_a6=|0 1|1 0"),
+            (vec![("a_phaser", 800), ("a_phaser_kind", OWN)], "shape_a8=|0 0|1 1"),
+            (vec![("a_pluck", 500)], "shape_a9=|0 0|1 1"),
+        ] {
+            let (own, other) = (play(&set, &format!("{flat}\n{shape}")), play(&set, flat));
+            let far = own.l.iter().zip(&other.l).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(far > 1e-3 && own.peak() < 4.0 && plain.peak() > 0.0, "{shape}: {far} {}", own.peak());
+        }
+    }
+
+    #[test]
+    fn a_picture_is_played() {
+        // Its lowest quarter is lit in the first half, the one above it in the second.
+        let (w, h) = (64usize, 64usize);
+        let px: Vec<u32> = (0..w * h)
+            .map(|i| (i % w, h - 1 - i / w))
+            .map(|(x, y)| if (y / 16 == 0 && x < 32) || (y / 16 == 1 && x >= 32) { 0xffffff } else { 0 })
+            .collect();
+        let mut bmp = b"BM".to_vec();
+        bmp.extend([54 + 4 * (w * h) as u32, 0, 54, 40, w as u32, h as u32].into_iter().flat_map(u32::to_le_bytes));
+        bmp.extend([1u16, 32].into_iter().flat_map(u16::to_le_bytes));
+        bmp.extend([0u32; 6].into_iter().flat_map(u32::to_le_bytes));
+        for y in (0..h).rev() {
+            bmp.extend(px[y * w..(y + 1) * w].iter().flat_map(|p| p.to_le_bytes()));
+        }
+        let file = tempfile::Builder::new().suffix(".bmp").tempfile().unwrap();
+        std::fs::write(file.path(), bmp).unwrap();
+        let text = state::put_piece("", "picture", file.path().to_str().unwrap());
+        let seconds = TABLE[P_LENGTH].range.1;
+        let length = (0..=seconds).find(|v| crate::def::seconds(*v) >= 0.8).unwrap();
+        let set = [("a_picture", 1), ("picture_length", length), ("picture_partials", 8)];
+        let h = heard(&set, &text, &[(57, 0.8, 0.0, 0.9)]);
+        // Of eight partials the first two are in the lowest quarter, the third and fourth in the next.
+        let tones = |a, b| [220.0, 440.0, 660.0, 880.0, 1100.0].map(|hz| h.tone(hz, a, b));
+        let (one, two) = (tones(0.05, 0.3), tones(0.5, 0.75));
+        assert!(one[0] > 0.02 && one[1] > 0.02 && one[2] < 0.1 * one[0] && one[4] < 1e-3, "{one:?}");
+        assert!(two[2] > 0.02 && two[3] > 0.02 && two[0] < 0.1 * two[2], "{two:?}");
     }
 
     #[test]
@@ -1058,11 +1474,12 @@ mod tests {
             .map(|i| i as f32 / 44100.0)
             .map(|t| 0.5 * (std::f32::consts::TAU * 220.0 * t).sin() + 0.25 * (std::f32::consts::TAU * 660.0 * t).sin())
             .collect();
-        let file = Arc::new(Partials::of(&x, 44100.0, WIDE).unwrap());
+        let mut bank = Synth::load("").unwrap();
+        bank.file = Partials::of(&x, 44100.0, WIDE);
         let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
         (v[F_IN], v[F1]) = (1, 0);
         let mut voices = crate::voices::Voices::<Prism>::new(44100.0);
-        voices.sound.take(Some(file));
+        voices.sound.take(Some(Arc::new(bank)));
         voices.note_on(69, 1.0, None, &v);
         let (mut l, mut r) = (vec![0.0; 22050], vec![0.0; 22050]);
         voices.render(&mut l, &mut r, &v);

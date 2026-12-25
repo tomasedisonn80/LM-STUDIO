@@ -6016,6 +6016,8 @@ pub enum Render {
     Armed { at: u32 },
     /// FILE ▸ Export video...: the sound for it (`crate::video_export`).
     Video(Box<crate::video_export::Pending>),
+    /// FILE ▸ Export master...: the mix for it (`crate::master_ui`).
+    Master(Box<crate::master_ui::Pending>),
 }
 
 /// One file of a track export: the clips of `tracks`, ticks `0..end` (and what rings on past it with `ring`),
@@ -6332,6 +6334,14 @@ impl App {
             (Render::Video(p), Ok((_, files))) => {
                 if let Some(wav) = files.into_iter().next() {
                     crate::video_export::rendered(self, *p, wav);
+                }
+                return self.invalidate();
+            }
+            (Render::Master(_), Err(e)) if e == crate::export::CANCELLED => e,
+            (Render::Master(_), Err(e)) => format!("Master: {e}"),
+            (Render::Master(p), Ok((_, files))) => {
+                if let Some(wav) = files.into_iter().next() {
+                    crate::master_ui::rendered(self, *p, wav);
                 }
                 return self.invalidate();
             }

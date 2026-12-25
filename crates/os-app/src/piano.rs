@@ -1667,7 +1667,9 @@ mod tests {
         assert_eq!(a.state.piano.typed, vec![(4, 60)]);
         assert!(!a.typing_key(KeyCode::KeyP, true, true, false), "Ctrl+letter stays a shortcut");
         assert!(!a.typing_key(KeyCode::Space, true, false, false));
-        assert!(a.typing_key(KeyCode::NumpadAdd, true, false, false));
+        a.code = Some(KeyCode::Numpad5);
+        a.key(&crate::keys::Key::Character("5".into()), false, true);
+        a.code = None;
         assert!(a.typing_key(KeyCode::KeyC, true, false, false));
         assert_eq!(a.state.piano.typed, vec![(4, 60), (4, 64)], "octave up: C is E5");
         a.toggle_typing();

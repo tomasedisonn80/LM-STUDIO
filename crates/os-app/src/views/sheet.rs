@@ -93,6 +93,11 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Sheet) {
                     ui.c.fill_rect(Rect::new(b.x + k as f32 * w + 2.0, b.bottom() - 2.0 - bh, (w - 3.0).max(1.0), bh.max(1.0)), t.accent);
                 }
             }
+            Kind::Note(lines) => {
+                for (k, line) in lines.iter().enumerate() {
+                    ui.c.text_clip(font, r.x + 14.0, at + 4.0 + k as f32 * crate::sheet::NOTE_H, r.w - 28.0, t.text, line);
+                }
+            }
             Kind::Cells { v, marks } => {
                 let w = b.w / v.len().max(1) as f32;
                 for (k, &state) in v.iter().enumerate() {

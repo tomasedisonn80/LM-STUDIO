@@ -157,6 +157,8 @@ pub trait Sound: Send + 'static {
     type Voice: Send;
     /// What the instrument's text names, loaded (samples); `()` for an instrument without any.
     type Bank: Send + Sync + 'static;
+    /// Whether voices play on when another bank comes (a drawn curve), instead of ending with the one before.
+    const PLAYS_ON: bool = false;
 
     fn new(rate: f32) -> Self;
     /// Loads what `text` names. Never on the audio thread.
@@ -219,6 +221,9 @@ pub trait Sound: Send + 'static {
     fn render(&mut self, voice: &mut Self::Voice, n: &Note, c: &Ctx, l: &mut [f32], r: &mut [f32]) -> bool;
     /// The effects after the voices.
     fn finish(&mut self, _c: &Ctx, _l: &mut [f32], _r: &mut [f32]) {}
+    /// Gives `to` what the last stretch put on outputs beside the main one, after [`Sound::finish`]: the output, from
+    /// 0, and its first `n` frames. One the host does not have goes into the main output.
+    fn outputs(&mut self, _n: usize, _to: &mut dyn FnMut(usize, &[f32], &[f32])) {}
     /// How long the effects ring on after the last voice, seconds.
     fn tail(&self, _c: &Ctx) -> f32 {
         0.0
@@ -532,6 +537,11 @@ impl<I: Instrument> Voices<I> {
 
     /// Adds the sound of the notes to `l` and `r`.
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32], v: &[i32]) {
+        self.render_ports(l, r, v, &mut |_, _, _, _| false);
+    }
+
+    /// As [`Voices::render`]; `port` takes what goes to another output, at a frame of the block, or says it can't.
+    pub fn render_ports(&mut self, l: &mut [f32], r: &mut [f32], v: &[i32], port: &mut dyn FnMut(usize, usize, &[f32], &[f32]) -> bool) {
         let mut at = 0;
         while at < l.len() {
             let n = self.tick(v).min(l.len() - at);
@@ -567,6 +577,14 @@ impl<I: Instrument> Voices<I> {
                 }
             }
             self.sound.finish(&c, &mut a[..n], &mut b[..n]);
+            self.sound.outputs(n, &mut |k, x, y| {
+                if !port(k, at, x, y) {
+                    for i in 0..n {
+                        a[i] += x[i];
+                        b[i] += y[i];
+                    }
+                }
+            });
             for i in 0..n {
                 l[at + i] += a[i];
                 r[at + i] += b[i];

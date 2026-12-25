@@ -43,6 +43,7 @@ pub const SPEC: &Spec = &Spec {
     fields: &[1, 2, 3, byte(0), byte(1), HOST_ONLY],
     tail: &[],
     blank: Some(dsp::default_state),
+    older: None,
     locate: None,
     size: (516, 362),
     cards: &[

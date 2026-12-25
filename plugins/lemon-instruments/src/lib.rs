@@ -47,6 +47,13 @@ use os_plugkit::linked::LinkedPlugin;
 use def::Def;
 use voices::{Sound, Voices};
 
+/// One stereo output.
+pub const STEREO: &[AudioIOLayout] = &[AudioIOLayout {
+    main_input_channels: None,
+    main_output_channels: NonZeroU32::new(2),
+    ..AudioIOLayout::const_default()
+}];
+
 /// What makes a plugin of an instrument.
 pub trait Instrument: 'static + Send + Sync + Sized {
     type Sound: Sound;
@@ -64,6 +71,16 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     /// Whether a channel with this block can be played; one that can't stays listed as missing.
     fn plays(_raw: &[u8]) -> bool {
         true
+    }
+
+    /// The outputs; another than [`STEREO`] has stereo ones beside the main one, for [`Sound::outputs`].
+    const LAYOUTS: &'static [AudioIOLayout] = STEREO;
+
+    /// How many settings it had before the newest ones were added at the end: states saved then are read too.
+    const WAS: Option<usize> = None;
+    /// The block of now for one of an earlier layout; `None` for one of now.
+    fn older(raw: &[u8]) -> Option<Vec<u8>> {
+        state::older::<Self>(raw)
     }
 
     fn defs() -> &'static [Def];
@@ -177,7 +194,9 @@ impl<I: Instrument> Player<I> {
         }
         if let (Some(voices), Ok(mut bank)) = (&mut self.voices, self.shared.bank.try_lock()) {
             // Voices of the old samples stop with them.
-            voices.all_off();
+            if !I::Sound::PLAYS_ON {
+                voices.all_off();
+            }
             let new = bank.take();
             *bank = voices.sound.take(new);
             self.shared.fresh.store(false, Ordering::Release);
@@ -192,11 +211,7 @@ impl<I: Instrument> Plugin for Player<I> {
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
-    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
-        main_input_channels: None,
-        main_output_channels: NonZeroU32::new(2),
-        ..AudioIOLayout::const_default()
-    }];
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = I::LAYOUTS;
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
@@ -244,7 +259,7 @@ impl<I: Instrument> Plugin for Player<I> {
         self.ringing = 0;
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         let named = self.read_raw() && state::text(&self.raw, I::defs().len()) != self.text;
         let settings = self.params.settings(&self.raw);
         let choice = I::choice(&settings[..I::defs().len()]);
@@ -274,15 +289,26 @@ impl<I: Instrument> Plugin for Player<I> {
         for ch in out.iter_mut() {
             ch.fill(0.0);
         }
+        for ch in aux.outputs.iter_mut().flat_map(|port| port.as_slice()) {
+            ch.fill(0.0);
+        }
         if out.len() < 2 {
             return ProcessStatus::Normal;
         }
         let (left, right) = out.split_at_mut(1);
+        let ports = &mut *aux.outputs;
+        let mut port = |from: usize, k: usize, at: usize, x: &[f32], y: &[f32]| {
+            let Some([left, right, ..]) = ports.get_mut(k).map(|p| p.as_slice()) else { return false };
+            let at = from + at;
+            left[at..at + x.len()].copy_from_slice(x);
+            right[at..at + y.len()].copy_from_slice(y);
+            true
+        };
         let mut at = 0;
         while let Some(ev) = ctx.next_event() {
             let t = (ev.timing() as usize).min(len);
             if t > at {
-                voices.render(&mut left[0][at..t], &mut right[0][at..t], v);
+                voices.render_ports(&mut left[0][at..t], &mut right[0][at..t], v, &mut |k, i, x, y| port(at, k, i, x, y));
                 at = t;
             }
             match ev {
@@ -298,7 +324,7 @@ impl<I: Instrument> Plugin for Player<I> {
             }
         }
         if at < len {
-            voices.render(&mut left[0][at..len], &mut right[0][at..len], v);
+            voices.render_ports(&mut left[0][at..len], &mut right[0][at..len], v, &mut |k, i, x, y| port(at, k, i, x, y));
         }
         if self.editor.editor_open.load(Ordering::Relaxed) && let Ok(mut live) = self.editor.live.try_lock() {
             live.values[PLACE] = if voices.has_voices() { 1.0 + voices.sound.place() } else { 0.0 };
@@ -356,6 +382,7 @@ macro_rules! instrument {
                         |k, v| crate::def::text(&<$kind as crate::Instrument>::defs()[k], v),
                         |k, s| crate::def::parse(&<$kind as crate::Instrument>::defs()[k], s),
                         crate::state::blank::<$kind>,
+                        <$kind as crate::Instrument>::older,
                         <$kind as crate::Instrument>::WAVE,
                     )
                 });

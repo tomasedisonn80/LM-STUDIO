@@ -136,6 +136,7 @@ url = "2"
 zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+os-library.workspace = true
 os-session = { path = "../os-session", default-features = false, features = ["test-util"] }
 
 [target.'cfg(windows)'.dependencies]

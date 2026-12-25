@@ -254,6 +254,11 @@ impl App {
                 s.browser_tags.on.clear();
                 s.browser_scroll = 0.0;
             }
+            BCmd::FindSounds => crate::sounds_ui::open(self),
+            BCmd::AllFiles => {
+                s.browser_found = None;
+                s.browser_scroll = 0.0;
+            }
             BCmd::Star(key) => {
                 let Some(d) = self.state.session.plugins.descriptor(key) else { return Some("No plugin here".into()) };
                 return Some(self.star_plugin(&d.uid(), &d.name));
@@ -962,6 +967,7 @@ impl App {
             }
             RowCmd::LoadSound(new_channel) => return crate::presets_ui::load_sound(self, view::sound_at(&row)?, new_channel),
             RowCmd::Preview => self.preview_sample(previewed(&row.item)?),
+            RowCmd::Similar => crate::sounds_ui::similar(self, &sample?),
             RowCmd::Tag(i) => return crate::browser_tags::toggle_row(s, &row, i),
             RowCmd::AddTag => crate::browser_tags::open(self, &row, false),
             RowCmd::EditTags => crate::browser_tags::open(self, &row, true),
@@ -1212,6 +1218,9 @@ pub enum BCmd {
     Tag(u16),
     TagsAll(bool),
     TagsClear,
+    /// Find sounds..., and the folders back after it (`crate::sounds_ui`).
+    FindSounds,
+    AllFiles,
     /// Sort files by ▸ Name (0), Type (1), Date (2); 3 turns Group over (`crate::browser_pick`, spec §12).
     Sort(u8),
     /// Show icons and text on tabs ▸ Auto (0), Icons (1), Text (2) (spec §4).
@@ -1248,6 +1257,8 @@ pub enum RowCmd {
     Tag(u16),
     AddTag,
     EditTags,
+    /// The sounds most like this one listed (`crate::sounds_ui`).
+    Similar,
     /// A project or MIDI file opened, as a double click or Enter opens it (spec §12).
     OpenFile,
 }
@@ -1308,6 +1319,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             let send = r("Send to selected channel", RowCmd::Send);
             let sampler = s.session.project.channels.get(s.selected_channel).is_some_and(|c| c.kind.is_sampler());
             items.extend([r("Preview", RowCmd::Preview), if sampler { send } else { send.off() }, r("Add to instrument rack", RowCmd::NewChannel)]);
+            items.push(r(crate::sounds_ui::SIMILAR, RowCmd::Similar));
             items.push(r(crate::external_editor::OPEN, RowCmd::OpenExternalEditor));
         }
         Item::Generator(index) => items.push(PItem::new("Add to instrument rack", Cmd::Plugin(crate::plugin_menu::PlugCmd::Generator { index, after: None }))),
@@ -1357,6 +1369,9 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
         items.extend(crate::browser_tags::row_items(s, row));
     }
     sep(&mut items);
+    if s.browser_found.is_some() {
+        items.push(PItem::new(crate::sounds_ui::ALL_FILES, Cmd::Browser(BCmd::AllFiles)));
+    }
     items.extend([
         PItem::new("Collapse structure", Cmd::Browser(BCmd::Collapse)).key("Ctrl+Up"),
         PItem::new("Reread structure", Cmd::Browser(BCmd::Reread)).key("Ctrl+R"),
@@ -1407,6 +1422,8 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         PItem::head("Search"),
         find("Find previous", "F2", -1),
         find("Find next", "F3", 1),
+        b(crate::sounds_ui::FIND, BCmd::FindSounds),
+        if s.browser_found.is_some() { b(crate::sounds_ui::ALL_FILES, BCmd::AllFiles) } else { b(crate::sounds_ui::ALL_FILES, BCmd::AllFiles).off() },
         PItem::sep(),
         t("Show parent folders in search results", view::OPT_PARENTS),
         t("Expand folders", view::OPT_EXPAND),

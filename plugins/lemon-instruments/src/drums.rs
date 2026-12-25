@@ -333,7 +333,9 @@ impl Sound for Kit {
     }
 }
 
-instrument!(Drums, Kit, PAGE, defs(), "lemon-drum-synth", b"LemonStudioDrumS", [Drum, Synthesizer], &["DrumSynth Live", "Fruity DrumSynth Live"]);
+instrument!(Drums, Kit, PAGE, defs(), "lemon-drum-synth", b"LemonStudioDrumS", [Drum, Synthesizer], &["DrumSynth Live", "Fruity DrumSynth Live"],
+    // It had 16 drums, now its first 16.
+    const WAS: Option<usize> = Some(16 * EACH););
 
 #[cfg(test)]
 mod tests {

@@ -75,6 +75,7 @@ pub const SPEC: &Spec = &Spec {
     fields: &[],
     tail: &[],
     blank: None,
+    older: None,
     locate: None,
     size: (458, 384),
     cards: &[Card { x0: 8.0, x1: 450.0, y0: 26.0, y1: 100.0, heading: "PATTERN" }],

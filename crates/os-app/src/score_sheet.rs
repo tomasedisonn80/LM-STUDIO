@@ -488,6 +488,23 @@ fn draw_bar(pen: &mut Pen, staff: &Staff, events: &[Event], b: f64, sig: i32, be
     }
 }
 
+/// Lines of text, each bold or not, as a PDF of as many pages as they need.
+pub fn text_pdf(lines: &[(bool, String)]) -> Vec<u8> {
+    const LINE: f64 = 14.0;
+    let per = ((PAGE.1 - 2.0 * MARGIN) / LINE) as usize;
+    let pages: Vec<String> = lines
+        .chunks(per)
+        .map(|page| {
+            let mut pen = Pen(String::new());
+            for (i, (bold, text)) in page.iter().enumerate() {
+                pen.text((MARGIN, PAGE.1 - MARGIN - i as f64 * LINE), if *bold { 11.0 } else { 9.0 }, *bold, false, text);
+            }
+            pen.0
+        })
+        .collect();
+    file(&pages)
+}
+
 /// The PDF file of `pages`' operators, with the two built-in Helvetica fonts.
 fn file(pages: &[String]) -> Vec<u8> {
     let font = |name: &str| format!("<< /Type /Font /Subtype /Type1 /BaseFont /{name} /Encoding /WinAnsiEncoding >>");

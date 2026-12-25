@@ -2064,6 +2064,11 @@ pub fn run() {
         }
         return;
     }
+    // An AI app of the user's own started this to reach the window that is open (`control::mcp`).
+    if args.first().map(String::as_str) == Some("--mcp") {
+        control::mcp::serve();
+        return;
+    }
     if args.iter().any(|a| a == "--screenshot") {
         screenshot(&args);
         return;

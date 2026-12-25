@@ -5,14 +5,14 @@ presets. A channel of an FL Studio project that holds one of them opens as the L
 
 | Instrument | Plays | What it is |
 |---|---|---|
-| Lemon Prism | Harmor | Two additive parts of up to 512 partials: timbres, blur, prism, harmonizer, unison, two filters, pluck, phaser, and the partials of an audio file |
+| Lemon Prism | Harmor | Two additive parts of up to 512 partials: timbres, blur, prism, harmonizer, unison, two filters, pluck, phaser, drawn envelopes and shapes, and the partials of an audio file or a picture |
 | Lemon String | Sakura | Two modelled strings struck, plucked or bowed, with a body of eight resonances |
 | Lemon Saw | Sawer | A vintage saw with sync, sub oscillator, unison, arpeggiator and four effects |
 | Lemon Matrix | Toxic Biohazard | Six operators that modulate each other, a filter, a 64-step sequencer and two effects |
-| Lemon Morph | Morphine | Four additive generators mixed by a moving path |
+| Lemon Morph | Morphine | Four additive generators mixed by a moving path, with drawn partials, breakpoints and key zones |
 | Lemon Duo | PoiZone | Two oscillators, unison, arpeggiator, trance gate, delay and chorus |
-| Lemon Drumhead | Drumaxx | Sixteen modelled drums with a sequence |
-| Lemon Acid | Transistor Bass | A bass line machine with accents, slides, sequence, distortion, delay and reverb |
+| Lemon Drumhead | Drumaxx | Sixteen modelled drums, each with 16 patterns and its choice of 11 outputs |
+| Lemon Acid | Transistor Bass | A bass line machine with accents, slides, sequence, 128 programs, distortion, delay and reverb |
 | Lemon Six | Kepler | A six-voice analog polysynth with a chorus |
 
 ## What loads from an FL Studio project
@@ -37,16 +37,32 @@ Five of the instruments have a line of text at the bottom of the window. Click i
 - **Lemon Prism** and **Lemon Morph**: the path of an audio file. Turn on **FILE** in a part of Lemon Prism, or choose the
   **File** spectrum in Lemon Morph, to play its partials at any pitch and speed. A project keeps the path, not the sound.
 
+## Drawing and programs
+
+- **Lemon Matrix**, page **CUSTOM WAVES**: a file for each oscillator. Set the oscillator's wave to **Custom**; the whole
+  file is one cycle.
+- **Lemon Acid**, page **PROGRAMS**: 128 programs, one for each key. A program is a patch, a sequence and a transpose;
+  there are 128 patches and 128 sequences to share. **WRITE ALL** stores the knobs and the line of steps, **READ ALL**
+  brings them back. With **SEQ** and **AUTO FOLLOW** on, the key you hold chooses the program.
+- **Lemon Drumhead**, page **MASTER**: click the grid to set steps, right-click for their loudness. **PATTERN** on a
+  pad's page chooses which of its 16 patterns is shown and played. In the line of text `1.2@60:x---` is pad 1's pattern
+  2, and holding key 60 plays it alone. **OUTPUT** sends a pad to one of ten outputs beside the main one.
+- **Lemon Morph**, page **DRAWN**: set a generator's spectrum to **Drawn**. The strip on top holds its key zones, the
+  one below the breakpoints over time, and the large one the levels, detuning and panning of 128 partials. Right-click
+  adds and removes zones and breakpoints.
+- **Lemon Prism**, page **DRAWN & PICTURE**: a curve for each of 19 controls of each part, over time, the LFO, velocity,
+  key, mod wheel or chance, and 11 shapes over the partials. Right-click adds and removes points; drag a line to bend
+  it. The timbres, filters, resonances and phaser play their drawn shape when set to **Custom** or **Drawn**. A PNG,
+  JPEG or BMP plays as sound: time runs across it, partials go up, and light is loud.
+
 ## What is missing
 
 | Instrument | Missing |
 |---|---|
-| Lemon Prism | Envelopes drawn for every control, images as sound, strumming, and changing the order of the units |
+| Lemon Prism | Strumming, changing the order of the units, the curve types beside a bent line, modulation X, Y and Z, and files dropped on the timbres |
 | Lemon String | Aftertouch and release velocity in the modulation matrix |
-| Lemon Matrix | Waves loaded from files |
-| Lemon Morph | Hand-drawn breakpoints, key zones and noise samples |
-| Lemon Drumhead | More than one sequence, and an output for each pad |
-| Lemon Acid | The 128 programs: an instance holds one sound and one sequence |
+| Lemon Morph | Noise samples, velocity curves for single partials, and the filter tools of the partial editor |
+| Lemon Acid | Moving the sequence with notes on MIDI channel 13 |
 
 ## Where this comes from
 

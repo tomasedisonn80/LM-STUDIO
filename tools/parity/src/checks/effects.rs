@@ -175,5 +175,38 @@ fn everyday() -> Vec<Check> {
         let (none, full) = (at(0)?, at(1000)?);
         Ok(Outcome { pass: none.abs() < 0.3 && full > 1.0, measured: format!("{none:+.1} dB at 0%, {full:+.1} dB at 100%") })
     }));
+    const MAXIMUS: &str = "plugins/Maximus.htm";
+    checks.push(behaves("effects.maximus-bands", EFFECTS, MAXIMUS, "Maximus works on three frequency bands: muting the low one takes the lows and leaves the rest", |lab| {
+        use os_engine::effects::maximus::state as mx;
+        let mut st = mx::State::new_default();
+        st.params[mx::P_LOW_CUT] = -1;
+        let whole = st.to_bytes();
+        st.params[mx::band(mx::LOW, mx::B_MODE)] = mx::MODE_MUTED;
+        let cut = st.to_bytes();
+        let at = |hz| Ok::<_, String>(tone(lab, hz, 0.1, "Maximus", cut.clone())?.0 - tone(lab, hz, 0.1, "Maximus", whole.clone())?.0);
+        let (low, high) = (at(50.0)?, at(5000.0)?);
+        Ok(Outcome { pass: low < -20.0 && high.abs() < 0.3, measured: format!("{low:+.1} dB at 50 Hz, {high:+.1} dB at 5 kHz") })
+    }));
+    checks.push(behaves("effects.maximus-limits", EFFECTS, MAXIMUS, "Maximus maximizes: with its gain up quiet sounds get louder and loud ones stay under 0 dB", |lab| {
+        use os_engine::effects::maximus::state as mx;
+        let mut st = mx::State::new_default();
+        st.params[mx::band(mx::MASTER, mx::B_PRE)] = 1500;
+        let quiet = tone(lab, 1000.0, 0.02, "Maximus", st.to_bytes())?.0;
+        let out = through(lab, lab.sine(1000.0, 1.0)?, "Maximus", st.to_bytes())?;
+        let top = db(peak(out.left_between(0.3, 0.8)));
+        Ok(Outcome { pass: quiet > 3.0 && top <= 0.1, measured: format!("{quiet:+.1} dB of a quiet tone, a loud one peaks at {top:.2} dB") })
+    }));
+    checks.push(behaves("effects.love-philter-slopes", EFFECTS, "plugins/Fruity%20Love%20Philter.htm", "Fruity Love Philter's x1, x2 and x3 modes are 12, 24 and 36 dB per octave", |lab| {
+        use os_engine::effects::love_philter::state as lp;
+        let mut fall = Vec::new();
+        for order in 1..=3 {
+            let mut st = lp::State::new_default();
+            (st.filters[0].kind, st.filters[0].order) = (lp::VANILLA_LP, order);
+            st.filters[0].controls[lp::C_CUT] = 60;
+            let at = |hz| tone(lab, hz, 0.5, "Fruity Love Philter", st.to_bytes()).map(|g| g.0);
+            fall.push(at(1000.0)? - at(2000.0)?);
+        }
+        Ok(super::all_near(&fall, &[12.0, 24.0, 36.0], 2.0, "dB from 1 to 2 kHz"))
+    }));
     checks
 }

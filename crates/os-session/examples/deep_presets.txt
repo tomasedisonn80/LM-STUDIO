@@ -50,6 +50,7 @@ Sequences | Warehouse Steps | C3 | seq_on on ; cutoff 34 ; resonance 80 ; env_mo
 Sequences | Midnight Drip | C3 | seq_on on ; waveform 0 ; cutoff 30 ; resonance 78 ; env_mod 50 ; delay_on on ; text C3 - C3! - G3~ C4 - C3 - A#2! C3 - F3~ D#3 C3! -
 Sequences | Square Dancefloor | C3 | seq_on on ; waveform 10 ; seq_shuffle 25 ; dist_on on ; dist_drive 60 ; cutoff 32 ; resonance 74 ; text C3! C4 C3 C4 D#3! C3 - C4 C3! C4 G2 A#2 C3! C3~ C4 -
 Sequences | Slow Leak | C3 | seq_on on ; seq_gate 90 ; cutoff 25 ; resonance 86 ; env_mod 70 ; decay 700ms ; delay_on on ; reverb_on on ; text C3 - - C3! - - G2 - C3~ F3 - - D#3! - C3 -
+Programs | Four Rooms | C3 | seq_on on ; auto_follow on ; cutoff 34 ; resonance 78 ; env_mod 55 ; decay 240ms ; delay_on on ; delay_amount 20 ; text+ program36=36 1 0 ; text+ program37=37 2 0 ; text+ program38=38 3 0 ; text+ program39=39 1 5 ; text+ sequence1=C3 C3! C4 C3~ D#3 - C3 G2! ; text+ sequence2=C3 - C3! C3 - G3~ C4 - A#2! - C3 C3 ; text+ sequence3=C3 C4! C3 C4 F3! F3~ D#3 C3 - C3! C3 G2 A#2! A#2~ C3 -
 
 [Lemon String]
 Guitars | Porch Guitar | C4 | exciter_noise 30 ; string1_decay 4s ; string2_decay 5s ; string1_damping 40 ; string2_damping 35 ; mix 45 ; matrix1_amount 40 ; amp_release 300ms
@@ -87,6 +88,8 @@ Bells | Melting Bell | C5 | a_spectrum Bell ; b_spectrum Glass ; c_spectrum Voic
 Winds | Reed Bed | C4 | a_spectrum Reed ; b_spectrum Flute ; c_spectrum Bowed ; d_spectrum Brass ; noise_mix 15 ; noise_filter BP ; noise_cutoff 2kHz ; noise_level 40 ; amp: 60ms 1s 90 200ms ; route1_dest Morph Y ; reverb_mix 20
 Leads | Brass Wasp | C5 | a_spectrum Brass ; b_spectrum Saw ; c_spectrum Pulse ; d_spectrum Square ; path1_time 200ms ; path2_time 400ms ; drive 35 ; amp: 10ms 1s 90 200ms ; delay_on on ; delay_mix 20
 Bass | Low Tide | C2 | a_spectrum Pulse ; b_spectrum Saw ; c_spectrum Sine ; d_spectrum Soft pad ; path1_time 120ms ; path2_time 300ms ; drive 30 ; amp: 0ms 800ms 70 100ms ; reverb_on off
+Drawn | Two Halves | C5 | a_spectrum Drawn ; b_mute on ; c_mute on ; d_mute on ; a_loop Ping-Pong ; reverb_mix 30 ; amp: 80ms 1s 100 900ms ; text+ zone_a1=0 1 1 2|0 1 z|0.5 1 zVPJFDBA975432|2.5 1 z0V0P0J0F0D0B|5 0.7 zVF ; text+ zone_a2=60 0.9 1 2|0 1 z0000V|0.3 1 zK00P0000F|1.8 1 z0V00K000J|4 0.6 zF
+Drawn | Falling Glass | C5 | a_spectrum Drawn ; b_mute on ; c_mute on ; d_mute on ; amp: 0ms 3s 0 1.5s ; reverb_mix 35 ; text+ zone_a1=0 1 0 0|0 1 z00k00b000W0000R/WWWaWWcWWWfWWWWh|0.4 0.8 u00Y00P000G/WWWaWWcWWWf|1.5 0.5 p00K00B/WWWaWWc|4 0.1 k
 
 [Lemon Prism]
 Pads | Northern Glass | C4 | a: 900ms 2s 90 2.5s ; a_timbre2 Glass ; a_timbre_mix 40 ; a_blur 60 ; a_blur_harmonics 8 ; a_unison 5 ; a_filter1_freq 1.5kHz ; a_lfo_rate 0.2Hz ; a_lfo_filter 25 ; reverb_on on ; reverb_decay 5s ; reverb_volume 40
@@ -100,6 +103,9 @@ Keys | Fog Piano | C4 | a_pluck 75 ; a_timbre1 Soft saw ; a: 0ms 5s 0 400ms ; a_
 Bass | Undertow | C2 | a_sub1 60 ; a_filter1_freq 200Hz ; a_filter1_env 45 ; a_filter1_res 40 ; a_env_decay 250ms ; a: 0ms 600ms 60 80ms ; a_protect 40 ; slide Legato ; compression 30
 Bass | Folded Steel | C2 | a_harmonizer 60 ; a_harmonizer_width 4 ; a_phaser 70 ; a_phaser_speed 20 ; a_filter1_freq 1.2kHz ; a_unison 3 ; distortion 45 ; a: 0ms 1s 90 100ms ; compression 40
 Effects | Comb Weather | C4 | a: 300ms 1s 100 1.5s ; a_timbre1 Spike ; a_phaser 100 ; a_phaser_kind Box ; a_phaser_speed 35 ; a_blur 70 ; a_filter2_kind Phaser ; a_filter_mix 60 ; reverb_on on ; reverb_volume 50
+Drawn | Stairwell | C4 | a_timbre1 Custom ; a_unison 3 ; a_filter1_freq 1.2kHz ; a_filter1_kind Low pass ; delay_on on ; delay_volume 25 ; a_attack 5ms ; text+ shape_a0=|0 1|0.2 0.8|0.35 0.3|0.6 0.25|1 0 ; text+ curve_a4_0=beats loop 0 4|0 0.35|0.99 0.35|1 0.75|1.99 0.75|2 0.35 ; text+ curve_a0_0=beats loop 0 2|0 1|0.4 0.2 -0.3|0.5 1
+Drawn | Comb Garden | C4 | a_timbre1 Saw ; a_filter1_kind Drawn ; a_filter1_freq 900Hz ; a_filter1_width 60 ; a_unison 4 ; reverb_on on ; reverb_volume 30 ; a_attack 600ms ; a_release 1.5s ; text+ shape_a4=|0 0.8|0.2 0.1|0.35 0.9|0.45 0.1|0.55 1|0.65 0.1|0.8 0.7|1 0 ; text+ curve_a4_0=loop 0 2|0 0.4|3 0.6|6 0.4
+Drawn | Bent Bell | C5 | a_timbre1 Custom ; a_prism 35 ; a_filter1_kind Off ; a_pluck 45 ; a_release 1.5s ; reverb_on on ; reverb_volume 25 ; text+ shape_a0=|0 1|0.11 0.2|0.22 0.8|0.33 0.2|0.4 0.6|0.5 0.1|1 0 ; text+ shape_a3=|0 0.5|0.3 0.9|0.6 0.3|1 0.8
 
 [Lemon Drumhead]
 Kits | Skins and Shells | C3 | pad1_tension 13
@@ -110,6 +116,7 @@ Kits | Big Hall Toms | C3 | pad8_size 100 ; pad9_size 95 ; pad10_size 85 ; pad8_
 Loops | Steady Hands | C3 | seq_on on ; text 1:X-----x-X------- 2:----X-------X--o 5:x-o-x-o-x-o-x-o- 7:--------------x-
 Loops | Broken Escalator | C3 | seq_on on ; seq_swing 20 ; text 1:X--x--X---x----- 2:----X--o-o--X--- 4:--x----x--x---x- 5:xoxoxoxoxoxoxoxo 15:--x---x---x---x-
 Loops | Hill Parade | C3 | seq_on on ; text 1:X---x---X---x--- 8:--x--x----x--x-- 9:------X-------X- 10:---x-------x---- 11:x-xx-xx-x-xx-xx- 13:X---x-x-X---x-x-
+Loops | Key Change | C3 | seq_on on ; text 1:X-----x-X------- 2:----X-------X--- 5:x-o-x-o-x-o-x-o- 1.2@72:X--x--X---X--x-- 2.2@72:----X--o-o--X--o 5.2@72:xxoxxxoxxxoxxxox 1.3@74:X-------X------- 2.3@74:------------X-Xx 5.3@74:x---x---x---x--- 1.4@76:X-X-X-X-XXXXXXXX 2.4@76:X-X-X-X-XXXXXXXX
 
 [Lemon FM]
 Bells | Tin Chapel | C5 | decay 70 ; release 55 ; mod1_coarse 30 ; mod1_fine 40 ; mod1_init 55 ; mod1_time 65 ; mod1_sustain 0 ; mod2_coarse 45 ; mod2_init 25 ; mod2_time 40

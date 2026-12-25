@@ -11,7 +11,7 @@
 
 use std::sync::{Arc, LazyLock};
 
-use super::waves::{read, SHAPES, WAVES};
+use super::waves::{read, Waves, CUSTOM, SHAPES, WAVES};
 use super::{
     echo_time, lfo_hz, patch_of, room_time, sides, speed, spread, suit, Crush, Echoes, Echoing, Flanger, Graphic, Hall,
     Ladder, Pass, Patch, Rung, SYNCS,
@@ -21,6 +21,7 @@ use crate::instrument;
 use crate::parts::{drive, key_hz, smooth, Adsr, Chorus, Env, Noise, Phaser, Pole};
 use crate::state;
 use crate::voices::{Beat, Ctx, Mode, Note, Sound, STEP};
+use lemon_small_fx::Control;
 
 const OPS: usize = 6;
 // An oscillator's settings, from its first.
@@ -96,6 +97,17 @@ const EQ: usize = SWAP + 1;
 const ROUTES: usize = EQ + 9;
 const ROUTE_COUNT: usize = 6;
 const COUNT: usize = ROUTES + 3 * ROUTE_COUNT;
+
+/// An LFO has every shape but the file's.
+const LFO_SHAPES: [&str; CUSTOM] = {
+    let mut to = [""; CUSTOM];
+    let mut k = 0;
+    while k < CUSTOM {
+        to[k] = SHAPES[k];
+        k += 1;
+    }
+    to
+};
 
 const SOURCES: [&str; 5] = ["None", "Mod wheel", "Pitch wheel", "Velocity", "Key"];
 const TARGETS: [&str; 18] = [
@@ -181,7 +193,7 @@ static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
     for n in 1..=2 {
         let id = |s: &str| format!("lfo{n}_{s}");
         let name = |s: &str| format!("LFO {n} {s}");
-        add(id("shape"), name("wave"), "", list(&SHAPES, 0));
+        add(id("shape"), name("wave"), "", list(&LFO_SHAPES, 0));
         add(id("speed"), name("speed"), "SPEED", (Unit::Hertz(lfo_hz), (0, 1000), 700));
         add(id("sync"), name("tempo sync"), "", list(&SYNCS, 0));
         add(id("free"), name("free running"), "FREE", on(0));
@@ -280,13 +292,15 @@ const PAGE: Page = Page {
         sec("4", 1, 3),
         line("5", 1, 3),
         sec("6", 1, 3),
+        tab("CUSTOM WAVES", "FILE OF OSCILLATOR 1, 2 AND 3 (WAVE CUSTOM)", 2, 0).panel(560.0, &FILES[0]),
+        line("FILE OF OSCILLATOR 4, 5 AND 6", 2, 0).panel(560.0, &FILES[1]),
     ],
     picture: None,
     text: Some(crate::def::Line {
         id: "sequence",
         heading: "SEQUENCE",
         show: |b| {
-            let text = state::text(b, COUNT);
+            let text = state::piece(state::text(b, COUNT), "");
             let status = match parse(text) {
                 Some(s) => format!(
                     "{} of 64 steps. A step is semitones from the key held (0, 12, -5), - a rest, _ holds the note before",
@@ -298,9 +312,36 @@ const PAGE: Page = Page {
             };
             (if text.is_empty() { STARTING } else { text }.into(), status)
         },
-        edit: |b, t| state::with_text(b, COUNT, t),
+        edit: |b, t| state::with_piece(b, COUNT, "", t),
     }),
 };
+
+/// The file field of an oscillator's custom wave.
+macro_rules! wave_of {
+    ($id:literal, $row:literal) => {
+        Control::File {
+            id: $id,
+            x0: 0.0,
+            y0: 40.0 * $row as f32,
+            x1: 560.0,
+            y1: 40.0 * $row as f32 + 20.0,
+            show: |b| {
+                let path = state::piece(state::text(b, COUNT), $id);
+                let status = match path {
+                    "" => "Click to choose a file that holds one cycle of a wave, or drop one here",
+                    p if std::path::Path::new(p).is_file() => "The whole file is one cycle",
+                    _ => "The file is not there: the oscillator plays a sine",
+                };
+                (path.into(), status.into())
+            },
+            edit: |b, t| state::with_piece(b, COUNT, $id, t),
+        }
+    };
+}
+const FILES: [[Control; 3]; 2] = [
+    [wave_of!("wave1", 0), wave_of!("wave2", 1), wave_of!("wave3", 2)],
+    [wave_of!("wave4", 0), wave_of!("wave5", 1), wave_of!("wave6", 2)],
+];
 
 const STARTING: &str = "0 12 0 7 0 12 - 10 0 12 0 7 3 _ 5 7";
 
@@ -443,9 +484,15 @@ impl Effect {
 
 const MOST: usize = 8;
 
+/// What the text holds: the sequence, and the oscillators' own waves.
+pub struct Loaded {
+    steps: Option<Vec<Move>>,
+    waves: [Option<Waves>; OPS],
+}
+
 pub struct Synth {
     noise: Noise,
-    steps: Option<Arc<Vec<Move>>>,
+    bank: Option<Arc<Loaded>>,
     starting: Vec<Move>,
     fx: [Effect; 2],
     eq: Graphic,
@@ -463,7 +510,7 @@ pub struct Voice {
 
 impl Synth {
     fn steps(&self) -> &[Move] {
-        self.steps.as_ref().map_or(&self.starting, |s| s.as_slice())
+        self.bank.as_ref().and_then(|b| b.steps.as_ref()).unwrap_or(&self.starting)
     }
 
     fn voice(&mut self, c: &Ctx) -> Voice {
@@ -500,25 +547,29 @@ fn envelope(c: &Ctx, at: usize) -> Adsr {
 
 impl Sound for Synth {
     type Voice = Voice;
-    type Bank = Vec<Move>;
+    type Bank = Loaded;
+    const PLAYS_ON: bool = true;
 
     fn new(rate: f32) -> Synth {
         // The tables are made here, not by the first note.
         LazyLock::force(&WAVES);
         Synth {
             noise: Noise::new(41),
-            steps: None,
+            bank: None,
             starting: parse("").unwrap_or_default(),
             fx: std::array::from_fn(|_| Effect::new(rate)),
             eq: Graphic::default(),
         }
     }
 
-    fn load(text: &str) -> Option<Vec<Move>> {
-        parse(text)
+    fn load(text: &str) -> Option<Loaded> {
+        Some(Loaded {
+            steps: parse(state::piece(text, "")),
+            waves: std::array::from_fn(|o| Waves::load(state::piece(text, &format!("wave{}", o + 1)))),
+        })
     }
-    fn take(&mut self, bank: Option<Arc<Vec<Move>>>) -> Option<Arc<Vec<Move>>> {
-        std::mem::replace(&mut self.steps, bank)
+    fn take(&mut self, bank: Option<Arc<Loaded>>) -> Option<Arc<Loaded>> {
+        std::mem::replace(&mut self.bank, bank)
     }
 
     fn mode(&self, c: &Ctx) -> Mode {
@@ -669,8 +720,13 @@ impl Sound for Synth {
                     + offset(c.v[at + OFFSET]) as f32;
                 (hz * dt).min(0.49)
             });
-            let wave: [&[f32]; OPS] =
-                std::array::from_fn(|o| WAVES.pick(c.v[o * OP + SHAPE] as usize, step[o] * (1.0 + 2.0 * busy[o])));
+            let wave: [&[f32]; OPS] = std::array::from_fn(|o| {
+                let (shape, step) = (c.v[o * OP + SHAPE] as usize, step[o] * (1.0 + 2.0 * busy[o]));
+                match self.bank.as_ref().and_then(|b| b.waves[o].as_ref()).filter(|_| shape == CUSTOM) {
+                    Some(own) => own.pick(0, step),
+                    None => WAVES.pick(shape, step),
+                }
+            });
             let (phase, out) = (&mut v.phase[u], &mut v.out[u]);
             for i in 0..len {
                 let was = *out;
@@ -857,6 +913,24 @@ mod tests {
         // An octave up and steady: partials at 1, 3, 5.
         let set = [("fm1_2", 400), ("filter_mode", 0), ("osc2_pitch", 12), ("osc2_sustain", 1000)];
         assert!(level(&set, 1320.0) > 0.02 && level(&set, 880.0) < 2e-3);
+    }
+
+    #[test]
+    fn an_oscillator_plays_a_files_wave() {
+        // Three waves in the file: the third partial of the note.
+        let x: Vec<f32> = (0..600).map(|i| 0.6 * (std::f32::consts::TAU * i as f32 / 200.0).sin()).collect();
+        let file = check::wav(&x);
+        let path = file.path();
+        let text = state::put_piece("0 _ -", "wave1", path.to_str().unwrap());
+        assert_eq!(state::piece(&text, ""), "0 _ -");
+        let set = [("osc1_shape", CUSTOM as i32), ("fm1_2", 0), ("filter_mode", 0)];
+        let play = |text: &str| {
+            let h = check::play::<Matrix>(&set, text, &[(57, 1.0, 0.0, 1.0)], 1.0, 0.0);
+            (h.tone(220.0, 0.2, 1.0), h.tone(660.0, 0.2, 1.0))
+        };
+        let (own, sine) = (play(&text), play(""));
+        assert!(own.1 > 0.1 && own.0 < 1e-3, "{own:?}");
+        assert!(sine.0 > 0.1 && sine.1 < 1e-3, "{sine:?}");
     }
 
     #[test]

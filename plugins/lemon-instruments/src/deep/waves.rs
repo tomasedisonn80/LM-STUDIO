@@ -12,7 +12,7 @@ const LEN: usize = 2048;
 const PARTIALS: usize = 512;
 const LEVELS: usize = 10;
 
-pub(crate) const SHAPES: [&str; 24] = [
+pub(crate) const SHAPES: [&str; 25] = [
     "Sine",
     "Triangle",
     "Saw",
@@ -37,7 +37,10 @@ pub(crate) const SHAPES: [&str; 24] = [
     "Gated 2",
     "Gated 3",
     "Gated 4",
+    "Custom",
 ];
+/// The shape that is a file's ([`Waves::load`]); a sine without one.
+pub(crate) const CUSTOM: usize = 24;
 
 /// A wave's value at phase `t` as it is drawn.
 fn drawn(shape: usize, t: f32) -> f32 {
@@ -104,7 +107,8 @@ fn drawn(shape: usize, t: f32) -> f32 {
         20 => gate(0b1010_1010_1010_1010),
         21 => gate(0b1100_1100_1100_1100),
         22 => gate(0b1011_0110_1011_0110),
-        _ => gate(0b1001_0010_0100_1010),
+        23 => gate(0b1001_0010_0100_1010),
+        _ => s(1.0),
     }
 }
 
@@ -128,44 +132,69 @@ pub(crate) fn partials(shape: usize) -> [f32; PARTIALS] {
 pub(crate) struct Waves(Vec<f32>);
 
 pub(crate) static WAVES: LazyLock<Waves> = LazyLock::new(|| {
-    let table: Vec<f32> = (0..LEN).map(|i| (TAU * i as f32 / LEN as f32).sin()).collect();
-    let (sin, cos) = (|i: usize| table[i % LEN], |i: usize| table[(i + LEN / 4) % LEN]);
-    let mut all = Vec::with_capacity(SHAPES.len() * LEVELS * (LEN + 1));
-    for shape in 0..SHAPES.len() {
-        let x: Vec<f32> = (0..LEN).map(|i| drawn(shape, (i as f32 + 0.5) / LEN as f32)).collect();
-        let parts: Vec<(f32, f32)> = (1..=PARTIALS)
-            .map(|k| {
-                let (mut a, mut b) = (0.0, 0.0);
-                for (i, x) in x.iter().enumerate() {
-                    a += x * cos(i * k);
-                    b += x * sin(i * k);
-                }
-                (a * 2.0 / LEN as f32, b * 2.0 / LEN as f32)
-            })
-            .collect();
-        let mut peak = 0.0f32;
-        let from = all.len();
-        for level in 0..LEVELS {
-            let mut y = vec![0.0f32; LEN];
-            for (k, &(a, b)) in
-                parts.iter().enumerate().take(PARTIALS >> level).filter(|(_, p)| p.0.abs() + p.1.abs() > 1e-5)
-            {
-                for (i, y) in y.iter_mut().enumerate() {
-                    *y += a * cos(i * (k + 1)) + b * sin(i * (k + 1));
-                }
-            }
-            peak = y.iter().fold(peak, |m, y| m.max(y.abs()));
-            y.push(y[0]);
-            all.extend(y);
-        }
-        for y in &mut all[from..] {
-            *y /= peak;
-        }
-    }
-    Waves(all)
+    Waves::of((0..SHAPES.len()).map(|shape| (0..LEN).map(|i| drawn(shape, (i as f32 + 0.5) / LEN as f32)).collect()))
 });
 
 impl Waves {
+    /// The versions of single cycles, [`LEN`] samples each.
+    fn of(cycles: impl Iterator<Item = Vec<f32>>) -> Waves {
+        let table: Vec<f32> = (0..LEN).map(|i| (TAU * i as f32 / LEN as f32).sin()).collect();
+        let (sin, cos) = (|i: usize| table[i % LEN], |i: usize| table[(i + LEN / 4) % LEN]);
+        let mut all = Vec::new();
+        for x in cycles {
+            let parts: Vec<(f32, f32)> = (1..=PARTIALS)
+                .map(|k| {
+                    let (mut a, mut b) = (0.0, 0.0);
+                    for (i, x) in x.iter().enumerate() {
+                        a += x * cos(i * k);
+                        b += x * sin(i * k);
+                    }
+                    (a * 2.0 / LEN as f32, b * 2.0 / LEN as f32)
+                })
+                .collect();
+            let mut peak = 1e-6f32;
+            let from = all.len();
+            for level in 0..LEVELS {
+                let mut y = vec![0.0f32; LEN];
+                for (k, &(a, b)) in
+                    parts.iter().enumerate().take(PARTIALS >> level).filter(|(_, p)| p.0.abs() + p.1.abs() > 1e-5)
+                {
+                    for (i, y) in y.iter_mut().enumerate() {
+                        *y += a * cos(i * (k + 1)) + b * sin(i * (k + 1));
+                    }
+                }
+                peak = y.iter().fold(peak, |m, y| m.max(y.abs()));
+                y.push(y[0]);
+                all.extend(y);
+            }
+            for y in &mut all[from..] {
+                *y /= peak;
+            }
+        }
+        Waves(all)
+    }
+
+    /// The one cycle an audio file holds, as shape 0.
+    pub fn load(path: &str) -> Option<Waves> {
+        let path = path.trim();
+        let (x, _) = if path.is_empty() { None } else { super::audio(std::path::Path::new(path)) }?;
+        if x.len() < 2 || x.iter().all(|x| x.abs() < 1e-5) {
+            return None;
+        }
+        // Each point is the mean of the stretch it stands for, or lies between two samples of a short file.
+        let step = x.len() as f32 / LEN as f32;
+        let at = |t: f32| {
+            let i = t as usize;
+            let (a, b) = (x[i % x.len()], x[(i + 1) % x.len()]);
+            a + (b - a) * t.fract()
+        };
+        let parts = step.ceil().max(1.0) as usize;
+        let cycle = (0..LEN)
+            .map(|i| (0..parts).map(|p| at((i as f32 + p as f32 / parts as f32) * step)).sum::<f32>() / parts as f32)
+            .collect();
+        Some(Waves::of(std::iter::once(cycle)))
+    }
+
     /// The version of a shape for a phase step.
     pub fn pick(&self, shape: usize, step: f32) -> &[f32] {
         let level = (step.max(1e-9) * 2.0 * PARTIALS as f32).log2().ceil().clamp(0.0, (LEVELS - 1) as f32) as usize;

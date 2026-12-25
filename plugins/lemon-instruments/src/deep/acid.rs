@@ -12,11 +12,13 @@
 use std::sync::Arc;
 
 use super::{count, room_time, table, times, Edged, Ladder, Pass, Rung};
-use crate::def::{hertz, line, mid, names, pct, switch, tab, Page};
+use crate::def::{hertz, line, mid, names, pct, sec, switch, tab, Page};
 use crate::instrument;
 use crate::parts::{key_hz, sine, smooth, Line, Phase, Pole, Room};
 use crate::state;
 use crate::voices::{Beat, Ctx, Mode, Note, Sound, STEP};
+use lemon_small_fx::Control;
+use os_ui::Rect;
 
 table! {
     TUNE = mid("tuning", "Tuning", "TUNING", 0),
@@ -68,6 +70,11 @@ table! {
     SHUFFLE = pct("seq_shuffle", "Shuffle", "SHUFFLE", 0),
     OWN_BPM = switch("seq_own_tempo", "Own tempo", "INT BPM", false),
     BPM = count("seq_tempo", "Sequencer tempo", "BPM", (40, 250), 130),
+    PROGRAM = count("program", "Program", "", (0, 127), 60),
+    PATCH = count("program_patch", "The program's patch", "PATCH", (1, 128), 1),
+    SEQUENCE = count("program_sequence", "The program's sequence", "SEQUENCE", (1, 128), 1),
+    P_TRANSPOSE = count("program_transpose", "The program's transpose", "TRANSP", (-24, 24), 0),
+    AUTO = switch("auto_follow", "Keys choose the program while the sequencer is on", "AUTO FOLLOW", false),
 }
 
 /// 0.03 to 3 s.
@@ -86,13 +93,16 @@ const PAGE: Page = Page {
         tab("FX & SEQUENCER", "DELAY", 1, 8),
         line("REVERB", 1, 12),
         line("SEQUENCER", 1, 7),
+        tab("PROGRAMS", "PROGRAM (KEY)", 3, 1).panel(560.0, &PROGRAMS),
+        line("PLAYS", 1, 4),
+        sec("STORED", 1, 0).panel(414.0, &BUTTONS),
     ],
     picture: None,
     text: Some(crate::def::Line {
         id: "sequence",
         heading: "SEQUENCE",
         show: |b| {
-            let text = state::text(b, DEFS.len());
+            let text = state::piece(state::text(b, DEFS.len()), "");
             let steps = parse(text);
             let line = if text.is_empty() { STARTING } else { text };
             (line.into(), match steps {
@@ -100,9 +110,151 @@ const PAGE: Page = Page {
                 None => "Not a sequence: write notes like C3, C3! (accent), C3~ (slide) and - (rest), with spaces between".into(),
             })
         },
-        edit: |b, t| state::with_text(b, DEFS.len(), t),
+        edit: |b, t| state::with_piece(b, DEFS.len(), "", t),
     }),
 };
+
+/// A patch: the settings of the bass line and the distortion.
+const PATCHED: usize = X_VOL + 1;
+const MOST: usize = 128;
+
+/// What a program plays: the places of its patch and its sequence, from 0, and semitones.
+type Program = (usize, usize, i32);
+
+/// Program `k` as the text has it; one that was never set plays the patch and the sequence of its own number.
+fn program(text: &str, k: usize) -> Program {
+    let read = || {
+        let mut w = state::piece(text, &format!("program{k}")).split_whitespace().map(str::parse::<i32>);
+        let place = |x: i32| usize::try_from(x - 1).ok().filter(|x| *x < MOST);
+        Some((place(w.next()?.ok()?)?, place(w.next()?.ok()?)?, w.next()?.ok()?.clamp(-24, 24)))
+    };
+    read().unwrap_or((k, k, 0))
+}
+
+fn patch(text: &str, k: usize) -> Option<[i32; PATCHED]> {
+    let line = state::piece(text, &format!("patch{}", k + 1));
+    let mut to: [i32; PATCHED] = std::array::from_fn(|k| DEFS[k].start);
+    let mut words = line.split_whitespace().peekable();
+    words.peek()?;
+    for (to, (w, d)) in to.iter_mut().zip(words.zip(&DEFS)) {
+        *to = w.parse::<i32>().ok()?.clamp(d.range.0, d.range.1);
+    }
+    Some(to)
+}
+
+fn sequence(text: &str, k: usize) -> Option<Vec<Play>> {
+    let line = state::piece(text, &format!("sequence{}", k + 1));
+    if line.is_empty() { None } else { parse(line) }
+}
+
+fn key_name(k: i32) -> String {
+    format!("{}{}", ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][k as usize % 12], k / 12)
+}
+
+const PROGRAMS: [Control; 1] = [Control::Cells {
+    id: "program",
+    rect: Rect::new(0.0, 0.0, 560.0, 196.0),
+    cols: 12,
+    // A program that plays something stored has a star.
+    name: |b, k| {
+        let text = state::text(b, DEFS.len());
+        let (p, s, _) = program(text, k as usize);
+        let stored = |name: &str, k: usize| !state::piece(text, &format!("{name}{}", k + 1)).is_empty();
+        format!("{}{}", key_name(k), if stored("patch", p) || stored("sequence", s) { " *" } else { "" })
+    },
+}];
+
+fn with_values(raw: &[u8], set: &[(usize, i32)]) -> Option<Vec<u8>> {
+    super::drawn::with_values(raw, DEFS.len(), set)
+}
+
+fn put(raw: &[u8], name: &str, k: i32, to: &str) -> Vec<u8> {
+    state::with_piece(raw, DEFS.len(), &format!("{name}{k}"), to)
+}
+
+fn write_patch(raw: &[u8], v: &[i32]) -> Vec<u8> {
+    let line: Vec<String> = v[..PATCHED].iter().map(i32::to_string).collect();
+    put(raw, "patch", v[PATCH], &line.join(" "))
+}
+
+/// Stores as much of the line as the sequencer plays.
+fn write_sequence(raw: &[u8], v: &[i32]) -> Vec<u8> {
+    let line = state::piece(state::text(raw, DEFS.len()), "");
+    let line = if line.is_empty() { STARTING } else { line };
+    let steps: Vec<&str> = line.split_whitespace().take(v[LENGTH] as usize).collect();
+    put(raw, "sequence", v[SEQUENCE], &steps.join(" "))
+}
+
+fn read_patch(raw: &[u8], v: &[i32]) -> Option<Vec<u8>> {
+    let p = patch(state::text(raw, DEFS.len()), v[PATCH] as usize - 1)?;
+    with_values(raw, &p.into_iter().enumerate().collect::<Vec<_>>())
+}
+
+fn read_sequence(raw: &[u8], v: &[i32]) -> Option<Vec<u8>> {
+    let line = state::piece(state::text(raw, DEFS.len()), &format!("sequence{}", v[SEQUENCE]));
+    let steps = line.split_whitespace().count();
+    if steps == 0 {
+        return None;
+    }
+    with_values(&state::with_piece(raw, DEFS.len(), "", line), &[(LENGTH, steps.min(16) as i32)])
+}
+
+fn write_program(raw: &[u8], v: &[i32]) -> Option<Vec<u8>> {
+    let raw = write_sequence(&write_patch(raw, v), v);
+    Some(put(&raw, "program", v[PROGRAM], &format!("{} {} {}", v[PATCH], v[SEQUENCE], v[P_TRANSPOSE])))
+}
+
+fn read_program(raw: &[u8], v: &[i32]) -> Option<Vec<u8>> {
+    let (p, s, t) = program(state::text(raw, DEFS.len()), v[PROGRAM] as usize);
+    let set = [(PATCH, p as i32 + 1), (SEQUENCE, s as i32 + 1), (P_TRANSPOSE, t)];
+    let mut v = v.to_vec();
+    set.iter().for_each(|&(k, x)| v[k] = x);
+    let raw = with_values(raw, &set)?;
+    let raw = read_patch(&raw, &v).unwrap_or(raw);
+    Some(read_sequence(&raw, &v).unwrap_or(raw))
+}
+
+macro_rules! button {
+    ($at:literal, $row:literal, $id:literal, $caption:literal, $help:literal, $act:expr) => {
+        Control::Button {
+            id: $id,
+            rect: Rect::new(4.0 + 102.0 * $at as f32, 2.0 + 30.0 * $row as f32, 96.0, 22.0),
+            caption: $caption,
+            help: $help,
+            on: |_| false,
+            act: $act,
+        }
+    };
+}
+const BUTTONS: [Control; 8] = [
+    button!(
+        0,
+        0,
+        "read_program",
+        "READ ALL",
+        "Bring the program's patch and sequence to the knobs and the line",
+        read_program
+    ),
+    button!(
+        0,
+        1,
+        "write_program",
+        "WRITE ALL",
+        "Store the knobs and the line as the program's patch and sequence",
+        write_program
+    ),
+    button!(1, 0, "read_patch", "READ PATCH", "Bring the stored patch to the knobs", read_patch),
+    button!(1, 1, "write_patch", "WRITE PATCH", "Store the knobs as this patch", |b, v| Some(write_patch(b, v))),
+    button!(2, 0, "read_sequence", "READ SEQ", "Bring the stored sequence to the line", read_sequence),
+    button!(2, 1, "write_sequence", "WRITE SEQ", "Store the line as this sequence", |b, v| Some(write_sequence(b, v))),
+    button!(3, 0, "clear_patch", "CLEAR PATCH", "Forget the stored patch", |b, v| Some(put(b, "patch", v[PATCH], ""))),
+    button!(3, 1, "clear_sequence", "CLEAR SEQ", "Forget the stored sequence", |b, v| Some(put(
+        b,
+        "sequence",
+        v[SEQUENCE],
+        ""
+    ))),
+];
 
 const STARTING: &str = "C3 C3 D#3! C3~ C4 - C3 A#2! C3 C3~ G3 C3 - F3! D#3 C4~";
 
@@ -140,8 +292,18 @@ fn parse(text: &str) -> Option<Vec<Play>> {
         .collect()
 }
 
+/// What the text holds: the line's sequence, and what the programs play.
+pub struct Stored {
+    line: Option<Vec<Play>>,
+    programs: Vec<Program>,
+    patches: Vec<Option<[i32; PATCHED]>>,
+    sequences: Vec<Option<Vec<Play>>>,
+}
+
 pub struct Machine {
-    steps: Option<Arc<Vec<Play>>>,
+    bank: Option<Arc<Stored>>,
+    /// The program a key chose.
+    program: Option<u8>,
     starting: Vec<Play>,
     lfo: Phase,
     lfo_level: f32,
@@ -175,7 +337,17 @@ const LOUD: f32 = 100.0 / 127.0 - 1e-3;
 
 impl Machine {
     fn steps(&self) -> &[Play] {
-        self.steps.as_ref().map_or(&self.starting, |s| s.as_slice())
+        self.bank.as_ref().and_then(|b| b.line.as_ref()).unwrap_or(&self.starting)
+    }
+    /// The settings, with the patch of the program that plays.
+    fn patched(&self, c: &Ctx) -> [i32; DEFS.len()] {
+        let mut v: [i32; DEFS.len()] = std::array::from_fn(|k| c.v[k]);
+        if let (true, Some(b), Some(k)) = (c.on(AUTO) && c.on(SEQ), &self.bank, self.program)
+            && let Some(p) = &b.patches[b.programs[usize::from(k)].0]
+        {
+            v[..PATCHED].copy_from_slice(p);
+        }
+        v
     }
     fn tempo(c: &Ctx) -> f32 {
         if c.on(OWN_BPM) { c.v[BPM] as f32 } else { c.tempo }
@@ -184,12 +356,14 @@ impl Machine {
 
 impl Sound for Machine {
     type Voice = Voice;
-    type Bank = Vec<Play>;
+    type Bank = Stored;
+    const PLAYS_ON: bool = true;
 
     fn new(rate: f32) -> Machine {
         let short = |s: f32| Line::new((rate * s) as usize);
         Machine {
-            steps: None,
+            bank: None,
+            program: None,
             starting: parse("").unwrap_or_default(),
             lfo: Phase(0.0),
             lfo_level: 0.0,
@@ -205,11 +379,16 @@ impl Sound for Machine {
         }
     }
 
-    fn load(text: &str) -> Option<Vec<Play>> {
-        parse(text)
+    fn load(text: &str) -> Option<Stored> {
+        Some(Stored {
+            line: parse(state::piece(text, "")),
+            programs: (0..MOST).map(|k| program(text, k)).collect(),
+            patches: (0..MOST).map(|k| patch(text, k)).collect(),
+            sequences: (0..MOST).map(|k| sequence(text, k)).collect(),
+        })
     }
-    fn take(&mut self, bank: Option<Arc<Vec<Play>>>) -> Option<Arc<Vec<Play>>> {
-        std::mem::replace(&mut self.steps, bank)
+    fn take(&mut self, bank: Option<Arc<Stored>>) -> Option<Arc<Stored>> {
+        std::mem::replace(&mut self.bank, bank)
     }
 
     fn mode(&self, _c: &Ctx) -> Mode {
@@ -228,12 +407,18 @@ impl Sound for Machine {
         if c.on(SEQ) { 15.0 / Self::tempo(c) * (1.0 + swing) } else { 0.0 }
     }
     fn beat(&mut self, c: &Ctx, held: &[(u8, f32)], index: u32) -> Beat {
-        let steps = self.steps();
-        let n = steps.len().min(c.v[LENGTH] as usize).max(1);
+        let Some(last) = held.last() else { return Beat::REST };
+        let auto = c.on(AUTO);
+        self.program = auto.then_some(last.0.min(127));
+        let own = self.bank.as_ref().filter(|_| auto).map(|b| (b, b.programs[usize::from(last.0.min(127))]));
+        let stored = own.and_then(|(b, p)| b.sequences[p.1].as_ref());
+        let steps = stored.map_or(self.steps(), |s| s.as_slice());
+        let n = if stored.is_some() { steps.len() } else { steps.len().min(c.v[LENGTH] as usize) }.max(1);
         let Some(s) = steps.get(index as usize % n) else { return Beat::REST };
-        let (Some(key), Some(last)) = (s.key, held.last()) else { return Beat::REST };
-        // The key played moves the sequence, C5 leaving it as written.
-        let key = (i32::from(key) + i32::from(last.0) - 60 + c.v[TRANSPOSE]).clamp(0, 127) as u8;
+        let Some(key) = s.key else { return Beat::REST };
+        // A program's sequence plays as written; else the key played moves it, C5 leaving it as it is.
+        let away = own.map_or(i32::from(last.0) - 60, |(_, p)| p.2);
+        let key = (i32::from(key) + away + c.v[TRANSPOSE]).clamp(0, 127) as u8;
         Beat::one(key, if s.accent { 1.0 } else { 0.6 }, if s.slide { 1.0 } else { (0.05 + 0.9 * c.n(GATE)).min(0.95) })
     }
 
@@ -260,6 +445,8 @@ impl Sound for Machine {
     }
 
     fn render(&mut self, v: &mut Voice, n: &Note, c: &Ctx, l: &mut [f32], r: &mut [f32]) -> bool {
+        let patched = self.patched(c);
+        let c = &Ctx { v: &patched, ..*c };
         let dt = 1.0 / c.rate;
         let step = key_hz(n.pitch + 12.0 * c.n(TUNE)) * dt;
         let width = if c.on(P303) { 0.5 } else { (c.n(PW) + 0.45 * c.n(LFO_PW) * self.lfo_level).clamp(0.03, 0.97) };
@@ -309,6 +496,8 @@ impl Sound for Machine {
     }
 
     fn finish(&mut self, c: &Ctx, l: &mut [f32], r: &mut [f32]) {
+        let patched = self.patched(c);
+        let c = &Ctx { v: &patched, ..*c };
         let rate = c.rate;
         self.lfo_level = sine(self.lfo.step(super::lfo_hz(c.v[LFO_RATE]) as f32 * l.len() as f32 / rate));
         if c.on(X_ON) {
@@ -410,7 +599,17 @@ impl Sound for Machine {
     }
 }
 
-instrument!(Acid, Machine, PAGE, self::DEFS, "lemon-acid", b"LemonStudioAcidB", [Synthesizer], &["Transistor Bass"]);
+instrument!(
+    Acid,
+    Machine,
+    PAGE,
+    self::DEFS,
+    "lemon-acid",
+    b"LemonStudioAcidB",
+    [Synthesizer],
+    &["Transistor Bass"],
+    const WAS: Option<usize> = Some(PROGRAM);
+);
 
 #[cfg(test)]
 mod tests {
@@ -445,7 +644,19 @@ mod tests {
             ("delay_sync", 0),
             ("reverb_on", 1),
         ];
-        let seq = ["seq_length", "seq_transpose", "seq_gate", "seq_shuffle", "seq_own_tempo", "seq_tempo"];
+        let seq = [
+            "seq_length",
+            "seq_transpose",
+            "seq_gate",
+            "seq_shuffle",
+            "seq_own_tempo",
+            "seq_tempo",
+            "program",
+            "program_patch",
+            "program_sequence",
+            "program_transpose",
+            "auto_follow",
+        ];
         check::every_setting_counts::<Acid>(&on, &seq, 1.0);
         let on = [("waveform", 400), ("seq_on", 1), ("seq_own_tempo", 1), ("seq_tempo", 250)];
         let quiet = [
@@ -474,8 +685,42 @@ mod tests {
             "reverb_dry",
             "reverb_early",
             "reverb_wet",
+            "program",
+            "program_patch",
+            "program_sequence",
+            "program_transpose",
         ];
         check::every_setting_counts::<Acid>(&on, &quiet, 1.0);
+    }
+
+    #[test]
+    fn a_key_plays_its_stored_program() {
+        let mut v: Vec<i32> = DEFS.iter().map(|d| d.start).collect();
+        let mut raw = state::blank::<Acid>();
+        raw = state::with_piece(&raw, DEFS.len(), "", "A3~ A3~ A3~ C6!");
+        (v[LENGTH], v[CUT], v[PROGRAM], v[PATCH], v[SEQUENCE], v[P_TRANSPOSE]) = (3, 700, 40, 5, 7, 12);
+        raw = write_program(&raw, &v).unwrap();
+        let text = state::text(&raw, DEFS.len()).to_string();
+        assert_eq!((program(&text, 40), program(&text, 41)), ((4, 6, 12), (41, 41, 0)));
+        assert_eq!(patch(&text, 4).unwrap()[CUT], 700);
+        assert_eq!(sequence(&text, 6).unwrap().len(), 3);
+        // Back to the knobs and the line, from other ones.
+        let raw = state::with_piece(&raw, DEFS.len(), "", "C3 -");
+        let start: Vec<i32> = DEFS.iter().map(|d| d.start).collect();
+        let back = read_program(&raw, &{
+            let mut v = start;
+            v[PROGRAM] = 40;
+            v
+        })
+        .unwrap();
+        let block = state::Block::read(&back, DEFS.len()).unwrap();
+        assert_eq!([PATCH, SEQUENCE, P_TRANSPOSE, CUT, LENGTH].map(|k| block.values[k]), [5, 7, 12, 700, 3]);
+        assert_eq!(state::piece(&block.text, ""), "A3~ A3~ A3~");
+        // Key 40 plays A4, an octave over the stored A3; the line's rest is not heard.
+        let set = [("seq_on", 1), ("auto_follow", 1), ("resonance", 0)];
+        let h = check::play::<Acid>(&set, &text, &[(40, 0.8, 0.0, 1.0)], 1.0, 0.0);
+        let (a4, a3) = (h.tone(440.0 / 2.0, 0.2, 0.9), h.tone(110.0, 0.2, 0.9));
+        assert!(a4 > 0.03 && a4 > 10.0 * a3, "{a4} {a3}");
     }
 
     #[test]

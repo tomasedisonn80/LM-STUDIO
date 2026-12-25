@@ -95,6 +95,8 @@ pub enum Then {
     ExportZip,
     /// FILE ▸ Export video...: the file (`crate::video_export`).
     ExportVideo(Box<crate::video_export::Spec>),
+    /// The comparison's Save this one...: the take, the master's place in it and the format (`crate::master_ui`).
+    SaveMaster(crate::master_ui::Held<os_session::mastering::Take>, usize, usize),
     /// The folder for zipped backups; `true`: for the check in the settings (`crate::backup_zip`).
     BackupZip(bool),
     /// FILE ▸ Export project bones... (false) and Export project data files... (true): the folder (`crate::bones`).

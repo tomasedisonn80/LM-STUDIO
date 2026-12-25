@@ -75,7 +75,15 @@ fn holds<I: Instrument>() {
     // Slices start at a key of their own.
     let is_chop = I::NAME == chop::Chop::NAME;
     let cutter = I::NAME == more::cutter::LoopCutter::NAME;
-    for key in if drums { [36, 38, 50] } else if is_chop { [60, 64, 70] } else if cutter { [60, 70, 75] } else { [36, 60, 84] } {
+    for key in if drums {
+        [36, 38, 50]
+    } else if is_chop {
+        [60, 64, 70]
+    } else if cutter {
+        [60, 70, 75]
+    } else {
+        [36, 60, 84]
+    } {
         let (l, r, ended) = play::<I>(&v, key, 0.5, 12.0);
         let p = peak(&l).max(peak(&r));
         println!("{} key {key}: peak {p:.3}", I::NAME);
@@ -181,6 +189,34 @@ fn a_public_kick_state_reads() {
     assert_eq!(state::to_fl::<kick::Kick>(&raw), Some(fl));
 }
 
+/// States saved before an instrument gained settings keep their settings, text and file bytes.
+#[test]
+fn a_block_from_before_reads() {
+    fn check<I: Instrument>() {
+        let was = I::WAS.unwrap();
+        let now = starts::<I>();
+        assert!(was < now.len(), "{}", I::NAME);
+        for text in ["", "C3 C3!", "/a/long enough/path of a sound file that goes on and on.wav"] {
+            for original in
+                [Vec::new(), b"\x07\0\0\0 what a file held, longer than the new settings \xff\xff".repeat(4)]
+            {
+                let mut old = state::Block { values: now[..was].to_vec(), text: text.into(), original };
+                old.values[0] = I::defs()[0].range.1;
+                let read = state::older::<I>(&old.to_bytes()).unwrap();
+                let block = state::Block::read(&read, now.len()).unwrap();
+                assert_eq!((&block.values[..was], &block.values[was..]), (&old.values[..], &now[was..]), "{}", I::NAME);
+                assert_eq!((&block.text, &block.original), (&old.text, &old.original), "{}", I::NAME);
+                assert_eq!(state::older::<I>(&read), None, "{}", I::NAME);
+            }
+        }
+    }
+    check::<drums::Drums>();
+    check::<deep::acid::Acid>();
+    check::<deep::drumhead::Drumhead>();
+    check::<deep::morph::Morph>();
+    check::<deep::prism::Prism>();
+}
+
 #[test]
 fn values_outside_a_knob_keep_their_bytes() {
     let mut fl = vec![0u8; 4];
@@ -211,7 +247,8 @@ fn keys_find_the_sound_by_its_name_and_write_it_back() {
 
 #[test]
 fn pitched_instruments_play_in_tune() {
-    let a4 = |l: &[f32]| (tone(&l[4800..24000], 440.0), tone(&l[4800..24000], 466.16).max(tone(&l[4800..24000], 415.3)));
+    let a4 =
+        |l: &[f32]| (tone(&l[4800..24000], 440.0), tone(&l[4800..24000], 466.16).max(tone(&l[4800..24000], 415.3)));
     let keys = play::<keys::Keys>(&starts::<keys::Keys>(), 69, 0.5, 0.0).0;
     let analog = play::<analog::Analog>(&starts::<analog::Analog>(), 69, 0.5, 0.0).0;
     let bass = play::<bass::Bass>(&starts::<bass::Bass>(), 69, 0.5, 0.0).0;
@@ -268,7 +305,11 @@ fn editors_paint() {
     for e in &ALL {
         let spec = (e.spec)();
         let mut l = Logic::new(spec, Arc::new(FxParams::new(spec)), Arc::default(), None);
-        let pages = spec.controls.iter().find_map(|c| if let Control::Tabs { names, .. } = c { Some(names.len()) } else { None }).unwrap_or(1);
+        let pages = spec
+            .controls
+            .iter()
+            .find_map(|c| if let Control::Tabs { names, .. } = c { Some(names.len()) } else { None })
+            .unwrap_or(1);
         for page in 0..pages {
             l.view.tab = page;
             let mut c = os_ui::Canvas::new(spec.size.0, spec.size.1, 1.0).unwrap();

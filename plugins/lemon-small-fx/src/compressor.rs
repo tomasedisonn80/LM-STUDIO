@@ -47,6 +47,7 @@ pub const SPEC: &Spec = &Spec {
     fields: &[0, 1, 2, 3, 4, 5, HOST_ONLY],
     tail: &[],
     blank: None,
+    older: None,
     locate: None,
     size: (478, 250),
     cards: &[

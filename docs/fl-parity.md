@@ -38,6 +38,10 @@ not change the behaviour on the manual's word alone:
 - `sampler.declick-generic-in` and `sampler.declick-smooth-in`: the manual describes a fade in. Lemon Sampler applies
   one only to a voice that ends while the fade would still be running.
 
+Two areas list what only somebody running a service can give, so that it is not mistaken for done: `cloud.*` (online
+storage, a sound catalogue, a language model, distribution to streaming services) and `platform.signed`. Each says what
+it needs. The `platform.*` checks read what the release workflow builds. They don't show that it was tried there.
+
 ## Adding a check
 
 Checks are in `tools/parity/src/checks`. Each needs the page of the manual that says what FL Studio does. Behaviour

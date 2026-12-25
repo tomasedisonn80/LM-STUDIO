@@ -207,14 +207,14 @@ const WIDEST: usize = 16384;
 
 /// A picture, `0xRRGGBB` from the top left.
 pub struct Image {
-    w: usize,
-    h: usize,
-    px: Vec<u32>,
+    pub(crate) w: usize,
+    pub(crate) h: usize,
+    pub(crate) px: Vec<u32>,
 }
 
 impl Image {
     /// The picture a state's text keeps or names.
-    fn read(text: &str) -> Option<Image> {
+    pub(crate) fn read(text: &str) -> Option<Image> {
         let bytes = match text.trim().strip_prefix(KEPT) {
             Some(kept) => BASE64_STANDARD.decode(kept).ok()?,
             None => std::fs::read(text.trim()).ok()?,
