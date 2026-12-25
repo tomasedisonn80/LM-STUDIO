@@ -16159,6 +16159,306 @@ msgstr "均衡器 60 Hz（12 dB）"
 msgid "Equalizer 60 Hz (18 dB)"
 msgstr "均衡器 60 Hz（18 dB）"
 
+msgid "Create chords"
+msgstr "创建和弦"
+
+msgid "{} (gamepad)"
+msgstr "{}（游戏手柄）"
+
+msgid "Notes of other patterns"
+msgstr "其他样式的音符"
+
+msgid "Channel list"
+msgstr "通道列表"
+
+msgid "Ghost tracks"
+msgstr "幽灵轨道"
+
+msgid "Ghost pattern clips"
+msgstr "幽灵样式剪辑"
+
+msgid "Gamepad scripts"
+msgstr "游戏手柄脚本"
+
+msgid "Gamepad script"
+msgstr "游戏手柄脚本"
+
+msgid "Enable gamepads"
+msgstr "启用游戏手柄"
+
+msgid "The pattern is used in the arranger. How should the clips of the new patterns be arranged?"
+msgstr "编曲窗中正在使用该样式。新样式的剪辑应如何排列？"
+
+msgid "A track each"
+msgstr "各占一轨"
+
+msgid "A track each, grouped"
+msgstr "各占一轨并编组"
+
+msgid "On the same track"
+msgstr "放在同一轨道"
+
+msgid "Create chords from timeline selection"
+msgstr "根据时间线选区创建和弦"
+
+msgid "Create chords from all notes"
+msgstr "根据所有音符创建和弦"
+
+msgid "Only show channels of the same type"
+msgstr "仅显示同类型通道"
+
+msgid "Only show channels of the same type {}"
+msgstr "仅显示同类型通道：{}"
+
+msgid "Create chords: no notes here"
+msgstr "创建和弦：此处没有音符"
+
+msgid "Created {} chords"
+msgstr "已创建 {} 个和弦"
+
+msgid "Stamp: Automatic chord (top down)"
+msgstr "图章：自动和弦（自上而下）"
+
+msgid "Stamp: Automatic chord (bottom up)"
+msgstr "图章：自动和弦（自下而上）"
+
+msgid "Type a formula..."
+msgstr "输入公式..."
+
+msgid "Lemon Studio did not close properly: the last project was not opened"
+msgstr "Lemon Studio 上次未正常关闭：未打开上一个工程"
+
+msgid "Chord display time"
+msgstr "和弦显示时间"
+
+msgid "Ghost notes: channel list (right-click: what to show)"
+msgstr "幽灵音符：通道列表（右键单击：选择显示内容）"
+
+msgid "No ghost notes"
+msgstr "没有幽灵音符"
+
+msgid "Click to show or hide this channel's ghost notes"
+msgstr "单击以显示或隐藏此通道的幽灵音符"
+
+msgid "Mapping formula (click for the menu)"
+msgstr "映射公式（单击打开菜单）"
+
+msgid "Enter applies, Esc cancels"
+msgstr "Enter 应用，Esc 取消"
+
+msgid "Detected chord (right-click: display time)"
+msgstr "检测到的和弦（右键单击：显示时间）"
+
+msgid "Log scale"
+msgstr "对数刻度"
+
+msgid "Inverted log scale"
+msgstr "反向对数刻度"
+
+msgid "Steppy"
+msgstr "阶梯"
+
+msgid "First half"
+msgstr "前半"
+
+msgid "Last half"
+msgstr "后半"
+
+msgid "Up and down"
+msgstr "先升后降"
+
+msgid "Smooth start and end"
+msgstr "平滑起止"
+
+msgid "Half as far"
+msgstr "一半幅度"
+
+msgid "Twice as fast"
+msgstr "两倍速度"
+
+msgid "Only the lower half"
+msgstr "仅下半部分"
+
+msgid "Only the upper half"
+msgstr "仅上半部分"
+
+msgid "Articulator {}"
+msgstr "发音器 {}"
+
+msgid "Articulator {} mode"
+msgstr "发音器 {} 模式"
+
+msgid "Articulator {} base"
+msgstr "发音器 {} 基准值"
+
+msgid "Articulator {} envelope amount"
+msgstr "发音器 {} 包络量"
+
+msgid "Articulator {} LFO amount"
+msgstr "发音器 {} LFO 量"
+
+msgid "Articulator {} uses Envelope"
+msgstr "发音器 {} 使用包络"
+
+msgid "Articulator {} uses LFO"
+msgstr "发音器 {} 使用 LFO"
+
+msgid "Articulator {} uses Key"
+msgstr "发音器 {} 使用音键"
+
+msgid "Articulator {} uses Velocity"
+msgstr "发音器 {} 使用力度"
+
+msgid "Articulator {} uses Mod X"
+msgstr "发音器 {} 使用调制 X"
+
+msgid "Articulator {} uses Mod Y"
+msgstr "发音器 {} 使用调制 Y"
+
+msgid "Articulator {} uses Random"
+msgstr "发音器 {} 使用随机"
+
+msgid "Articulator {} follows X between notes"
+msgstr "发音器 {} 在音符之间跟随 X"
+
+msgid "Articulator {} follows Y between notes"
+msgstr "发音器 {} 在音符之间跟随 Y"
+
+msgid "Articulator {} attack time"
+msgstr "发音器 {} 起音时间"
+
+msgid "Articulator {} decay time"
+msgstr "发音器 {} 衰减时间"
+
+msgid "Articulator {} sustain level"
+msgstr "发音器 {} 延音电平"
+
+msgid "Articulator {} release time"
+msgstr "发音器 {} 释音时间"
+
+msgid "Articulator {} LFO speed"
+msgstr "发音器 {} LFO 速率"
+
+msgid "Articulator {} LFO tension"
+msgstr "发音器 {} LFO 张力"
+
+msgid "Articulator {} LFO skew"
+msgstr "发音器 {} LFO 偏斜"
+
+msgid "Articulator {} LFO pulse width"
+msgstr "发音器 {} LFO 脉宽"
+
+msgid "Articulator {} LFO follows the tempo"
+msgstr "发音器 {} LFO 跟随速度"
+
+msgid "Articulator {} LFO runs on between notes"
+msgstr "发音器 {} LFO 在音符之间持续运行"
+
+msgid "Articulator {} curve shown"
+msgstr "发音器 {} 显示的曲线"
+
+msgid "Articulator {} point of the curve"
+msgstr "发音器 {} 曲线上的点"
+
+msgid "Mod X"
+msgstr "调制 X"
+
+msgid "Mod Y"
+msgstr "调制 Y"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point"
+msgstr "拖动点，或拖动线使其弯曲；右键单击可添加或删除点"
+
+msgid "The curve runs from start to end, however long the key is held"
+msgstr "无论按键保持多久，曲线都从头运行到尾"
+
+msgid "The curve as it was at first"
+msgstr "恢复最初的曲线"
+
+msgid "Lemon Studio's envelopes, LFOs and curves that notes play on other controls"
+msgstr "Lemon Studio 的包络、LFO 和曲线，由音符驱动其他控件"
+
+msgid "Time to a key's value"
+msgstr "到达音键值的时间"
+
+msgid "Time to the value after a key"
+msgstr "到达松键后值的时间"
+
+msgid "One time for both"
+msgstr "两者使用同一时间"
+
+msgid "A value after a key"
+msgstr "松键后的值"
+
+msgid "Lowest key to map"
+msgstr "要映射的最低键"
+
+msgid "Highest key to map"
+msgstr "要映射的最高键"
+
+msgid "Rising with the keys"
+msgstr "随音键上升"
+
+msgid "Falling with the keys"
+msgstr "随音键下降"
+
+msgid "White keys only, rising"
+msgstr "仅白键，上升"
+
+msgid "Every octave from 0 to 100 %"
+msgstr "每个八度从 0 到 100 %"
+
+msgid "Low in the middle, high at both ends"
+msgstr "中间低，两端高"
+
+msgid "All at 0 %"
+msgstr "全部为 0 %"
+
+msgid "All at 100 %"
+msgstr "全部为 100 %"
+
+msgid "Draw the value each key gives; a right click sets one back"
+msgstr "绘制每个音键给出的值；右键单击可复位"
+
+msgid "Click a key to hear and choose it; right-drag over the keys that are mapped together"
+msgstr "单击音键可试听并选中；按住右键拖过要一起映射的音键"
+
+msgid "Draw the value each key leaves behind when it is let go; a right click sets one back"
+msgstr "绘制每个音键松开后留下的值；右键单击可复位"
+
+msgid "The chosen key's value"
+msgstr "所选音键的值"
+
+msgid "The value the chosen key leaves behind"
+msgstr "所选音键松开后留下的值"
+
+msgid "Give the keys from LOWEST to HIGHEST values at once"
+msgstr "一次为 LOWEST 到 HIGHEST 的音键赋值"
+
+msgid "After it"
+msgstr "松开后"
+
+msgid "Lemon Studio's controller that gives other controls a value for every key"
+msgstr "Lemon Studio 的控制器，为其他控件按音键赋值"
+
+msgid "Lemon Studio's mute for a place in the effect chain"
+msgstr "Lemon Studio 的静音器，用于效果链中的某个位置"
+
+msgid "Lemon Studio's filter with seven types"
+msgstr "Lemon Studio 的七种类型滤波器"
+
+msgid "Sides to mute"
+msgstr "要静音的声道"
+
+msgid "Gain (shelves and peaking)"
+msgstr "增益（高低架与峰形）"
+
+msgid "Notch"
+msgstr "陷波"
+
+msgid "controller automation envelope keyboard link"
+msgstr "控制器 自动化 包络 键盘 链接"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 

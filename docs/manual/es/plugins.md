@@ -176,6 +176,9 @@ Un ecualizador cuya curva entera se mueve. Dibuja una curva en el banco **1** y 
 ## Lemon Filter
 Un filtro resonante con paso bajo, banda y alto que puedes mezclar. Automatiza **Cutoff frequency** para una subida de tensión. **X 2** lo hace más pronunciado.
 
+## Lemon Tone Filter
+Un filtro cuyo tipo eliges: paso bajo, de banda o alto, notch, shelving o pico. **Gain** solo actúa con los dos shelving y con **Peaking**.
+
 ## Pulp Filter
 Ocho filtros en serie o en paralelo, cada uno movido por sus propias envolventes dibujadas y su LFO. Para filtros rítmicos, ondulantes y vocales. Sus preajustes muestran lo que sabe hacer.
 
@@ -357,6 +360,16 @@ Ponlo en la pista del bombo. Después haz clic derecho en un control, como el vo
 ## Lemon Formula Controller
 Mueve controles con una fórmula que escribes, usando la posición de la canción y tres controles, **a**, **b** y **c**. Los preajustes son buenas fórmulas para empezar.
 
+## Lemon Key Envelopes
+Las notas mueven otros controles. Añádelo como canal, haz clic derecho en un control, elige **Link internal controller** y toma uno de sus ocho articuladores. Después escribe notas para él en el piano roll.
+
+Cada articulador puede usar una envolvente, un LFO y curvas para la tecla, la pulsación, la modulación X e Y y el azar. Activa los que quieras en **SOURCES**. **Unipolar** los multiplica, **Bipolar** los suma. Da a cada articulador sus propias teclas con **LOWEST** y **HIGHEST** para tocar ocho controles desde un solo teclado. El canal en sí no suena.
+
+## Lemon Key Values
+Da a otro control un valor para cada tecla. Añádelo como canal, haz clic derecho en un control, elige **Link internal controller** y toma **Note** o **Velocity**.
+
+Dibuja los valores de las teclas, o arrastra con el botón derecho sobre el teclado pequeño para elegir un rango y rellénalo con **MAP THE RANGE**. **ATTACK** hace que el valor se deslice. Con **NOTE OFF** activado, el control pasa a un segundo valor al soltar la tecla.
+
 ## Lemon XY Controller
 Un pad que mueve dos controles a la vez. Enlaza un control a su X y otro a su Y, y arrastra en el campo. La velocidad y la aceleración hacen que el punto se deslice.
 
@@ -421,6 +434,9 @@ Imágenes en movimiento que siguen la música. Elige una escena y los colores, y
 
 ## Lemon Video Player
 Reproduce un vídeo sincronizado con la canción, para poner música a imágenes. Abre archivos MP4 y MOV. En una exportación solo entra el sonido, no la imagen.
+
+## Lemon Mute
+Silencia el lado izquierdo, el derecho o ambos en su punto de la cadena de efectos. Automatiza **Mute** para cortar un sonido y dejar que los efectos posteriores sigan sonando.
 
 ## Lemon Keyboard Lights
 Ilumina un teclado Razer y otros dispositivos Razer con la música. Necesita Razer Synapse en el mismo ordenador.

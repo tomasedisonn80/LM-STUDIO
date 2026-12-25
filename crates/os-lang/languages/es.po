@@ -16169,6 +16169,306 @@ msgstr "Ecualizador 60 Hz (12 dB)"
 msgid "Equalizer 60 Hz (18 dB)"
 msgstr "Ecualizador 60 Hz (18 dB)"
 
+msgid "Create chords"
+msgstr "Crear acordes"
+
+msgid "{} (gamepad)"
+msgstr "{} (mando)"
+
+msgid "Notes of other patterns"
+msgstr "Notas de otros patrones"
+
+msgid "Channel list"
+msgstr "Lista de canales"
+
+msgid "Ghost tracks"
+msgstr "Pistas fantasma"
+
+msgid "Ghost pattern clips"
+msgstr "Clips de patrón fantasma"
+
+msgid "Gamepad scripts"
+msgstr "Scripts de mando"
+
+msgid "Gamepad script"
+msgstr "Script de mando"
+
+msgid "Enable gamepads"
+msgstr "Activar mandos"
+
+msgid "The pattern is used in the arranger. How should the clips of the new patterns be arranged?"
+msgstr "El patrón se usa en el organizador. ¿Cómo deben colocarse los clips de los nuevos patrones?"
+
+msgid "A track each"
+msgstr "Una pista cada uno"
+
+msgid "A track each, grouped"
+msgstr "Una pista cada uno, agrupadas"
+
+msgid "On the same track"
+msgstr "En la misma pista"
+
+msgid "Create chords from timeline selection"
+msgstr "Crear acordes de la selección de tiempo"
+
+msgid "Create chords from all notes"
+msgstr "Crear acordes de todas las notas"
+
+msgid "Only show channels of the same type"
+msgstr "Mostrar solo canales del mismo tipo"
+
+msgid "Only show channels of the same type {}"
+msgstr "Mostrar solo canales del mismo tipo: {}"
+
+msgid "Create chords: no notes here"
+msgstr "Crear acordes: aquí no hay notas"
+
+msgid "Created {} chords"
+msgstr "Acordes creados: {}"
+
+msgid "Stamp: Automatic chord (top down)"
+msgstr "Sello: acorde automático (de arriba abajo)"
+
+msgid "Stamp: Automatic chord (bottom up)"
+msgstr "Sello: acorde automático (de abajo arriba)"
+
+msgid "Type a formula..."
+msgstr "Escribir una fórmula..."
+
+msgid "Lemon Studio did not close properly: the last project was not opened"
+msgstr "Lemon Studio no se cerró correctamente: no se abrió el último proyecto"
+
+msgid "Chord display time"
+msgstr "Tiempo de visualización del acorde"
+
+msgid "Ghost notes: channel list (right-click: what to show)"
+msgstr "Notas fantasma: lista de canales (clic derecho: qué mostrar)"
+
+msgid "No ghost notes"
+msgstr "Sin notas fantasma"
+
+msgid "Click to show or hide this channel's ghost notes"
+msgstr "Clic para mostrar u ocultar las notas fantasma de este canal"
+
+msgid "Mapping formula (click for the menu)"
+msgstr "Fórmula de asignación (clic para el menú)"
+
+msgid "Enter applies, Esc cancels"
+msgstr "Intro aplica, Esc cancela"
+
+msgid "Detected chord (right-click: display time)"
+msgstr "Acorde detectado (clic derecho: tiempo de visualización)"
+
+msgid "Log scale"
+msgstr "Escala logarítmica"
+
+msgid "Inverted log scale"
+msgstr "Escala logarítmica invertida"
+
+msgid "Steppy"
+msgstr "Escalonado"
+
+msgid "First half"
+msgstr "Primera mitad"
+
+msgid "Last half"
+msgstr "Última mitad"
+
+msgid "Up and down"
+msgstr "Subir y bajar"
+
+msgid "Smooth start and end"
+msgstr "Inicio y final suaves"
+
+msgid "Half as far"
+msgstr "La mitad de recorrido"
+
+msgid "Twice as fast"
+msgstr "El doble de rápido"
+
+msgid "Only the lower half"
+msgstr "Solo la mitad inferior"
+
+msgid "Only the upper half"
+msgstr "Solo la mitad superior"
+
+msgid "Articulator {}"
+msgstr "Articulador {}"
+
+msgid "Articulator {} mode"
+msgstr "Modo del articulador {}"
+
+msgid "Articulator {} base"
+msgstr "Base del articulador {}"
+
+msgid "Articulator {} envelope amount"
+msgstr "Cantidad de envolvente del articulador {}"
+
+msgid "Articulator {} LFO amount"
+msgstr "Cantidad de LFO del articulador {}"
+
+msgid "Articulator {} uses Envelope"
+msgstr "El articulador {} usa la envolvente"
+
+msgid "Articulator {} uses LFO"
+msgstr "El articulador {} usa el LFO"
+
+msgid "Articulator {} uses Key"
+msgstr "El articulador {} usa la tecla"
+
+msgid "Articulator {} uses Velocity"
+msgstr "El articulador {} usa la pulsación"
+
+msgid "Articulator {} uses Mod X"
+msgstr "El articulador {} usa la modulación X"
+
+msgid "Articulator {} uses Mod Y"
+msgstr "El articulador {} usa la modulación Y"
+
+msgid "Articulator {} uses Random"
+msgstr "El articulador {} usa el azar"
+
+msgid "Articulator {} follows X between notes"
+msgstr "El articulador {} sigue X entre las notas"
+
+msgid "Articulator {} follows Y between notes"
+msgstr "El articulador {} sigue Y entre las notas"
+
+msgid "Articulator {} attack time"
+msgstr "Tiempo de ataque del articulador {}"
+
+msgid "Articulator {} decay time"
+msgstr "Tiempo de caída del articulador {}"
+
+msgid "Articulator {} sustain level"
+msgstr "Nivel de sostenimiento del articulador {}"
+
+msgid "Articulator {} release time"
+msgstr "Tiempo de liberación del articulador {}"
+
+msgid "Articulator {} LFO speed"
+msgstr "Velocidad del LFO del articulador {}"
+
+msgid "Articulator {} LFO tension"
+msgstr "Tensión del LFO del articulador {}"
+
+msgid "Articulator {} LFO skew"
+msgstr "Asimetría del LFO del articulador {}"
+
+msgid "Articulator {} LFO pulse width"
+msgstr "Ancho de pulso del LFO del articulador {}"
+
+msgid "Articulator {} LFO follows the tempo"
+msgstr "El LFO del articulador {} sigue el tempo"
+
+msgid "Articulator {} LFO runs on between notes"
+msgstr "El LFO del articulador {} sigue corriendo entre las notas"
+
+msgid "Articulator {} curve shown"
+msgstr "Curva visible del articulador {}"
+
+msgid "Articulator {} point of the curve"
+msgstr "Punto de la curva del articulador {}"
+
+msgid "Mod X"
+msgstr "Mod X"
+
+msgid "Mod Y"
+msgstr "Mod Y"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point"
+msgstr "Arrastra un punto, o una línea para curvarla; el clic derecho añade o quita un punto"
+
+msgid "The curve runs from start to end, however long the key is held"
+msgstr "La curva va de principio a fin, por mucho que se mantenga la tecla"
+
+msgid "The curve as it was at first"
+msgstr "La curva como era al principio"
+
+msgid "Lemon Studio's envelopes, LFOs and curves that notes play on other controls"
+msgstr "Envolventes, LFO y curvas de Lemon Studio que las notas aplican a otros controles"
+
+msgid "Time to a key's value"
+msgstr "Tiempo hasta el valor de una tecla"
+
+msgid "Time to the value after a key"
+msgstr "Tiempo hasta el valor tras una tecla"
+
+msgid "One time for both"
+msgstr "Un mismo tiempo para ambos"
+
+msgid "A value after a key"
+msgstr "Un valor tras una tecla"
+
+msgid "Lowest key to map"
+msgstr "Tecla más baja que se asigna"
+
+msgid "Highest key to map"
+msgstr "Tecla más alta que se asigna"
+
+msgid "Rising with the keys"
+msgstr "Ascendente con las teclas"
+
+msgid "Falling with the keys"
+msgstr "Descendente con las teclas"
+
+msgid "White keys only, rising"
+msgstr "Solo teclas blancas, ascendente"
+
+msgid "Every octave from 0 to 100 %"
+msgstr "Cada octava de 0 a 100 %"
+
+msgid "Low in the middle, high at both ends"
+msgstr "Bajo en el centro, alto en los extremos"
+
+msgid "All at 0 %"
+msgstr "Todo a 0 %"
+
+msgid "All at 100 %"
+msgstr "Todo a 100 %"
+
+msgid "Draw the value each key gives; a right click sets one back"
+msgstr "Dibuja el valor que da cada tecla; el clic derecho lo restablece"
+
+msgid "Click a key to hear and choose it; right-drag over the keys that are mapped together"
+msgstr "Haz clic en una tecla para oírla y elegirla; arrastra con el botón derecho sobre las teclas que se asignan juntas"
+
+msgid "Draw the value each key leaves behind when it is let go; a right click sets one back"
+msgstr "Dibuja el valor que deja cada tecla al soltarla; el clic derecho lo restablece"
+
+msgid "The chosen key's value"
+msgstr "El valor de la tecla elegida"
+
+msgid "The value the chosen key leaves behind"
+msgstr "El valor que deja la tecla elegida"
+
+msgid "Give the keys from LOWEST to HIGHEST values at once"
+msgstr "Da valores a la vez a las teclas de LOWEST a HIGHEST"
+
+msgid "After it"
+msgstr "Después"
+
+msgid "Lemon Studio's controller that gives other controls a value for every key"
+msgstr "Controlador de Lemon Studio que da a otros controles un valor por cada tecla"
+
+msgid "Lemon Studio's mute for a place in the effect chain"
+msgstr "Silenciador de Lemon Studio para un punto de la cadena de efectos"
+
+msgid "Lemon Studio's filter with seven types"
+msgstr "Filtro de Lemon Studio con siete tipos"
+
+msgid "Sides to mute"
+msgstr "Lados que se silencian"
+
+msgid "Gain (shelves and peaking)"
+msgstr "Ganancia (shelving y pico)"
+
+msgid "Notch"
+msgstr "Notch"
+
+msgid "controller automation envelope keyboard link"
+msgstr "controlador automatización automatizacion envolvente teclado enlace vínculo vinculo"
+
 msgid "Save and back up"
 msgstr "Guardar y hacer copia de seguridad"
 

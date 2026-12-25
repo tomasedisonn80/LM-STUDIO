@@ -176,6 +176,9 @@
 ## Lemon Filter
 一个共振滤波器，低通、带通和高通可以混合。将 **Cutoff frequency** 设为自动化可营造渐强。**X 2** 使其更陡峭。
 
+## Lemon Tone Filter
+一个可选择类型的滤波器：低通、带通或高通、陷波、高低架或峰形。**Gain** 仅对两种架式和 **Peaking** 起作用。
+
 ## Pulp Filter
 八个滤波器，可串联或并联，各由自己的手绘包络和 LFO 移动。适合节奏性、摆动和人声般的滤波。其预设展示了它的能力。
 
@@ -357,6 +360,16 @@
 ## Lemon Formula Controller
 按照您编写的公式移动控件，可使用歌曲位置和三个旋钮 **a**、**b** 和 **c**。预设中的公式是不错的起点。
 
+## Lemon Key Envelopes
+用音符驱动其他控件。将它添加为通道，右键单击某个控件，选择 **Link internal controller**，再选取它的八个发音器之一。然后在钢琴卷帘中为它写入音符。
+
+每个发音器可以使用包络、LFO，以及针对音键、力度、调制 X 和 Y、随机的曲线。在 **SOURCES** 下打开需要的来源。**Unipolar** 将它们相乘，**Bipolar** 将它们相加。用 **LOWEST** 和 **HIGHEST** 为每个发音器指定各自的音键，即可用一个键盘演奏八个控件。通道本身不发声。
+
+## Lemon Key Values
+为另一个控件按每个音键赋值。将它添加为通道，右键单击某个控件，选择 **Link internal controller**，再选取 **Note** 或 **Velocity**。
+
+绘制各音键的值，或在小键盘上按住右键拖动以选择范围，再用 **MAP THE RANGE** 填充。**ATTACK** 让值平滑滑动。打开 **NOTE OFF** 后，松开音键时控件会转到第二个值。
+
 ## Lemon XY Controller
 可同时移动两个控件的触控垫。将一个控件链接到 X，另一个链接到 Y，然后在区域中拖动。速度和加速度使该点滑行。
 
@@ -421,6 +434,9 @@
 
 ## Lemon Video Player
 与歌曲同步播放视频，用于为影片配乐。可打开 MP4 和 MOV 文件。导出时只包含声音，不包含画面。
+
+## Lemon Mute
+在效果链中所处的位置将左侧、右侧或两侧静音。对 **Mute** 做自动化，可切断声音，同时让其后的效果继续余响。
 
 ## Lemon Keyboard Lights
 让 Razer 键盘和其他 Razer 设备随音乐发光。同一台计算机上需要安装 Razer Synapse。

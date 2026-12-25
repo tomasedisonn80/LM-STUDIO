@@ -176,6 +176,9 @@ Un égaliseur dont toute la courbe bouge. Dessinez une courbe dans la banque **1
 ## Lemon Filter
 Un filtre résonant avec passe-bas, passe-bande et passe-haut que vous pouvez mélanger. Automatisez **Cutoff frequency** pour une montée. **X 2** le rend plus raide.
 
+## Lemon Tone Filter
+Un filtre dont vous choisissez le type : passe-bas, passe-bande ou passe-haut, coupe-bande, plateau ou crête. **Gain** n'agit qu'avec les deux plateaux et **Peaking**.
+
 ## Pulp Filter
 Huit filtres en série ou côte à côte, chacun animé par ses propres enveloppes dessinées et son LFO. Pour des filtres rythmiques, ondulants et vocaux. Ses préréglages montrent ce qu'il sait faire.
 
@@ -357,6 +360,16 @@ Mettez-le sur la piste de la grosse caisse. Faites ensuite un clic droit sur un 
 ## Lemon Formula Controller
 Déplace des contrôles selon une formule que vous écrivez, avec la position dans le morceau et trois boutons, **a**, **b** et **c**. Les préréglages sont de bonnes formules de départ.
 
+## Lemon Key Envelopes
+Les notes font bouger d'autres contrôles. Ajoutez-le comme canal, faites un clic droit sur un contrôle, choisissez **Link internal controller** et prenez l'un de ses huit articulateurs. Écrivez ensuite des notes pour lui dans le piano roll.
+
+Chaque articulateur peut utiliser une enveloppe, un LFO et des courbes pour la touche, la vélocité, la modulation X et Y et le hasard. Activez ceux que vous voulez sous **SOURCES**. **Unipolar** les multiplie, **Bipolar** les additionne. Donnez à chaque articulateur ses propres touches avec **LOWEST** et **HIGHEST** pour jouer huit contrôles depuis un seul clavier. Le canal lui-même ne produit aucun son.
+
+## Lemon Key Values
+Donne à un autre contrôle une valeur pour chaque touche. Ajoutez-le comme canal, faites un clic droit sur un contrôle, choisissez **Link internal controller** et prenez **Note** ou **Velocity**.
+
+Dessinez les valeurs des touches, ou glissez avec le bouton droit sur le petit clavier pour choisir une plage et remplissez-la avec **MAP THE RANGE**. **ATTACK** fait glisser la valeur. Avec **NOTE OFF** activé, le contrôle passe à une deuxième valeur quand vous relâchez la touche.
+
 ## Lemon XY Controller
 Un pad qui déplace deux contrôles à la fois. Liez un contrôle à son X et un autre à son Y, puis glissez dans le champ. La vitesse et l'accélération font glisser le point.
 
@@ -421,6 +434,9 @@ Des images animées qui suivent la musique. Choisissez une scène et des couleur
 
 ## Lemon Video Player
 Lit une vidéo en synchronisation avec le morceau, pour composer sur des images. Il ouvre les fichiers MP4 et MOV. Seul le son fait partie d'un export, pas l'image.
+
+## Lemon Mute
+Coupe le côté gauche, le droit ou les deux à sa place dans la chaîne d'effets. Automatisez **Mute** pour couper un son et laisser résonner les effets qui suivent.
 
 ## Lemon Keyboard Lights
 Éclaire un clavier Razer et d'autres appareils Razer au rythme de la musique. Il faut Razer Synapse sur le même ordinateur.

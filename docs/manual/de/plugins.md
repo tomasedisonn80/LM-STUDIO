@@ -176,6 +176,9 @@ Ein Equalizer, dessen ganze Kurve sich bewegt. Zeichne eine Kurve in Bank **1** 
 ## Lemon Filter
 Ein resonantes Filter mit Tief-, Band- und Hochpass, die du mischen kannst. Automatisiere **Cutoff frequency** für einen Spannungsaufbau. **X 2** macht es steiler.
 
+## Lemon Tone Filter
+Ein Filter, dessen Typ du wählst: Tiefpass, Bandpass oder Hochpass, Kerbfilter, Shelf oder Glocke. **Gain** wirkt nur bei den beiden Shelfs und bei **Peaking**.
+
 ## Pulp Filter
 Acht Filter hintereinander oder nebeneinander, jedes von eigenen gezeichneten Hüllkurven und einem LFO bewegt. Für rhythmische, wabernde und vokale Filter. Seine Presets zeigen, was es kann.
 
@@ -357,6 +360,16 @@ Setze ihn auf die Spur der Kick. Klicke dann mit rechts auf einen Regler, etwa d
 ## Lemon Formula Controller
 Bewegt Regler nach einer Formel, die du schreibst, mit der Songposition und drei Reglern, **a**, **b** und **c**. Die Presets sind gute Formeln für den Anfang.
 
+## Lemon Key Envelopes
+Noten bewegen andere Regler. Füge es als Kanal hinzu, klicke mit rechts auf einen Regler, wähle **Link internal controller** und nimm einen seiner acht Artikulatoren. Schreibe dann in der Piano-Roll Noten dafür.
+
+Jeder Artikulator kann eine Hüllkurve, einen LFO und Kurven für Taste, Anschlag, Modulation X und Y und Zufall nutzen. Schalte die gewünschten unter **SOURCES** ein. **Unipolar** multipliziert sie, **Bipolar** addiert sie. Gib jedem Artikulator mit **LOWEST** und **HIGHEST** eigene Tasten, um acht Regler von einer Tastatur aus zu spielen. Der Kanal selbst macht keinen Ton.
+
+## Lemon Key Values
+Gibt einem anderen Regler für jede Taste einen Wert. Füge es als Kanal hinzu, klicke mit rechts auf einen Regler, wähle **Link internal controller** und nimm **Note** oder **Velocity**.
+
+Zeichne die Werte der Tasten, oder ziehe mit rechts über die kleine Tastatur, um einen Bereich zu wählen, und fülle ihn mit **MAP THE RANGE**. **ATTACK** lässt den Wert gleiten. Ist **NOTE OFF** an, geht der Regler beim Loslassen der Taste auf einen zweiten Wert.
+
 ## Lemon XY Controller
 Ein Pad, das zwei Regler zugleich bewegt. Verknüpfe einen Regler mit X und einen mit Y und ziehe dann im Feld. Geschwindigkeit und Beschleunigung lassen den Punkt gleiten.
 
@@ -421,6 +434,9 @@ Bewegte Bilder, die der Musik folgen. Wähle eine Szene und Farben und mach dann
 
 ## Lemon Video Player
 Spielt ein Video im Takt des Songs, zum Vertonen von Filmen. Er öffnet MP4- und MOV-Dateien. In einem Export ist nur der Ton enthalten, nicht das Bild.
+
+## Lemon Mute
+Schaltet an seiner Stelle der Effektkette die linke Seite, die rechte oder beide stumm. Automatisiere **Mute**, um einen Klang abzuschneiden und die Effekte danach ausklingen zu lassen.
 
 ## Lemon Keyboard Lights
 Beleuchtet eine Razer-Tastatur und andere Razer-Geräte zur Musik. Dafür muss Razer Synapse auf demselben Computer laufen.
