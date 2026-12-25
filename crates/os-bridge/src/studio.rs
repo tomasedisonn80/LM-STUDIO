@@ -70,6 +70,8 @@ pub enum Call {
 pub struct Status {
     pub title: String,
     pub shown: bool,
+    /// The project plays: none is being loaded.
+    pub loaded: bool,
 }
 
 /// What a block comes with.
@@ -106,11 +108,12 @@ impl Status {
         let mut w = Writer::default();
         w.str(&self.title);
         w.bool(self.shown);
+        w.bool(self.loaded);
         w.0
     }
     pub fn from_bytes(b: &[u8]) -> Option<Status> {
         let mut r = Reader::new(b);
-        let s = Status { title: r.str(), shown: r.bool() };
+        let s = Status { title: r.str(), shown: r.bool(), loaded: r.bool() };
         (!r.bad).then_some(s)
     }
 }

@@ -134,6 +134,20 @@ impl Core {
         if let Ok(mut s) = self.studio.write() {
             *s = studio;
         }
+        self.settle();
+    }
+
+    /// Waits until the project plays, as any plugin has loaded when it returns: the other program may export right away,
+    /// and not every one says that it does (Ardour).
+    fn settle(&self) {
+        let end = Instant::now() + CALL;
+        while let Some(s) = self.call(&Call::Status).and_then(|b| Status::from_bytes(&b)) {
+            self.ready.store(true, Ordering::Release);
+            if s.loaded || Instant::now() > end {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     pub fn end(&self) {
@@ -269,7 +283,9 @@ unsafe impl Params for Song {
         if let Ok(mut saved) = self.0.saved.lock() {
             saved.clone_from(&new);
         }
-        self.0.call(&Call::Load(new));
+        if self.0.call(&Call::Load(new)).is_some() {
+            self.0.settle();
+        }
     }
 }
 

@@ -29,7 +29,8 @@ turn off **Settings > Audio > Slave tempo**.
 - Notes from the other program start up to one tick of the project late (about 5 ms at 120 BPM).
 - Notes that go to channels by MIDI channel are played, not recorded.
 - Samples stay in their own files, as with any project: only the project is in the other program's song.
-- Tested in Lemon Studio's own plugin host on Linux, not yet in other DAWs, on Windows or on macOS.
+- Tried on Linux in Ardour 8.4 (both versions) and Carla 2.5, and in Lemon Studio's own plugin host. Not yet tried in a DAW
+  on Windows or macOS.
 
 ## How it works
 

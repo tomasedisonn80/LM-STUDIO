@@ -173,7 +173,10 @@ impl App {
                 }
                 self.load_saved(&saved);
             }
-            Call::Status => return Status { title: self.title(), shown: self.guest.as_ref().is_some_and(|g| g.shown) }.to_bytes(),
+            Call::Status => {
+                let (shown, loaded) = (self.guest.as_ref().is_some_and(|g| g.shown), self.state.session.loading.is_none());
+                return Status { title: self.title(), shown, loaded }.to_bytes();
+            }
             Call::Quit => {
                 if let Some(g) = &mut self.guest {
                     g.quit = true;
