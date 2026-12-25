@@ -1922,6 +1922,7 @@ mod tests {
         a.save_to(path.clone());
         let mut back = App::new(None);
         back.state.session.plugins.available = crate::plugins::builtin();
+        back.state.session.plugins.set_rate(48_000);
         back.open(path);
         ticks(&mut back);
         assert_eq!(note_inputs(&back.state.session, 0), Some(vec![2]));

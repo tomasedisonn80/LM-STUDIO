@@ -818,13 +818,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
             app.state.session.transport.tick()
         };
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(20);
         let mut now = 0.0;
         while now < f64::from(START + 9 * 96 + 10) && Instant::now() < deadline {
             now = step(&mut app);
         }
-        assert!(app.state.session.perform.live[&0].start() > TARGET, "the target was evicted by the live Performance timer");
+        // On a busy machine the last step can cover many beats: the timer runs once more where it ended.
         app.record_tick();
+        assert!(app.state.session.perform.live[&0].start() > TARGET, "the target was evicted by the live Performance timer");
         let generation = app.state.session.transport.generation_for_tests();
         let history = app.state.session.history.done();
         crate::playlist::run(&mut app, crate::playlist::Cmd::JumpQuantize(1));

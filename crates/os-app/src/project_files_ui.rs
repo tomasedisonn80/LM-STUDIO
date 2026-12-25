@@ -277,6 +277,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("os_projfiles_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        // macOS's temporary folder is behind a link (/var is /private/var), and opening a project resolves links.
+        #[cfg(unix)]
+        let dir = dir.canonicalize().unwrap();
         dir
     }
 

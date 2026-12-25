@@ -903,6 +903,7 @@ mod tests {
         let new_session = |project| {
             let mut session = Session::new(project, Transport::new(None), SettingsStore::memory());
             session.plugins.effects = plugins::builtin_effects();
+            session.plugins.set_rate(48_000);
             session
         };
         let mut session = new_session(project);

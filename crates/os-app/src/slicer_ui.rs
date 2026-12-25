@@ -319,6 +319,7 @@ mod tests {
         a.state.session.project.get_mut().ppq = 96;
         a.state.session.project.get_mut().tempo = Some(120.0);
         a.state.session.plugins.available = crate::plugins::builtin();
+        a.state.session.plugins.set_rate(48_000);
         let row = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), LEMON_SLICER);
         a.sync_slicer();
         let mut loop_state = State::parse(&state_for(&source)).unwrap();

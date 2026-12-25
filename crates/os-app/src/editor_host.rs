@@ -92,7 +92,11 @@ impl Isolated {
         if !plugin.has_editor() {
             return Err(format!("{} has no native editor", descriptor.name));
         }
-        let state = plugin.save_state().ok_or_else(|| format!("{} did not provide state for its isolated editor", descriptor.name))?;
+        // The isolated editor starts from the plugin's state. A plugin that saves none opens in the frame, as it does with
+        // isolation off; a bridged one has only this window.
+        let Some(state) = plugin.save_state() else {
+            return if bridge.is_some() { Err(format!("{} did not provide state for its isolated editor", descriptor.name)) } else { Ok(None) };
+        };
         let writable: BTreeSet<_> = (0..plugin.param_count()).filter_map(|i| plugin.param_info(i))
             .filter(|info| !info.read_only).map(|info| info.id).collect();
         drop(plugin);
