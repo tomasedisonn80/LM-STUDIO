@@ -88,6 +88,16 @@ does. **Original length** keeps the loop's own speed at the song's tempo.
 
 A loop you choose in the window is sent by itself once it has loaded. Untick **Dump when a loop is loaded** in the menu to stop that.
 
+## Controllers that notes play
+
+**Lemon Key Envelopes** (Fruity Envelope Controller) and **Lemon Key Values** (Fruity Keyboard Controller) are channels that make
+no sound. Right-click any control, choose **Link internal controller**, and pick one of their outputs. A link in an FL project
+to one of them is kept and works. FL Studio's own settings for both have no public layout: Key Values starts with values that
+rise with the keys, and Key Envelopes leaves the linked controls alone until you set it up.
+
+A link reads its controller once per tick of the song, so a value acts one tick later. A controller inside a container can't be
+linked. When only some clips are played by themselves, a controller in another clip doesn't play.
+
 ## What is missing
 
 | Instrument | Missing |

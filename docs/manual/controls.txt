@@ -1892,6 +1892,44 @@ Each drum	Send level	0.0%	100.0%	70.0%
 	Early reflections	0.0%	100.0%	20.0%
 	Reverb dry	0.0%	100.0%	100.0%
 	Reverb wet	0.0%	100.0%	30.0%
+# Lemon Key Envelopes
+	Articulator 1 mode (and 7 more like it)	Unipolar	Bipolar	Unipolar
+	Articulator 1 base (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 envelope amount (and 7 more like it)	-100.0%	100.0%	100.0%
+	Articulator 1 LFO amount (and 7 more like it)	-100.0%	100.0%	100.0%
+	Articulator 1 lowest key (and 7 more like it)	C0	G10	C0
+	Articulator 1 highest key (and 7 more like it)	C0	G10	G10
+	Articulator 1 uses Envelope (and 7 more like it)	Off	On	On
+	Articulator 1 uses LFO (and 7 more like it)	Off	On	Off
+	Articulator 1 uses Key (and 7 more like it)	Off	On	Off
+	Articulator 1 uses Velocity (and 7 more like it)	Off	On	Off
+	Articulator 1 uses Mod X (and 7 more like it)	Off	On	Off
+	Articulator 1 uses Mod Y (and 7 more like it)	Off	On	Off
+	Articulator 1 uses Random (and 7 more like it)	Off	On	Off
+	Articulator 1 follows X between notes (and 7 more like it)	Off	On	Off
+	Articulator 1 follows Y between notes (and 7 more like it)	Off	On	Off
+	Articulator 1 attack time (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 decay time (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 sustain level (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 release time (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 LFO speed (and 7 more like it)	0.1 Hz	50.0 Hz	1.0 Hz
+	Articulator 1 LFO tension (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 LFO skew (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 LFO pulse width (and 7 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 LFO follows the tempo (and 7 more like it)	Off	On	Off
+	Articulator 1 LFO runs on between notes (and 7 more like it)	Off	On	Off
+	Articulator 1 curve shown (and 7 more like it)	Envelope	Random	Envelope
+	Articulator 1 point of the curve (and 7 more like it)	1	32	1
+	Modulation X	0.0%	100.0%	50.0%
+	Modulation Y	0.0%	100.0%	50.0%
+# Lemon Key Values
+	Time to a key's value	0.0 ms	10.00 s	0.0 ms
+	Time to the value after a key	0.0 ms	10.00 s	0.0 ms
+	One time for both	Off	On	Off
+	A value after a key	Off	On	Off
+	Key to edit	C0	G10	C5
+	Lowest key to map	C0	G10	C0
+	Highest key to map	C0	G10	G10
 # Lemon Color Mapper
 	Color 1 output (and 15 more like it)	1	16	1
 	Color 1 becomes (and 15 more like it)	1	16	1
@@ -3015,3 +3053,11 @@ Each drum	Send level	0.0%	100.0%	70.0%
 	Sound level	0.0%	100.0%	100.0%
 	Time shown	Milliseconds	SMPTE	Milliseconds
 	Picture	Fill	Keep shape	Keep shape
+# Lemon Mute
+	Mute	Off	On	Off
+	Sides to mute	Left	Both	Both
+# Lemon Tone Filter
+	Filter type	Low pass	High shelf	Low pass
+	Frequency	20.0 Hz	20.00 kHz	998 Hz
+	Q	0.10	20.00	0.71
+	Gain (shelves and peaking)	-18.0 dB	18.0 dB	0.0 dB

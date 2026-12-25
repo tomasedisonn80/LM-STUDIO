@@ -4,7 +4,7 @@
 
 use crate::app::{App, State};
 use crate::control::command::Command;
-use crate::edit::automation::{slot_outputs, has_target, same_target, surface_slot, ControllerSource};
+use crate::edit::automation::{channel_outputs, slot_outputs, has_target, same_target, surface_slot, ControllerSource};
 use crate::playlist::{Cmd, EditTarget, Mark, PItem, Popup};
 use os_model::ClipSource;
 
@@ -80,13 +80,21 @@ pub fn set_mapping(s: &mut State, target: u32, formula: Option<String>, smoothin
         .map(|error| error.trim_start_matches("command 0: ").to_owned())
 }
 
-/// The built-in mixer-slot outputs that playback can route to a control.
+/// The outputs of built-in controllers, in mixer slots and on channels, that playback can route to a control.
 pub fn controller_items(s: &State, target: u32) -> Vec<PItem> {
     let p = &s.session.project;
     let current = current_link(s, target);
     let selected = current.and_then(ControllerSource::of);
     let mut items = Vec::new();
     if has_target(p, target) {
+        for ch in &p.channels {
+            for (output, label) in channel_outputs(ch).iter().enumerate() {
+                let source = ControllerSource::Channel { channel: ch.index, output: output as u16 };
+                let label = format!("{} / {label}", crate::edit::rack::channel_name(&s.session, usize::from(ch.index)));
+                let item = PItem::new(label, Cmd::Automation(CmdLink::Controller { target, source: Some(source) }));
+                items.push(item.mark(Mark::Radio(selected == Some(source))));
+            }
+        }
         for track in p.mixer.iter().filter(|track| track.index <= os_model::MAX_MIXER_INSERTS) {
             for (slot, effect) in track.slots.iter().enumerate() {
                 let Some(effect) = effect else { continue };
@@ -97,7 +105,7 @@ pub fn controller_items(s: &State, target: u32) -> Vec<PItem> {
                 let name = crate::edit::mixer::slot_name(&s.session, track.index, slot as u8).unwrap_or_else(|| effect.name.clone());
                 let track_name = crate::edit::mixer::name(&s.session, track.index);
                 for (output, label) in outputs {
-                    let source = ControllerSource { track: track.index, slot: slot as u8, output };
+                    let source = ControllerSource::Slot { track: track.index, slot: slot as u8, output };
                     let label = format!("{track_name} / Slot {} / {name} / {label}", slot + 1);
                     let item = PItem::new(label, Cmd::Automation(CmdLink::Controller { target, source: Some(source) }));
                     items.push(item.mark(Mark::Radio(selected == Some(source))));
@@ -124,19 +132,20 @@ pub fn controller_items(s: &State, target: u32) -> Vec<PItem> {
     vec![PItem::sub("Link internal controller", items)]
 }
 
-fn surface_source(s: &State, owner: u32, output: u16) -> Option<ControllerSource> {
+/// A native surface's output, and what its own input is as a target.
+fn surface_source(s: &State, owner: u32, output: u16) -> Option<(ControllerSource, u32)> {
     let (track, slot) = surface_slot(&s.session.project, owner)?;
-    Some(ControllerSource { track: s.session.project.mixer[track].index, slot: slot as u8, output })
+    let (track, slot) = (s.session.project.mixer[track].index, slot as u8);
+    Some((ControllerSource::Slot { track, slot, output }, os_model::target::slot_param(track, slot, output)))
 }
 
 /// Route from an authored output while retaining the destination's existing formula and smoothing on reassignment.
 pub(crate) fn surface_output_items(s: &State, owner: u32, output: u16, last: Option<&(u32, String, f64)>) -> Vec<PItem> {
-    let Some(source) = surface_source(s, owner, output) else { return Vec::new() };
+    let Some((source, own_input)) = surface_source(s, owner, output) else { return Vec::new() };
     let command = |target, connect| Cmd::Automation(CmdLink::SurfaceOutput { owner, output, target, connect });
     let selected = |target| current_link(s, target).and_then(ControllerSource::of);
     let mut items = Vec::new();
     if let Some((target, name, _)) = last {
-        let own_input = os_model::target::slot_param(source.track, source.slot, source.output);
         if !same_target(*target, own_input) && has_target(&s.session.project, *target) && selected(*target) != Some(source) {
             let verb = if current_link(s, *target).is_some() { "Reassign" } else { "Link" };
             items.push(PItem::new(format!("{verb} last tweaked · {name}"), command(*target, true)));
@@ -373,7 +382,7 @@ pub fn run(s: &mut State, cmd: CmdLink, at: (f32, f32)) -> Option<String> {
         CmdLink::ResetMapping(target) => set_mapping(s, target, Some(String::new()), Some(false)),
         CmdLink::Controller { target, source } => set_controller_link(s, target, source),
         CmdLink::SurfaceOutput { owner, output, target, connect } => {
-            let source = surface_source(s, owner, output)?;
+            let (source, _) = surface_source(s, owner, output)?;
             if !connect && current_link(s, target).and_then(ControllerSource::of) != Some(source) {
                 return None;
             }

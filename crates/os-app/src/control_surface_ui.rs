@@ -876,7 +876,7 @@ mod tests {
         let owner = app.state.control_surface.owner;
         accept(&mut app.state, owner, 1, Field::Name, "Speed").unwrap();
         accept(&mut app.state, owner, 1, Field::Level, "25%").unwrap();
-        let source = |output| ControllerSource { track: 2, slot: 0, output };
+        let source = |output| ControllerSource::Slot { track: 2, slot: 0, output };
         let link = |target, output| Command::SetControllerLink { target, source: Some(source(output)) };
         crate::control_ui::command(&mut app.state, "Internal controller links", None, vec![link(TEMPO, 1), link(MAIN_VOLUME, 2)]).unwrap();
         let mut opaque = ControllerLink::new(0x1234, 1, 0xdead_beef);
@@ -1217,7 +1217,7 @@ mod tests {
         assert_eq!(set_kind(&mut app.state, owner, 0, ControlKind::Knob), None);
         accept(&mut app.state, owner, 0, Field::Level, "25%").unwrap();
         let link = |target, output| Command::SetControllerLink {
-            target, source: Some(ControllerSource { track: 3, slot: 0, output }),
+            target, source: Some(ControllerSource::Slot { track: 3, slot: 0, output }),
         };
         crate::control_ui::command(&mut app.state, "Link controllers", None, vec![link(TEMPO, 0), link(MAIN_VOLUME, 1)]).unwrap();
         let old = read(&app.state, owner).unwrap().state();
@@ -1498,8 +1498,8 @@ mod tests {
         let links = |app: &App| app.state.session.project.controller_links.iter().map(|link| {
             (link.target(), ControllerSource::of(link).unwrap())
         }).collect::<Vec<_>>();
-        let expected = [(target::mixer(0, MIXER_VOLUME), ControllerSource { track: 2, slot: 1, output: output as u16 }),
-            (TEMPO, ControllerSource { track: 2, slot: 1, output: y_id })];
+        let expected = [(target::mixer(0, MIXER_VOLUME), ControllerSource::Slot { track: 2, slot: 1, output: output as u16 }),
+            (TEMPO, ControllerSource::Slot { track: 2, slot: 1, output: y_id })];
         assert_eq!(links(&app), expected);
 
         route(&mut app, "X output routing", "Disconnect");
@@ -1771,7 +1771,7 @@ mod tests {
         let gain = mixer(0, MIXER_VOLUME);
         let command = Command::SetControllerLink {
             target: gain,
-            source: Some(crate::edit::automation::ControllerSource { track: 2, slot: 0, output: id as u16 }),
+            source: Some(crate::edit::automation::ControllerSource::Slot { track: 2, slot: 0, output: id as u16 }),
         };
         crate::control_ui::command(&mut app.state, command.name(), None, vec![command]).unwrap();
         app.state.raise(Win::ControlSurface);

@@ -946,7 +946,7 @@ mod tests {
         let settings = os_engine::effects::formula_ctrl::Settings { formula: "0.4".into(), ..Default::default() };
         let state = crate::plugins::recreation_state_from_fl(LEMON_FORMULA_CONTROLLER, &settings.to_state()).unwrap();
         assert!(ses.plugins.set_state(fx_key(1, 0), &state));
-        let source = |slot| ControllerSource { track: 1, slot, output: 0 };
+        let source = |slot| ControllerSource::Slot { track: 1, slot, output: 0 };
         let target = target::mixer(1, target::MIXER_VOLUME);
         let link = |slot| Command::SetControllerLink { target, source: Some(source(slot)) };
         link(0).apply(&mut ses).unwrap();

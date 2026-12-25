@@ -25,22 +25,28 @@ pub fn has_target(p: &Project, id: u32) -> bool {
     }
 }
 
-/// A routable output on a mixer-slot controller. The output number is zero-based.
+/// A routable output of a controller in a mixer slot or on a rack channel. All numbers are zero-based.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub struct ControllerSource {
-    pub track: u16,
-    pub slot: u8,
-    pub output: u16,
+#[serde(untagged)]
+pub enum ControllerSource {
+    Slot { track: u16, slot: u8, output: u16 },
+    Channel { channel: u16, output: u16 },
 }
 
 impl ControllerSource {
     pub fn of(link: &ControllerLink) -> Option<Self> {
-        let (track, slot) = link.source_slot()?;
-        Some(Self { track, slot, output: link.output() })
+        let output = link.output();
+        match link.source_slot() {
+            Some((track, slot)) => Some(Self::Slot { track, slot, output }),
+            None => link.source_channel().map(|channel| Self::Channel { channel, output }),
+        }
     }
 
     pub fn to_link(self, target: u32) -> ControllerLink {
-        ControllerLink::new(0x7000 + self.track * 64 + u16::from(self.slot), self.output, target)
+        match self {
+            Self::Slot { track, slot, output } => ControllerLink::new(0x7000 + track * 64 + u16::from(slot), output, target),
+            Self::Channel { channel, output } => ControllerLink::new(channel, output, target),
+        }
     }
 }
 
@@ -82,12 +88,28 @@ pub fn slot_outputs(plugin: &SlotPlugin) -> Vec<(u16, Cow<'static, str>)> {
     controller_outputs(plugin).iter().enumerate().map(|(i, &name)| (i as u16, Cow::Borrowed(name))).collect()
 }
 
+/// The outputs of the controller on a rack channel; none for an instrument that makes sound.
+pub fn channel_outputs(ch: &os_model::Channel) -> &'static [&'static str] {
+    let wrapped = crate::project_plugins::wrapped_channel(ch);
+    let entry = match &wrapped {
+        Some(reference) if os_host::Format::parse(&reference.format) == Some(os_host::Format::Clap) => lemon_instruments::named(&reference.name),
+        Some(_) => None,
+        None => crate::instruments::of_channel(ch),
+    };
+    entry.map_or(&[], |e| e.controls)
+}
+
 pub fn controller_output(p: &Project, source: ControllerSource) -> Option<Cow<'static, str>> {
-    if source.track > os_model::MAX_MIXER_INSERTS {
-        return None;
+    match source {
+        ControllerSource::Slot { track, .. } if track > os_model::MAX_MIXER_INSERTS => None,
+        ControllerSource::Slot { track, slot, output } => {
+            let plugin = p.mixer.iter().find(|m| m.index == track)?.slots.get(usize::from(slot))?.as_ref()?;
+            slot_outputs(plugin).into_iter().find_map(|(id, name)| (id == output).then_some(name))
+        }
+        ControllerSource::Channel { channel, output } => {
+            channel_outputs(p.channel(channel)?).get(usize::from(output)).map(|&name| Cow::Borrowed(name))
+        }
     }
-    let plugin = p.mixer.iter().find(|m| m.index == source.track)?.slots.get(usize::from(source.slot))?.as_ref()?;
-    slot_outputs(plugin).into_iter().find_map(|(id, name)| (id == source.output).then_some(name))
 }
 
 /// A Control Surface's display-order edits; each existing controller is addressed by its stable output ID.

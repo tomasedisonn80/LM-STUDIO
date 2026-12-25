@@ -546,7 +546,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   as on a plugin parameter, and Set... puts it at its default, the minimum, 25, 50 or 75% or the maximum, each listed
   with the knob's value there (one undo step). Mixer and toolbar knobs have a shorter menu without them
 - Edit clip destinations in the clip's panel. Start with a control's menu or create a free clip from ADD and assign
-  one or more targets. Internal controller links to Peak and Formula outputs can be edited and persist in native saves.
+  one or more targets. Internal controller links to the outputs of controllers in mixer slots and on channels can be edited and persist in native saves.
 - Automation point entry accepts normalized values and percentages, BPM for tempo, and cents or semitones for
   compatible pitch destinations. Right-click a tension handle to reset the segment. Ctrl+drag adjusts it more finely.
   Internal controller links also support editable mapping formulas and smoothing.

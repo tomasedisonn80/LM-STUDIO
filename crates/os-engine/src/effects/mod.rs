@@ -58,6 +58,8 @@ pub mod squeeze;
 pub mod stereo_enhancer;
 pub mod stereo_shaper;
 pub mod stereo_spread;
+pub mod mute;
+pub mod tone_filter;
 pub mod transient_processor;
 pub mod transient_splitter;
 pub mod turntable;

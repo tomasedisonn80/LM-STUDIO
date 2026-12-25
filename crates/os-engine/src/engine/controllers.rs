@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Controller links: a controller plugin in a mixer slot (Fruity Peak Controller, Lemon Peak Controller) drives targets
+//! Controller links: a controller plugin in a mixer slot (Fruity Peak Controller, Lemon Peak Controller) or on a channel
+//! (Lemon Key Envelopes, Lemon Key Values) drives targets
 //! through the project's links (event 227). At every tick's start each link reads its output as the controller's last
 //! tick left it, puts it through the link's smoothing and formula, and hands it to the target as an automation value
 //! would be: so a value the controller works out in one tick acts from the next.
@@ -21,11 +22,17 @@ use crate::formula::Formula;
 /// default time; spec: plugins/lemon-peak-controller.md "Links").
 const SMOOTH: f64 = 0.075;
 
+/// Where a link's controller is.
+#[derive(Debug, Clone, Copy)]
+enum Source {
+    Slot(usize, usize),
+    Channel(usize),
+}
+
 /// One link the engine plays.
 #[derive(Debug, Clone)]
 pub(super) struct CtlLink {
-    track: usize,
-    slot: usize,
+    source: Source,
     output: usize,
     momentary_owner: Option<u32>,
     target: Target,
@@ -33,16 +40,23 @@ pub(super) struct CtlLink {
     smooth: Option<Option<[f64; 2]>>,
 }
 
-/// The project's links from controllers in mixer slots to targets the engine plays. A link from elsewhere (a
-/// generator's controller) or to a target the engine does not know is left out.
+/// The project's links from controllers in mixer slots and on channels to targets the engine plays. A link to a target
+/// the engine does not know is left out.
 pub(super) fn links(project: &os_model::Project) -> Vec<CtlLink> {
     project
         .controller_links
         .iter()
         .filter_map(|c| {
-            let (track, slot) = c.source_slot()?;
-            let (track, slot, output) = (usize::from(track), usize::from(slot), usize::from(c.output()));
-            let momentary_owner = project.mixer.get(track).and_then(|m| m.slots.get(slot)).and_then(Option::as_ref)
+            let output = usize::from(c.output());
+            let source = match c.source_slot() {
+                Some((track, slot)) => Source::Slot(usize::from(track), usize::from(slot)),
+                None => Source::Channel(usize::from(c.source_channel()?)),
+            };
+            let effect = match source {
+                Source::Slot(track, slot) => project.mixer.get(track).and_then(|m| m.slots.get(slot)).and_then(Option::as_ref),
+                Source::Channel(_) => None,
+            };
+            let momentary_owner = effect
                 .filter(|effect| effect.name == control_surface::NAME).and_then(|effect| {
                     let surface = Surface::from_state(&effect.state)?;
                     (surface.get(output)?.kind == ControlKind::Momentary).then_some(effect.id.0)
@@ -54,8 +68,7 @@ pub(super) fn links(project: &os_model::Project) -> Vec<CtlLink> {
             // An unreadable formula hands the value on as it is.
             let formula = c.formula.as_deref().and_then(Formula::parse).filter(|f| !f.is_identity());
             Some(CtlLink {
-                track,
-                slot,
+                source,
                 output,
                 momentary_owner,
                 target,
@@ -73,6 +86,11 @@ fn read(tracks: &[MixTrack], track: usize, slot: usize, k: usize) -> Option<f32>
         Fx::Own(e, _) => e.control(k),
         Fx::Hosted(h) => h.try_lock().ok()?.control_fx(k),
     }
+}
+
+/// Output `k` of the controller on channel `row`, as its last tick left it.
+fn read_channel(channels: &[super::ChannelState], row: usize, k: usize) -> Option<f32> {
+    channels.get(row)?.instrument.0.as_ref()?.try_lock().ok()?.control(k)
 }
 
 impl CtlLink {
@@ -123,7 +141,11 @@ impl Engine {
                 if momentary_only {
                     continue;
                 }
-                let Some(value) = read(&self.tracks, link.track, link.slot, link.output) else { continue };
+                let value = match link.source {
+                    Source::Slot(track, slot) => read(&self.tracks, track, slot, link.output),
+                    Source::Channel(row) => read_channel(&self.channels, row, link.output),
+                };
+                let Some(value) = value else { continue };
                 value
             };
             let n = link.value(f64::from(v));

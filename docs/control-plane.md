@@ -82,7 +82,7 @@ says that they were. Without a window (`--serve`) the client saves directly.
 | Method | Params | Result |
 |---|---|---|
 | `hello` | `name`, `token` (on a port) | `app`, `version`, `protocol` (1), `name`, `level`. The name labels the client's undo steps and events. |
-| `state` | | The project: settings, `channels`, `mixer` (the tracks in use), `patterns`, `playlist`, and `controller_links`. Automation channels include their ordered `automation_targets`. Controller links describe the target and the source (the mixer track, slot and output, if in a mixer slot), raw source place, output number, formula and smoothing. |
+| `state` | | The project: settings, `channels`, `mixer` (the tracks in use), `patterns`, `playlist`, and `controller_links`. Automation channels include their ordered `automation_targets`. Controller links describe the target and the source (the mixer track, slot and output, or the channel and output), raw source place, output number, formula and smoothing. |
 | `notes` | `pattern` | That pattern's notes, with their ids |
 | `plugins` | | The `instruments` and `effects` that `add_channel` and `add_effect` take, by name |
 | `params` | `owner` | `owner`, `plugin` (its name) and `params`: the parameters of the plugin playing a channel or a mixer slot, each with `id`, `name`, `group`, `unit`, `value` (0..1), `text`, `min`, `max`, `default` (0..1), `steps`, `list`, `automatable`, `read_only`. See [Parameters](#parameters) |
@@ -181,7 +181,7 @@ change only the fields they are given. Positions and lengths are ticks (`state.p
 | `set_points` | `channel`, `points`: `[{"beat", "value"; "tension", "mode", "flag", "id"}]` | The automation clip's points (beats from its start, values 0..1, at least two); a point named by its id keeps what is not given |
 | `set_automation_targets` | `channel`, `targets` (list of automation target ids) | Replace the clip's targets in order. An empty list clears the links. |
 | `set_automation_tempo_range` | `channel`, `min`, `max` (thousandths of a BPM) | Set the native Tempo range for an automation source. Other targets still receive the normalized curve. The legacy range is 10000–522000. |
-| `set_controller_link` | `target`, `source` (optional `{"track", "slot", "output"}`, all zero-based) | Link a stock mixer-slot controller output to the automation target. Omit the source to remove the link. Peak Controller outputs are Peak + LFO, Peak and LFO. Formula Controller has one output. |
+| `set_controller_link` | `target`, `source` (optional `{"track", "slot", "output"}` or `{"channel", "output"}`, all zero-based) | Link the output of a built-in controller, in a mixer slot or on a channel, to the automation target. Omit the source to remove the link. Peak Controller outputs are Peak + LFO, Peak and LFO. Formula Controller has one output. |
 | `set_controller_mapping` | `target`; `formula`, `smoothing` (optional) | Edit an existing internal link. A formula uses `Input` and an empty string restores the direct mapping. Omitted settings keep their values. |
 | `set_targets` | `channel`, `targets`: `[target id]` | The automation clip's targets (its Target links), in order; empty unlinks it |
 | `add_arrangement` | `name`, `copy` (an arrangement's id) (optional) | After the others; a copy of `copy`, else empty. Result: `arrangement` |

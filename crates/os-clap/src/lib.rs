@@ -2640,6 +2640,15 @@ impl os_host::Plugin for Plugin {
 }
 
 impl os_engine::Instrument for Plugin {
+    /// Lemon Studio's controllers send each value's low bits beside a pitch bend, which no sounding instrument does.
+    fn holds_end(&self) -> bool {
+        self.sounding && !self.controls.iter().flatten().any(|c| c.1.is_some())
+    }
+
+    fn control(&self, k: usize) -> Option<f32> {
+        os_engine::HostedEffect::control_fx(self, k)
+    }
+
     fn note_only(&self) -> bool {
         self.note_outputs && self.ins == 0 && self.aux_ins.iter().all(|&channels| channels == 0) && self.outs == 0
             && self.aux_ins.iter().chain(&self.aux_outs).all(|&width| width == 0)

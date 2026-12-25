@@ -81,6 +81,12 @@ impl<P: Plugin> Drop for Guarded<P> {
 }
 
 impl<P: Plugin> Instrument for Guarded<P> {
+    fn holds_end(&self) -> bool {
+        self.look(false, |p| p.holds_end())
+    }
+    fn control(&self, k: usize) -> Option<f32> {
+        self.look(None, |p| p.control(k))
+    }
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
         self.run((), |p| p.note_on(offset, key, velocity))
     }

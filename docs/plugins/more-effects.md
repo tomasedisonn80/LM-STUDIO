@@ -34,6 +34,8 @@ sound: the controls and what they do are the manual's, and the curves and times 
 | Lemon Keyboard Lights | Razer Chroma | Yes | Not tried on a real device. |
 | Lemon MIDI Synth | Fruity LSD | No | DLS banks: it opens SoundFonts (.sf2) instead. |
 | Lemon Video Player | Fruity Video Player | No | Formats other than MP4 and MOV with H.264 video; a window of its own size; the H, L and P keys. |
+| Lemon Tone Filter | Fruity Free Filter | No | The ranges of the frequency, the Q and the gain are Lemon Studio's own. |
+| Lemon Mute | Fruity Mute 2 | No | |
 | Lemon Turntable | Fruity Scratcher | No | Timecode vinyl and CDs. |
 
 "No" means that no public source gives the layout FL saves the effect in. Such a slot keeps its bytes when a project is

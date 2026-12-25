@@ -184,6 +184,12 @@ mod tests {
         peak
     }
 
+    /// Whether a note sounds; a controller has none.
+    fn works(s: &Session, row: usize, entry: &Entry) -> bool {
+        let loud = sounds(s, row);
+        if entry.controls.is_empty() { loud > 0.01 } else { loud == 0.0 }
+    }
+
     /// Every file plugin with an instrument opens, sounds, and is written back as it was: in a project file of either
     /// format.
     #[test]
@@ -207,7 +213,7 @@ mod tests {
                 let row = crate::projects::add_plugin_channel_in(&mut s, file, "It".into(), state.clone());
                 sync_instruments(&mut s);
                 assert_eq!(s.plugins.descriptor(row).unwrap().name, entry.name);
-                assert!(sounds(&s, row) > 0.01, "{file}");
+                assert!(works(&s, row, entry), "{file}");
                 let snapshot = s.project.clone();
                 let path = dir.path().join("It.flp");
                 project_io::write_in(&mut s, &path, snapshot, Vec::new(), project_io::WriteKind::Project, &mut |_| {}).0.unwrap();
@@ -370,7 +376,7 @@ mod tests {
             let index = s.plugins.index_of(entry.name).unwrap();
             s.plugins.create_with(row, index, None).unwrap();
             s.hosted_rows.push(row);
-            assert!(sounds(&s, row) > 0.01, "{}", entry.name);
+            assert!(works(&s, row, entry), "{}", entry.name);
             let snapshot = s.project.clone();
             let path = dir.path().join("New.flp");
             project_io::write_in(&mut s, &path, snapshot, Vec::new(), project_io::WriteKind::Project, &mut |_| {}).0.unwrap();
@@ -380,7 +386,7 @@ mod tests {
             crate::project_plugins::sync_wrapped(&mut again);
             sync_instruments(&mut again);
             assert_eq!(again.plugins.descriptor(row).map(|d| d.name).as_deref(), Some(entry.name));
-            assert!(sounds(&again, row) > 0.01, "{}", entry.name);
+            assert!(works(&again, row, entry), "{}", entry.name);
         }
     }
 }

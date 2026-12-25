@@ -623,7 +623,7 @@ pub enum Command {
     SetAutomationTargets { channel: u32, targets: Vec<u32> },
     /// Set the natural Tempo interval of an automation source, in thousandths of a BPM.
     SetAutomationTempoRange { channel: u32, min: i32, max: i32 },
-    /// Link a mixer-slot controller output to a target, or remove the target's link if the source is omitted.
+    /// Link the output of a controller in a mixer slot or on a channel to a target, or remove the target's link if the source is omitted.
     SetControllerLink {
         target: u32,
         #[serde(default)]
@@ -3621,7 +3621,7 @@ impl Command {
             Command::SetControllerLink { target, source } => {
                 if let Some(source) = source {
                     if crate::edit::automation::controller_output(&s.project, source).is_none() {
-                        return Err("no such mixer-slot controller output".into());
+                        return Err("no such controller output".into());
                     }
                     if !crate::edit::automation::has_target(&s.project, target) {
                         return Err(format!("no automatable control for target {target:#010x}"));

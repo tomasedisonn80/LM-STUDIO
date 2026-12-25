@@ -67,6 +67,11 @@ fn holds<I: Instrument>() {
             assert!(cx - r > 8.0 && cx + r < w - 8.0 && cy + r + 16.0 < h - 40.0, "{} {id}", I::NAME);
         }
     }
+    if !I::CONTROLS.is_empty() {
+        assert_eq!(voices::Voices::<I>::new(RATE).sound.controls().len(), I::CONTROLS.len(), "{}", I::NAME);
+        comes_back::<I>(&starts::<I>());
+        return;
+    }
     // Kept for all the notes below: samples are made once.
     let _bank = I::Sound::load("");
     let v = starts::<I>();
@@ -100,6 +105,11 @@ fn holds<I: Instrument>() {
             assert!(p < 8.0, "{} {} {x}: {p}", I::NAME, I::defs()[k].id);
         }
     }
+    comes_back::<I>(&v);
+}
+
+/// A file's state comes back, whatever is changed.
+fn comes_back<I: Instrument>(v: &[i32]) {
     if I::LAYOUT_KNOWN {
         let new = state::to_fl::<I>(&state::blank::<I>()).unwrap();
         let raw = state::from_fl::<I>(&new);
@@ -175,6 +185,8 @@ every! {
     speech_holds: more::speech::Speaker,
     roulette_holds: more::roulette::Roulette,
     twelve_holds: more::twelve::Twelve,
+    key_envelopes_hold: control::envelopes::Envelopes,
+    key_values_hold: control::keyboard::Keyboard,
 }
 
 /// PyFLP's sample kick reads as PyFLP says.

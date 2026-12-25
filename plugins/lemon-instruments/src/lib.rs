@@ -15,6 +15,7 @@ pub mod analog;
 pub mod bank;
 pub mod bass;
 pub mod chop;
+pub mod control;
 pub mod deep;
 pub mod def;
 pub mod drum_kit;
@@ -95,6 +96,8 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     }
     /// Writes setting `k` into the file's state.
     fn write(_own: &mut Vec<u8>, _k: usize, _v: i32) {}
+    /// The names of its outputs for controller links, in the order of [`Sound::controls`]. One with any makes no sound.
+    const CONTROLS: &'static [&'static str] = &[];
     /// The first line of the text the instrument keeps is the path of the sample a project file has for the channel.
     const FILE_SAMPLE: bool = false;
     /// Whether the lines after it stay when the sample changes: they are not about it.
@@ -142,6 +145,8 @@ pub struct Player<I: Instrument> {
     choice: i32,
     /// Frames of the effects' ringing left.
     ringing: u64,
+    /// What each controller output sent last.
+    sent: Vec<Option<(u16, u8)>>,
     kind: PhantomData<I>,
 }
 
@@ -169,6 +174,7 @@ impl<I: Instrument> Default for Player<I> {
             text: String::new(),
             choice: 0,
             ringing: 0,
+            sent: vec![None; I::CONTROLS.len()],
             kind: PhantomData,
         }
     }
@@ -217,6 +223,7 @@ impl<I: Instrument> Plugin for Player<I> {
 
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = I::LAYOUTS;
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
+    const MIDI_OUTPUT: MidiConfig = if I::CONTROLS.is_empty() { MidiConfig::None } else { MidiConfig::MidiCCs };
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = Levels;
@@ -253,6 +260,7 @@ impl<I: Instrument> Plugin for Player<I> {
         self.choice = I::choice(&self.params.settings(&self.raw)[..I::defs().len()]);
         voices.sound.take(load::<I>(&self.wanted(), &self.raw).map(Arc::new));
         self.voices = Some(voices);
+        self.sent.fill(None);
         true
     }
 
@@ -341,6 +349,15 @@ impl<I: Instrument> Plugin for Player<I> {
         for (note, voice_id) in voices.take_ended().filter(|e| e.1 != Some(PREVIEW)) {
             ctx.send_event(NoteEvent::VoiceTerminated { timing: last, voice_id, channel: 0, note });
         }
+        if !I::CONTROLS.is_empty() {
+            for (k, (value, sent)) in voices.sound.controls().iter().zip(&mut self.sent).enumerate() {
+                if let Some(value) = value {
+                    lemon_small_fx::ticks::send_output(ctx, sent, k as u8, f64::from(*value), last);
+                }
+            }
+            // It goes on between notes: its values can move then.
+            return ProcessStatus::KeepAlive;
+        }
         if voices.has_voices() {
             self.ringing = (voices.tail(v) * ctx.transport().sample_rate) as u64;
             return ProcessStatus::KeepAlive;
@@ -412,6 +429,8 @@ pub struct Entry {
     /// Whether settings can be written as the file's own plugin.
     pub layout_known: bool,
     pub linked: &'static LinkedPlugin,
+    /// Its outputs for controller links ([`Instrument::CONTROLS`]).
+    pub controls: &'static [&'static str],
     /// The plugin's saved state for the file's state of its plugin, and back (`None`: nothing the file's plugin
     /// could be given).
     pub plugin_state_from_fl: fn(&[u8]) -> Vec<u8>,
@@ -456,6 +475,7 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
         file_names: I::FILE_NAMES,
         layout_known: I::LAYOUT_KNOWN,
         linked,
+        controls: I::CONTROLS,
         plugin_state_from_fl: |fl| params::plugin_state_from_fl(I::spec(), &state::from_fl::<I>(fl)),
         fl_from_plugin_state: |blob| state::to_fl::<I>(&params::fl_from_plugin_state(I::spec(), blob)?),
         plays: |fl| I::plays(&state::from_fl::<I>(fl)),
@@ -468,7 +488,7 @@ const fn entry<I: Instrument>(linked: &'static LinkedPlugin) -> Entry {
 }
 
 /// Every instrument here, in the picker's order.
-pub static ALL: [Entry; 31] = [
+pub static ALL: [Entry; 33] = [
     entry::<kick::Kick>(&kick::LINKED_PLUGIN),
     entry::<bass::Bass>(&bass::LINKED_PLUGIN),
     entry::<keys::Keys>(&keys::LINKED_PLUGIN),
@@ -500,6 +520,8 @@ pub static ALL: [Entry; 31] = [
     entry::<more::speech::Speaker>(&more::speech::LINKED_PLUGIN),
     entry::<more::roulette::Roulette>(&more::roulette::LINKED_PLUGIN),
     entry::<more::twelve::Twelve>(&more::twelve::LINKED_PLUGIN),
+    entry::<control::envelopes::Envelopes>(&control::envelopes::LINKED_PLUGIN),
+    entry::<control::keyboard::Keyboard>(&control::keyboard::LINKED_PLUGIN),
 ];
 
 /// The instrument that plays the channels of a project file's plugin `name`.

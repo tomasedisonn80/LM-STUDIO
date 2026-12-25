@@ -11,6 +11,7 @@ mod cloud;
 mod coverage;
 mod effects;
 mod instruments;
+mod controllers;
 mod known_instruments;
 mod levels;
 mod more_effects;
@@ -123,6 +124,7 @@ pub fn all() -> Vec<Check> {
     checks.extend(effects::checks());
     checks.extend(newer_effects::checks());
     checks.extend(more_effects::checks());
+    checks.extend(controllers::checks());
     checks.extend(known_instruments::checks());
     checks.extend(instruments::checks());
     checks.extend(audio_tools::checks());

@@ -188,6 +188,7 @@ fn sound_words(name: &str) -> &'static str {
         "Lemon Analog" | "Lemon Mini" | "Lemon Saw" | "Lemon Duo" | "Lemon Six" | "Lemon Twelve" | "Lemon Groove" => "analog synth lead bass pads",
         "Lemon Chop" | "Lemon Loop Cutter" => "loop slicer breakbeat drums chop",
         "Lemon Grains" => "granular pads texture",
+        "Lemon Key Envelopes" | "Lemon Key Values" => "controller automation envelope keyboard link",
         "Lemon Speech" => "voice vocal speech robot text",
         _ => "",
     }

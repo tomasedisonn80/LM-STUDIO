@@ -82,6 +82,8 @@ pub mod turntable;
 pub mod unison_flanger;
 mod video;
 pub mod video_player;
+pub mod mute;
+pub mod tone_filter;
 pub mod view;
 pub mod transient_splitter;
 pub mod visualizer;
@@ -683,7 +685,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 pub(crate) mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 63] = [
+    pub const SPECS: [&Spec; 65] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -747,6 +749,8 @@ pub(crate) mod tests {
         keyboard_lights::SPEC,
         midi_synth::SPEC,
         video_player::SPEC,
+        mute::SPEC,
+        tone_filter::SPEC,
     ];
 
     /// Every effect: ids unique, starts inside the ranges, a control per setting, the plugin ids distinct.
@@ -833,6 +837,8 @@ pub(crate) mod tests {
             <keyboard_lights::LemonKeyboardLights as ClapPlugin>::CLAP_ID,
             <midi_synth::LemonMidiSynth as ClapPlugin>::CLAP_ID,
             <video_player::LemonVideoPlayer as ClapPlugin>::CLAP_ID,
+            <mute::LemonMute as ClapPlugin>::CLAP_ID,
+            <tone_filter::LemonToneFilter as ClapPlugin>::CLAP_ID,
         ];
         let classes = [
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
@@ -895,6 +901,8 @@ pub(crate) mod tests {
             <keyboard_lights::LemonKeyboardLights as Vst3Plugin>::VST3_CLASS_ID,
             <midi_synth::LemonMidiSynth as Vst3Plugin>::VST3_CLASS_ID,
             <video_player::LemonVideoPlayer as Vst3Plugin>::VST3_CLASS_ID,
+            <mute::LemonMute as Vst3Plugin>::VST3_CLASS_ID,
+            <tone_filter::LemonToneFilter as Vst3Plugin>::VST3_CLASS_ID,
         ];
         for i in 0..ids.len() {
             for j in i + 1..ids.len() {

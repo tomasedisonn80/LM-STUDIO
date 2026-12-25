@@ -215,8 +215,12 @@ A lighter equalizer with seven bands and sliders. For quick corrections, and for
 An equalizer whose whole curve moves. Draw one curve in bank **1** and one in bank **8**, click **Interpolate 1 to 8**, and automate **Morph** to glide between them. Hold **Analyze** while the song plays to level a sound.
 
 ## Lemon Filter
-@ Equalizers and filters | Fruity Free Filter and Fruity Filter | yes
+@ Equalizers and filters | Fruity Filter | yes
 One resonant filter with low, band and high pass that you can mix. Automate **Cutoff frequency** for a build-up. **X 2** makes it steeper.
+
+## Lemon Tone Filter
+@ Equalizers and filters | Fruity Free Filter | no
+One filter that you choose the type of: low, band or high pass, notch, a shelf, or a peak. **Gain** works with the two shelves and **Peaking** only.
 
 ## Pulp Filter
 @ Equalizers and filters | Fruity Love Philter | yes
@@ -454,6 +458,18 @@ Put it on the kick's track. Then right-click a control, such as the bass's volum
 @ Controllers | Fruity Formula Controller | yes
 Moves controls by a formula that you write, using the song's position and three knobs, **a**, **b** and **c**. The presets are good formulas to start from.
 
+## Lemon Key Envelopes
+@ Controllers | Fruity Envelope Controller | no
+Notes move other controls. Add it as a channel, right-click a control, choose **Link internal controller** and pick one of its eight articulators. Then write notes for it in the piano roll.
+
+Each articulator can use an envelope, an LFO, and curves for the key, the velocity, modulation X and Y, and chance. Switch on the ones you want under **SOURCES**. **Unipolar** multiplies them, **Bipolar** adds them. Give each articulator its own keys with **LOWEST** and **HIGHEST** to play eight controls from one keyboard. The channel itself makes no sound.
+
+## Lemon Key Values
+@ Controllers | Fruity Keyboard Controller | no
+Gives another control a value for every key. Add it as a channel, right-click a control, choose **Link internal controller** and pick **Note** or **Velocity**.
+
+Draw the values of the keys, or right-drag over the small keyboard to choose a range and fill it from **MAP THE RANGE**. **ATTACK** makes the value glide. With **NOTE OFF** on, the control goes to a second value when you let go of the key.
+
 ## Lemon XY Controller
 @ Controllers | Fruity X-Y Controller | no
 A pad that moves two controls at once. Link one control to its X and one to its Y, then drag in the field. Speed and acceleration make the point glide.
@@ -539,6 +555,10 @@ Moving pictures that follow the music. Choose a scene and colors, then use **FIL
 ## Lemon Video Player
 @ Meters and tools | Fruity Video Player | no
 Plays a video in time with the song, for scoring film. It opens MP4 and MOV files. Only the sound is part of an export, not the picture.
+
+## Lemon Mute
+@ Meters and tools | Fruity Mute 2 | no
+Silences the left side, the right side or both at its place in the effect chain. Automate **Mute** to cut a sound and leave the effects after it ringing.
 
 ## Lemon Keyboard Lights
 @ Meters and tools | Razer Chroma | yes

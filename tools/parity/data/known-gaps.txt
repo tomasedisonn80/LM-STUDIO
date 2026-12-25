@@ -14,6 +14,8 @@ effect.fruity-convolver # Lemon Convolver does this, but a project's own slot do
 effect.multiband-delay # Lemon Multiband Delay does this, but a project's own slot does not open with it
 effect.equo # Lemon Morph EQ does this, but a project's own slot does not open with it
 effect.frequency-splitter # Lemon Band Splitter does this, but a project's own slot does not open with it
+effect.fruity-free-filter # Lemon Tone Filter does this, but a project's own slot does not open with it
+effect.fruity-mute-2 # Lemon Mute does this, but a project's own slot does not open with it
 effect.fruity-x-y-controller # Lemon XY Controller does this, but a project's own slot does not open with it
 effect.fruity-x-y-z-controller # Lemon XYZ Controller does this, but a project's own slot does not open with it
 effect.vfx-color-mapper # Lemon Color Mapper does this, but a project's own slot does not open with it

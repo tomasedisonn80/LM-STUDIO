@@ -206,6 +206,28 @@ impl Player {
         Audio { rate: RATE, left, right }
     }
 
+    /// What a controller's output `k` is at each of the times (in seconds, rising) while these notes play.
+    pub fn output(&self, k: usize, notes: &[Press], times: &[f64]) -> Result<Vec<f64>, String> {
+        let mut p = self.plugin.lock().unwrap();
+        self.settle(&mut *p);
+        let at = |t: f64| (t * f64::from(RATE)) as usize / BLOCK;
+        let mut seen = Vec::new();
+        for b in 0..=at(times.last().copied().unwrap_or(0.0)) {
+            for n in notes.iter().filter(|n| at(n.off) == b) {
+                p.note_off(0, n.key);
+            }
+            for n in notes.iter().filter(|n| at(n.on) == b) {
+                p.note_on(0, n.key, n.velocity);
+            }
+            p.transport(&at_120(b * BLOCK));
+            Instrument::process(&mut *p, RATE, &mut [0.0; BLOCK], &mut [0.0; BLOCK]);
+            for _ in times.iter().filter(|t| at(**t) == b) {
+                seen.push(f64::from(Instrument::control(&*p, k).ok_or_else(|| format!("output {k} has no value"))?));
+            }
+        }
+        Ok(seen)
+    }
+
     /// `seconds` of a sound (left and right by time) through the effect.
     pub fn through(&self, seconds: f64, f: impl Fn(f64) -> (f32, f32)) -> Audio {
         let mut p = self.plugin.lock().unwrap();

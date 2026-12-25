@@ -283,6 +283,10 @@ pub trait Sound: Send + 'static {
     /// Gives `to` what the last stretch put on outputs beside the main one, after [`Sound::finish`]: the output, from
     /// 0, and its first `n` frames. One the host does not have goes into the main output.
     fn outputs(&mut self, _n: usize, _to: &mut dyn FnMut(usize, &[f32], &[f32])) {}
+    /// The values from 0 to 1 it has for controller links ([`Instrument::CONTROLS`]); `None` leaves a link's target alone.
+    fn controls(&self) -> &[Option<f32>] {
+        &[]
+    }
     /// How long the effects ring on after the last voice, seconds.
     fn tail(&self, _c: &Ctx) -> f32 {
         0.0

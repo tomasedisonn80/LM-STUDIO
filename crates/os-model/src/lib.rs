@@ -209,6 +209,11 @@ impl ControllerLink {
         u16::from_le_bytes([self.bytes[2], self.bytes[3]])
     }
 
+    /// The controller's rack channel, when it is one.
+    pub fn source_channel(&self) -> Option<u16> {
+        Some(self.source()).filter(|&place| place < 0x2000)
+    }
+
     /// The controller's mixer track and slot, when it sits in a mixer slot (FL 24.2 places).
     pub fn source_slot(&self) -> Option<(u16, u8)> {
         let place = self.source().checked_sub(0x7000)?;

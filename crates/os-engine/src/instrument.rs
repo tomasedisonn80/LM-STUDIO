@@ -94,6 +94,16 @@ pub fn midi_port_note_id(channel: u8, key: u8) -> u32 {
 
 /// A note-driven stereo generator.
 pub trait Instrument: Send {
+    /// Whether the song's end waits for it: while it still sounds, but not for a controller, which has values and no
+    /// sound and may run on for ever.
+    fn holds_end(&self) -> bool {
+        self.active()
+    }
+    /// A controller's output `k` (0..1) as its last block left it, as [`HostedEffect::control_fx`] is an effect's.
+    fn control(&self, k: usize) -> Option<f32> {
+        let _ = k;
+        None
+    }
     /// Starts a note `offset` frames into the next `process` call. Velocity 0..=1 (FL velocity / 128).
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32);
     /// Ends a note `offset` frames into the next `process` call.

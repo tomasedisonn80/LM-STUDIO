@@ -29,15 +29,19 @@ pub fn code(v: f64) -> (u16, u8) {
 /// Sends the outputs whose code changed since `sent` (`None`: not sent yet), at `timing`.
 pub fn send_outputs<P: Plugin>(ctx: &mut impl ProcessContext<P>, sent: &mut [Option<(u16, u8)>], values: &[f64], timing: u32) {
     for (k, (&v, last)) in values.iter().zip(sent.iter_mut()).enumerate() {
-        let c = code(v);
-        if *last == Some(c) {
-            continue;
-        }
-        *last = Some(c);
-        let channel = k as u8;
-        ctx.send_event(NoteEvent::MidiPitchBend { timing, channel, value: f32::from(c.0) / 16383.0 });
-        ctx.send_event(NoteEvent::MidiCC { timing, channel, cc: FINE_CC, value: f32::from(c.1) / 127.0 });
+        send_output(ctx, last, k as u8, v, timing);
     }
+}
+
+/// Sends output `k` when its code is not the one sent last.
+pub fn send_output<P: Plugin>(ctx: &mut impl ProcessContext<P>, last: &mut Option<(u16, u8)>, k: u8, v: f64, timing: u32) {
+    let c = code(v);
+    if *last == Some(c) {
+        return;
+    }
+    *last = Some(c);
+    ctx.send_event(NoteEvent::MidiPitchBend { timing, channel: k, value: f32::from(c.0) / 16383.0 });
+    ctx.send_event(NoteEvent::MidiCC { timing, channel: k, cc: FINE_CC, value: f32::from(c.1) / 127.0 });
 }
 
 /// The song's ticks as the engine's clock cuts them (`os_engine::clock::Clock`, 96 per beat), followed block by

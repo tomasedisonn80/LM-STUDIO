@@ -6770,7 +6770,7 @@ fn instrument_job(
             r[f] *= g;
         }
     }
-    out.active = inst.active();
+    out.active = inst.holds_end();
     // An instrument without voice gains has its playlist clips' own level on the channel's output (a hosted sampler
     // takes velocities only up to 128; spec: audio/audio-clips.md "Level"), its pattern notes with them.
     let cl = if voiced { 1.0 } else { cl };
