@@ -13600,6 +13600,306 @@ msgstr "Wie weit Hüllkurve und LFO den Cutoff bewegen"
 msgid "The filter's cutoff"
 msgstr "Der Cutoff des Filters"
 
+msgid "\n\nThis can't be undone."
+msgstr "\n\nDas kann nicht rückgängig gemacht werden."
+
+msgid "\nSamples that could not be read ({})\n"
+msgstr "\nNicht lesbare Samples ({})\n"
+
+msgid "\n\nFind samples... searches a folder you choose and its subfolders for matching sample paths."
+msgstr "\n\n„Samples suchen...“ durchsucht einen Ordner deiner Wahl samt Unterordnern nach passenden Sample-Pfaden."
+
+msgid "\n\nRecover Slicex... copies notes and mixer routing to a Lemon Slicer using the WAV cue markers in a loop you choose. The original channel is muted with its Slicex edits kept there."
+msgstr "\n\n„Slicex wiederherstellen...“ kopiert Noten und Mixer-Routing in einen Lemon Slicer, anhand der WAV-Marker eines Loops deiner Wahl. Der ursprüngliche Kanal wird stummgeschaltet und behält seine Slicex-Änderungen."
+
+msgid "Lemon Studio is ready for your AI app until you close it.\n\nIn an AI app that takes local MCP servers, add one with\n  command: {}\n  argument: --mcp\n\nWhat you ask it goes to that app's maker under its terms, with what it reads of this project. It can propose changes; you apply or discard each one here."
+msgstr "Lemon Studio ist für deine KI-App bereit, bis du es schließt.\n\nFüge in einer KI-App, die lokale MCP-Server unterstützt, einen hinzu mit\n  Befehl: {}\n  Argument: --mcp\n\nWas du sie fragst, geht zu ihren Bedingungen an den Hersteller der App, samt dem, was sie aus diesem Projekt liest. Sie kann Änderungen vorschlagen; du wendest jede hier an oder verwirfst sie."
+
+msgid " from the interrupted session?\n\n"
+msgstr " aus der unterbrochenen Sitzung wiederherstellen?\n\n"
+
+msgid " was found.\n\n"
+msgstr " gefunden.\n\n"
+
+msgid ".\n\nIt was taken off the recent projects."
+msgstr ".\n\nEs wurde aus den zuletzt verwendeten Projekten entfernt."
+
+msgid " already exists.\nDo you want to replace it?"
+msgstr " existiert bereits.\nMöchtest du es ersetzen?"
+
+msgid ".\n\nIt was saved by {}, in an older file layout that Lemon Studio could not convert.\n\nOpen the project in version 24.2 or later, save it again, then open the new copy here."
+msgstr ".\n\nEs wurde von {} in einem älteren Dateiformat gespeichert, das Lemon Studio nicht umwandeln konnte.\n\nÖffne das Projekt in Version 24.2 oder neuer, speichere es erneut und öffne dann die neue Kopie hier."
+
+msgid "\nMarker changes will appear on Apply"
+msgstr "\nMarkeränderungen erscheinen beim Anwenden"
+
+msgid "{}\n[Output truncated]"
+msgstr "{}\n[Ausgabe gekürzt]"
+
+msgid "\n\nCould not restore the original names ({}). The previous project is at {}."
+msgstr "\n\nDie ursprünglichen Namen konnten nicht wiederhergestellt werden ({}). Das vorherige Projekt liegt unter {}."
+
+msgid "\n\nInstalling closes Lemon Studio (asking about unsaved changes first) and opens the new version."
+msgstr "\n\nDie Installation schließt Lemon Studio (nach Rückfrage zu ungespeicherten Änderungen) und öffnet die neue Version."
+
+msgid "Only the first {} controls show; the others keep the values they start with\n"
+msgstr "Nur die ersten {} Regler werden angezeigt; die übrigen behalten ihre Startwerte\n"
+
+msgid "Could not open the project in the host's song: {}"
+msgstr "Projekt im Song des Hosts konnte nicht geöffnet werden: {}"
+
+msgid "The project could not be saved in the host's song: {}"
+msgstr "Projekt konnte nicht im Song des Hosts gespeichert werden: {}"
+
+msgid "Automation clip edit"
+msgstr "Automationsclip bearbeiten"
+
+msgid "Automation curve: drag a point, right-click adds one, wheel zooms, Home shows it all"
+msgstr "Automationskurve: Punkt ziehen, Rechtsklick fügt einen hinzu, Mausrad zoomt, Pos1 zeigt alles"
+
+msgid "Slide later points"
+msgstr "Spätere Punkte mitschieben"
+
+msgid "The clip has no targets to make events for"
+msgstr "Der Clip hat keine Ziele für Events"
+
+msgid "{} events written to the pattern"
+msgstr "{} Events in das Pattern geschrieben"
+
+msgid "Right-click the control itself to link it"
+msgstr "Rechtsklick auf den Regler selbst, um ihn zu verknüpfen"
+
+msgid "Select clips"
+msgstr "Clips auswählen"
+
+msgid "Select the clip in the playlist"
+msgstr "Clip im Arranger auswählen"
+
+msgid "To events"
+msgstr "In Events"
+
+msgid "Convert to events of the current pattern; the clip stays"
+msgstr "In Events des aktuellen Patterns umwandeln; der Clip bleibt"
+
+msgid "Open the link settings of the selected target"
+msgstr "Verknüpfungseinstellungen des gewählten Ziels öffnen"
+
+msgid "Add auto"
+msgstr "Automatisch hinzufügen"
+
+msgid "Add two"
+msgstr "Zwei hinzufügen"
+
+msgid "Add one every"
+msgstr "Einen hinzufügen alle"
+
+msgid "Added {} time markers"
+msgstr "{} Zeitmarker hinzugefügt"
+
+msgid "Pitch bend"
+msgstr "Pitchbend"
+
+msgid "{}, channel {}"
+msgstr "{}, Kanal {}"
+
+msgid "Imported {} events from {}"
+msgstr "{} Events aus {} importiert"
+
+msgid "Time markers deleted"
+msgstr "Zeitmarker gelöscht"
+
+msgid "There is no controller data in that MIDI"
+msgstr "Dieses MIDI enthält keine Controllerdaten"
+
+msgid "{} ({} events)"
+msgstr "{} ({} Events)"
+
+msgid "Maximize or restore the arranger"
+msgstr "Arranger maximieren oder wiederherstellen"
+
+msgid "Erase tool"
+msgstr "Radierer-Werkzeug"
+
+msgid "Interpolate tool"
+msgstr "Interpolieren-Werkzeug"
+
+msgid "Add auto time marker"
+msgstr "Automatischen Zeitmarker hinzufügen"
+
+msgid "LFO... (second key)"
+msgstr "LFO... (zweite Taste)"
+
+msgid "Center on playback"
+msgstr "Auf Wiedergabe zentrieren"
+
+msgid "Remember seek time"
+msgstr "Suchposition merken"
+
+msgid "Clips"
+msgstr "Clips"
+
+msgid "Enable recording markers"
+msgstr "Aufnahmemarker aktivieren"
+
+msgid "Leave note duration"
+msgstr "Notenlänge beibehalten"
+
+msgid "Record to step sequencer"
+msgstr "In den Step-Sequenzer aufnehmen"
+
+msgid "Automation points"
+msgstr "Automationspunkte"
+
+msgid "Slave tempo"
+msgstr "Tempo folgen"
+
+msgid "Host"
+msgstr "Host"
+
+msgid "The host program"
+msgstr "Das Host-Programm"
+
+msgid "Python has stopped"
+msgstr "Python wurde beendet"
+
+msgid "Lemon Studio, playing in this program"
+msgstr "Lemon Studio, spielt in diesem Programm"
+
+msgid "Time offset"
+msgstr "Zeitversatz"
+
+msgid "Notes play"
+msgstr "Noten spielen"
+
+msgid "Opens Lemon Studio's window. Closing it leaves the project playing"
+msgstr "Öffnet das Fenster von Lemon Studio. Beim Schließen läuft das Projekt weiter"
+
+msgid "The channel with the MIDI channel's number"
+msgstr "Der Kanal mit der Nummer des MIDI-Kanals"
+
+msgid "The selected channel"
+msgstr "Der gewählte Kanal"
+
+msgid "Starting Lemon Studio"
+msgstr "Lemon Studio wird gestartet"
+
+msgid "By MIDI channel"
+msgstr "Nach MIDI-Kanal"
+
+msgid "Selected channel"
+msgstr "Gewählter Kanal"
+
+msgid "Lemon Studio is not installed here. Start it once by itself, then press Open"
+msgstr "Lemon Studio ist hier nicht installiert. Starte es einmal eigenständig und drücke dann Öffnen"
+
+msgid "Lemon Studio has ended. Press Open to start it again"
+msgstr "Lemon Studio wurde beendet. Drücke Öffnen, um es neu zu starten"
+
+msgid "Recover the autosave of "
+msgstr "Automatische Sicherung von "
+
+msgid "Restore "
+msgstr "Wiederherstellen: "
+
+msgid "No readable backup of "
+msgstr "Keine lesbare Sicherung von "
+
+msgid "There is no backup of "
+msgstr "Es gibt keine Sicherung von "
+
+msgid " already exists. Nothing was saved."
+msgstr " existiert bereits. Es wurde nichts gespeichert."
+
+msgid " already exists. Nothing was renamed."
+msgstr " existiert bereits. Es wurde nichts umbenannt."
+
+msgid " could not be made: {}"
+msgstr " konnte nicht erstellt werden: {}"
+
+msgid " could not be renamed: {}"
+msgstr " konnte nicht umbenannt werden: {}"
+
+msgid "The data folder "
+msgstr "Der Datenordner "
+
+msgid " holds other projects too: no files were deleted."
+msgstr " enthält auch andere Projekte: Es wurden keine Dateien gelöscht."
+
+msgid "Lemon Studio cannot open "
+msgstr "Lemon Studio kann diese Datei nicht öffnen: "
+
+msgid "Lemon Studio cannot find "
+msgstr "Lemon Studio findet diese Datei nicht: "
+
+msgid "Save the changes to "
+msgstr "Änderungen speichern an "
+
+msgid "Could not import "
+msgstr "Import nicht möglich: "
+
+msgid "Could not use "
+msgstr "Nicht verwendbar: "
+
+msgid " has no notes in the tracks and channels chosen."
+msgstr " hat keine Noten in den gewählten Spuren und Kanälen."
+
+msgid "The plugins could not be installed: "
+msgstr "Die Plugins konnten nicht installiert werden: "
+
+msgid "OPEN"
+msgstr "ÖFFNEN"
+
+msgid "{} bar"
+msgstr "{} Takt"
+
+msgid " before closing?"
+msgstr " vor dem Schließen?"
+
+msgid "Save the changes to the new project before closing?"
+msgstr "Änderungen am neuen Projekt vor dem Schließen speichern?"
+
+msgid " before moving?"
+msgstr " vor dem Verschieben der App?"
+
+msgid "Save the changes to the new project before moving?"
+msgstr "Änderungen am neuen Projekt vor dem Verschieben der App speichern?"
+
+msgid " before restoring a backup?"
+msgstr " vor dem Wiederherstellen einer Sicherung?"
+
+msgid "Save the changes to the new project before restoring a backup?"
+msgstr "Änderungen am neuen Projekt vor dem Wiederherstellen einer Sicherung speichern?"
+
+msgid " before starting a new project?"
+msgstr " vor dem Anlegen eines neuen Projekts?"
+
+msgid "Save the changes to the new project before starting a new project?"
+msgstr "Änderungen am neuen Projekt vor dem Anlegen eines neuen Projekts speichern?"
+
+msgid " before opening another project?"
+msgstr " vor dem Öffnen eines anderen Projekts?"
+
+msgid "Save the changes to the new project before opening another project?"
+msgstr "Änderungen am neuen Projekt vor dem Öffnen eines anderen Projekts speichern?"
+
+msgid " before opening the zipped project?"
+msgstr " vor dem Öffnen des gezippten Projekts?"
+
+msgid "Save the changes to the new project before opening the zipped project?"
+msgstr "Änderungen am neuen Projekt vor dem Öffnen des gezippten Projekts speichern?"
+
+msgid " before importing a MIDI file?"
+msgstr " vor dem Importieren einer MIDI-Datei?"
+
+msgid "Save the changes to the new project before importing a MIDI file?"
+msgstr "Änderungen am neuen Projekt vor dem Importieren einer MIDI-Datei speichern?"
+
+msgid " before updating?"
+msgstr " vor dem Aktualisieren?"
+
+msgid "Save the changes to the new project before updating?"
+msgstr "Änderungen am neuen Projekt vor dem Aktualisieren speichern?"
+
 msgid "Save and back up"
 msgstr "Speichern und sichern"
 

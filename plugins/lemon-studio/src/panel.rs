@@ -115,7 +115,7 @@ impl Sound for Nothing {
 fn project(c: &mut Canvas, r: Rect, _v: &[i32], live: &Live) {
     let r = Rect::new(r.x + 10.0, r.y, r.w - 20.0, r.h);
     let text = Tail::read(&live.raw).text;
-    let text = if text.is_empty() { "Starting Lemon Studio".to_string() } else { text };
+    let text = os_ui::lang::made(if text.is_empty() { "Starting Lemon Studio" } else { &text });
     let font = Font::new(12);
     let mut lines = vec![String::new()];
     for word in text.split_whitespace() {

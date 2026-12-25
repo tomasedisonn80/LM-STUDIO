@@ -13600,6 +13600,306 @@ msgstr "包络和 LFO 对截止频率的影响程度"
 msgid "The filter's cutoff"
 msgstr "滤波器的截止频率"
 
+msgid "\n\nThis can't be undone."
+msgstr "\n\n此操作无法撤销。"
+
+msgid "\nSamples that could not be read ({})\n"
+msgstr "\n无法读取的采样 ({})\n"
+
+msgid "\n\nFind samples... searches a folder you choose and its subfolders for matching sample paths."
+msgstr "\n\n“查找采样...”会在您选择的文件夹及其子文件夹中搜索匹配的采样路径。"
+
+msgid "\n\nRecover Slicex... copies notes and mixer routing to a Lemon Slicer using the WAV cue markers in a loop you choose. The original channel is muted with its Slicex edits kept there."
+msgstr "\n\n“恢复 Slicex...”会利用所选循环中的 WAV 标记，将音符和混音台路由复制到 Lemon Slicer。原通道将被静音，并保留其 Slicex 编辑。"
+
+msgid "Lemon Studio is ready for your AI app until you close it.\n\nIn an AI app that takes local MCP servers, add one with\n  command: {}\n  argument: --mcp\n\nWhat you ask it goes to that app's maker under its terms, with what it reads of this project. It can propose changes; you apply or discard each one here."
+msgstr "在关闭之前，Lemon Studio 可供您的 AI 应用使用。\n\n在支持本地 MCP 服务器的 AI 应用中添加一个：\n  命令：{}\n  参数：--mcp\n\n您的请求以及它从此工程读取的内容会按该应用的条款发送给其开发者。它可以提出更改，由您在此逐一应用或放弃。"
+
+msgid " from the interrupted session?\n\n"
+msgstr " （来自中断的会话）？\n\n"
+
+msgid " was found.\n\n"
+msgstr " 已找到。\n\n"
+
+msgid ".\n\nIt was taken off the recent projects."
+msgstr "。\n\n已将其从最近的工程中移除。"
+
+msgid " already exists.\nDo you want to replace it?"
+msgstr " 已存在。\n是否替换？"
+
+msgid ".\n\nIt was saved by {}, in an older file layout that Lemon Studio could not convert.\n\nOpen the project in version 24.2 or later, save it again, then open the new copy here."
+msgstr "。\n\n该文件由 {} 以较旧的格式保存，Lemon Studio 无法转换。\n\n请在 24.2 或更高版本中打开工程并重新保存，然后在此打开新副本。"
+
+msgid "\nMarker changes will appear on Apply"
+msgstr "\n标记更改将在应用后显示"
+
+msgid "{}\n[Output truncated]"
+msgstr "{}\n[输出已截断]"
+
+msgid "\n\nCould not restore the original names ({}). The previous project is at {}."
+msgstr "\n\n无法恢复原始名称 ({})。之前的工程位于 {}。"
+
+msgid "\n\nInstalling closes Lemon Studio (asking about unsaved changes first) and opens the new version."
+msgstr "\n\n安装时会关闭 Lemon Studio（会先询问未保存的更改）并打开新版本。"
+
+msgid "Only the first {} controls show; the others keep the values they start with\n"
+msgstr "仅显示前 {} 个控件；其余保持初始值\n"
+
+msgid "Could not open the project in the host's song: {}"
+msgstr "无法打开宿主歌曲中的工程：{}"
+
+msgid "The project could not be saved in the host's song: {}"
+msgstr "无法将工程保存到宿主歌曲中：{}"
+
+msgid "Automation clip edit"
+msgstr "自动化剪辑编辑"
+
+msgid "Automation curve: drag a point, right-click adds one, wheel zooms, Home shows it all"
+msgstr "自动化曲线：拖动点，右键添加，滚轮缩放，Home 显示全部"
+
+msgid "Slide later points"
+msgstr "滑动后续点"
+
+msgid "The clip has no targets to make events for"
+msgstr "该剪辑没有可生成事件的目标"
+
+msgid "{} events written to the pattern"
+msgstr "已向样式写入 {} 个事件"
+
+msgid "Right-click the control itself to link it"
+msgstr "右键点击控件本身以链接"
+
+msgid "Select clips"
+msgstr "选择剪辑"
+
+msgid "Select the clip in the playlist"
+msgstr "在编曲窗中选择该剪辑"
+
+msgid "To events"
+msgstr "转为事件"
+
+msgid "Convert to events of the current pattern; the clip stays"
+msgstr "转换为当前样式的事件；剪辑保留"
+
+msgid "Open the link settings of the selected target"
+msgstr "打开所选目标的链接设置"
+
+msgid "Add auto"
+msgstr "自动添加"
+
+msgid "Add two"
+msgstr "添加两个"
+
+msgid "Add one every"
+msgstr "间隔添加"
+
+msgid "Added {} time markers"
+msgstr "已添加 {} 个时间标记"
+
+msgid "Pitch bend"
+msgstr "弯音"
+
+msgid "{}, channel {}"
+msgstr "{}，通道 {}"
+
+msgid "Imported {} events from {}"
+msgstr "已从 {1} 导入 {0} 个事件"
+
+msgid "Time markers deleted"
+msgstr "已删除时间标记"
+
+msgid "There is no controller data in that MIDI"
+msgstr "该 MIDI 中没有控制器数据"
+
+msgid "{} ({} events)"
+msgstr "{}（{} 个事件）"
+
+msgid "Maximize or restore the arranger"
+msgstr "最大化或还原编曲窗"
+
+msgid "Erase tool"
+msgstr "擦除工具"
+
+msgid "Interpolate tool"
+msgstr "插值工具"
+
+msgid "Add auto time marker"
+msgstr "添加自动时间标记"
+
+msgid "LFO... (second key)"
+msgstr "LFO...（第二个键）"
+
+msgid "Center on playback"
+msgstr "以播放位置为中心"
+
+msgid "Remember seek time"
+msgstr "记住定位时间"
+
+msgid "Clips"
+msgstr "剪辑"
+
+msgid "Enable recording markers"
+msgstr "启用录音标记"
+
+msgid "Leave note duration"
+msgstr "保留音符长度"
+
+msgid "Record to step sequencer"
+msgstr "录制到步进音序器"
+
+msgid "Automation points"
+msgstr "自动化点"
+
+msgid "Slave tempo"
+msgstr "从属速度"
+
+msgid "Host"
+msgstr "宿主"
+
+msgid "The host program"
+msgstr "宿主程序"
+
+msgid "Python has stopped"
+msgstr "Python 已停止"
+
+msgid "Lemon Studio, playing in this program"
+msgstr "Lemon Studio 正在此程序中播放"
+
+msgid "Time offset"
+msgstr "时间偏移"
+
+msgid "Notes play"
+msgstr "音符触发"
+
+msgid "Opens Lemon Studio's window. Closing it leaves the project playing"
+msgstr "打开 Lemon Studio 窗口。关闭后工程继续播放"
+
+msgid "The channel with the MIDI channel's number"
+msgstr "与 MIDI 通道编号相同的通道"
+
+msgid "The selected channel"
+msgstr "所选通道"
+
+msgid "Starting Lemon Studio"
+msgstr "正在启动 Lemon Studio"
+
+msgid "By MIDI channel"
+msgstr "按 MIDI 通道"
+
+msgid "Selected channel"
+msgstr "所选通道"
+
+msgid "Lemon Studio is not installed here. Start it once by itself, then press Open"
+msgstr "此处未安装 Lemon Studio。请先单独启动一次，然后按“打开”"
+
+msgid "Lemon Studio has ended. Press Open to start it again"
+msgstr "Lemon Studio 已结束。按“打开”重新启动"
+
+msgid "Recover the autosave of "
+msgstr "恢复自动保存的 "
+
+msgid "Restore "
+msgstr "恢复 "
+
+msgid "No readable backup of "
+msgstr "未找到可读取的备份： "
+
+msgid "There is no backup of "
+msgstr "没有备份： "
+
+msgid " already exists. Nothing was saved."
+msgstr " 已存在。未保存任何内容。"
+
+msgid " already exists. Nothing was renamed."
+msgstr " 已存在。未重命名任何内容。"
+
+msgid " could not be made: {}"
+msgstr " 无法创建：{}"
+
+msgid " could not be renamed: {}"
+msgstr " 无法重命名：{}"
+
+msgid "The data folder "
+msgstr "数据文件夹 "
+
+msgid " holds other projects too: no files were deleted."
+msgstr " 还包含其他工程：未删除任何文件。"
+
+msgid "Lemon Studio cannot open "
+msgstr "Lemon Studio 无法打开 "
+
+msgid "Lemon Studio cannot find "
+msgstr "Lemon Studio 找不到 "
+
+msgid "Save the changes to "
+msgstr "是否保存更改： "
+
+msgid "Could not import "
+msgstr "无法导入 "
+
+msgid "Could not use "
+msgstr "无法使用 "
+
+msgid " has no notes in the tracks and channels chosen."
+msgstr " 在所选轨道和通道中没有音符。"
+
+msgid "The plugins could not be installed: "
+msgstr "无法安装插件： "
+
+msgid "OPEN"
+msgstr "打开"
+
+msgid "{} bar"
+msgstr "{} 小节"
+
+msgid " before closing?"
+msgstr " （在关闭之前）？"
+
+msgid "Save the changes to the new project before closing?"
+msgstr "在关闭之前保存对新工程的更改吗？"
+
+msgid " before moving?"
+msgstr " （在移动应用之前）？"
+
+msgid "Save the changes to the new project before moving?"
+msgstr "在移动应用之前保存对新工程的更改吗？"
+
+msgid " before restoring a backup?"
+msgstr " （在恢复备份之前）？"
+
+msgid "Save the changes to the new project before restoring a backup?"
+msgstr "在恢复备份之前保存对新工程的更改吗？"
+
+msgid " before starting a new project?"
+msgstr " （在新建工程之前）？"
+
+msgid "Save the changes to the new project before starting a new project?"
+msgstr "在新建工程之前保存对新工程的更改吗？"
+
+msgid " before opening another project?"
+msgstr " （在打开其他工程之前）？"
+
+msgid "Save the changes to the new project before opening another project?"
+msgstr "在打开其他工程之前保存对新工程的更改吗？"
+
+msgid " before opening the zipped project?"
+msgstr " （在打开压缩工程之前）？"
+
+msgid "Save the changes to the new project before opening the zipped project?"
+msgstr "在打开压缩工程之前保存对新工程的更改吗？"
+
+msgid " before importing a MIDI file?"
+msgstr " （在导入 MIDI 文件之前）？"
+
+msgid "Save the changes to the new project before importing a MIDI file?"
+msgstr "在导入 MIDI 文件之前保存对新工程的更改吗？"
+
+msgid " before updating?"
+msgstr " （在更新之前）？"
+
+msgid "Save the changes to the new project before updating?"
+msgstr "在更新之前保存对新工程的更改吗？"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 

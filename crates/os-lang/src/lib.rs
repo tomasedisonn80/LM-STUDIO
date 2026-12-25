@@ -576,4 +576,16 @@ mod tests {
         load_folder(&dir);
         assert_eq!(find("x-test"), None);
     }
+
+    /// A message box draws its text in runs around a highlighted file name: each run has its own entry.
+    #[test]
+    fn message_runs_are_translated() {
+        for tag in ["es", "fr", "de", "zh-CN"] {
+            set_for_this_thread(find(tag));
+            for run in ["Save the changes to ", " before closing?", " already exists.\nDo you want to replace it?", "\n\nThis can't be undone."] {
+                assert_ne!(made(run), run, "{tag}");
+            }
+        }
+        set_for_this_thread(None);
+    }
 }
