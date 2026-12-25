@@ -220,6 +220,7 @@ fn a_block_from_before_reads() {
     check::<deep::morph::Morph>();
     check::<deep::prism::Prism>();
     check::<flow::Flow>();
+    check::<zones::Zones>();
 }
 
 #[test]

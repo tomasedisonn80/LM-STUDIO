@@ -18,7 +18,7 @@ use lemon_soundfont::sf2::{self, g, SamplePool};
 use os_engine::sample::{load_shared, wav_tags, Sample};
 use os_engine::SampleLibrary;
 
-use crate::parts::Noise;
+use crate::parts::{Adsr, Noise};
 
 /// Which of a trigger group's zones a note plays.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -79,6 +79,33 @@ pub struct Zone {
     luck: (f32, f32),
     /// The seconds the file says a note rings on after its key.
     pub release: f32,
+    /// Starting it ends what plays in this group (0: none).
+    pub mute: u16,
+    /// Its own filter and loudness, beside the instrument's.
+    pub filter: Option<Filter>,
+    pub amp: Option<Adsr>,
+}
+
+/// A recording's own filter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Filter {
+    pub kind: Pass,
+    pub hz: f32,
+    /// 0..1.
+    pub res: f32,
+    /// Cents a key from C5, and at full velocity.
+    pub key: f32,
+    pub velocity: f32,
+    /// Its envelope, and the cents that moves it.
+    pub env: Option<(Adsr, f32)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pass {
+    Low,
+    High,
+    Band,
+    Stop,
 }
 
 impl Zone {
@@ -102,6 +129,9 @@ impl Zone {
             turn: (0, 1),
             luck: (0.0, 1.0),
             release: 0.0,
+            mute: 0,
+            filter: None,
+            amp: None,
         }
     }
 
@@ -186,19 +216,12 @@ impl Bank {
     /// Opens a folder, an SFZ file, a SoundFont, a DirectWave program's folder or an audio file. The path is as a
     /// project stores it.
     pub fn open(stored: &str) -> Result<Arc<Bank>, String> {
-        let kind = Path::new(stored).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let missing = || "Not found".to_string();
-        let path = if kind == "dwp" {
-            let own = stored[..stored.len() - 4].to_string();
-            resolve(&own).filter(|p| p.is_dir()).or_else(|| resolve(stored).map(|p| p.with_extension(""))).filter(|p| p.is_dir())
-        } else {
-            resolve(stored)
-        }
-        .ok_or_else(missing)?;
+        let (path, kind) = Self::path(stored).ok_or_else(missing)?;
         let mut error = None;
         let bank = shared(path.to_string_lossy().into_owned(), || {
             let read = if path.is_dir() {
-                folder(&path)
+                folders(&path)
             } else if kind == "sfz" {
                 std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| sfz(&String::from_utf8_lossy(&b), path.parent().unwrap_or(Path::new("."))))
             } else if kind == "sf2" {
@@ -209,6 +232,25 @@ impl Bank {
             read.and_then(|b| if b.programs.iter().any(|p| !p.zones.is_empty()) { Ok(b) } else { Err("No recordings in it".into()) }).map_err(|e| error = Some(e)).ok()
         });
         bank.ok_or_else(|| error.unwrap_or_else(missing))
+    }
+
+    /// Where it is, and the kind of file, by its ending.
+    fn path(stored: &str) -> Option<(PathBuf, String)> {
+        let kind = Path::new(stored).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let path = if kind == "dwp" {
+            let own = stored[..stored.len() - 4].to_string();
+            resolve(&own).filter(|p| p.is_dir()).or_else(|| resolve(stored).map(|p| p.with_extension(""))).filter(|p| p.is_dir())
+        } else {
+            resolve(stored)
+        };
+        path.map(|p| (p, kind))
+    }
+
+    /// One that is in use, for an editor, which never loads: opened from `stored`, or the starter library's `like`.
+    pub fn in_use(stored: &str, like: &str) -> Option<Arc<Bank>> {
+        let find = |name: &str| OPEN.lock().ok()?.get(name).and_then(Weak::upgrade);
+        let opened = (!stored.is_empty()).then(|| Self::path(stored)).flatten().and_then(|(p, _)| find(&p.to_string_lossy()));
+        opened.or_else(|| find(&format!("starter:{like}")))
     }
 
     /// An instrument of the starter library.
@@ -350,6 +392,18 @@ fn file(path: &Path) -> Result<Bank, String> {
     one(path).map(|(z, ..)| named(path, vec![z]))
 }
 
+/// A folder of recordings, or one that has only folders of them: each is a program then.
+fn folders(path: &Path) -> Result<Bank, String> {
+    let own = folder(path)?;
+    if !own.programs[0].zones.is_empty() {
+        return Ok(own);
+    }
+    let mut inside: Vec<PathBuf> = std::fs::read_dir(path).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    inside.sort();
+    let programs = inside.iter().take(128).filter_map(|p| folder(p).ok()).flat_map(|b| b.programs).filter(|p| !p.zones.is_empty());
+    Ok(Bank { programs: programs.collect() })
+}
+
 /// Recordings with a key are spread around their keys; those without one lie side by side from the drums' first key.
 fn folder(path: &Path) -> Result<Bank, String> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(path)
@@ -412,8 +466,8 @@ fn opcodes(text: &str) -> Vec<(String, BTreeMap<String, String>)> {
     out
 }
 
-/// The regions of an SFZ file with the opcodes that say where a recording plays. Its envelopes and filters are the
-/// instrument's own here, and its macros and controller conditions are not read.
+/// The regions of an SFZ file with the opcodes that say where a recording plays. Its macros and
+/// controller conditions are not read.
 fn sfz(text: &str, from: &Path) -> Result<Bank, String> {
     let mut levels: [BTreeMap<String, String>; 3] = Default::default();
     let mut path = String::new();
@@ -472,6 +526,30 @@ fn sfz(text: &str, from: &Path) -> Result<Bank, String> {
                 z.turn = ((number("seq_position").unwrap_or(1.0).max(1.0) as u32 - 1) % places, places);
                 z.luck = (number("lorand").unwrap_or(0.0), number("hirand").unwrap_or(1.0));
                 z.release = number("ampeg_release").unwrap_or(0.0).clamp(0.0, 20.0);
+                let envelope = |of: &str| {
+                    let at = |k: &str| number(&format!("{of}_{k}"));
+                    let secs = |k: &str| at(k).unwrap_or(0.0).clamp(0.0, 100.0);
+                    let any = ["attack", "hold", "decay", "sustain"].iter().any(|k| at(k).is_some());
+                    let sustain = at("sustain").unwrap_or(100.0).clamp(0.0, 100.0) / 100.0;
+                    any.then(|| Adsr { attack: secs("attack"), hold: secs("hold"), decay: secs("decay"), sustain, release: secs("release").max(0.005) })
+                };
+                z.amp = envelope("ampeg");
+                z.filter = number("cutoff").map(|hz| Filter {
+                    kind: match get("fil_type").unwrap_or("lpf_2p") {
+                        t if t.starts_with("hpf") => Pass::High,
+                        t if t.starts_with("bpf") => Pass::Band,
+                        t if t.starts_with("brf") => Pass::Stop,
+                        _ => Pass::Low,
+                    },
+                    hz: hz.clamp(20.0, 20000.0),
+                    // From decibels of a peak: 40 is near ringing.
+                    res: (number("resonance").unwrap_or(0.0) / 40.0).clamp(0.0, 1.0),
+                    key: number("fil_keytrack").unwrap_or(0.0).clamp(-1200.0, 1200.0),
+                    velocity: number("fil_veltrack").unwrap_or(0.0).clamp(-9600.0, 9600.0),
+                    env: envelope("fileg").zip(number("fileg_depth")).map(|(e, depth)| (e, depth.clamp(-12000.0, 12000.0))),
+                });
+                // Only a group that ends itself: one ending another has no place here.
+                z.mute = note("group").filter(|g| note("off_by") == Some(*g)).map_or(0, |g| g.clamp(0, 99) as u16);
                 zones.push(z);
             }
             _ => {}
@@ -535,6 +613,9 @@ fn soundfont(path: &Path) -> Result<Bank, String> {
                     turn: (0, 1),
                     luck: (0.0, 1.0),
                     release: 2f32.powf(value(g::VOLENV_RELEASE).clamp(-12000, 8000) as f32 / 1200.0).min(20.0),
+                    mute: 0,
+                    filter: None,
+                    amp: None,
                 });
             }
         }
@@ -553,6 +634,33 @@ pub struct Way {
     pub backward: bool,
     /// Where it starts, a share of its length.
     pub from: f32,
+    /// Pitch and length go their own ways.
+    pub stretch: Option<Stretch>,
+}
+
+/// Playing in grains, which keeps a recording's length on every key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub length: Length,
+    /// A grain's length, seconds.
+    pub grain: f32,
+    /// How much of it passes over into the next, 0..1.
+    pub smooth: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Length {
+    /// So many times its own.
+    Times(f32),
+    /// All of it in so many seconds.
+    Seconds(f32),
+}
+
+/// A grain being read: where, and how far through it is.
+#[derive(Clone, Copy, Default)]
+struct Grain {
+    at: f64,
+    t: f32,
 }
 
 /// One zone sounding.
@@ -562,11 +670,12 @@ pub struct Play {
     at: f64,
     back: bool,
     over: bool,
+    grains: Option<[Grain; 2]>,
 }
 
 impl Play {
     pub fn new(zone: usize, z: &Zone, way: &Way) -> Play {
-        Play { zone, at: f64::from(way.from.clamp(0.0, 1.0)) * z.end.saturating_sub(z.start + 1) as f64, back: false, over: z.end <= z.start }
+        Play { zone, at: f64::from(way.from.clamp(0.0, 1.0)) * z.end.saturating_sub(z.start + 1) as f64, back: false, over: z.end <= z.start, grains: None }
     }
 
     pub fn done(&self) -> bool {
@@ -586,6 +695,44 @@ impl Play {
         let (a, b) = (a as f64, b as f64);
         let looping = !way.backward && (hold == Hold::Loop || (hold == Hold::Sustain && held));
         let (gl, gr) = (z.gain * (1.0 - z.pan).min(1.0), z.gain * (1.0 + z.pan).min(1.0));
+        if let Some(s) = &way.stretch {
+            let speed = match s.length {
+                Length::Times(n) => f64::from(z.rate / rate / n.max(0.01)),
+                Length::Seconds(n) => len / f64::from(n.max(0.01) * rate),
+            };
+            let dt = 1.0 / (s.grain.max(0.002) * rate);
+            let wide = 0.5 * s.smooth.clamp(0.02, 1.0);
+            let place = |at: f64| z.start as f64 + if way.backward { (len - 1.0 - at).max(-1.0) } else { at };
+            let start = self.at;
+            let grains = self.grains.get_or_insert([Grain { at: start, t: 0.5 }, Grain { at: start, t: 0.0 }]);
+            for (x, y) in l.iter_mut().zip(r) {
+                for g in grains.iter_mut() {
+                    // Two of them half a grain apart: together always at full level.
+                    let level = ((0.25 - (g.t - 0.5).abs()) / wide + 0.5).clamp(0.0, 1.0);
+                    if level > 0.0 && g.at < len && place(g.at) >= z.start as f64 {
+                        let (p, q) = z.at(place(g.at));
+                        *x += p * gl * level;
+                        *y += q * gr * level;
+                    }
+                    g.at += step;
+                    if looping && g.at >= b {
+                        g.at = a + (g.at - a) % (b - a);
+                    }
+                    g.t += dt;
+                    if g.t >= 1.0 {
+                        *g = Grain { at: self.at, t: g.t - 1.0 };
+                    }
+                }
+                self.at += speed;
+                if looping && self.at >= b {
+                    self.at = a + (self.at - a) % (b - a);
+                } else if self.at >= len {
+                    self.over = true;
+                    return;
+                }
+            }
+            return;
+        }
         for (x, y) in l.iter_mut().zip(r) {
             let p = if way.backward { len - 1.0 - self.at } else { self.at }.max(0.0);
             let i = p as usize;
@@ -688,5 +835,41 @@ mod tests {
         let other = run(Order::Other);
         assert!(other.windows(2).all(|w| w[0] != w[1]), "{other:?}");
         assert_eq!(run(Order::Random).into_iter().collect::<std::collections::BTreeSet<_>>().len(), 3);
+    }
+
+    #[test]
+    fn a_stretched_recording_keeps_its_length_on_every_key() {
+        let x: Vec<f32> = (0..24000).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 48000.0).sin()).collect();
+        let z = Zone::whole(Arc::new(Sample::mono(48000, x)));
+        for (key, length, frames) in [(72.0, Length::Times(1.0), 24000usize), (48.0, Length::Times(2.0), 48000), (60.0, Length::Seconds(0.25), 12000)] {
+            let way = Way { hold: None, bounce: false, backward: false, from: 0.0, stretch: Some(Stretch { length, grain: 0.05, smooth: 0.5 }) };
+            let mut p = Play::new(0, &z, &way);
+            let (mut l, mut r) = (vec![0.0; 60000], vec![0.0; 60000]);
+            p.add(&z, &way, key, true, 48000.0, &mut l, &mut r);
+            let end = l.iter().rposition(|x| x.abs() > 1e-3).unwrap();
+            assert!(p.done() && end.abs_diff(frames) < 1300, "{key}: {end}");
+            let ups = l[..frames].windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f32 * 48000.0 / frames as f32;
+            let want = 440.0 * crate::parts::semitones(key - 60.0);
+            assert!((ups / want - 1.0).abs() < 0.1, "{key}: {ups} for {want}");
+        }
+    }
+
+    #[test]
+    fn an_sfz_regions_filter_and_envelope_are_read_and_a_folder_of_folders_is_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        for sub in ["b", "a"] {
+            std::fs::create_dir(dir.path().join(sub)).unwrap();
+            wav(&dir.path().join(sub).join("x_C5.wav"), 440.0);
+        }
+        let bank = Bank::open(dir.path().to_str().unwrap()).unwrap();
+        assert_eq!(bank.programs.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        let text = "<region> sample=a/x_C5.wav cutoff=800 resonance=20 fil_type=hpf_2p fileg_decay=0.5 fileg_sustain=0 fileg_depth=2400 ampeg_attack=0.1 ampeg_sustain=50 group=3 off_by=3";
+        std::fs::write(dir.path().join("x.sfz"), text).unwrap();
+        let bank = Bank::open(dir.path().join("x.sfz").to_str().unwrap()).unwrap();
+        let z = &bank.programs[0].zones[0];
+        let f = z.filter.unwrap();
+        assert_eq!((f.kind, f.hz, f.res, z.mute), (Pass::High, 800.0, 0.5, 3));
+        assert_eq!(f.env.map(|e| (e.0.decay, e.0.sustain, e.1)), Some((0.5, 0.0, 2400.0)));
+        assert_eq!(z.amp.map(|a| (a.attack, a.sustain)), Some((0.1, 0.5)));
     }
 }

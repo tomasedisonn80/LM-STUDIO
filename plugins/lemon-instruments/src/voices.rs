@@ -27,6 +27,8 @@ pub struct Note {
     /// The note's own modulation X and Y, -1..1.
     pub x: f32,
     pub y: f32,
+    /// The MIDI channel it came on, from 0: a note's colour.
+    pub channel: u8,
 }
 
 impl Note {
@@ -194,6 +196,8 @@ pub struct Voices<I: Instrument> {
     strummed: Vec<Strummed>,
     began: u64,
     chords: u32,
+    /// The MIDI channel of the newest note.
+    channel: u8,
 }
 
 /// The most voices an instrument plays.
@@ -298,6 +302,7 @@ impl<I: Instrument> Voices<I> {
             count: 0,
             tempo: 140.0,
             bend: 0.0,
+            channel: 0,
             wheel: 0.0,
             beat: 0.0,
             last: None,
@@ -350,6 +355,7 @@ impl<I: Instrument> Voices<I> {
 
     /// As [`Voices::note_on`], for a note on MIDI channel `channel` (from 0).
     pub fn note_from(&mut self, channel: u8, key: u8, velocity: f32, id: Option<i32>, v: &[i32]) {
+        self.channel = channel;
         if channel != 12 {
             return self.note_on(key, velocity, id, v);
         }
@@ -441,7 +447,7 @@ impl<I: Instrument> Voices<I> {
         let mode = self.sound.mode(&c);
         let slide = self.sound.glide(&c) > 0.0;
         self.count += 1;
-        let note = Note { key, velocity, pitch: f32::from(key) + bend, on: true, pressure: self.pressure, ..Note::default() };
+        let note = Note { key, velocity, pitch: f32::from(key) + bend, on: true, pressure: self.pressure, channel: self.channel, ..Note::default() };
         let tied = self.slots.iter().any(|s| s.note.on);
         let slide = slide && (tied || !self.sound.slides_tied_only(&c));
         let from = if slide { self.last.unwrap_or(f32::from(key)) } else { f32::from(key) };

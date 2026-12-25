@@ -85,7 +85,7 @@ enum Stage {
 }
 
 /// The times (seconds) and sustain of an [`Env`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adsr {
     pub attack: f32,
     pub hold: f32,

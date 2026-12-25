@@ -354,7 +354,7 @@ impl Synth {
         c.v[PRESET].clamp(0, 39) as usize
     }
 
-    const WAY: Way = Way { hold: None, bounce: false, backward: false, from: 0.0 };
+    const WAY: Way = Way { hold: None, bounce: false, backward: false, from: 0.0, stretch: None };
 
     fn strike(&mut self, p: &Preset, n: &Note) -> [Option<Play>; LAYERS] {
         let mut plays = [None; LAYERS];
