@@ -12,7 +12,6 @@
 //! The state's text is the sample's path, then a line for every key that was changed: its number and its
 //! [`Patch::line`].
 
-use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::SystemTime;
 
@@ -118,6 +117,56 @@ fn with_patch(raw: &[u8], key: usize, patch: &Patch) -> Option<Vec<u8>> {
     }
     block.text = text;
     Some(block.to_bytes())
+}
+
+/// The block of now for one of the first version: 26 settings for each of an octave's keys, the same in every octave,
+/// and the volume.
+fn older(raw: &[u8]) -> Option<Vec<u8>> {
+    const PATCH: usize = 26;
+    const COUNT: usize = 12 * PATCH + 1;
+    let len = usize::try_from(state::int(raw, 4 * COUNT)?).ok()?;
+    let block = Block::read(raw, COUNT).filter(|_| len <= raw.len() - 4 * COUNT - 4)?;
+    // A state of now has its text and the file's bytes there, which are hardly in every setting's range.
+    let range = |k: usize| match k {
+        0 | 1 | 5 | 6 => 0..=1000,
+        2 => 5..=800,
+        3 => 5..=640,
+        4 => 0..=1,
+        7 => 0..=4,
+        8 => -1000..=1000,
+        _ => 0..=100,
+    };
+    let (patches, volume) = block.values.split_at(COUNT - 1);
+    if !patches.iter().enumerate().all(|(k, v)| range(k % PATCH).contains(v)) || !(0..=1000).contains(&volume[0]) {
+        return None;
+    }
+    let patch = |v: &[i32]| {
+        let share = |k: usize| v[k] as f32 / 1000.0;
+        let speed = v[2].max(1) as f32 / 100.0;
+        let bow = [Bow::HalfCosine, Bow::Line, Bow::QuarterSine, Bow::QuarterCosine, Bow::Tension][v[7].clamp(0, 4) as usize];
+        // Eight levels, each held for its eighth of the phrase.
+        let held = |k: usize| [k, k + 1].map(|x| Point::new(x as f32 / 8.0, v[18 + k] as f32 / 100.0, Bow::Line));
+        Patch {
+            start: share(0),
+            end: share(1),
+            tempo: v[4] != 0,
+            steps: (v[3] as f32 / 10.0 / speed).clamp(STEPS.0, STEPS.1),
+            percent: speed.clamp(PERCENT.0, PERCENT.1),
+            attack: share(5),
+            release: share(6),
+            mute: 0,
+            path: (0..9)
+                .map(|k| Point { tension: share(8), ..Point::new(k as f32 / 8.0, v[9 + k] as f32 / 100.0, bow) })
+                .collect(),
+            volume: (0..8).flat_map(held).collect(),
+        }
+    };
+    let lines: Vec<String> = block.values.chunks_exact(PATCH).map(|v| patch(v).line()).collect();
+    let mut text = block.text.trim().to_string();
+    for k in 0..KEYS {
+        text += &format!("\n{k} {}", lines[k % 12]);
+    }
+    Some(Block { values: vec![60, 0, block.values[COUNT - 1]], text, original: block.original }.to_bytes())
 }
 
 fn fade(share: f32) -> f32 {
@@ -693,6 +742,9 @@ fn draw_keys(c: &mut Canvas, r: Rect, b: &[u8], v: &[i32], _: Option<(f32, f32)>
 instrument!(Traveler, Deck, PAGE, defs(), "lemon-traveler", b"LemonStudioTravl", [Sampler], &["Wave Traveller", "Wave Traveler"],
     const FILE_SAMPLE: bool = true;,
     const KEEPS_LINES: bool = true;,
+    fn older(raw: &[u8]) -> Option<Vec<u8>> {
+        self::older(raw)
+    },
     const AREA: Option<&'static Area> = Some(&AREA);,
     fn guess(words: &[String], _v: &mut [i32], text: &mut String) {
         *text = super::tape::sound_file(words);
@@ -772,6 +824,28 @@ mod tests {
         assert_eq!(patch_of(state::text(&b, SIZE), 60), own(60));
         // A key back on its first patch leaves nothing behind.
         assert_eq!(state::text(&with_patch(&b, 61, &own(61)).unwrap(), SIZE), "/a b/c.wav");
+    }
+
+    #[test]
+    fn a_state_of_the_first_version_keeps_its_scratches() {
+        let one = [100, 900, 200, 40, 1, 60, 220, 4, 500, 0, 10, 20, 30, 40, 50, 60, 70, 80, 100, 0, 100, 100, 100, 100, 100, 50];
+        let mut values = one.repeat(12);
+        values[26 + 9] = 77;
+        values.push(640);
+        let old = Block { values, text: "/a b/c.wav".into(), original: b"what the file held".repeat(9) };
+        let read = older(&old.to_bytes()).unwrap();
+        let block = Block::read(&read, SIZE).unwrap();
+        assert_eq!((block.values[VOLUME], state::first_line(&read, SIZE), &block.original), (640, "/a b/c.wav", &old.original));
+        let (a, b) = (patch_of(&block.text, 60), patch_of(&block.text, 73));
+        assert_eq!((a.start, a.end, a.steps, a.path[8].y, a.path[0].bow), (0.1, 0.9, 2.0, 0.8, Bow::Tension));
+        assert_eq!((b.path[0].y, height(&a.volume, 0.2), height(&a.volume, 0.3)), (0.77, 0.0, 1.0));
+        // A state of now is none of the first version, whatever is in it.
+        assert_eq!(older(&read), None);
+        let blank = state::blank::<Traveler>();
+        assert_eq!(older(&blank), None);
+        assert_eq!(older(&with_patch(&blank, 3, &a).unwrap()), None);
+        let zeros = Block { original: vec![0; 3000], ..Block::read(&blank, SIZE).unwrap() };
+        assert_eq!(older(&zeros.to_bytes()), None);
     }
 
     /// Strokes on the curve, as the editor sends them.

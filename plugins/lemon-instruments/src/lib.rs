@@ -78,6 +78,10 @@ pub trait Instrument: 'static + Send + Sync + Sized {
 
     /// How many settings it had before the newest ones were added at the end: states saved then are read too.
     const WAS: Option<usize> = None;
+    /// The block of now for one of an earlier layout; `None` for one of now.
+    fn older(raw: &[u8]) -> Option<Vec<u8>> {
+        state::older::<Self>(raw)
+    }
 
     fn defs() -> &'static [Def];
     fn spec() -> &'static Spec;
@@ -378,7 +382,7 @@ macro_rules! instrument {
                         |k, v| crate::def::text(&<$kind as crate::Instrument>::defs()[k], v),
                         |k, s| crate::def::parse(&<$kind as crate::Instrument>::defs()[k], s),
                         crate::state::blank::<$kind>,
-                        crate::state::older::<$kind>,
+                        <$kind as crate::Instrument>::older,
                         <$kind as crate::Instrument>::WAVE,
                     )
                 });
