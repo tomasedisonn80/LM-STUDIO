@@ -22077,3 +22077,708 @@ msgstr "Kanal solo: 9"
 
 msgid "Solo channel 10"
 msgstr "Kanal solo: 10"
+
+msgid "Assistant..."
+msgstr "Assistent..."
+
+msgid "Assistant"
+msgstr "Assistent"
+
+msgid "Type what to do. You approve every change before it is made. This runs on your computer and knows set phrases only. {}"
+msgstr "Schreib, was zu tun ist. Du bestätigst jede Änderung vorher. Das läuft auf deinem Computer und kennt nur feste (englische) Sätze. {}"
+
+msgid "Request"
+msgstr "Anfrage"
+
+msgid "Several at once: put a full stop or \"then\" between them"
+msgstr "Mehrere auf einmal: mit Punkt oder „then“ trennen"
+
+msgid "Connect your AI..."
+msgstr "Deine KI verbinden..."
+
+msgid "Connect your AI"
+msgstr "Deine KI verbinden"
+
+msgid "Lets an AI app on this computer read the project and propose changes"
+msgstr "Lässt eine KI-App auf diesem Computer das Projekt lesen und Änderungen vorschlagen"
+
+msgid "You: {}"
+msgstr "Du: {}"
+
+msgid "Playing."
+msgstr "Wiedergabe läuft."
+
+msgid "Stopped."
+msgstr "Gestoppt."
+
+msgid "There is nothing to undo."
+msgstr "Es gibt nichts rückgängig zu machen."
+
+msgid "Undone: {}."
+msgstr "Rückgängig gemacht: {}."
+
+msgid "The {} is open."
+msgstr "Geöffnet: {}."
+
+msgid "It is like that already."
+msgstr "Das ist schon so."
+
+msgid "Proposed: {}. Apply it or discard it."
+msgstr "Vorschlag: {}. Anwenden oder verwerfen."
+
+msgid "That can't be done: {}."
+msgstr "Das geht nicht: {}."
+
+msgid "The connection could not be opened: {}"
+msgstr "Verbindung konnte nicht geöffnet werden: {}"
+
+msgid "Lemon Studio was started with --control on a socket of its own. Your AI app can use that one."
+msgstr "Lemon Studio wurde mit --control auf einem eigenen Socket gestartet. Deine KI-App kann diesen nutzen."
+
+msgid "The connection could not be written down: {}"
+msgstr "Verbindung konnte nicht gespeichert werden: {}"
+
+msgid "Go to the arranger"
+msgstr "Zum Arranger gehen"
+
+msgid "Export sound licenses..."
+msgstr "Sound-Lizenzen exportieren..."
+
+msgid "Sound licenses"
+msgstr "Sound-Lizenzen"
+
+msgid "Sounds used in {}"
+msgstr "In {} verwendete Sounds"
+
+msgid "Written by Lemon Studio on {}"
+msgstr "Erstellt von Lemon Studio am {}"
+
+msgid "Lemon Studio starter library ({})"
+msgstr "Lemon Studio Starter-Bibliothek ({})"
+
+msgid "CC0 1.0, public domain: free in any music, sold or not, with no credit needed."
+msgstr "CC0 1.0, gemeinfrei: frei in jeder Musik, verkauft oder nicht, ohne Namensnennung."
+
+msgid "Other files ({})"
+msgstr "Andere Dateien ({})"
+
+msgid "Lemon Studio does not know their license. Check it where you got them."
+msgstr "Lemon Studio kennt ihre Lizenz nicht. Prüfe sie dort, wo du sie herhast."
+
+msgid "This project uses no sound files."
+msgstr "Dieses Projekt verwendet keine Sounddateien."
+
+msgid "As the loops are"
+msgstr "Wie die Loops sind"
+
+msgid "Sets the loops, the drum sounds and their steps"
+msgstr "Legt Loops, Drum-Sounds und ihre Steps fest"
+
+msgid "Use its tempo"
+msgstr "Sein Tempo verwenden"
+
+msgid "The project goes to the genre's usual tempo; else the loops are stretched to the project's"
+msgstr "Das Projekt übernimmt das übliche Tempo des Genres; sonst werden die Loops ans Projekt angepasst"
+
+msgid "Loops whose key is known are moved to this root"
+msgstr "Loops mit bekannter Tonart werden auf diesen Grundton verschoben"
+
+msgid "Start from genre"
+msgstr "Mit Genre beginnen"
+
+msgid "Start from genre…"
+msgstr "Mit Genre beginnen…"
+
+msgid "No sounds suit this genre"
+msgstr "Keine Sounds passen zu diesem Genre"
+
+msgid "There are no one-shots to write steps for"
+msgstr "Es gibt keine One-Shots für Steps"
+
+msgid "New steps in the style of {}"
+msgstr "Neue Steps im Stil von {}"
+
+msgid "{} in place of {}"
+msgstr "{} statt {}"
+
+msgid "There is no other sound like it"
+msgstr "Es gibt keinen ähnlichen Sound"
+
+msgid "Generate steps"
+msgstr "Steps erzeugen"
+
+msgid "Find similar"
+msgstr "Ähnliche finden"
+
+msgid "Export master..."
+msgstr "Master exportieren..."
+
+msgid "Nothing to master: the arranger is empty."
+msgstr "Nichts zu mastern: Der Arranger ist leer."
+
+msgid "Loudness below"
+msgstr "Lautheit unten"
+
+msgid "Loudness for"
+msgstr "Lautheit für"
+
+msgid "The loudness this site turns songs to"
+msgstr "Die Lautheit, auf die diese Plattform Songs bringt"
+
+msgid "Loudness (LUFS)"
+msgstr "Lautheit (LUFS)"
+
+msgid "Used when Loudness for says so"
+msgstr "Wird verwendet, wenn „Lautheit für“ es vorgibt"
+
+msgid "The genre whose balance the master is brought nearer to"
+msgstr "Das Genre, dessen Balance sich der Master annähert"
+
+msgid "Found from the mix"
+msgstr "Aus dem Mix ermittelt"
+
+msgid "Compare with"
+msgstr "Vergleichen mit"
+
+msgid "A second master, to choose between the two by ear"
+msgstr "Ein zweiter Master, um nach Gehör zu wählen"
+
+msgid "File type"
+msgstr "Dateityp"
+
+msgid "Quality and extra data are those of Export audio"
+msgstr "Qualität und Zusatzdaten sind die von „Audio exportieren“"
+
+msgid "A little less or more bass"
+msgstr "Etwas weniger oder mehr Bass"
+
+msgid "A little less or more in the middle, where voices are"
+msgstr "Etwas weniger oder mehr Mitten, wo die Stimmen liegen"
+
+msgid "A little less or more treble"
+msgstr "Etwas weniger oder mehr Höhen"
+
+msgid "Warmth"
+msgstr "Wärme"
+
+msgid "A little less or more low middle, bent softly"
+msgstr "Etwas weniger oder mehr untere Mitten, sanft gesättigt"
+
+msgid "HF exciter"
+msgstr "Höhen-Exciter"
+
+msgid "Adds overtones at the top"
+msgstr "Fügt oben Obertöne hinzu"
+
+msgid "LF exciter"
+msgstr "Bass-Exciter"
+
+msgid "Adds overtones to the bass, for small speakers"
+msgstr "Fügt dem Bass Obertöne hinzu, für kleine Lautsprecher"
+
+msgid "MB compressor"
+msgstr "Multiband-Kompressor"
+
+msgid "Holds bass, middle and treble together, each by itself"
+msgstr "Hält Bass, Mitten und Höhen einzeln zusammen"
+
+msgid "Widener"
+msgstr "Verbreiterer"
+
+msgid "Louder sides above the bass"
+msgstr "Lautere Seiten oberhalb des Basses"
+
+msgid "Master failed: {}"
+msgstr "Mastering fehlgeschlagen: {}"
+
+msgid "Original ({} LUFS)"
+msgstr "Original ({} LUFS)"
+
+msgid "{} ({} LUFS, {} dB peak)"
+msgstr "{} ({} LUFS, {} dB Spitze)"
+
+msgid "Listen to"
+msgstr "Anhören"
+
+msgid "Change while it plays: it goes on at the same place"
+msgstr "Während der Wiedergabe wechseln: Sie läuft an derselben Stelle weiter"
+
+msgid "Hide the names"
+msgstr "Namen verbergen"
+
+msgid "Letters in a new order, to choose by ear alone"
+msgstr "Buchstaben in neuer Reihenfolge, um nur nach Gehör zu wählen"
+
+msgid "Even loudness"
+msgstr "Lautheit angleichen"
+
+msgid "Everything as loud as the quietest, since louder always seems better"
+msgstr "Alles so laut wie das Leiseste, denn lauter wirkt immer besser"
+
+msgid "Compare the master"
+msgstr "Master vergleichen"
+
+msgid "Save this one..."
+msgstr "Diesen speichern..."
+
+msgid "Play / Stop"
+msgstr "Wiedergabe / Stopp"
+
+msgid "Play the sound chosen, or stop"
+msgstr "Gewählten Sound abspielen oder stoppen"
+
+msgid "Change settings..."
+msgstr "Einstellungen ändern..."
+
+msgid "Master the same mix again"
+msgstr "Denselben Mix erneut mastern"
+
+msgid "This is the original mix. Choose a master to save, or use Export audio for the mix."
+msgstr "Das ist der Originalmix. Wähle einen Master zum Speichern oder nutze „Audio exportieren“ für den Mix."
+
+msgid "Save the master"
+msgstr "Master speichern"
+
+msgid "Find sounds..."
+msgstr "Sounds finden..."
+
+msgid "Find sounds"
+msgstr "Sounds finden"
+
+msgid "Find similar sounds"
+msgstr "Ähnliche Sounds finden"
+
+msgid "Show all files again"
+msgstr "Alle Dateien wieder anzeigen"
+
+msgid "Words"
+msgstr "Wörter"
+
+msgid "All of these; OR for either, NOT or - for without, \"quotes\" for several together"
+msgstr "Alle davon; OR für eines, NOT oder - für ohne, \"Anführungszeichen\" für mehrere zusammen"
+
+msgid "Loops repeat; one-shots play once"
+msgstr "Loops wiederholen sich; One-Shots spielen einmal"
+
+msgid "Loops and one-shots"
+msgstr "Loops und One-Shots"
+
+msgid "Loops"
+msgstr "Loops"
+
+msgid "One-shots"
+msgstr "One-Shots"
+
+msgid "Told from the file's name or its folder's"
+msgstr "Anhand des Namens der Datei oder ihres Ordners"
+
+msgid "Of loops, from the file or its name"
+msgstr "Bei Loops, aus der Datei oder ihrem Namen"
+
+msgid "The project's"
+msgstr "Das des Projekts"
+
+msgid "Near the project's (10 %)"
+msgstr "Nahe am Projekt (10 %)"
+
+msgid "From and to below"
+msgstr "Von und bis unten"
+
+msgid "From (BPM)"
+msgstr "Von (BPM)"
+
+msgid "To (BPM)"
+msgstr "Bis (BPM)"
+
+msgid "Used when Tempo says so"
+msgstr "Wird verwendet, wenn Tempo es vorgibt"
+
+msgid "From the file's name"
+msgstr "Aus dem Dateinamen"
+
+msgid "Major and minor"
+msgstr "Dur und Moll"
+
+msgid "The order they are listed in"
+msgstr "Die Reihenfolge der Liste"
+
+msgid "Newest"
+msgstr "Neueste"
+
+msgid "Shortest"
+msgstr "Kürzeste"
+
+msgid "Longest"
+msgstr "Längste"
+
+msgid "There are no folders to look in yet. Drop a folder of sounds on the browser first."
+msgstr "Es gibt noch keine Ordner zum Durchsuchen. Ziehe zuerst einen Sound-Ordner in den Browser."
+
+msgid "This file could not be read as a sound"
+msgstr "Diese Datei konnte nicht als Sound gelesen werden"
+
+msgid "No sounds found"
+msgstr "Keine Sounds gefunden"
+
+msgid "{} sounds found"
+msgstr "{} Sounds gefunden"
+
+msgid "I did not understand \"{}\". {}"
+msgstr "Ich habe „{}“ nicht verstanden. {}"
+
+msgid "I could not tell which channel or track \"{}\" is about. The channels are: {}."
+msgstr "Unklar, welchen Kanal oder welche Spur „{}“ meint. Die Kanäle sind: {}."
+
+msgid "Color {}"
+msgstr "{} färben"
+
+msgid "Reset {}"
+msgstr "{} zurücksetzen"
+
+msgid "Say which mixer track to reset, as in: reset track 3."
+msgstr "Sag, welche Mixerspur zurückgesetzt werden soll, etwa: reset track 3."
+
+msgid "The tempo is {} BPM. To change it, say a number, as in: set the tempo to 128."
+msgstr "Das Tempo ist {} BPM. Zum Ändern nenne eine Zahl, etwa: set the tempo to 128."
+
+msgid "The tempo can be 10 to 522 BPM."
+msgstr "Das Tempo kann 10 bis 522 BPM betragen."
+
+msgid "Tempo to {} BPM"
+msgstr "Tempo auf {} BPM"
+
+msgid "I found no effect named in \"{}\"."
+msgstr "In „{}“ wird kein Effekt genannt."
+
+msgid "Add {} to {}"
+msgstr "{} zu {} hinzufügen"
+
+msgid "Add {}"
+msgstr "{} hinzufügen"
+
+msgid "Add channel {}"
+msgstr "Kanal {} hinzufügen"
+
+msgid "Say which mixer track the effect goes on, as in: add Reverb to track 2."
+msgstr "Sag, auf welche Mixerspur der Effekt soll, etwa: add Reverb to track 2."
+
+msgid "I found no plugin named in \"{}\"."
+msgstr "In „{}“ wird kein Plugin genannt."
+
+msgid "{} has no such effect."
+msgstr "{} hat keinen solchen Effekt."
+
+msgid "Remove {} from {}"
+msgstr "{} von {} entfernen"
+
+msgid "Delete {}"
+msgstr "{} löschen"
+
+msgid "I delete channels and effects only. For a mixer track, say: reset track 3."
+msgstr "Ich lösche nur Kanäle und Effekte. Für eine Mixerspur sag: reset track 3."
+
+msgid "Say the new name after \"to\", as in: rename track 2 to Drums."
+msgstr "Nenne den neuen Namen nach „to“, etwa: rename track 2 to Drums."
+
+msgid "Rename {} to {}"
+msgstr "{} in {} umbenennen"
+
+msgid "They are already."
+msgstr "Das sind sie schon."
+
+msgid "Unmute all channels"
+msgstr "Stummschaltung aller Kanäle aufheben"
+
+msgid "Mute all channels"
+msgstr "Alle Kanäle stummschalten"
+
+msgid "I can solo channels and mixer tracks."
+msgstr "Ich kann Kanäle und Mixerspuren solo schalten."
+
+msgid "{} is soloed already."
+msgstr "{} ist schon solo."
+
+msgid "Solo {}"
+msgstr "{} solo"
+
+msgid "Say where to, as in: route the snare to track 4."
+msgstr "Sag, wohin, etwa: route the snare to track 4."
+
+msgid "Route {} to {}"
+msgstr "{} auf {} routen"
+
+msgid "I can route channels and mixer tracks to another mixer track."
+msgstr "Ich kann Kanäle und Mixerspuren auf eine andere Mixerspur routen."
+
+msgid "Playlist tracks have no volume."
+msgstr "Arrangerspuren haben keine Lautstärke."
+
+msgid "{} is at {}%."
+msgstr "{} steht auf {}%."
+
+msgid "{} volume to {}%"
+msgstr "Lautstärke von {} auf {}%"
+
+msgid "Say left, right or centre, as in: pan the hat 30% left."
+msgstr "Sag left, right oder centre, etwa: pan the hat 30% left."
+
+msgid "There is no pattern to write in yet."
+msgstr "Es gibt noch kein Pattern zum Schreiben."
+
+msgid "Say where the steps go, as in: put the kick on every beat, or: put the clap on steps 5 and 13."
+msgstr "Sag, wohin die Steps sollen, etwa: put the kick on every beat, oder: put the clap on steps 5 and 13."
+
+msgid "It plays those steps already."
+msgstr "Er spielt diese Steps schon."
+
+msgid "Steps of {}"
+msgstr "Steps von {}"
+
+msgid "I found no kick, snare, clap or hat by name in the channel rack to write a beat for."
+msgstr "Im Channel-Rack ist dem Namen nach keine Kick, Snare, Clap oder Hat für einen Beat."
+
+msgid "There is no pattern to quantize."
+msgstr "Es gibt kein Pattern zum Quantisieren."
+
+msgid "Every note of {} is on a step already."
+msgstr "Jede Note von {} liegt schon auf einem Step."
+
+msgid "Quantize {}"
+msgstr "{} quantisieren"
+
+msgid "There are no channels."
+msgstr "Es gibt keine Kanäle."
+
+msgid "Playlist tracks as the channels"
+msgstr "Arrangerspuren wie die Kanäle"
+
+msgid "I can set the controls of a channel's plugin, as in: set cutoff on Pluck to 40%."
+msgstr "Ich kann die Regler eines Kanal-Plugins setzen, etwa: set cutoff on Pluck to 40%."
+
+msgid "{} has no plugin whose controls I can reach."
+msgstr "{} hat kein Plugin, dessen Regler ich erreiche."
+
+msgid "I found no such control on {}. It has: {}."
+msgstr "Diesen Regler gibt es bei {} nicht. Vorhanden: {}."
+
+msgid "The tempo is {} BPM."
+msgstr "Das Tempo ist {} BPM."
+
+msgid "There are no effects in the mixer."
+msgstr "Im Mixer sind keine Effekte."
+
+msgid "{} channels: {}"
+msgstr "{} Kanäle: {}"
+
+msgid "No channel is muted."
+msgstr "Kein Kanal ist stummgeschaltet."
+
+msgid "{} BPM, {} channels, {} patterns, {} clips in the arranger. Channels: {} Effects: {}"
+msgstr "{} BPM, {} Kanäle, {} Patterns, {} Clips im Arranger. Kanäle: {} Effekte: {}"
+
+msgid "Acoustic and orchestral"
+msgstr "Akustisch und orchestral"
+
+msgid "Snare and clap"
+msgstr "Snare und Clap"
+
+msgid "Open hat and shaker"
+msgstr "Open Hat und Shaker"
+
+msgid "Ride and cymbal"
+msgstr "Ride und Becken"
+
+msgid "Tom and percussion"
+msgstr "Tom und Percussion"
+
+msgid "Guitar and strings"
+msgstr "Gitarre und Streicher"
+
+msgid "Drum loop"
+msgstr "Drumloop"
+
+msgid "Listening to your sounds (Esc to cancel)"
+msgstr "Deine Sounds werden analysiert (Esc zum Abbrechen)"
+
+msgid "Mastering (Esc to cancel)"
+msgstr "Mastering läuft (Esc zum Abbrechen)"
+
+msgid "The program's patch"
+msgstr "Der Patch des Programms"
+
+msgid "The program's sequence"
+msgstr "Die Sequenz des Programms"
+
+msgid "The program's transpose"
+msgstr "Die Transposition des Programms"
+
+msgid "Keys choose the program while the sequencer is on"
+msgstr "Tasten wählen das Programm, wenn der Sequenzer an ist"
+
+msgid "Bring the program's patch and sequence to the knobs and the line"
+msgstr "Patch und Sequenz des Programms in Regler und Zeile holen"
+
+msgid "Store the knobs and the line as the program's patch and sequence"
+msgstr "Regler und Zeile als Patch und Sequenz des Programms speichern"
+
+msgid "Bring the stored patch to the knobs"
+msgstr "Gespeicherten Patch in die Regler holen"
+
+msgid "Store the knobs as this patch"
+msgstr "Regler als diesen Patch speichern"
+
+msgid "Bring the stored sequence to the line"
+msgstr "Gespeicherte Sequenz in die Zeile holen"
+
+msgid "Store the line as this sequence"
+msgstr "Zeile als diese Sequenz speichern"
+
+msgid "Forget the stored patch"
+msgstr "Gespeicherten Patch verwerfen"
+
+msgid "Forget the stored sequence"
+msgstr "Gespeicherte Sequenz verwerfen"
+
+msgid "Pad {} pattern"
+msgstr "Pattern von Pad {}"
+
+msgid "Pad {} output (0: main)"
+msgstr "Ausgang von Pad {} (0: Haupt)"
+
+msgid "Click to set or clear a step, right-click for its loudness; a row is a pad, 4 bars long at most"
+msgstr "Klick setzt oder löscht einen Step, Rechtsklick für die Lautstärke; eine Zeile ist ein Pad, höchstens 4 Takte"
+
+msgid "Click to choose a file that holds one cycle of a wave, or drop one here"
+msgstr "Klicke, um eine Datei mit einem Wellenzyklus zu wählen, oder zieh eine hierher"
+
+msgid "The whole file is one cycle"
+msgstr "Die ganze Datei ist ein Zyklus"
+
+msgid "The file is not there: the oscillator plays a sine"
+msgstr "Die Datei fehlt: Der Oszillator spielt einen Sinus"
+
+msgid "Odd"
+msgstr "Ungerade"
+
+msgid "Drawn"
+msgstr "Gezeichnet"
+
+msgid "Generator to draw"
+msgstr "Zu zeichnender Generator"
+
+msgid "Zone to draw"
+msgstr "Zu zeichnende Zone"
+
+msgid "Breakpoint to draw"
+msgstr "Zu zeichnender Breakpoint"
+
+msgid "What is drawn"
+msgstr "Was gezeichnet wird"
+
+msgid "Partials drawn together"
+msgstr "Gemeinsam gezeichnete Teiltöne"
+
+msgid "Spectrum to start from"
+msgstr "Ausgangsspektrum"
+
+msgid "Give the zone the partials of the spectrum chosen beside this"
+msgstr "Der Zone die Teiltöne des nebenan gewählten Spektrums geben"
+
+msgid "Zones over the keys: drag a zone's start and volume, right-click to add a zone or remove one at its start"
+msgstr "Zonen über den Tasten: Start und Lautstärke ziehen, Rechtsklick fügt eine Zone hinzu oder entfernt sie an ihrem Start"
+
+msgid "Breakpoints over 20 seconds: drag one to its time and level, right-click to add or remove one"
+msgstr "Breakpoints über 20 Sekunden: auf Zeit und Pegel ziehen, Rechtsklick fügt hinzu oder entfernt"
+
+msgid "The breakpoint's 128 partials: draw their levels, detuning or panning; right-click resets"
+msgstr "Die 128 Teiltöne des Breakpoints: Pegel, Verstimmung oder Panorama zeichnen; Rechtsklick setzt zurück"
+
+msgid "The loop starts at the chosen breakpoint"
+msgstr "Der Loop beginnt am gewählten Breakpoint"
+
+msgid "The loop ends at the chosen breakpoint"
+msgstr "Der Loop endet am gewählten Breakpoint"
+
+msgid "Make the zone's loudest partial as loud as it goes"
+msgstr "Lautesten Teilton der Zone auf Maximum bringen"
+
+msgid "Silence the chosen breakpoint"
+msgstr "Gewählten Breakpoint stummschalten"
+
+msgid "Give the generator after this one the same zones"
+msgstr "Dem nächsten Generator dieselben Zonen geben"
+
+msgid "One zone with one breakpoint again"
+msgstr "Wieder eine Zone mit einem Breakpoint"
+
+msgid "Timbre 1 levels"
+msgstr "Pegel von Timbre 1"
+
+msgid "Timbre 2 levels"
+msgstr "Pegel von Timbre 2"
+
+msgid "Partial phases"
+msgstr "Phasen der Teiltöne"
+
+msgid "Prism by partial"
+msgstr "Prisma je Teilton"
+
+msgid "Resonance 1 shape"
+msgstr "Form von Resonanz 1"
+
+msgid "Resonance 2 shape"
+msgstr "Form von Resonanz 2"
+
+msgid "Phaser shape"
+msgstr "Phaser-Form"
+
+msgid "Pluck by partial"
+msgstr "Zupfen je Teilton"
+
+msgid "Part A plays the picture"
+msgstr "Part A spielt das Bild"
+
+msgid "Part B plays the picture"
+msgstr "Part B spielt das Bild"
+
+msgid "Time across the picture"
+msgstr "Zeit über die Bildbreite"
+
+msgid "Partials up the picture"
+msgstr "Teiltöne über die Bildhöhe"
+
+msgid "Part to draw"
+msgstr "Zu zeichnender Part"
+
+msgid "What the curve is for"
+msgstr "Wofür die Kurve ist"
+
+msgid "What the curve is read by"
+msgstr "Wonach die Kurve gelesen wird"
+
+msgid "Point of the curve"
+msgstr "Punkt der Kurve"
+
+msgid "A PNG, JPEG or BMP: time runs across it, partials go up, and light is loud"
+msgstr "Ein PNG, JPEG oder BMP: Zeit läuft waagerecht, Teiltöne nach oben, Helles ist laut"
+
+msgid "Played by the parts switched on beside this"
+msgstr "Gespielt von den nebenan aktivierten Parts"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. The middle moves nothing, the bottom is silence for a volume"
+msgstr "Punkt ziehen oder Linie biegen; Rechtsklick fügt einen Punkt hinzu oder entfernt ihn. Die Mitte ändert nichts, unten ist bei Lautstärke Stille"
+
+msgid "The curve waits at the chosen point until the key is let go"
+msgstr "Die Kurve wartet am gewählten Punkt, bis die Taste losgelassen wird"
+
+msgid "The loop of a held note starts at the chosen point"
+msgstr "Der Loop einer gehaltenen Note beginnt am gewählten Punkt"
+
+msgid "The loop of a held note ends at the chosen point"
+msgstr "Der Loop einer gehaltenen Note endet am gewählten Punkt"
+
+msgid "The ruler's seconds are beats of the song"
+msgstr "Die Sekunden des Lineals sind Beats des Songs"
+
+msgid "Forget this curve"
+msgstr "Diese Kurve verwerfen"

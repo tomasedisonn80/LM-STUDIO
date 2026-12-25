@@ -22077,3 +22077,708 @@ msgstr "独奏通道 9"
 
 msgid "Solo channel 10"
 msgstr "独奏通道 10"
+
+msgid "Assistant..."
+msgstr "助手..."
+
+msgid "Assistant"
+msgstr "助手"
+
+msgid "Type what to do. You approve every change before it is made. This runs on your computer and knows set phrases only. {}"
+msgstr "输入要执行的操作。每项更改都需您先批准。它在您的电脑上运行，仅识别固定的英文语句。{}"
+
+msgid "Request"
+msgstr "请求"
+
+msgid "Several at once: put a full stop or \"then\" between them"
+msgstr "一次多项：用句号或“then”分隔"
+
+msgid "Connect your AI..."
+msgstr "连接您的 AI..."
+
+msgid "Connect your AI"
+msgstr "连接您的 AI"
+
+msgid "Lets an AI app on this computer read the project and propose changes"
+msgstr "允许此电脑上的 AI 应用读取工程并提出更改"
+
+msgid "You: {}"
+msgstr "您：{}"
+
+msgid "Playing."
+msgstr "正在播放。"
+
+msgid "Stopped."
+msgstr "已停止。"
+
+msgid "There is nothing to undo."
+msgstr "没有可撤销的操作。"
+
+msgid "Undone: {}."
+msgstr "已撤销：{}。"
+
+msgid "The {} is open."
+msgstr "已打开：{}。"
+
+msgid "It is like that already."
+msgstr "已经是这样了。"
+
+msgid "Proposed: {}. Apply it or discard it."
+msgstr "建议：{}。请应用或放弃。"
+
+msgid "That can't be done: {}."
+msgstr "无法执行：{}。"
+
+msgid "The connection could not be opened: {}"
+msgstr "无法打开连接：{}"
+
+msgid "Lemon Studio was started with --control on a socket of its own. Your AI app can use that one."
+msgstr "Lemon Studio 已通过 --control 在自有套接字上启动。您的 AI 应用可以使用它。"
+
+msgid "The connection could not be written down: {}"
+msgstr "无法保存连接信息：{}"
+
+msgid "Go to the arranger"
+msgstr "转到编曲窗"
+
+msgid "Export sound licenses..."
+msgstr "导出声音许可..."
+
+msgid "Sound licenses"
+msgstr "声音许可"
+
+msgid "Sounds used in {}"
+msgstr "{} 中使用的声音"
+
+msgid "Written by Lemon Studio on {}"
+msgstr "由 Lemon Studio 于 {} 生成"
+
+msgid "Lemon Studio starter library ({})"
+msgstr "Lemon Studio 入门音色库 ({})"
+
+msgid "CC0 1.0, public domain: free in any music, sold or not, with no credit needed."
+msgstr "CC0 1.0，公共领域：可用于任何音乐，无论是否出售，无需署名。"
+
+msgid "Other files ({})"
+msgstr "其他文件 ({})"
+
+msgid "Lemon Studio does not know their license. Check it where you got them."
+msgstr "Lemon Studio 不清楚其许可。请在获取处查看。"
+
+msgid "This project uses no sound files."
+msgstr "此工程未使用声音文件。"
+
+msgid "As the loops are"
+msgstr "按循环原样"
+
+msgid "Sets the loops, the drum sounds and their steps"
+msgstr "决定循环、鼓声及其步进"
+
+msgid "Use its tempo"
+msgstr "使用其速度"
+
+msgid "The project goes to the genre's usual tempo; else the loops are stretched to the project's"
+msgstr "工程采用该风格的常用速度；否则循环会拉伸到工程速度"
+
+msgid "Loops whose key is known are moved to this root"
+msgstr "已知调性的循环会移到此根音"
+
+msgid "Start from genre"
+msgstr "从风格开始"
+
+msgid "Start from genre…"
+msgstr "从风格开始…"
+
+msgid "No sounds suit this genre"
+msgstr "没有适合此风格的声音"
+
+msgid "There are no one-shots to write steps for"
+msgstr "没有可编写步进的单次采样"
+
+msgid "New steps in the style of {}"
+msgstr "{} 风格的新步进"
+
+msgid "{} in place of {}"
+msgstr "{} 替换 {}"
+
+msgid "There is no other sound like it"
+msgstr "没有其他类似的声音"
+
+msgid "Generate steps"
+msgstr "生成步进"
+
+msgid "Find similar"
+msgstr "查找相似"
+
+msgid "Export master..."
+msgstr "导出母带..."
+
+msgid "Nothing to master: the arranger is empty."
+msgstr "没有可处理的内容：编曲窗为空。"
+
+msgid "Loudness below"
+msgstr "使用下方响度"
+
+msgid "Loudness for"
+msgstr "响度目标"
+
+msgid "The loudness this site turns songs to"
+msgstr "此平台将歌曲调整到的响度"
+
+msgid "Loudness (LUFS)"
+msgstr "响度 (LUFS)"
+
+msgid "Used when Loudness for says so"
+msgstr "当“响度目标”如此设置时使用"
+
+msgid "The genre whose balance the master is brought nearer to"
+msgstr "母带将接近此风格的频率平衡"
+
+msgid "Found from the mix"
+msgstr "由混音自动判断"
+
+msgid "Compare with"
+msgstr "对比"
+
+msgid "A second master, to choose between the two by ear"
+msgstr "第二个母带，供凭听感二选一"
+
+msgid "File type"
+msgstr "文件类型"
+
+msgid "Quality and extra data are those of Export audio"
+msgstr "质量和附加数据与“导出音频”相同"
+
+msgid "A little less or more bass"
+msgstr "略微减少或增加低频"
+
+msgid "A little less or more in the middle, where voices are"
+msgstr "略微减少或增加人声所在的中频"
+
+msgid "A little less or more treble"
+msgstr "略微减少或增加高频"
+
+msgid "Warmth"
+msgstr "温暖度"
+
+msgid "A little less or more low middle, bent softly"
+msgstr "略微减少或增加中低频，并轻微饱和"
+
+msgid "HF exciter"
+msgstr "高频激励器"
+
+msgid "Adds overtones at the top"
+msgstr "在高频添加泛音"
+
+msgid "LF exciter"
+msgstr "低频激励器"
+
+msgid "Adds overtones to the bass, for small speakers"
+msgstr "为低频添加泛音，适合小型扬声器"
+
+msgid "MB compressor"
+msgstr "多段压缩器"
+
+msgid "Holds bass, middle and treble together, each by itself"
+msgstr "分别控制低、中、高频"
+
+msgid "Widener"
+msgstr "展宽器"
+
+msgid "Louder sides above the bass"
+msgstr "提升低频以上的侧声道"
+
+msgid "Master failed: {}"
+msgstr "母带处理失败：{}"
+
+msgid "Original ({} LUFS)"
+msgstr "原始 ({} LUFS)"
+
+msgid "{} ({} LUFS, {} dB peak)"
+msgstr "{}（{} LUFS，峰值 {} dB）"
+
+msgid "Listen to"
+msgstr "试听"
+
+msgid "Change while it plays: it goes on at the same place"
+msgstr "播放时切换：将在同一位置继续"
+
+msgid "Hide the names"
+msgstr "隐藏名称"
+
+msgid "Letters in a new order, to choose by ear alone"
+msgstr "以新顺序的字母代替，仅凭听感选择"
+
+msgid "Even loudness"
+msgstr "统一响度"
+
+msgid "Everything as loud as the quietest, since louder always seems better"
+msgstr "全部与最安静的一致，因为更响总显得更好"
+
+msgid "Compare the master"
+msgstr "对比母带"
+
+msgid "Save this one..."
+msgstr "保存此版本..."
+
+msgid "Play / Stop"
+msgstr "播放 / 停止"
+
+msgid "Play the sound chosen, or stop"
+msgstr "播放所选声音，或停止"
+
+msgid "Change settings..."
+msgstr "更改设置..."
+
+msgid "Master the same mix again"
+msgstr "重新处理同一混音"
+
+msgid "This is the original mix. Choose a master to save, or use Export audio for the mix."
+msgstr "这是原始混音。请选择要保存的母带，或用“导出音频”导出混音。"
+
+msgid "Save the master"
+msgstr "保存母带"
+
+msgid "Find sounds..."
+msgstr "查找声音..."
+
+msgid "Find sounds"
+msgstr "查找声音"
+
+msgid "Find similar sounds"
+msgstr "查找相似声音"
+
+msgid "Show all files again"
+msgstr "重新显示所有文件"
+
+msgid "Words"
+msgstr "关键词"
+
+msgid "All of these; OR for either, NOT or - for without, \"quotes\" for several together"
+msgstr "包含全部；OR 表示任一，NOT 或 - 表示排除，\"引号\" 表示词组"
+
+msgid "Loops repeat; one-shots play once"
+msgstr "循环会重复；单次采样只播放一次"
+
+msgid "Loops and one-shots"
+msgstr "循环和单次采样"
+
+msgid "Loops"
+msgstr "循环"
+
+msgid "One-shots"
+msgstr "单次采样"
+
+msgid "Told from the file's name or its folder's"
+msgstr "根据文件名或其文件夹名判断"
+
+msgid "Of loops, from the file or its name"
+msgstr "循环的速度，来自文件或其名称"
+
+msgid "The project's"
+msgstr "工程的"
+
+msgid "Near the project's (10 %)"
+msgstr "接近工程的（10 %）"
+
+msgid "From and to below"
+msgstr "使用下方范围"
+
+msgid "From (BPM)"
+msgstr "从 (BPM)"
+
+msgid "To (BPM)"
+msgstr "到 (BPM)"
+
+msgid "Used when Tempo says so"
+msgstr "当“速度”如此设置时使用"
+
+msgid "From the file's name"
+msgstr "来自文件名"
+
+msgid "Major and minor"
+msgstr "大调和小调"
+
+msgid "The order they are listed in"
+msgstr "列表的排序方式"
+
+msgid "Newest"
+msgstr "最新"
+
+msgid "Shortest"
+msgstr "最短"
+
+msgid "Longest"
+msgstr "最长"
+
+msgid "There are no folders to look in yet. Drop a folder of sounds on the browser first."
+msgstr "尚无可搜索的文件夹。请先将声音文件夹拖到浏览器中。"
+
+msgid "This file could not be read as a sound"
+msgstr "无法将此文件作为声音读取"
+
+msgid "No sounds found"
+msgstr "未找到声音"
+
+msgid "{} sounds found"
+msgstr "找到 {} 个声音"
+
+msgid "I did not understand \"{}\". {}"
+msgstr "无法理解“{}”。{}"
+
+msgid "I could not tell which channel or track \"{}\" is about. The channels are: {}."
+msgstr "无法判断“{}”指的是哪个通道或轨道。现有通道：{}。"
+
+msgid "Color {}"
+msgstr "为 {} 着色"
+
+msgid "Reset {}"
+msgstr "重置 {}"
+
+msgid "Say which mixer track to reset, as in: reset track 3."
+msgstr "请说明要重置哪个混音轨道，例如：reset track 3。"
+
+msgid "The tempo is {} BPM. To change it, say a number, as in: set the tempo to 128."
+msgstr "速度为 {} BPM。要更改请给出数字，例如：set the tempo to 128。"
+
+msgid "The tempo can be 10 to 522 BPM."
+msgstr "速度范围为 10 到 522 BPM。"
+
+msgid "Tempo to {} BPM"
+msgstr "速度改为 {} BPM"
+
+msgid "I found no effect named in \"{}\"."
+msgstr "在“{}”中未找到效果名称。"
+
+msgid "Add {} to {}"
+msgstr "将 {} 添加到 {}"
+
+msgid "Add {}"
+msgstr "添加 {}"
+
+msgid "Add channel {}"
+msgstr "添加通道 {}"
+
+msgid "Say which mixer track the effect goes on, as in: add Reverb to track 2."
+msgstr "请说明效果放在哪个混音轨道，例如：add Reverb to track 2。"
+
+msgid "I found no plugin named in \"{}\"."
+msgstr "在“{}”中未找到插件名称。"
+
+msgid "{} has no such effect."
+msgstr "{} 没有该效果。"
+
+msgid "Remove {} from {}"
+msgstr "从 {1} 移除 {0}"
+
+msgid "Delete {}"
+msgstr "删除 {}"
+
+msgid "I delete channels and effects only. For a mixer track, say: reset track 3."
+msgstr "仅可删除通道和效果。对混音轨道请说：reset track 3。"
+
+msgid "Say the new name after \"to\", as in: rename track 2 to Drums."
+msgstr "请在“to”之后给出新名称，例如：rename track 2 to Drums。"
+
+msgid "Rename {} to {}"
+msgstr "将 {} 重命名为 {}"
+
+msgid "They are already."
+msgstr "已经是这样了。"
+
+msgid "Unmute all channels"
+msgstr "取消所有通道静音"
+
+msgid "Mute all channels"
+msgstr "静音所有通道"
+
+msgid "I can solo channels and mixer tracks."
+msgstr "可以独奏通道和混音轨道。"
+
+msgid "{} is soloed already."
+msgstr "{} 已在独奏。"
+
+msgid "Solo {}"
+msgstr "独奏 {}"
+
+msgid "Say where to, as in: route the snare to track 4."
+msgstr "请说明目标，例如：route the snare to track 4。"
+
+msgid "Route {} to {}"
+msgstr "将 {} 路由到 {}"
+
+msgid "I can route channels and mixer tracks to another mixer track."
+msgstr "可以将通道和混音轨道路由到其他混音轨道。"
+
+msgid "Playlist tracks have no volume."
+msgstr "编曲轨道没有音量。"
+
+msgid "{} is at {}%."
+msgstr "{} 为 {}%。"
+
+msgid "{} volume to {}%"
+msgstr "{} 音量改为 {}%"
+
+msgid "Say left, right or centre, as in: pan the hat 30% left."
+msgstr "请说 left、right 或 centre，例如：pan the hat 30% left。"
+
+msgid "There is no pattern to write in yet."
+msgstr "尚无可写入的样式。"
+
+msgid "Say where the steps go, as in: put the kick on every beat, or: put the clap on steps 5 and 13."
+msgstr "请说明步进位置，例如：put the kick on every beat，或：put the clap on steps 5 and 13。"
+
+msgid "It plays those steps already."
+msgstr "已在播放这些步进。"
+
+msgid "Steps of {}"
+msgstr "{} 的步进"
+
+msgid "I found no kick, snare, clap or hat by name in the channel rack to write a beat for."
+msgstr "通道机架中没有按名称找到可编写节奏的底鼓、军鼓、拍手或踩镲。"
+
+msgid "There is no pattern to quantize."
+msgstr "没有可量化的样式。"
+
+msgid "Every note of {} is on a step already."
+msgstr "{} 的所有音符都已在步进上。"
+
+msgid "Quantize {}"
+msgstr "量化 {}"
+
+msgid "There are no channels."
+msgstr "没有通道。"
+
+msgid "Playlist tracks as the channels"
+msgstr "编曲轨道与通道一致"
+
+msgid "I can set the controls of a channel's plugin, as in: set cutoff on Pluck to 40%."
+msgstr "可以设置通道插件的控件，例如：set cutoff on Pluck to 40%。"
+
+msgid "{} has no plugin whose controls I can reach."
+msgstr "{} 没有可访问控件的插件。"
+
+msgid "I found no such control on {}. It has: {}."
+msgstr "{} 上没有该控件。现有：{}。"
+
+msgid "The tempo is {} BPM."
+msgstr "速度为 {} BPM。"
+
+msgid "There are no effects in the mixer."
+msgstr "混音台中没有效果。"
+
+msgid "{} channels: {}"
+msgstr "{} 个通道：{}"
+
+msgid "No channel is muted."
+msgstr "没有静音的通道。"
+
+msgid "{} BPM, {} channels, {} patterns, {} clips in the arranger. Channels: {} Effects: {}"
+msgstr "{} BPM，{} 个通道，{} 个样式，编曲窗中 {} 个剪辑。通道：{} 效果：{}"
+
+msgid "Acoustic and orchestral"
+msgstr "原声与管弦"
+
+msgid "Snare and clap"
+msgstr "军鼓和拍手"
+
+msgid "Open hat and shaker"
+msgstr "开镲和沙锤"
+
+msgid "Ride and cymbal"
+msgstr "叮叮镲和吊镲"
+
+msgid "Tom and percussion"
+msgstr "嗵鼓和打击乐"
+
+msgid "Guitar and strings"
+msgstr "吉他和弦乐"
+
+msgid "Drum loop"
+msgstr "鼓循环"
+
+msgid "Listening to your sounds (Esc to cancel)"
+msgstr "正在分析您的声音（Esc 取消）"
+
+msgid "Mastering (Esc to cancel)"
+msgstr "正在处理母带（Esc 取消）"
+
+msgid "The program's patch"
+msgstr "此程序的音色"
+
+msgid "The program's sequence"
+msgstr "此程序的音序"
+
+msgid "The program's transpose"
+msgstr "此程序的移调"
+
+msgid "Keys choose the program while the sequencer is on"
+msgstr "音序器开启时用键选择程序"
+
+msgid "Bring the program's patch and sequence to the knobs and the line"
+msgstr "将程序的音色和音序载入旋钮和序列行"
+
+msgid "Store the knobs and the line as the program's patch and sequence"
+msgstr "将旋钮和序列行存为程序的音色和音序"
+
+msgid "Bring the stored patch to the knobs"
+msgstr "将存储的音色载入旋钮"
+
+msgid "Store the knobs as this patch"
+msgstr "将旋钮存为此音色"
+
+msgid "Bring the stored sequence to the line"
+msgstr "将存储的音序载入序列行"
+
+msgid "Store the line as this sequence"
+msgstr "将序列行存为此音序"
+
+msgid "Forget the stored patch"
+msgstr "清除存储的音色"
+
+msgid "Forget the stored sequence"
+msgstr "清除存储的音序"
+
+msgid "Pad {} pattern"
+msgstr "打击垫 {} 样式"
+
+msgid "Pad {} output (0: main)"
+msgstr "打击垫 {} 输出（0：主输出）"
+
+msgid "Click to set or clear a step, right-click for its loudness; a row is a pad, 4 bars long at most"
+msgstr "点击设置或清除步进，右键调整响度；每行为一个打击垫，最多 4 小节"
+
+msgid "Click to choose a file that holds one cycle of a wave, or drop one here"
+msgstr "点击选择含一个波形周期的文件，或拖放到此处"
+
+msgid "The whole file is one cycle"
+msgstr "整个文件为一个周期"
+
+msgid "The file is not there: the oscillator plays a sine"
+msgstr "文件不存在：振荡器播放正弦波"
+
+msgid "Odd"
+msgstr "奇数"
+
+msgid "Drawn"
+msgstr "手绘"
+
+msgid "Generator to draw"
+msgstr "要绘制的发生器"
+
+msgid "Zone to draw"
+msgstr "要绘制的区域"
+
+msgid "Breakpoint to draw"
+msgstr "要绘制的断点"
+
+msgid "What is drawn"
+msgstr "绘制内容"
+
+msgid "Partials drawn together"
+msgstr "一起绘制的分音数"
+
+msgid "Spectrum to start from"
+msgstr "起始频谱"
+
+msgid "Give the zone the partials of the spectrum chosen beside this"
+msgstr "将旁边所选频谱的分音赋予此区域"
+
+msgid "Zones over the keys: drag a zone's start and volume, right-click to add a zone or remove one at its start"
+msgstr "键盘上的区域：拖动起点和音量，右键添加区域或在起点处移除"
+
+msgid "Breakpoints over 20 seconds: drag one to its time and level, right-click to add or remove one"
+msgstr "20 秒内的断点：拖动调整时间和电平，右键添加或移除"
+
+msgid "The breakpoint's 128 partials: draw their levels, detuning or panning; right-click resets"
+msgstr "断点的 128 个分音：绘制电平、失谐或声像；右键重置"
+
+msgid "The loop starts at the chosen breakpoint"
+msgstr "循环从所选断点开始"
+
+msgid "The loop ends at the chosen breakpoint"
+msgstr "循环在所选断点结束"
+
+msgid "Make the zone's loudest partial as loud as it goes"
+msgstr "将区域中最响的分音调至最大"
+
+msgid "Silence the chosen breakpoint"
+msgstr "将所选断点静音"
+
+msgid "Give the generator after this one the same zones"
+msgstr "将相同区域赋予下一个发生器"
+
+msgid "One zone with one breakpoint again"
+msgstr "恢复为单区域单断点"
+
+msgid "Timbre 1 levels"
+msgstr "音色 1 电平"
+
+msgid "Timbre 2 levels"
+msgstr "音色 2 电平"
+
+msgid "Partial phases"
+msgstr "分音相位"
+
+msgid "Prism by partial"
+msgstr "按分音棱镜"
+
+msgid "Resonance 1 shape"
+msgstr "共振 1 形状"
+
+msgid "Resonance 2 shape"
+msgstr "共振 2 形状"
+
+msgid "Phaser shape"
+msgstr "移相器形状"
+
+msgid "Pluck by partial"
+msgstr "按分音拨弦"
+
+msgid "Part A plays the picture"
+msgstr "声部 A 播放图片"
+
+msgid "Part B plays the picture"
+msgstr "声部 B 播放图片"
+
+msgid "Time across the picture"
+msgstr "横贯图片的时间"
+
+msgid "Partials up the picture"
+msgstr "图片高度上的分音"
+
+msgid "Part to draw"
+msgstr "要绘制的声部"
+
+msgid "What the curve is for"
+msgstr "曲线的用途"
+
+msgid "What the curve is read by"
+msgstr "曲线的读取依据"
+
+msgid "Point of the curve"
+msgstr "曲线的点"
+
+msgid "A PNG, JPEG or BMP: time runs across it, partials go up, and light is loud"
+msgstr "PNG、JPEG 或 BMP：横向为时间，向上为分音，越亮越响"
+
+msgid "Played by the parts switched on beside this"
+msgstr "由旁边开启的声部播放"
+
+msgid "Drag a point, or a line to bend it; right-click adds or removes a point. The middle moves nothing, the bottom is silence for a volume"
+msgstr "拖动点，或拖动线条使其弯曲；右键添加或移除点。中间无变化，用于音量时底部为静音"
+
+msgid "The curve waits at the chosen point until the key is let go"
+msgstr "曲线停在所选点直到松键"
+
+msgid "The loop of a held note starts at the chosen point"
+msgstr "持续音的循环从所选点开始"
+
+msgid "The loop of a held note ends at the chosen point"
+msgstr "持续音的循环在所选点结束"
+
+msgid "The ruler's seconds are beats of the song"
+msgstr "标尺的秒数改为歌曲的拍"
+
+msgid "Forget this curve"
+msgstr "清除此曲线"
