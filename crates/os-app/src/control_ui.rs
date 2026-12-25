@@ -31,7 +31,10 @@ pub fn edit<R>(s: &mut State, name: &'static str, region: command::Region, f: im
     // A pressed step that changed nothing goes before this edit, judged on the project as it is now: after the edit
     // its region may name other things (tracks renumbered by a delete).
     crate::history::settle(&mut s.session);
-    let before = command::Taken::of(&s.session, region);
+    let mut before = command::Taken::of(&s.session, region);
+    if before.as_ref().is_some_and(command::Taken::holds_notes) && crate::piano_dlg::cancel_audition(s) {
+        before = command::Taken::of(&s.session, region);
+    }
     let r = f(s);
     if let Some(before) = before {
         if command::Taken::of(&s.session, region).as_ref() != Some(&before) {
@@ -54,7 +57,11 @@ pub fn command(s: &mut State, name: &'static str, run: Option<crate::history::Ru
     s.session.link_moves.clear();
     crate::history::settle(&mut s.session);
     let taken = |s: &State, commands: &[Command]| commands.iter().map(|c| c.undo_now(&s.session).ok()).collect::<Vec<_>>();
-    let before = taken(s, &commands);
+    let mut before = taken(s, &commands);
+    // An open piano roll tool's draft notes go before the step takes the pattern as it was.
+    if before.iter().flatten().any(Command::holds_notes) && crate::piano_dlg::cancel_audition(s) {
+        before = taken(s, &commands);
+    }
     // An add, or a plugin state (its undo is the instance's, read later): a step whatever the project says.
     let adds = commands.iter().any(|c| c.adds() || matches!(c, Command::SetPluginState { .. }));
     let (results, undo) = crate::follow::around(s, |s| run_in(&mut s.session, commands.clone()))?;
@@ -118,9 +125,15 @@ pub fn knob_command(s: &mut State, name: &'static str, run: Option<crate::histor
 pub fn edit_app<R>(app: &mut crate::app::App, name: &'static str, region: command::Region, f: impl FnOnce(&mut crate::app::App) -> R) -> R {
     app.state.session.link_moves.clear();
     crate::history::settle(&mut app.state.session);
+    if command::Taken::of(&app.state.session, region).as_ref().is_some_and(command::Taken::holds_notes) {
+        crate::piano_dlg::cancel_audition(&mut app.state);
+    }
     let before = command::Taken::of(&app.state.session, region);
+    // The views follow what `f` did, as they do for a command.
+    let view = crate::follow::before(&app.state);
     let r = f(app);
     let s = &mut app.state;
+    let _ = crate::follow::after(s, view);
     if let Some(before) = before {
         if command::Taken::of(&s.session, region).as_ref() != Some(&before) {
             record_edit(&mut s.session, name, before);

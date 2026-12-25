@@ -97,7 +97,7 @@ impl App {
 
     /// The MIDI clipboard's notes, pasted where Ctrl+V pastes; one undo step.
     pub fn paste_from_midi_clipboard(&mut self) {
-        crate::piano_dlg::cancel_script_audition(&mut self.state);
+        crate::piano_dlg::cancel_audition(&mut self.state);
         let s = &mut self.state;
         let file = get().and_then(|b| os_smf::read(&b).ok());
         let notes = file.map(|f| notes_of(&f, s.session.project.ppq)).unwrap_or_default();

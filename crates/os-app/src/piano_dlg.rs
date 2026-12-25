@@ -1059,9 +1059,10 @@ pub fn cancel(s: &mut State) {
     s.piano_dlg.discard_preview();
 }
 
-/// End a script audition before an ordinary editor can capture its draft notes.
-pub(crate) fn cancel_script_audition(s: &mut State) -> bool {
-    if s.piano_dlg.tool != Tool::Script || s.piano_dlg.session.is_none() || !s.shown(Win::PianoDlg) {
+/// End a tool's audition before another edit can take its draft notes into the project or an undo step.
+pub(crate) fn cancel_audition(s: &mut State) -> bool {
+    let script = s.piano_dlg.tool == Tool::Script && s.piano_dlg.session.is_some();
+    if !(script || s.piano_dlg.committed_pattern(&s.session.project).is_some()) || !s.shown(Win::PianoDlg) {
         return false;
     }
     cancel_tool(s);

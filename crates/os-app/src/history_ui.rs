@@ -20,6 +20,7 @@ pub(crate) fn cancel_before_timebase_move(s: &mut State, redo: bool) {
     if s.session.history.retimes_on_move(redo) {
         crate::piano_dlg::cancel_tool(s);
     }
+    crate::piano_dlg::cancel_audition(s);
 }
 
 /// Undoes the newest done step; its name, or `None` when nothing is done. The views follow.

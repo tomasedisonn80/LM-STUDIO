@@ -667,7 +667,49 @@ pub fn rescale(s: &mut crate::session::Session, from: u16, to: u16) {
     }
 }
 
+/// The project was saved, so each channel's and mixer track's file block is its place now
+/// (`project_io::settle_origins`): the copies the steps hold follow, so one an undo or a redo brings back is saved
+/// from its own block, or, when the file has none of it, written anew.
+pub fn settle_blocks(s: &mut crate::session::Session) {
+    let places = |ids: Vec<u32>| ids.into_iter().enumerate().filter(|&(_, id)| id != 0).map(|(i, id)| (id, i as u16)).collect();
+    let blocks = Blocks {
+        channels: places(s.project.channels.iter().map(|c| c.id.0).collect()),
+        tracks: places(s.project.mixer.iter().map(|m| m.id.0).collect()),
+    };
+    for st in &mut s.history.steps {
+        st.snap.settle_blocks(&blocks);
+    }
+}
+
+/// Where the saved file holds each channel and mixer track, by id (`settle_blocks`).
+pub struct Blocks {
+    channels: std::collections::HashMap<u32, u16>,
+    tracks: std::collections::HashMap<u32, u16>,
+}
+
+impl Blocks {
+    pub fn channel(&self, c: &mut os_model::Channel) {
+        if c.id.0 != 0 {
+            c.rack.origin = self.channels.get(&c.id.0).copied();
+        }
+    }
+    pub fn track(&self, m: &mut os_model::MixerTrack) {
+        if m.id.0 != 0 {
+            m.origin = self.tracks.get(&m.id.0).copied();
+        }
+    }
+}
+
 impl Snap {
+    /// `settle_blocks` for this.
+    fn settle_blocks(&mut self, b: &Blocks) {
+        match self {
+            Snap::Several(v) => v.iter_mut().for_each(|x| x.settle_blocks(b)),
+            Snap::Commands(v) => v.iter_mut().for_each(|c| c.settle_blocks(b)),
+            Snap::Pattern { .. } | Snap::Playlist(_) | Snap::Timebase(_) | Snap::MidiLinks(_) => {}
+        }
+    }
+
     /// Pattern `number` as it is now.
     pub fn pattern(s: &crate::session::Session, number: u16) -> Snap {
         let p = s.project.pattern(number);

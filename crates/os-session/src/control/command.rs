@@ -1342,6 +1342,41 @@ pub enum Taken {
     WithOn(Box<Taken>, Vec<(u32, bool, bool)>),
 }
 
+impl Taken {
+    /// Whether this holds a pattern's notes, as they were.
+    pub fn holds_notes(&self) -> bool {
+        match self {
+            Taken::Pattern(_) | Taken::Project(_) | Taken::Removed(_) => true,
+            Taken::Back(b) => matches!(&**b, Back::Pattern(_)),
+            Taken::WithOn(inner, _) => inner.holds_notes(),
+            _ => false,
+        }
+    }
+
+    fn settle_blocks(&mut self, b: &crate::history::Blocks) {
+        match self {
+            Taken::Channel(c) | Taken::Swap(c, _) => b.channel(c),
+            Taken::Track(m) | Taken::EffectTrack(m, _) => b.track(m),
+            Taken::Project(side) => {
+                side.project.channels.iter_mut().for_each(|c| b.channel(c));
+                side.project.mixer.iter_mut().for_each(|m| b.track(m));
+            }
+            Taken::Back(back) => match &mut **back {
+                Back::Channel(_, c) => b.channel(c),
+                Back::Track(m) => b.track(m),
+                Back::Pattern(_) => {}
+            },
+            Taken::Removed(r) => match &mut **r {
+                super::removal::Removed::Channel(c) => b.channel(&mut c.channel),
+                super::removal::Removed::Track(t) => b.track(&mut t.track),
+                super::removal::Removed::Pattern(_) => {}
+            },
+            Taken::WithOn(inner, _) => inner.settle_blocks(b),
+            _ => {}
+        }
+    }
+}
+
 /// Something a command added (`Taken::Gone`), by id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Thing {
@@ -2137,6 +2172,17 @@ impl Command {
         }
     }
 
+    /// Whether this undo command (`Put`) puts notes back.
+    pub fn holds_notes(&self) -> bool {
+        matches!(self, Command::Put(t) if t.holds_notes())
+    }
+
+    /// For an undo command (`Put`): the channels and mixer tracks it holds follow a save (`history::settle_blocks`).
+    pub fn settle_blocks(&mut self, b: &crate::history::Blocks) {
+        let Command::Put(t) = self else { return };
+        t.settle_blocks(b);
+    }
+
     /// For an undo command (`Put`): the command putting back the same things as they are now (the undo history's
     /// check that a press changed something, `history::settle`). Others are as they are.
     pub fn now(&self, s: &crate::session::Session) -> Command {
@@ -2621,7 +2667,8 @@ impl Command {
                     ch.sound.stretch[3] = v;
                 }
                 let sound = ch.sound.clone();
-                if let Some(v) = declick {
+                // A plugin channel has no click removal: there would be nowhere to save it.
+                if let Some(v) = declick.filter(|_| s.project.channels[row].kind.is_sampler()) {
                     s.project.get_mut().channels[row].sound.declick = v;
                     if sampler {
                         crate::edit::rack::sync_declick(s, row);
@@ -4088,10 +4135,12 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                 let declick = ch.sound.declick != c.sound.declick && c.kind.is_sampler();
                 let stretch = ch.sound.stretch != c.sound.stretch && c.kind.is_sampler();
                 // Muting is a step of its own, a lock, a zip and a filter group none: the channel stays as it is in
-                // those (`Mutes`).
+                // those (`Mutes`). Its block in the file is where the last save put it, whatever is undone.
                 let (on, locked, zipped, group) = (ch.enabled, ch.rack.locked, ch.rack.zipped, ch.rack.group);
+                let origin = ch.rack.origin;
                 *ch = *c;
                 (ch.enabled, ch.rack.locked, ch.rack.zipped, ch.rack.group) = (on, locked, zipped, group);
+                ch.rack.origin = origin;
                 if reverse_changed {
                     sync_sample_reverse(s, row);
                 }
@@ -4109,9 +4158,11 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                 // Undo leaves its light, its mute lock and its arming as they are (arming is no part of the track,
                 // track-io.md §2.3; the lock is no step, ui/mixer-selection.md §4).
                 let cur = &s.project.mixer[place];
-                let (on, locked, armed) = (cur.enabled, cur.mute_lock, cur.armed);
+                let (on, locked, armed, number, origin) = (cur.enabled, cur.mute_lock, cur.armed, cur.index, cur.origin);
                 let t = &mut s.project.get_mut().mixer[place];
-                *t = *m;
+                // Its number is its place now: moving a track like the one beside it is no step, yet moves it. Its block
+                // in the file is where the last save put it.
+                *t = MixerTrack { index: number, origin, ..*m };
                 (t.enabled, t.mute_lock, t.armed) = (on, locked, armed);
             }
         }

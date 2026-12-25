@@ -8091,7 +8091,7 @@ impl App {
             }
             return;
         }
-        if self.cancel_script_grid_hit(action.as_ref()) {
+        if self.cancel_audition_hit(action.as_ref()) {
             return;
         }
         // So is the Remote control settings box; a press on one of its value boxes starts a vertical drag of it.
@@ -8452,9 +8452,9 @@ impl App {
         self.drag = Some(Drag::Scroll { m0: (x, y), axes });
     }
 
-    fn cancel_script_grid_hit(&mut self, action: Option<&Action>) -> bool {
+    fn cancel_audition_hit(&mut self, action: Option<&Action>) -> bool {
         if matches!(action, Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoVelocity))
-            && crate::piano_dlg::cancel_script_audition(&mut self.state)
+            && crate::piano_dlg::cancel_audition(&mut self.state)
         {
             // The hit's note index came from the audition. Repaint the restored score before editing it.
             self.pressed = None;
@@ -8484,7 +8484,7 @@ impl App {
         self.smooth.stop();
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
-        if self.cancel_script_grid_hit(action.as_ref()) {
+        if self.cancel_audition_hit(action.as_ref()) {
             return;
         }
         if self.state.menu_open.is_some() {
@@ -10400,7 +10400,7 @@ impl App {
             // Piano roll editing keys (spec: ui/piano-roll.md §8).
             // Ctrl+A also makes the whole pattern the time selection, as FL does (spec: ui/piano-keys.md §4 rule 4).
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.piano_keys() => {
-                crate::piano_dlg::cancel_script_audition(&mut self.state);
+                crate::piano_dlg::cancel_audition(&mut self.state);
                 crate::piano_tools::select_all(&mut self.state);
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("t") => self.toggle_typing(),
@@ -10423,7 +10423,7 @@ impl App {
                 }
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") && self.piano_keys() => {
-                crate::piano_dlg::cancel_script_audition(&mut self.state);
+                crate::piano_dlg::cancel_audition(&mut self.state);
                 let s = &mut self.state;
                 let sel = s.piano.selection(s.pattern(), piano::channel(s));
                 let notes = piano::notes(&s.session);
@@ -10433,7 +10433,7 @@ impl App {
                 self.paste_from_midi_clipboard();
             }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.piano_keys() => {
-                crate::piano_dlg::cancel_script_audition(&mut self.state);
+                crate::piano_dlg::cancel_audition(&mut self.state);
                 let clip = self.state.piano.clipboard.clone();
                 let at = piano::paste_tick(&self.state, &clip);
                 piano::paste(&mut self.state, &clip, at);
@@ -10442,13 +10442,13 @@ impl App {
             Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown))
                 if self.piano_keys() =>
             {
-                crate::piano_dlg::cancel_script_audition(&mut self.state);
+                crate::piano_dlg::cancel_audition(&mut self.state);
                 self.piano_arrow(*k, ctrl, alt);
             }
             // Delete: the selection, or with nothing selected every note of the channel (spec: ui/piano-keys.md §4
             // rule 3).
             Key::Named(NamedKey::Delete) if self.piano_keys() => {
-                crate::piano_dlg::cancel_script_audition(&mut self.state);
+                crate::piano_dlg::cancel_audition(&mut self.state);
                 let s = &mut self.state;
                 let idx = piano::targets(s);
                 if !idx.is_empty() {
@@ -10919,6 +10919,10 @@ impl App {
             self.state.message = Some("Piano roll: no channel selected".into());
             return;
         };
+        // A hit from before the notes changed (a second press before the next frame).
+        if matches!(*a, Action::PianoNote(i) if i >= piano::notes(&self.state.session).len()) {
+            return self.invalidate();
+        }
         let tool = self.state.piano.tool;
         if let Action::PianoNote(i) = *a
             && matches!(tool, Tool::Draw | Tool::Paint | Tool::Select) && !self.ctrl && !self.alt && !self.shift
@@ -21826,6 +21830,24 @@ mod tests {
         assert_eq!(piano::notes(&app.state.session), [original]);
         assert_eq!(piano::notes(&app.state.session)[0].id.0, original_id);
         assert!(render(&app) == silence, "Undo restores the original waveform");
+    }
+
+    /// Another edit while a tool shows its draft: the draft goes, and neither the edit nor its undo keeps any of it.
+    #[test]
+    fn an_edit_beside_an_open_piano_tool_leaves_its_draft_out() {
+        use crate::piano_dlg::Tool as Dialog;
+        use crate::piano_tools::NCmd;
+        use crate::playlist::Cmd;
+        let (mut app, mut canvas) = piano_with_note(100);
+        crate::control_ui::settle_ids(&mut app.state);
+        let before = piano::notes(&app.state.session).to_vec();
+        crate::playlist::run(&mut app, Cmd::Piano(NCmd::Dialog(Dialog::Riff)));
+        frame(&mut app, &mut canvas, None);
+        assert_ne!(piano::notes(&app.state.session), before, "the tool shows its draft");
+        crate::control_ui::edit(&mut app.state, "Project step", crate::control::command::Region::Project, |s| s.session.project.get_mut().main_volume = Some(50));
+        assert_eq!(piano::notes(&app.state.session), before);
+        app.undo_key(false);
+        assert_eq!(piano::notes(&app.state.session), before);
     }
 
     #[test]

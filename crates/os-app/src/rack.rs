@@ -95,6 +95,7 @@ fn shown_id(s: &mut State) -> Option<u32> {
 /// run's step; `quiet`, none: the length box). A pattern number the project holds no pattern for gets one first, in
 /// the same step.
 fn on_pattern(s: &mut State, name: &'static str, run: Option<crate::history::Run>, quiet: bool, make: impl FnOnce(&State, u32) -> Vec<Command>) -> Option<String> {
+    crate::piano_dlg::cancel_audition(s);
     crate::mixer::track_ids(s);
     let n = s.pattern().max(1);
     let id_of = |r: &[serde_json::Value]| r.first().and_then(|v| v["pattern"].as_u64()).map(|id| id as u32);
@@ -609,6 +610,8 @@ fn groups_edit(s: &mut State, f: impl FnOnce(&mut Project)) {
     crate::mixer::track_ids(s);
     let mut p = s.session.project.clone();
     f(&mut p);
+    // With no groups there is no filter to show ("Unsorted" has no place yet).
+    p.current_group = p.current_group.filter(|&g| (g as usize) < p.groups.len());
     let now = &s.session.project;
     let members = |p: &Project| p.channels.iter().map(|c| c.rack.group).collect::<Vec<_>>();
     if p.groups == now.groups && p.current_group == now.current_group && members(&p) == members(now) {

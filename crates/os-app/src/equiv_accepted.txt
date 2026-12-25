@@ -24,3 +24,19 @@ roundtrip(side:tempo:	A song-mode project with an initial tempo (event 216) open
 roundtrip(mixer[].armed	Arming a track is not saved, as in FL (measured on FL 24.1.1, 2026-11-08; the undo entry above).
 undo-to-start(show_info	Show info on opening makes no undo step, as in FL (measured on FL 24.1.1, 2026-11-09: the box switched on, EDIT still offered no Undo).
 roundtrip(mixer[].volume	A mixer volume with an initial value (event 216) opens at that value in song mode, and moving the fader leaves the initial value as it was (flp/engine-events.md; the resave entry above).
+undo-to-start(mixer[].mute_lock	The lock of a mixer track's mute state goes with its mute, which makes no undo step (above).
+undo-to-start(current_arrangement	Showing another arrangement makes no undo step (as choosing a pattern).
+undo-to-start(channels[].plugin_state	Save writes the plugins' states into the project, and no undo step takes a save back (as the slots' above).
+.flp roundtrip(mixer[].latency_bypass	Bypass track latency compensation has no public place in FL's file, so only a .lemon keeps it (os-session lemon_state).
+undo-to-start(mixer[].slots[][].state	Save writes the plugins' states into the project, and no undo step takes a save back (as their names above).
+undo-to-start(scale_highlight	Choosing the piano roll's scale highlighting is a view: it makes no undo step.
+undo-to-start(arrangements:	A new project's arrangement is made with its first clip edit, and an undo leaves it empty.
+undo-to-start(arrangements[]:	As above.
+redo-to-end(side:pattern	The pattern shown is a view: an undo or redo shows what it changes, and choosing a pattern makes no step.
+redo-to-end(mixer[].mute_lock	As mute: no undo step (above).
+.flp roundtrip(arrangements[].tracks[].clip_lock	Locking a track to its clips has no public place in FL's file, so only a .lemon keeps it.
+roundtrip(side:loop_len	A pattern without notes keeps no loop lengths, as in FL (flp/events/patterns.md "Loop lengths").
+roundtrip(side:loop_unit	As the loop lengths above.
+roundtrip(side:loop_type	As the loop lengths above.
+.flp roundtrip(mixer[].lemon_icon	Lemon Studio's own icons are kept in a .lemon only.
+.flp roundtrip(arrangements[].clips[].props	A clip's own properties are kept in a .lemon only (os-session lemon_state).

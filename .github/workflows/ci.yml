@@ -74,6 +74,15 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
 
+      # Random clicks, drags and keys on the demos and templates: undo, redo and a saved copy give back the same project
+      # (crates/os-app/src/equiv.rs, docs/fl-parity.md).
+      - name: Test undo and saving with random edits
+        if: runner.os == 'Linux'
+        run: cargo test --workspace --locked --lib -- equiv::equiv_random --exact --ignored --nocapture
+        env:
+          OS_EQUIV_DIR: ${{ github.workspace }}/target/equiv
+          OS_EQUIV_CORPUS: ${{ github.workspace }}/target/equiv-corpus
+
       # Real plugins for another processor through the bridge: a 32-bit one on Windows, an Intel one on Apple silicon.
       - name: Test the bridge with a 32-bit plugin
         if: runner.os == 'Windows'

@@ -7,6 +7,7 @@
 
 use super::{Check, Outcome, behaves};
 use crate::lab::Lab;
+use crate::live;
 use crate::presets::{Song, Sound, all, copies, songs};
 
 const AREA: &str = "Sounds and presets";
@@ -102,6 +103,11 @@ pub fn checks() -> Vec<Check> {
         }),
         every_song("presets.songs-end", "a demo project and a template have no hole in them and end in silence", |s| {
             (s.gap > 1.0 || s.end > -60.0).then(|| format!("is silent for {:.1} s, ends at {:.0} dB", s.gap, s.end))
+        }),
+        behaves("presets.songs-live", AREA, "", "a demo project sounds the same played as exported", |lab| {
+            let heard = live::demos(lab)?.iter().map(|(name, path)| live::hear_whole(name, path, 6)).collect::<Result<Vec<_>, _>>()?;
+            let bad: Vec<String> = heard.iter().filter(|h| !h.same()).map(live::Heard::line).collect();
+            Ok(outcome(heard.len(), "demo projects", &bad))
         }),
     ];
     // No page of the manual: this is what a user may expect of any preset.

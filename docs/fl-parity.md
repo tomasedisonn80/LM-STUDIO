@@ -121,6 +121,27 @@ without one. A project's 3x Osc state holds it after FL's own fields, and only w
 each other, and writes `crates/os-app/src/preset_map.txt`. Run it after adding, renaming or removing an instrument preset:
 a test in os-app fails until every preset has a place.
 
+`cargo run -p parity -- --live` plays the first seconds of the demos through the app's own playback on a simulated sound
+device and compares them with their exported files; `--live a.lemon,b.flp` does it with other projects. They have to be the
+same samples (what differs is under -60 dB). Only Smith differs on purpose: played live, the later notes of a big chord start
+a few milliseconds after the first, so that playback does not break up, and an export starts them together at the top
+quality; songs with it have to have the same spectrum and level. The check `presets.songs-live` keeps this.
+
+## Random editing
+
+`crates/os-app/src/equiv.rs` uses the app as a person at random would: clicks, drags, the wheel and keys on whatever the
+window shows. After some hundreds of these it undoes everything and expects the project as it was opened, redoes
+everything and expects it as it was, and saves and opens it, both as edited and as undone. What may differ, with the reason, is in
+`equiv_accepted.txt` beside it. GitHub does two runs with every demo and template on each push; more of them:
+
+```text
+OS_EQUIV_DIR=/tmp/equiv OS_EQUIV_CORPUS=/tmp/equiv-corpus OS_EQUIV_SEED_FROM=100 OS_EQUIV_SEEDS=120 \
+  cargo test -p os-app --lib -- equiv::equiv_random --exact --ignored --nocapture
+```
+
+A run that finds something is named with its project and number (seed); `equiv_shrink` and `equiv_show` in the same file
+cut it down to the steps that matter.
+
 ## A heavy song
 
 `cargo run -p parity -- --song` makes a song as people make them: drums, twelve synths with factory presets and eight

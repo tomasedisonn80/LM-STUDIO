@@ -22,6 +22,8 @@
 //! `equiv_show` runs in the test's own process: give it `HOME=<OS_EQUIV_DIR>/home` and no `DISPLAY` (`equiv_shrink`
 //! runs each candidate in a process of its own, as a recording does). Both work in the folder the trace's recording
 //! used, so `OS_EQUIV_DIR` must be the recording's folder: a save writes its path.
+//! `equiv_random` records as `equiv_record` does, several at once, and fails when a run finds something; with an empty
+//! `OS_EQUIV_CORPUS` it makes the demos and templates there. GitHub runs it on Linux.
 //! `equiv_replay` replays every trace in `OS_EQUIV_DIR`; `equiv_twice` records and replays on the same build (what
 //! isn't deterministic yet). `equiv_coverage` adds up what the recordings in `OS_EQUIV_DIR` reached: each kind of
 //! control, how many frames showed it, how often a step aimed at it, and whether it ever changed something. `OS_EQUIV_SEEDS` (2) traces per project, `OS_EQUIV_STEPS` (300) steps each,
@@ -577,8 +579,28 @@ impl Rig {
     /// With no steps in the history (just opened, or a project opened or made by a step), undo starts from here.
     fn undo_start(&self, start: &mut os_model::Project) {
         if self.app.state.session.history.entries(&crate::settings_file::store()).len() <= 1 {
-            start.clone_from(&self.app.state.session.project);
+            // Without the preview of a piano roll tool that is open: it is no edit yet.
+            *start = self.app.state.piano_dlg.committed_project(&self.app.state.session.project).into_owned();
         }
+    }
+
+    /// Saves a copy to `copy` and opens it: what of the project or the interface's part of it differs, as findings
+    /// named `name`.
+    fn saved_copy(&mut self, copy: &Path, name: &str) -> Vec<String> {
+        let mut bad = Vec::new();
+        let mut written = self.app.state.session.project.clone();
+        match self.app.save_copy_with(copy.to_path_buf(), &mut |p| written = p.clone()) {
+            Some(Ok(())) => {
+                let again = open_app(copy);
+                bad.extend(per_field(&differences(&canonical(&written), &canonical(&again.state.session.project), true)).into_iter().map(|d| format!("{name}({d})")));
+                let (a, b) = (side(&self.app), side(&again));
+                if a != b {
+                    bad.extend(side_findings(&leaves(&a), &leaves(&b)).into_iter().map(|d| format!("{name}(side:{d})")));
+                }
+            }
+            other => bad.push(format!("{name}-failed({other:?})")),
+        }
+        bad
     }
 
     /// The checks that need no other build, at the end of a trace: each a name when it fails.
@@ -587,6 +609,7 @@ impl Rig {
         // The checks run as a user would get to them: with no dialog open. A piano roll tool's preview goes as its ×
         // does (no undo step was made for it), a message box or form as Escape closes it.
         crate::piano_dlg::cancel(&mut self.app.state);
+        self.run(&[]);
         for _ in 0..8 {
             if !self.app.modal_open() {
                 break;
@@ -615,6 +638,12 @@ impl Rig {
         if let Some(f) = &self.id_fault {
             bad.push(format!("ids({f})"));
         }
+        // The box for a pattern's length makes no undo step, and may be what made the pattern (`equiv_accepted.txt`).
+        let undoable = |p: &os_model::Project| {
+            let mut p = project_part(p);
+            p.patterns.iter_mut().for_each(|q| q.length = None);
+            canonical(&p)
+        };
         let last = self.app.state.session.project.clone();
         let last_side = side(&self.app);
         // Undo back to the start, then redo to where the trace ended.
@@ -625,9 +654,10 @@ impl Rig {
         }
         self.after_step(self.app.state.session.transport.generation_for_tests());
         // The project's part only: what `side` holds is compared there (the end only: what undo leaves, as FL does).
-        if let Some(d) = difference(&canonical(&project_part(opened)), &canonical(&project_part(&self.app.state.session.project)), false) {
-            bad.push(format!("undo-to-start({undone}:{d})"));
-        }
+        let diff = differences(&undoable(opened), &undoable(&self.app.state.session.project), false);
+        bad.extend(per_field(&diff).into_iter().map(|d| format!("undo-to-start({undone}:{d})")));
+        // What undo brought back is saved whole too, whatever was saved in between.
+        bad.extend(self.saved_copy(&work.join("undone.lemon"), "undone-roundtrip"));
         // Redo as many steps as were done at the end: steps the trace itself undid stay undone.
         for _ in 0..undone {
             if crate::history_ui::redo(&mut self.app.state).is_none() {
@@ -636,14 +666,12 @@ impl Rig {
             self.tick();
         }
         self.after_step(self.app.state.session.transport.generation_for_tests());
-        if let Some(d) = difference(&canonical(&project_part(&last)), &canonical(&project_part(&self.app.state.session.project)), false) {
-            bad.push(format!("redo-to-end({d})"));
-        }
+        let diff = differences(&canonical(&project_part(&last)), &canonical(&project_part(&self.app.state.session.project)), false);
+        bad.extend(per_field(&diff).into_iter().map(|d| format!("redo-to-end({d})")));
         let now_side = side(&self.app);
         if now_side != last_side {
             let (a, b) = (leaves(&last_side), leaves(&now_side));
-            let d = a.iter().zip(&b).find(|(x, y)| x != y).map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
-            bad.push(format!("redo-to-end(side:{d})"));
+            bad.extend(side_findings(&a, &b).into_iter().map(|d| format!("redo-to-end(side:{d})")));
         }
         // A saved copy opens as the same project, and the interface's part of it (tempo, current pattern, rack state)
         // as the interface held it.
@@ -656,14 +684,11 @@ impl Rig {
             Some(Ok(())) => {
                 let mut again = open_app(&copy);
                 let back = again.state.session.project.clone();
-                if let Some(d) = difference(&canonical(&written), &canonical(&back), true) {
-                    bad.push(format!("roundtrip({d})"));
-                }
+                bad.extend(per_field(&differences(&canonical(&written), &canonical(&back), true)).into_iter().map(|d| format!("roundtrip({d})")));
                 let (a, b) = (side(&self.app), side(&again));
                 if a != b {
                     let (a, b) = (leaves(&a), leaves(&b));
-                    let d = a.iter().zip(&b).find(|(x, y)| x != y).map_or("length".into(), |(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1)));
-                    bad.push(format!("roundtrip(side:{d})"));
+                    bad.extend(side_findings(&a, &b).into_iter().map(|d| format!("roundtrip(side:{d})")));
                 }
                 // Saving what was opened again writes the same project: nothing drifts from save to save.
                 let second = work.join("roundtrip2.flp");
@@ -672,9 +697,7 @@ impl Rig {
                         let model = |p: &Path| std::fs::read(p).ok().and_then(|b| os_flp::FlpFile::parse(&b).ok()).and_then(|f| os_flp::project::load(&f).ok());
                         match (model(&copy), model(&second)) {
                             (Some(x), Some(y)) => {
-                                if let Some(d) = difference(&x, &y, false) {
-                                    bad.push(format!("resave({d})"));
-                                }
+                                bad.extend(per_field(&differences(&x, &y, false)).into_iter().map(|d| format!("resave({d})")));
                             }
                             _ => bad.push("resave(unreadable)".into()),
                         }
@@ -684,6 +707,8 @@ impl Rig {
             }
             other => bad.push(format!("save-failed({other:?})")),
         }
+        // Lemon Studio's own format, the one a save picks by itself: the same project and interface come back too.
+        bad.extend(self.saved_copy(&work.join("roundtrip.lemon"), "lemon-roundtrip"));
         // One word each: a trace keeps them on one line.
         bad.into_iter().map(|b| b.split_whitespace().collect::<Vec<_>>().join("_")).collect()
     }
@@ -706,7 +731,8 @@ fn canonical(p: &os_model::Project) -> os_model::Project {
             c.raw[19] &= !0x20;
             c.raw[32..36].fill(0);
         }
-        a.clips.sort_by_cached_key(|c| format!("{:012}:{:06}:{c:?}", c.position, c.track));
+        // Clips at one place (Split by instrument puts them there) by what they play first.
+        a.clips.sort_by_cached_key(|c| format!("{:012}:{:06}:{:?}:{:06}:{c:?}", c.position, c.track, c.source, c.length));
     }
     // A pattern with nothing in it, loop lengths and loop mode alone included, is not stored, and one without notes
     // keeps no loop lengths: FL keeps none for a pattern without notes (flp/events/patterns.md "Loop lengths").
@@ -720,13 +746,28 @@ fn canonical(p: &os_model::Project) -> os_model::Project {
             || !q.markers.is_empty()
     });
     p.patterns.sort_by_key(|q| q.number);
+    // Without a swing or main pitch it is 0, without an arrangement shown the first: a save writes none.
+    p.swing = p.swing.filter(|&v| v != 0);
+    p.main_pitch = p.main_pitch.filter(|&v| v != 0);
+    p.main_volume = p.main_volume.filter(|&v| v != os_model::Project::MAIN_VOLUME_DEFAULT);
+    p.current_arrangement = p.current_arrangement.filter(|&n| n != 0);
+    p.performance = p.performance.filter(|&on| on);
+    p.show_info = p.show_info.filter(|&on| on);
+    // Which block of the file a channel came from changes with every save; the saved copies say whether it is right.
+    for c in &mut p.channels {
+        c.rack.origin = None;
+    }
     // A mixer track's origin is bookkeeping (os-model: tracks that differ only there are equal).
     for m in &mut p.mixer {
         m.origin = None;
     }
+    // The order a track's routes were made in means nothing.
+    for m in &mut p.mixer {
+        m.routes.sort_unstable();
+    }
     // A route with no level record plays at unity (0.8 on the fader scale), as one with a record at 0.8 does.
     for m in &mut p.mixer {
-        m.send_levels.retain(|&(_, l)| (l - 0.8).abs() > 1e-9);
+        m.send_levels.retain(|&(_, l)| (l - 0.8).abs() > 1e-6);
         // A save writes them by destination (os-flp mixer records), whatever order they were set in.
         m.send_levels.sort_by_key(|&(d, _)| d);
     }
@@ -813,7 +854,7 @@ fn leaves(text: &str) -> Vec<(String, String)> {
 
 /// Where two values differ: the first differing path with both sides, and how many paths differ, or None. Ids are
 /// left out (they are not saved yet and are handed out again after an undo: specs control-plane.md part 2, step 12);
-/// `rounding` takes numbers within 1e-4 as equal (what the file format keeps of them).
+/// `rounding` takes numbers within 1e-4, or a 32-bit float's step, as equal (what the file format keeps of them).
 fn difference(a: &impl fmt::Debug, b: &impl fmt::Debug, rounding: bool) -> Option<String> {
     let diff = differences(a, b, rounding);
     // `OS_EQUIV_ALL=1`: every difference, on stderr, to see what a finding's count is made of.
@@ -823,7 +864,6 @@ fn difference(a: &impl fmt::Debug, b: &impl fmt::Debug, rounding: bool) -> Optio
     diff.first().map(|d| format!("{d}(+{})", diff.len() - 1))
 }
 
-/// Every leaf where `a` and `b` differ, as `path:a->b`.
 /// `engine-behind` findings from the differences between what the engine holds and what the project says: one per
 /// top-level field (the path up to its first `.` or `[`), in the order found, named by its first difference and the
 /// count of the others.
@@ -839,11 +879,36 @@ fn engine_findings(diff: &[String]) -> Vec<String> {
     groups.into_iter().map(|(_, d, n)| format!("engine-behind({d}(+{n}))")).collect()
 }
 
+/// Differences as findings: one per field (its path with the list indices left out), named by its first difference and
+/// the count of the others, so an accepted one hides no other.
+fn per_field(diff: &[String]) -> Vec<String> {
+    let mut groups: Vec<(String, &String, usize)> = Vec::new();
+    for d in diff {
+        let field = normalized(&d[..d.find(':').unwrap_or(d.len())]);
+        match groups.iter_mut().find(|g| g.0 == field) {
+            Some(g) => g.2 += 1,
+            None => groups.push((field, d, 0)),
+        }
+    }
+    groups.into_iter().map(|(_, d, n)| format!("{d}(+{n})")).collect()
+}
+
+/// The interface's leaves that differ, one finding per field.
+fn side_findings(a: &[(String, String)], b: &[(String, String)]) -> Vec<String> {
+    let mut diff: Vec<String> = a.iter().zip(b).filter(|(x, y)| x != y).map(|(x, y)| format!("{}:{}->{}", x.0, short(&x.1), short(&y.1))).collect();
+    if diff.is_empty() {
+        diff.push("length".into());
+    }
+    per_field(&diff)
+}
+
+/// Every leaf where `a` and `b` differ, as `path:a->b`.
 fn differences(a: &impl fmt::Debug, b: &impl fmt::Debug, rounding: bool) -> Vec<String> {
     let kept = |l: Vec<(String, String)>| -> Vec<(String, String)> { l.into_iter().filter(|(k, _)| !(k.ends_with(".id") || k.contains(".id["))).collect() };
     let (a, b) = (kept(leaves(&format!("{a:#?}"))), kept(leaves(&format!("{b:#?}"))));
     let same = |x: &str, y: &str| {
-        x == y || (rounding && matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(p), Ok(q)) if (p - q).abs() <= 1e-4))
+        // A drag back to the middle can leave -0.
+        x == y || matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(p), Ok(q)) if p == q) || (rounding && matches!((x.parse::<f64>(), y.parse::<f64>()), (Ok(p), Ok(q)) if (p - q).abs() <= 1e-4_f64.max(p.abs() * 1.2e-7)))
     };
     let bm: std::collections::BTreeMap<&str, &str> = b.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let am: std::collections::BTreeMap<&str, &str> = a.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
@@ -910,7 +975,7 @@ fn corpus() -> (PathBuf, Vec<String>) {
             let p = e.path();
             if p.is_dir() {
                 dirs.push(p);
-            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("flp")) {
+            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("flp") || x.eq_ignore_ascii_case("lemon")) {
                 v.push(p.strip_prefix(&root).expect("inside").to_string_lossy().into_owned());
             }
         }
@@ -1015,10 +1080,20 @@ fn normalized(finding: &str) -> String {
     out
 }
 
+/// Whether the list holds a finding (`normalized`): what a `.flp` leaves out on purpose, a `.lemon` may too,
+/// except where the entry starts with ".flp ".
+fn is_accepted(list: &[(&str, &str)], finding: &str) -> bool {
+    if list.iter().any(|(p, _)| p.strip_prefix(".flp ").is_some_and(|p| finding.starts_with(p))) {
+        return true;
+    }
+    let finding = finding.strip_prefix("lemon-").or(finding.strip_prefix("undone-")).unwrap_or(finding);
+    list.iter().any(|(p, _)| finding.starts_with(p))
+}
+
 /// The findings of `inv` not on the accepted list.
 fn unaccepted(inv: &[String]) -> Vec<&String> {
     let list = accepted();
-    inv.iter().filter(|i| !list.iter().any(|(p, _)| normalized(i).starts_with(p))).collect()
+    inv.iter().filter(|i| !is_accepted(&list, &normalized(i))).collect()
 }
 
 #[test]
@@ -1055,6 +1130,55 @@ fn equiv_record() {
             eprintln!("{p} seed {seed}: {r} in {:.1} s", t0.elapsed().as_secs_f64());
         }
     }
+}
+
+/// The starter library's demos and templates as `.lemon` files in `root`.
+fn make_corpus(root: &Path) {
+    use os_session::library;
+    std::fs::create_dir_all(root).expect("corpus folder");
+    let sounds = traces_dir().join("library");
+    library::install(&sounds, std::thread::available_parallelism().map_or(1, |n| n.get())).expect("the starter library");
+    let sounds = sounds.join(library::FOLDER);
+    let demos = library::songs::DEMOS.iter().map(|d| (d.name, (d.make)(&sounds)));
+    for (name, project) in demos.chain(library::songs::TEMPLATES.iter().map(|t| (t.name, (t.make)(&sounds)))) {
+        let path = root.join(format!("{name}.lemon"));
+        let mut file = os_flp::project::create(&project).expect("a project file");
+        os_session::project_io::lemon_or_flp(&mut file, &path, Vec::new()).expect("a .lemon");
+        std::fs::write(&path, file.to_bytes().expect("bytes")).expect("written");
+    }
+}
+
+/// Random editing of every project of the corpus (the demos and templates when it is empty), several at once: each run
+/// undoes to what was opened, redoes to where it ended, and saves and opens as the same project.
+#[test]
+#[ignore = "takes minutes: random edits undone, redone and saved (see the module's doc)"]
+fn equiv_random() {
+    std::fs::create_dir_all(traces_dir()).expect("traces folder");
+    let (root, mut projects) = corpus();
+    if projects.is_empty() {
+        make_corpus(&root);
+        projects = corpus().1;
+    }
+    let steps = var("OS_EQUIV_STEPS", 300usize);
+    let jobs: Vec<(u64, &String)> = (var("OS_EQUIV_SEED_FROM", 1u64)..=var("OS_EQUIV_SEEDS", 2u64)).flat_map(|seed| projects.iter().map(move |p| (seed, p))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let bad = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
+            scope.spawn(|| {
+                while let Some(&(seed, p)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let r = isolated(&trace_name(p, seed), &format!("record\t{p}\t{seed}\t{steps}"));
+                    // Anything but a finished run without findings, a crash too.
+                    if !r.contains("findings [] ") {
+                        eprintln!("{p} seed {seed}: {r}");
+                        bad.lock().expect("the list").push(format!("{p} seed {seed}"));
+                    }
+                }
+            });
+        }
+    });
+    let bad = bad.into_inner().expect("the list");
+    assert!(!jobs.is_empty() && bad.is_empty(), "{} of {} runs: {}", bad.len(), jobs.len(), bad.join(", "));
 }
 
 #[test]
@@ -1216,7 +1340,7 @@ fn fails_here(root: &Path, project: &str, seed: u64, steps: &[Vec<Input>], kind:
     let list = accepted();
     rig.invariants(&start, &work).into_iter().find(|i| {
         let n = normalized(i);
-        n.starts_with(kind) && !list.iter().any(|(a, _)| n.starts_with(a))
+        n.starts_with(kind) && !is_accepted(&list, &n)
     })
 }
 

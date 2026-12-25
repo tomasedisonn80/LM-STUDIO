@@ -13,6 +13,7 @@ pub mod checks;
 pub mod compare;
 pub mod desk;
 pub mod lab;
+pub mod live;
 pub mod load;
 pub mod player;
 pub mod preset_map;

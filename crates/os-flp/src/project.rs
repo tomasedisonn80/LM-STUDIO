@@ -2869,6 +2869,22 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     if let (Some(i), Some(v)) = (l.current_arrangement, project.current_arrangement.filter(|&v| Some(v) != current.current_arrangement)) {
         set_int(&mut events[i], v.into());
     }
+    // A setting the model no longer has (one made, saved, then undone) leaves the file, which reads as its default.
+    for (at, gone) in [
+        (l.swing, project.swing.is_none()),
+        (l.main_pitch, project.main_pitch.is_none()),
+        (l.fast_declick, project.fast_declick.is_none()),
+        (l.performance, project.performance.is_none()),
+        (l.current_arrangement, project.fast_declick.is_none() && arrangement_shown(project).is_none()),
+        (l.scale_highlight, project.scale_highlight.is_none()),
+        (l.setting(id::PANNING_LAW), project.panning_law.is_none()),
+        (l.setting(id::AUTO_CROSSFADES), project.auto_crossfades.is_none()),
+    ] {
+        removals.extend(at.filter(|_| gone));
+    }
+    if let (Some(i), None) = (l.current_arrangement, project.current_arrangement) {
+        set_int(&mut events[i], 0);
+    }
     // Performance mode (event 31): in place, else behind 40 or 100 (spec: ui/performance-mode.md §5).
     if let Some(on) = project.performance.filter(|&on| Some(on) != current.performance) {
         match (l.performance, l.fast_declick.or(l.current_arrangement)) {
@@ -3177,6 +3193,15 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 set_int(&mut events[i], channel_type_code(ch.kind).into());
             }
         }
+        if ch.kind != ChannelKind::Plugin && ch.plugin.is_none() && old.plugin.is_some() {
+            // No plugin any more: FL keeps the name event, empty, and no state.
+            if let Some(i) = loc.plugin_name {
+                set_data(&mut events[i], encode_text("", enc));
+            }
+        }
+        if ch.kind != ChannelKind::Plugin && ch.plugin_state.is_none() {
+            removals.extend(loc.state);
+        }
         if ch.kind == ChannelKind::Plugin && ch.plugin != old.plugin {
             match (loc.plugin_name, &ch.plugin, loc.kind) {
                 (Some(i), Some(n), _) => set_data(&mut events[i], encode_text(n, enc)),
@@ -3279,21 +3304,25 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     // Patterns: notes, name, color. Patterns without blocks get new ones (spec: flp/events/patterns.md,
     // "Where blocks go"): note blocks in number order before the first channel, metadata blocks in number order
     // after the first channel's block.
+    // What goes into a pattern's own blocks is pushed after the new blocks: at one index the later push lands first, and
+    // a new pattern's block can go right where the block before it ends (its loop lengths would follow the new notes).
+    let earlier = std::mem::take(&mut inserts);
     let mut new_note_blocks: Vec<(u16, Vec<Event>)> = Vec::new();
     let mut new_meta_blocks: Vec<(u16, Vec<Event>)> = Vec::new();
-    for pat in &project.patterns {
+    // A pattern of the file that the model no longer has (made, saved, then undone) loses all it holds.
+    let gone: Vec<Pattern> = current
+        .patterns
+        .iter()
+        .filter(|o| !project.patterns.iter().any(|p| p.number == o.number))
+        .map(|o| Pattern { number: o.number, ..Default::default() })
+        .collect();
+    for pat in project.patterns.iter().chain(&gone) {
         let old = current.patterns.iter().find(|p| p.number == pat.number);
         let loc = l.patterns.get(&pat.number);
         let has_block = loc.is_some_and(|l| l.start.is_some());
-        let new_block = !has_block && (!pat.notes.is_empty() || !pat.controls.is_empty() || !pat.loops.is_empty());
+        let new_block = !has_block && (!pat.notes.is_empty() || !pat.controls.is_empty());
         if new_block {
             new_note_blocks.push((pat.number, note_block_events(pat)));
-        }
-        if has_block && loc.is_some_and(|l| l.notes.is_none()) && !pat.notes.is_empty() {
-            // A control-points-only block gains notes right after its points.
-            if let Some(c) = loc.and_then(|l| l.controls) {
-                inserts.push((c + 1, Event::new(id::PAT_NOTES, Value::var(encode_notes(&pat.notes)))));
-            }
         }
         let notes_changed = !new_block && old.map(|o| &o.notes) != Some(&pat.notes);
         if notes_changed && loc.and_then(|l| l.notes).is_none() && !pat.notes.is_empty() && !has_block {
@@ -3332,13 +3361,22 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
         }
         // Loop lengths follow the notes (spec: flp/events/patterns.md "Loop lengths").
-        if !new_block && old.map(|o| &o.loops) != Some(&pat.loops) {
+        // Without notes there are none: a reader would take them for the pattern's metadata, and all that follows them.
+        let with_notes = !pat.notes.is_empty() || loc.is_some_and(|l| l.notes.is_some());
+        if !new_block && with_notes && old.map(|o| &o.loops) != Some(&pat.loops) {
             removals.extend(loc.map(|l| l.loops.clone()).unwrap_or_default());
             if !pat.loops.is_empty() {
                 let Some(at) = loc.and_then(|l| l.notes.or(l.controls).or(l.start)).map(|i| i + 1) else {
                     return Err(ProjectError::Mismatch(format!("adding loop lengths to pattern {} (no note block)", pat.number)));
                 };
                 inserts.extend(loop_events(&pat.loops).into_iter().rev().map(|e| (at, e)));
+            }
+        }
+        if has_block && loc.is_some_and(|l| l.notes.is_none()) && !pat.notes.is_empty() {
+            // A control-points-only block gains notes right after its points (pushed
+            // after its loop lengths, so they land before them).
+            if let Some(c) = loc.and_then(|l| l.controls) {
+                inserts.push((c + 1, Event::new(id::PAT_NOTES, Value::var(encode_notes(&pat.notes)))));
             }
         }
         let meta_start = loc.and_then(|l| l.meta_start);
@@ -3367,7 +3405,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if old.map(|o| &o.name) != Some(&pat.name) {
             match (loc.and_then(|l| l.name), &pat.name) {
                 (Some(i), Some(n)) => set_data(&mut events[i], encode_text(n, enc)),
-                (_, None) => {}
+                (Some(i), None) => removals.push(i),
+                (None, None) => {}
                 (None, Some(n)) => {
                     // The name follows the pattern number.
                     let at = meta_start.map_or(0, |s| s + 1);
@@ -3389,6 +3428,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
         }
     }
+    let own = std::mem::replace(&mut inserts, earlier);
     // Insert new blocks. Inserts at one index apply highest number first, each block's events in reverse,
     // so the stream ends up ascending.
     let first_channel = l.channels.first().ok_or_else(|| ProjectError::Structure("no channels".into()))?;
@@ -3406,6 +3446,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         let at = above(n, |p| p.meta_start).unwrap_or(after_first_channel);
         inserts.extend(block.into_iter().rev().map(|e| (at, e)));
     }
+    inserts.extend(own);
 
     // Arrangements, matched by number: removed ones lose their whole block, added ones are written after the last
     // (spec: flp/events/playlist.md "Arrangement block"); kept ones are patched below.
@@ -3427,8 +3468,12 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             removals.extend(loc.start..end);
         }
     }
-    if let (None, Some(n), Some(at)) = (l.current_arrangement, project.current_arrangement, arr_end) {
-        // A file without event 100 (an older Lemon Studio save) gets it after its last arrangement.
+    if let (None, Some(n), Some(at)) = (l.current_arrangement, arrangement_shown(project), arr_end) {
+        // A file without event 100 (an older Lemon Studio save) gets it after its last arrangement, with performance
+        // mode behind it (inserts at one index land in reverse order).
+        if let (None, Some(on)) = (l.performance, project.performance) {
+            inserts.push((at, Event::new(id::PERFORMANCE, Value::U8(u8::from(on)))));
+        }
         inserts.push((at, Event::new(id::CURRENT_ARRANGEMENT, Value::U16(n))));
     }
     // The playlist view (event 242) sits right before event 100, as FL writes it.
@@ -3762,7 +3807,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
         }
     }
-    if let (Some(v), Some(data)) = (project.main_volume.filter(|&v| Some(v) != current.main_volume), params.as_mut()) {
+    if let (Some(v), Some(data)) = (project.main_volume.or(current.main_volume.map(|_| Project::MAIN_VOLUME_DEFAULT)).filter(|&v| Some(v) != current.main_volume), params.as_mut()) {
         set_record(data, 0, MX_SPECIAL_LOC, 0, i32::from(v));
     }
     if let (Some(i), Some(data)) = (l.mixer_params, params) {
@@ -3889,8 +3934,9 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
     let n_old = l.channels.len();
     let origin: Vec<Option<usize>> =
         project.channels.iter().map(|c| c.rack.origin.map(usize::from).filter(|&o| o < n_old)).collect();
-    let identity = origin.len() >= n_old
-        && origin.iter().enumerate().all(|(i, o)| if i < n_old { *o == Some(i) } else { o.is_none() });
+    // New channels at the end get their blocks here too: `apply` patches only what the file holds, and a block made for
+    // a channel is a minimal one (its sample settings, envelopes and the rest are patched in).
+    let identity = origin.len() == n_old && origin.iter().enumerate().all(|(i, o)| *o == Some(i));
     if identity {
         return Ok(());
     }
@@ -4048,8 +4094,8 @@ fn note_block_events(pat: &Pattern) -> Vec<Event> {
     // Loop lengths follow the notes; FL keeps none for a pattern without notes (spec: patterns.md "Loop lengths").
     if !pat.notes.is_empty() {
         block.push(Event::new(id::PAT_NOTES, Value::var(encode_notes(&pat.notes))));
+        block.extend(loop_events(&pat.loops));
     }
-    block.extend(loop_events(&pat.loops));
     block
 }
 
@@ -4348,13 +4394,19 @@ pub fn complete_layout(project: &Project, file: &mut FlpFile) -> Result<(), Proj
     Ok(())
 }
 
+/// The arrangement shown, for event 100: the first when the model names none but performance mode, which is stored
+/// behind that event, is on.
+fn arrangement_shown(project: &Project) -> Option<u16> {
+    project.current_arrangement.or((project.performance == Some(true)).then_some(0))
+}
+
 fn playlist_events(project: &Project, enc: TextEnc) -> Vec<Event> {
     let mut ev: Vec<_> = project.arrangements.iter().flat_map(|arr| arrangement_events(arr, enc, CLIP_LEN)).collect();
     // The playlist view and the arrangement shown follow the last track (events 242 and 100).
     if let Some(v) = project.playlist_view {
         ev.push(Event::new(id::PLAYLIST_VIEW, Value::var(v.raw.to_vec())));
     }
-    if let Some(n) = project.current_arrangement {
+    if let Some(n) = arrangement_shown(project) {
         ev.push(Event::new(id::CURRENT_ARRANGEMENT, Value::U16(n)));
         // Fast declick and performance mode follow event 100 (spec: flp/engine-events.md "Project").
         if let Some(on) = project.fast_declick {
@@ -6957,6 +7009,58 @@ mod tests {
             c.rack.origin = Some(i as u16);
         }
         p
+    }
+
+    /// Everything added since a save and undone after the next one leaves the file again: a pattern, names, settings of
+    /// the project, a channel's plugin.
+    #[test]
+    fn what_was_undone_after_a_save_leaves_the_file() {
+        let saved = |m: &Project, f: &FlpFile| {
+            let mut f = f.clone();
+            apply(m, &mut f).unwrap();
+            let f = FlpFile::parse(&f.to_bytes().unwrap()).unwrap();
+            (load(&f).unwrap(), f)
+        };
+        let file = FlpFile::parse(&create(&new_project()).unwrap().to_bytes().unwrap()).unwrap();
+        let before = load(&file).unwrap();
+        let mut m = before.clone();
+        m.swing = Some(64);
+        m.main_pitch = Some(120);
+        let verse = m.patterns.iter_mut().find(|p| p.number == 2).unwrap();
+        verse.loops = vec![(0, 5)];
+        m.patterns.iter_mut().find(|p| p.number == 1).unwrap().name = Some("Hook".into());
+        m.patterns.push(Pattern { number: 3, name: Some("New".into()), notes: vec![Note::step(0, 24)], loops: vec![(1, 7)], ..Pattern::default() });
+        m.channels[0].kind = ChannelKind::Plugin;
+        m.channels[0].plugin = Some("Sytrus".into());
+        m.channels[0].plugin_state = Some(vec![3, 1, 4]);
+        let (now, file) = saved(&m, &file);
+        assert_eq!(now.pattern(3).map(|p| (p.name.clone(), p.loops.clone(), p.notes.len())), Some((Some("New".into()), vec![(1, 7)], 1)));
+        assert_eq!(now.pattern(2).map(|p| p.loops.clone()), Some(vec![(0, 5)]), "each pattern has its own loop lengths");
+        assert_eq!((now.pattern(1).unwrap().name.as_deref(), now.swing, now.main_pitch), (Some("Hook"), Some(64), Some(120)));
+        assert_eq!(now.channels[0].plugin.as_deref(), Some("Sytrus"));
+
+        let (back, _) = saved(&before, &file);
+        assert!(back.pattern(3).is_none_or(|p| p.notes.is_empty() && p.name.is_none() && p.loops.is_empty()));
+        assert_eq!((&back.pattern(1).unwrap().name, &back.pattern(2).unwrap().loops), (&None, &Vec::new()));
+        assert_eq!((back.swing.unwrap_or(0), back.main_pitch.unwrap_or(0)), (0, 0));
+        assert_eq!((back.channels[0].kind, &back.channels[0].plugin, &back.channels[0].plugin_state), (before.channels[0].kind, &None, &None));
+    }
+
+    /// Loop lengths of a pattern without notes, which FL's files have no place for, do not swallow what follows them.
+    #[test]
+    fn loop_lengths_without_notes_leave_the_rest_alone() {
+        let mut file = FlpFile::parse(&create(&new_project()).unwrap().to_bytes().unwrap()).unwrap();
+        let mut m = load(&file).unwrap();
+        m.patterns.push(Pattern { number: 3, loops: vec![(0, 5)], ..Pattern::default() });
+        m.channels.push(Channel { kind: ChannelKind::Automation, ..sampler(2, "Bass - Channel volume", 0) });
+        m.automations.push(new_automation(2, os_model::target::channel(1, 0), 0.5, 4.0));
+        m.groups = vec!["Automation".into(), os_model::UNSORTED_GROUP.into()];
+        m.current_group = Some(0);
+        apply(&m, &mut file).unwrap();
+        let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!((&back.groups, back.current_group), (&m.groups, Some(0)));
+        assert_eq!(back.automations[0].targets, m.automations[0].targets);
+        assert_eq!(back.patterns.iter().map(|p| p.notes.len()).sum::<usize>(), 3);
     }
 
     /// Swing, filter groups, the current filter, lock, zip, pattern length and loop lengths are written and read

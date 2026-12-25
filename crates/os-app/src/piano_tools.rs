@@ -788,8 +788,11 @@ pub fn target_menu(s: &State, x: f32, y: f32) -> Popup {
 /// Run a command; returns a status message.
 pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
     app.state.playlist.popup = None;
-    if !matches!(cmd, NCmd::OpenScore | NCmd::SaveScore) {
-        crate::piano_dlg::cancel_script_audition(&mut app.state);
+    // An open tool stays open for its own menus and for what only changes the view.
+    let own = matches!(cmd, NCmd::RiffChange(_) | NCmd::QuickZoom(_) | NCmd::Ghosts | NCmd::Highlights | NCmd::BackWave | NCmd::ChordName | NCmd::ScaleMenu);
+    let script = app.state.piano_dlg.tool == crate::piano_dlg::Tool::Script;
+    if !matches!(cmd, NCmd::OpenScore | NCmd::SaveScore) && (script || !own) {
+        crate::piano_dlg::cancel_audition(&mut app.state);
     }
     let s = &mut app.state;
     // Quick quantize, Discard lengths and Quick chop use the piano roll's snap (spec: ui/piano-snap.md §6,

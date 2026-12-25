@@ -109,6 +109,7 @@ pub fn write_in(ses: &mut Session, target: &Path, before: os_model::Project, mut
     } else {
         // The new file's blocks are the model's channels and mixer tracks in order.
         crate::project_io::settle_origins(ses.project.get_mut());
+        crate::history::settle_blocks(ses);
         // FL's files always have a playlist, and the mixer is stored after it (spec: flp/events/mixer.md).
         if ses.project.arrangements.is_empty() {
             ses.project.get_mut().arrangements.push(os_flp::project::default_arrangement());
@@ -238,6 +239,7 @@ pub fn write_in(ses: &mut Session, target: &Path, before: os_model::Project, mut
         crate::history::protect_recorded_files(ses);
         // The saved file now holds the channels and mixer tracks in model order, and the plugins as written.
         crate::project_io::settle_origins(ses.project.get_mut());
+        crate::history::settle_blocks(ses);
         for (row, path) in relocated {
             ses.project.get_mut().channels[row].sample_path = Some(path);
         }
@@ -597,8 +599,6 @@ pub fn unsaved(ses: &Session, looks: &crate::lemon_state::Looks) -> bool {
         || ses.plugin_edited
 }
 
-/// The file just written holds the model's channels and mixer tracks in order: each one's file block is its position
-/// (os-flp `apply` follows moved channels and the effect slots of moved mixer tracks by these).
 /// Makes the file written to `target` a `.lemon` file (Lemon Studio's chunks around the FLP's, saved by this version,
 /// with `extra`: Lemon Studio's own state, `crate::lemon_state`), or a plain FLP for a target named `.flp`, which has no
 /// place for `extra` (spec: flp/lemon-format.md).
@@ -611,6 +611,8 @@ pub fn lemon_or_flp(file: &mut os_flp::FlpFile, target: &std::path::Path, mut ex
     os_flp::lemon::to_lemon(file, &extra).map_err(|e| e.to_string())
 }
 
+/// The file just written holds the model's channels and mixer tracks in order: each one's file block is its position
+/// (os-flp `apply` follows moved channels and the effect slots of moved mixer tracks by these).
 pub fn settle_origins(p: &mut Project) {
     for (i, c) in p.channels.iter_mut().enumerate() {
         c.rack.origin = Some(i as u16);
@@ -657,6 +659,39 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
     use os_flp::{Chunk, ChunkBody, Event, Tag, Value, lemon};
+
+    /// A save between an edit and its undo: what the undo and the redo bring back is saved into its own block.
+    #[test]
+    fn undo_and_redo_across_a_save_keep_every_channel_its_plugin() {
+        use crate::control::{self, By};
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("Moved.lemon");
+        let st = crate::settings_file::SettingsStore::memory();
+        let mut ses = Session::new(crate::projects::empty_project(&st), crate::transport::Transport::new(None), st);
+        ses.plugins = crate::plugins::Plugins::builtins();
+        ses.project.get_mut().channels.clear();
+        control::settle_in(&mut ses);
+        let run = |s: &mut Session, commands: serde_json::Value| {
+            let commands = serde_json::from_value(commands).unwrap();
+            control::apply_in(s, &By::User, None, commands).unwrap();
+        };
+        run(&mut ses, serde_json::json!([{ "op": "add_channel", "name": "Snare" }]));
+        run(&mut ses, serde_json::json!([{ "op": "add_channel", "name": "Bass", "plugin": "Citrus" }]));
+        assert!(save(&mut ses, &target).0.is_ok());
+        let kinds = |p: &Project| p.channels.iter().map(|c| (c.name.clone().unwrap_or_default(), c.kind, c.plugin.clone())).collect::<Vec<_>>();
+        let snare = ses.project.channels.iter().find(|c| c.name.as_deref() == Some("Snare")).unwrap().id.0;
+        run(&mut ses, serde_json::json!([{ "op": "move_channel", "channel": snare, "row": 1 }]));
+        run(&mut ses, serde_json::json!([{ "op": "set_channel", "channel": snare, "volume": 0.4 }]));
+        for step in ["edited", "undone", "redone", "undone again"] {
+            match step {
+                "edited" => {}
+                "redone" => while crate::history::redo_in(&mut ses).is_some() {},
+                _ => (0..2).for_each(|_| assert!(crate::history::undo_in(&mut ses).is_some())),
+            }
+            assert!(save(&mut ses, &target).0.is_ok());
+            assert_eq!(kinds(&read(&target).unwrap().1), kinds(&ses.project), "{step}");
+        }
+    }
 
     #[test]
     fn headless_replacement_keeps_the_previous_project_bytes() {

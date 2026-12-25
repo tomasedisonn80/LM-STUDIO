@@ -28,13 +28,14 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<bool, String> {
-    let usage = "usage: parity [--references DIR] [--out DIR] [--only NAMES] [--update-gaps] | parity --load [SEED,...] | parity --song [SECONDS] | parity --edit [SECONDS] | parity --presets | parity --preset-map";
+    let usage = "usage: parity [--references DIR] [--out DIR] [--only NAMES] [--update-gaps] | parity --load [SEED,...] | parity --song [SECONDS] | parity --edit [SECONDS] | parity --presets | parity --preset-map | parity --live [FILE,...]";
     let mut folder = std::env::var_os(references::FOLDER_VARIABLE).map(PathBuf::from);
     let mut out = PathBuf::from("target/parity");
     let mut update = false;
     let mut only = None;
     let mut load = None;
     let (mut sounds, mut map) = (false, false);
+    let mut live = None;
     let (mut song, mut edit) = (None, None);
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
@@ -48,6 +49,7 @@ fn run() -> Result<bool, String> {
             Some("--song") => song = Some(seconds(args.next(), 10)),
             Some("--presets") => sounds = true,
             Some("--preset-map") => map = true,
+            Some("--live") => live = Some(args.next().map_or(Vec::new(), |a| a.to_string_lossy().split(',').map(PathBuf::from).collect::<Vec<_>>())),
             Some("--edit") => edit = Some(seconds(args.next(), 60)),
             _ => return Err(usage.into()),
         }
@@ -62,6 +64,9 @@ fn run() -> Result<bool, String> {
     }
     if sounds {
         return parity::presets::run(&lab);
+    }
+    if let Some(files) = live {
+        return parity::live::run(&lab, 12, &files);
     }
     if let Some(seconds) = song {
         return parity::song::run(&lab, &out, seconds);
