@@ -64,6 +64,7 @@ pub enum Icon {
     Plus,
     Note,
     FolderOpen,
+    Ghost,
     FolderPlus,
     FileAudio,
     FileProject,

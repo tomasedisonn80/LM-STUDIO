@@ -190,6 +190,8 @@ pub struct PianoState {
     pub row_h: f32,
     /// Ghost channels: other channels' notes of the pattern drawn dimmed (§5, Alt+V).
     pub ghosts: bool,
+    /// What of them shows (`crate::ghosts`).
+    pub ghost: crate::ghosts::GhostUi,
     /// The background waveform (Alt+N): the audio file dropped on the grid, drawn from the pattern's start, and whether
     /// it shows.
     pub wave: Option<String>,
@@ -217,6 +219,8 @@ pub struct PianoState {
     /// The title's channel menu > Auto locate (spec: ui/piano-target-channel.md §2): a pattern change shows the first
     /// channel with notes in the new pattern.
     pub auto_locate: bool,
+    /// The title's channel menu shows only channels of the target's type.
+    pub same_type: bool,
     /// The pattern Auto locate last saw (`piano_tools::locate_tick`).
     pub locate_seen: Option<u16>,
     /// The Stamp picked in the toolbar's stamp menu, if any (spec: ui/piano-chord-stamp.md §1).
@@ -259,6 +263,7 @@ impl Default for PianoState {
             range: None,
             row_h: ROW,
             ghosts: true,
+            ghost: Default::default(),
             editable_ghosts: false,
             wave: None,
             wave_on: true,
@@ -274,6 +279,7 @@ impl Default for PianoState {
             snap: crate::snap::EditorSnap::default(),
             scale_snap: Default::default(),
             auto_locate: false,
+            same_type: false,
             locate_seen: None,
             chord_stamp: None,
             group_hl: None,
@@ -379,6 +385,7 @@ impl PianoState {
             px_per_beat: self.px_per_beat,
             row_h: self.row_h,
             ghosts: self.ghosts,
+            ghost: crate::ghosts::GhostUi { own_only: self.ghost.own_only, panel: self.ghost.panel, ..Default::default() },
             editable_ghosts: self.editable_ghosts,
             wave_on: self.wave_on,
             key_list: self.key_list,
@@ -388,6 +395,7 @@ impl PianoState {
             chord_name: self.chord_name,
             scale_snap: self.scale_snap,
             auto_locate: self.auto_locate,
+            same_type: self.same_type,
             tool: self.tool,
             rng: self.rng,
             split: self.split,
@@ -404,7 +412,7 @@ pub(crate) fn ghost_at(s: &State, g: &Geom, x: f32, y: f32) -> Option<usize> {
     }
     let ch = channel(s);
     notes(&s.session).iter().enumerate().rev().find(|(_, n)| {
-        Some(n.channel) != ch && g.note_rect(n).is_some_and(|r| r.contains(x, y))
+        Some(n.channel) != ch && crate::ghosts::shows(s, n.channel) && g.note_rect(n).is_some_and(|r| r.contains(x, y))
     }).map(|(i, _)| i)
 }
 

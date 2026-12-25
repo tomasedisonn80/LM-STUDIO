@@ -337,6 +337,10 @@ pub enum Action {
     PianoScaleSnap,
     /// Toolbar Stamp: the stamp menu (spec: ui/piano-chord-stamp.md §1).
     PianoStampMenu,
+    /// Toolbar Ghost notes: the channel list; right-click: its menu.
+    PianoGhosts,
+    /// A channel of the ghost notes' list in the grid's corner.
+    PianoGhostChannel(u16),
     /// Toolbar magnet: the Snap menu; right-click: Stock note lengths (spec: ui/piano-snap.md §1).
     PianoSnapMenu,
     /// The channel name in the title: the channel menu; right-click: channel settings; wheel: channels with notes
@@ -8542,6 +8546,14 @@ impl App {
                 }
                 return self.invalidate();
             }
+            Some(Action::PianoGhosts | Action::PianoGhostChannel(_)) => {
+                self.state.playlist.popup = Some(crate::ghosts::menu(&self.state, x, y));
+                return self.invalidate();
+            }
+            Some(Action::PianoStampMenu) => {
+                self.state.playlist.popup = Some(crate::piano_tools::create_chords_menu(&self.state, x, y));
+                return self.invalidate();
+            }
             Some(Action::PianoScaleSnap) => {
                 self.state.playlist.popup = Some(crate::piano_tools::scale_snap_menu(&self.state, x, y));
                 return self.invalidate();
@@ -11711,6 +11723,8 @@ impl App {
                 self.state.message = crate::piano_tools::run(self, crate::piano_tools::NCmd::ScaleSnapNotes);
                 self.invalidate();
             }
+            Action::PianoGhosts => crate::ghosts::run(self, crate::ghosts::GCmd::Panel),
+            Action::PianoGhostChannel(ch) => crate::ghosts::run(self, crate::ghosts::GCmd::Channel(ch)),
             Action::PianoStampMenu => {
                 let b = self
                     .hits

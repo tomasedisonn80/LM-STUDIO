@@ -23,6 +23,9 @@ const REDO: TablerIcon = TablerIcon { filled: false, d: "M 15 14 L 19 10 L 15 6 
 /// A padlock, Lemon Studio's own on Tabler's grid: a channel locked to a note source (spec: ui/channel-rack.md §18).
 const LOCK: TablerIcon = TablerIcon { filled: false, d: "M 6 11 L 18 11 C 18.552 11 19 11.448 19 12 L 19 20 C 19 20.552 18.552 21 18 21 L 6 21 C 5.448 21 5 20.552 5 20 L 5 12 C 5 11.448 5.448 11 6 11 Z M 8 11 L 8 7 C 8 4.791 9.791 3 12 3 C 14.209 3 16 4.791 16 7 L 16 11 M 12 15 L 12 17" };
 
+/// Two notes one behind the other, the one behind open (Ghost notes). Lemon Studio's own.
+const GHOST: TablerIcon = TablerIcon { filled: false, d: "M 4 13 L 14 13 L 14 19 L 4 19 Z M 10 9 L 10 5 L 13 5 M 16 5 L 20 5 L 20 8 M 20 11 L 18 11" };
+
 fn shape(icon: Icon) -> &'static TablerIcon {
     match icon {
         Icon::Minimize => &tb::MINUS,
@@ -80,6 +83,7 @@ fn shape(icon: Icon) -> &'static TablerIcon {
         Icon::Speaker => &tb::VOLUME,
         Icon::Plus => &tb::PLUS,
         Icon::Note => &tb::MUSIC,
+        Icon::Ghost => &GHOST,
         Icon::FolderOpen => &tb::FOLDER_OPEN,
         Icon::FolderPlus => &tb::FOLDER_PLUS,
         Icon::FileAudio => &tb::FILE_MUSIC,

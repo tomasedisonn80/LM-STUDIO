@@ -16,6 +16,8 @@ pub enum Pick {
     /// "(none)" (Shift+N): single notes.
     #[default]
     None,
+    /// A chord built below the clicked note, or (`true`) one chosen near it (`crate::auto_chord`).
+    Auto(bool),
     /// One of "Melodic - chords" (a place in `NAMED`).
     Named(usize),
     /// Advanced ▸: an entry of the chords file (1..FIRST_SCALE).
@@ -183,7 +185,7 @@ fn natural_key(s: &str) -> Vec<(u32, char)> {
 /// The keys a pick stamps from `root` (§3): a chord's keys; a scale's keys over one octave up from the root.
 pub fn keys(p: Pick, root: i32) -> Vec<i32> {
     match p {
-        Pick::None | Pick::Perc(_) | Pick::SlideUp => vec![root],
+        Pick::None | Pick::Auto(_) | Pick::Perc(_) | Pick::SlideUp => vec![root],
         Pick::Named(i) => NAMED.get(i).map_or(vec![root], |(_, iv)| iv.iter().map(|d| root + d).collect()),
         Pick::Advanced(k) => {
             let mut out = vec![root];
@@ -230,8 +232,13 @@ pub fn stamp(s: &mut crate::app::State, ch: u16, tick: u32, key: i32, st: Stamp)
         return out;
     }
     let mut done: Vec<i32> = Vec::new();
-    for k in keys(st.pick, key) {
-        let k = crate::scale_snap::drawn_free(s, tick, k, 0.5);
+    let (keys, free) = match st.pick {
+        Pick::Auto(bottom_up) => (crate::auto_chord::stamped(s, ch, tick, key, bottom_up), true),
+        p => (keys(p, key), false),
+    };
+    for k in keys {
+        // An automatic chord is on the scale already.
+        let k = if free { k } else { crate::scale_snap::drawn_free(s, tick, k, 0.5) };
         if (0..=crate::piano::TOP_KEY).contains(&k) && !done.contains(&k) {
             done.push(k);
         }

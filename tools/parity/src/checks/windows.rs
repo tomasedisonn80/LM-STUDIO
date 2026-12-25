@@ -9,6 +9,7 @@ mod automation;
 mod browser;
 mod channel;
 mod events;
+mod extras;
 mod menus;
 mod mixer;
 mod performance;
@@ -93,6 +94,7 @@ pub fn checks() -> Vec<Check> {
     checks.extend(channel::checks());
     checks.extend(sampler::checks());
     checks.extend(menus::checks());
+    checks.extend(extras::checks());
     checks.extend(performance::checks());
     checks.extend(tools::checks());
     checks.extend(preset_map::checks());

@@ -71,7 +71,7 @@ fn at(d: &Desk, step: f32, key: u16) -> Result<(f32, f32), String> {
     Ok((g.x_of(step * STEP as f32), row))
 }
 
-fn click(d: &mut Desk, button: Button, held: &str, step: f32, key: u16) -> Result<(), String> {
+pub(super) fn click(d: &mut Desk, button: Button, held: &str, step: f32, key: u16) -> Result<(), String> {
     let p = at(d, step, key)?;
     d.click_at(button, held, p);
     Ok(())

@@ -66,6 +66,10 @@ pub enum NCmd {
     Target(usize),
     /// The title's channel menu > Auto locate.
     AutoLocate,
+    /// The channel menu's Only show channels of the same type.
+    SameType,
+    /// A chord under each note, in the time selection or everywhere.
+    CreateChords,
     /// ▸ Group > Group (Shift+G) / Ungroup (Alt+G) (spec: ui/piano-note-groups.md §2).
     /// S / O (typing keyboard off), or the colour tab's toggles: new notes are slide / portamento notes (spec:
     /// ui/piano-note-properties.md §5).
@@ -337,8 +341,7 @@ pub fn scale_snap_menu(s: &State, x: f32, y: f32) -> Popup {
     Popup { x, y, items: scale_items(s), sub: None, scroll: [0; 2] }
 }
 
-/// The Chord Stamp button's menu (spec: ui/piano-chord-stamp.md §1, §2): Only one, (none), the automatic chords (not
-/// yet), "Melodic - chords" with Advanced ▸ (the chords file, FL's order), "Melodic - scales", then in the second
+/// The Chord Stamp button's menu (spec: ui/piano-chord-stamp.md §1, §2): Only one, (none), the automatic chords, "Melodic - chords" with Advanced ▸ (the chords file, FL's order), "Melodic - scales", then in the second
 /// column the rest of the scales, "Percussions" and "Special" (not yet).
 pub fn stamp_menu(s: &State, x: f32, y: f32) -> Popup {
     use crate::chord_stamp::{advanced_label, advanced_order, Pick, NAMED};
@@ -358,8 +361,8 @@ pub fn stamp_menu(s: &State, x: f32, y: f32) -> Popup {
         item("Only one", NCmd::StampOnlyOne).mark(Mark::Check(st.only_one)),
         PItem::sep(),
         pick(Pick::None, "(none)").key("Shift+N"),
-        PItem::not_yet("Automatic chord (top down)"),
-        PItem::not_yet("Automatic chord (bottom up)"),
+        pick(Pick::Auto(false), "Automatic chord (top down)"),
+        pick(Pick::Auto(true), "Automatic chord (bottom up)"),
         PItem::head("Melodic - chords"),
         PItem::sub("Advanced", advanced),
     ];
@@ -739,31 +742,45 @@ pub fn locate_tick(s: &mut State) -> bool {
     true
 }
 
+/// Whether rack row `r` holds the same instrument as the target channel (samplers, layers and so on by their kind).
+fn same_type(s: &State, r: usize) -> bool {
+    let of = |r: usize| s.session.project.channels.get(r).map(|c| (c.kind, c.plugin.as_deref()));
+    of(r) == of(s.selected_channel)
+}
+
+/// The Stamp button's right-click menu.
+pub fn create_chords_menu(s: &State, x: f32, y: f32) -> Popup {
+    let label = if s.piano.range.is_some() { "Create chords from timeline selection" } else { "Create chords from all notes" };
+    Popup { x, y, items: vec![item(label, NCmd::CreateChords)], sub: None, scroll: [0; 2] }
+}
+
 /// The title's channel menu (spec: ui/piano-target-channel.md §2, §5): the channels with notes in the pattern,
 /// then one section per rack filter group and Unsorted; a ✓ marks the channels with notes.
 pub fn target_menu(s: &State, x: f32, y: f32) -> Popup {
     let n = s.session.project.channels.len();
+    let shown = |r: usize| !s.piano.same_type || same_type(s, r);
     let row_item = |row: usize| {
         let it = PItem::new(channel_name(s, row), Cmd::Piano(NCmd::Target(row)));
         if has_notes(s, row) { it.mark(Mark::Check(true)) } else { it }
     };
     let head = |name: String| PItem { label: name.into(), ..PItem::head("") };
     let mut items = vec![PItem::head("Current pattern")];
-    items.extend((0..n).filter(|&r| has_notes(s, r)).map(row_item));
+    items.extend((0..n).filter(|&r| has_notes(s, r) && shown(r)).map(row_item));
     let groups = crate::rack::groups(&s.session.project);
     for g in &groups {
-        let rows: Vec<usize> = g.members.iter().copied().filter(|&r| r < n).collect();
+        let rows: Vec<usize> = g.members.iter().copied().filter(|&r| r < n && shown(r)).collect();
         if !rows.is_empty() {
             items.push(head(g.name.clone()));
             items.extend(rows.into_iter().map(row_item));
         }
     }
-    let unsorted: Vec<usize> = (0..n).filter(|&r| s.session.project.channels[r].rack.group.is_none()).collect();
+    let unsorted: Vec<usize> = (0..n).filter(|&r| s.session.project.channels[r].rack.group.is_none() && shown(r)).collect();
     if !unsorted.is_empty() {
         items.push(PItem::head("Unsorted"));
         items.extend(unsorted.into_iter().map(row_item));
     }
     items.push(PItem::sep());
+    items.push(item("Only show channels of the same type", NCmd::SameType).mark(Mark::Check(s.piano.same_type)));
     items.push(item("Auto locate", NCmd::AutoLocate).mark(Mark::Check(s.piano.auto_locate)));
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -937,6 +954,15 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::Snap(p) => return Some(crate::piano_snap::set(s, p)),
         NCmd::StockLength(sn) => return Some(crate::piano_snap::set_length(s, sn)),
+        NCmd::SameType => {
+            s.piano.same_type = !s.piano.same_type;
+            return Some(os_lang::tr!("Only show channels of the same type {}", os_lang::t(if s.piano.same_type { "on" } else { "off" })));
+        }
+        NCmd::CreateChords => {
+            let n = piano::channel(s).map_or(0, |ch| crate::auto_chord::create(s, ch));
+            app.invalidate();
+            return Some(if n == 0 { os_lang::owned("Create chords: no notes here") } else { os_lang::tr!("Created {} chords", n) });
+        }
         NCmd::AutoLocate => {
             s.piano.auto_locate = !s.piano.auto_locate;
             s.piano.locate_seen = Some(s.pattern());
@@ -1108,6 +1134,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
             }
             return Some(match pick {
                 crate::chord_stamp::Pick::None => "Stamp: (none)".into(),
+                crate::chord_stamp::Pick::Auto(up) => format!("Stamp: Automatic chord ({})", if up { "bottom up" } else { "top down" }),
                 crate::chord_stamp::Pick::Named(i) => format!("Stamp: {}", crate::chord_stamp::NAMED[i].0),
                 crate::chord_stamp::Pick::Advanced(k) => format!("Stamp: {}", crate::chord_stamp::advanced_label(k)),
                 crate::chord_stamp::Pick::Scale(i) => format!("Stamp: {}", os_model::SCALES[i].0),

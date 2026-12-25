@@ -607,6 +607,8 @@ pub enum Cmd {
     ExportTracksOver(TrackSpan),
     /// The preset map's menus (`crate::preset_map`).
     PresetMap(crate::preset_map::MCmd),
+    /// The piano roll's ghost notes.
+    Ghosts(crate::ghosts::GCmd),
     /// TOOLS ▸ External tools (`crate::external_tools`).
     ExternalTool(crate::external_tools::TCmd),
     QuantizeStarts,
@@ -1914,6 +1916,11 @@ pub fn tracks_selected(s: &State) -> std::collections::BTreeSet<u16> {
     }
 }
 
+/// The tracks an action on track `t` is for: the selected ones when it is among them, else only it.
+pub fn tracks_with(s: &State, t: u16) -> std::collections::BTreeSet<u16> {
+    if track_selected(s, t) { tracks_selected(s) } else { [t].into() }
+}
+
 /// Whether track `t` is selected (`tracks_selected`).
 pub fn track_selected(s: &State, t: u16) -> bool {
     match &s.playlist.picked {
@@ -3052,6 +3059,7 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::new("Move down", Cmd::TrackDown(t)),
         PItem::new("Clone...", Cmd::CloneTrack(t)),
         PItem::sep(),
+        PItem::new("Show ghost notes", Cmd::Ghosts(crate::ghosts::GCmd::Track(t))).mark(Mark::Check(!s.piano.ghost.off_tracks.contains(&t))),
         PItem::sub("Performance settings", perf_items(&s.session, t)),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
@@ -5313,6 +5321,10 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return Some(m);
         }
+        Cmd::Ghosts(c) => {
+            crate::ghosts::run(app, c);
+            return None;
+        }
         Cmd::PresetMap(c) => {
             return app.map_cmd(c);
         }
@@ -5461,7 +5473,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(os_lang::tr!("Snap: {}", os_lang::t(s.playlist.snap.label())))
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::ExportTracksOver(_) | Cmd::ExternalTool(_) | Cmd::PresetMap(_) | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::ExportTracksOver(_) | Cmd::ExternalTool(_) | Cmd::PresetMap(_) | Cmd::Ghosts(_) | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
         Cmd::AutoStep => {
             s.auto_editor.step = !s.auto_editor.step;
             None
@@ -5804,6 +5816,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::ClipAutomate(i, pan) => crate::auto_targets::automate_clip(s, i, pan),
         Cmd::ClipEditSource(i) => {
             if let Some(ClipSource::Pattern(n)) = clips(&s.session).get(i).map(|c| c.source) {
+                s.piano.ghost.clip = clips(&s.session).get(i).map(|c| c.id);
                 s.set_pattern(n);
                 // The piano roll shows the pattern's first channel with notes in it (in the rack's order), not the one
                 // shown last.

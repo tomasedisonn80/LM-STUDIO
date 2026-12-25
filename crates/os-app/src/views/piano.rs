@@ -128,7 +128,7 @@ pub fn chord_name(s: &State) -> Option<String> {
 }
 
 /// Where the title starts: clear of the toolbar's last button.
-const TITLE_X: f32 = 382.0;
+const TITLE_X: f32 = 402.0;
 
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
@@ -265,10 +265,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
     ui.hit(l.grid, Action::PianoGrid, "Piano roll: click to add a note, drag a note to move it or its end to resize, right-click to delete");
     ui.c.push_clip(l.grid);
+    // The other patterns' ghosts are open outlines, this pattern's are filled.
     let ghost = t.text_faint.with_alpha(110);
-    for n in notes.iter().filter(|n| s.piano.ghosts && Some(n.channel) != ch) {
+    let round = if lemon { 3.0 } else { 2.0 };
+    for n in crate::ghosts::others(s) {
+        if let Some(nr) = g.note_rect(&n).filter(|nr| nr.intersect(&l.grid).w > 0.0) {
+            ui.c.stroke_rrect(nr.inset(1.5), round, 1.0, ghost);
+        }
+    }
+    for n in notes.iter().filter(|n| Some(n.channel) != ch && crate::ghosts::shows(s, n.channel)) {
         if let Some(nr) = g.note_rect(n).filter(|nr| nr.intersect(&l.grid).w > 0.0) {
-            ui.c.stroke_rrect(nr.inset(1.5), if lemon { 3.0 } else { 2.0 }, 1.0, ghost);
+            ui.c.fill_rrect(nr.inset(1.0), round, t.text_faint.with_alpha(70));
+            ui.c.stroke_rrect(nr.inset(1.5), round, 1.0, ghost);
         }
     }
     stack_edges(ui, &g, &l.grid, notes, ch);
@@ -411,6 +419,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.c.fill_rect(Rect::new(x - 1.0, l.grid.y, 3.0, l.grid.h), ui.t.s(0x38373b));
         ui.c.fill_rect(Rect::new(x, l.grid.y, 1.0, l.grid.h), ui.t.s(0x53585c));
     }
+    ghost_list(ui, s, &l);
     ui.c.pop_clip();
 
     // Vertical scroll bar: arrow buttons at its ends; small scroll bars have none and run along the grid.
@@ -502,7 +511,7 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
     let t = ui.t;
     let active = s.piano.tool;
     let ox = r.x - 209.0 + shift;
-    let items: [(f32, Icon, &'static str, Action); 17] = [
+    let items: [(f32, Icon, &'static str, Action); 18] = [
         (222.0, Icon::ArrowRight, "Piano roll options", Action::PianoOptionsMenu),
         (242.0, Icon::MidiControl, "Piano roll tools: quantize, chop, glue, strum, arpeggiate, randomize...", Action::PianoToolsMenu),
         (263.0, Icon::Magnet, "", Action::PianoSnapMenu),
@@ -520,11 +529,13 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         (527.0, Icon::Speaker, "Playback (Y): drag to hear the notes under the line", Action::PianoTool(Tool::Playback)),
         (548.0, Icon::Note, "Snap to scale (right-click: scale and options)", Action::PianoScaleSnap),
         (568.0, Icon::Blend, "Stamp: chords and scales", Action::PianoStampMenu),
+        (588.0, Icon::Ghost, "Ghost notes: channel list (right-click: what to show)", Action::PianoGhosts),
     ];
     for (x, icon, hint, action) in items {
         let b = Rect::new(ox + x - 9.0, r.y + 2.0, 18.0, 18.0);
         let on = action == Action::PianoTool(active) || action == Action::PianoHelpersMenu && (s.piano.scale != 0 || s.piano.stamp != 0)
             || (action == Action::PianoScaleSnap && s.piano.scale_snap.notes)
+            || (action == Action::PianoGhosts && s.piano.ghosts)
             || (action == Action::PianoStampMenu && s.piano.chord_stamp.is_some_and(|st| st.on()));
         // The magnet's hint names the current snap (spec: ui/piano-snap.md §8).
         let hint: std::borrow::Cow<'static, str> = if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
@@ -830,6 +841,37 @@ fn columns(ui: &mut Ui, g: &Geom, area: Rect, bands: &[(f32, f32, Color)], bar: 
                 ui.c.fill_rect(Rect::new(x, area.y, stroke, area.h), bar);
             }
         }
+    }
+}
+
+/// The ghost notes' channel list in the grid's upper right corner: a click shows or hides a channel's.
+fn ghost_list(ui: &mut Ui, s: &State, l: &Layout) {
+    if !s.piano.ghost.panel {
+        return;
+    }
+    const ROW: f32 = 18.0;
+    let t = ui.t;
+    let all = crate::ghosts::channels(s);
+    let fits = ((l.grid.h - 40.0) / ROW).max(1.0) as usize;
+    let rows = all.len().clamp(1, fits);
+    let b = Rect::new(l.grid.right() - 158.0, l.grid.y + 8.0, 150.0, rows as f32 * ROW + 8.0);
+    ui.hit(b, Action::Swallow, "");
+    ui.c.fill_rrect(b, 4.0, t.window_title);
+    ui.c.stroke_rrect(b.inset(0.5), 4.0, 1.0, t.text_faint);
+    let font = Font::new(12);
+    if all.is_empty() {
+        ui.c.text_clip(font, b.x + 8.0, b.y + 6.0, b.w - 16.0, t.text_dim, os_lang::t("No ghost notes"));
+    }
+    for (k, (ch, name)) in all.iter().take(rows).enumerate() {
+        let r = Rect::new(b.x + 4.0, b.y + 4.0 + k as f32 * ROW, b.w - 8.0, ROW);
+        let hov = ui.hit(r, Action::PianoGhostChannel(*ch), "Click to show or hide this channel's ghost notes");
+        let on = crate::ghosts::shows(s, *ch);
+        let dot = Rect::new(r.x + 4.0, r.y + 5.0, 8.0, 8.0);
+        ui.c.stroke_rrect(dot, 4.0, 1.0, t.text_dim);
+        if on {
+            ui.c.fill_rrect(dot, 4.0, t.pill);
+        }
+        ui.c.text_clip(font, r.x + 18.0, r.y + 2.0, r.w - 22.0, if on || hov { t.text } else { t.text_faint }, name);
     }
 }
 
