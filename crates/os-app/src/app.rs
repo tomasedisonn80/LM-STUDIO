@@ -1170,6 +1170,8 @@ pub enum Drag {
     /// name width (§7), pattern length (§7), a row's loop length (§15), graph editor values (§14).
     RackPaint { row: usize, on: bool, last: u32 },
     RackSel { from: usize },
+    /// A right drag down the channel selectors: every row between `from` and the mouse becomes selected, or not (`on`).
+    RackSelMore { from: usize, on: bool },
     RackDots { x0: f32, p0: u32 },
     RackLen { y0: f32, v0: u32 },
     RackLoopLen { row: usize, y0: f32, v0: i32 },
@@ -1754,6 +1756,8 @@ pub struct App {
     /// The physical key behind the key now passed to [`App::key`], when known: shortcuts named by a digit key (Shift+4,
     /// Shift+5) go by the key, not by the character the layout gives it with Shift.
     pub code: Option<crate::keys::KeyCode>,
+    /// The number pad's 0 is held: playback runs at `FAST_FORWARD` times the tempo.
+    pub fast_forward: bool,
     /// The only windows' keys the key now passed to [`App::key`] may be (`crate::keymap`); `None`: anyone's.
     pub(crate) key_to: Option<crate::keymap::Cat>,
     /// Playlist regions from the last paint (grid, ruler, marker lane).
@@ -2038,6 +2042,7 @@ impl App {
             rshift: false,
             repeat: false,
             code: None,
+            fast_forward: false,
             key_to: None,
             pl_grid: None,
             scrolled: None,
@@ -6008,7 +6013,8 @@ impl App {
             Some((r, channel)) => crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![Command::LoadSample { channel, path }]).map(|_| r),
             // A new channel named after the file; undone, it goes.
             None => {
-                let c = Command::AddChannel { name: stem.clone(), plugin: None, sample: Some(path), track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
+                let master = crate::mixer::id_of(s, 0);
+                let c = Command::AddChannel { name: stem.clone(), plugin: None, sample: Some(path), track: master, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
                 crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![c]).map(|r| {
                     let id = r.first().and_then(|v| v["channel"].as_u64()).unwrap_or(0) as u32;
                     s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(0)
@@ -7386,6 +7392,17 @@ impl App {
                         let shown = crate::edit::rack::shown(&self.state.session);
                         if let (Some(a), Some(b)) = (shown.iter().position(|&x| x == from), shown.iter().position(|&x| x == r)) {
                             self.state.rack.sel = shown[a.min(b)..=a.max(b)].iter().copied().collect();
+                        }
+                    }
+                    self.invalidate();
+                }
+                Drag::RackSelMore { from, on } => {
+                    if let Some(r) = views::rack::row_at(&self.state, y) {
+                        let shown = crate::edit::rack::shown(&self.state.session);
+                        if let (Some(a), Some(b)) = (shown.iter().position(|&x| x == from), shown.iter().position(|&x| x == r)) {
+                            for &row in &shown[a.min(b)..=a.max(b)] {
+                                if on { self.state.rack.sel.insert(row) } else { self.state.rack.sel.remove(&row) };
+                            }
                         }
                     }
                     self.invalidate();
@@ -9472,7 +9489,8 @@ impl App {
             self.scroll_set(Scroll::PlPick, self.scroll_get(Scroll::PlPick) - (dy + dx) * self.state.playlist.pick_row());
             return Some(Win::Playlist);
         }
-        if matches!(area, Some(Action::PatternNext)) {
+        // The pattern selector, and Shift over the channel rack's title bar (FL Studio's manual, "Channel Rack").
+        if matches!(area, Some(Action::PatternNext)) || (shift && matches!(area, Some(Action::WinDrag(Win::ChannelRack)))) {
             let d = self.notch(area.as_ref(), dy + dx);
             if d != 0 {
                 let n = (i32::from(self.state.pattern().max(1)) + d).clamp(1, i32::from(crate::patterns::MAX)) as u16;
@@ -9804,6 +9822,9 @@ impl App {
         {
             return self.toggle_groups();
         }
+        if alt && self.pad_key(key, ctrl, alt) {
+            return;
+        }
         // Alt+1 .. Alt+9, Alt+0: FILE's recent projects (spec: ui/recent-projects.md §2).
         if let Key::Character(c) = key
             && alt
@@ -9845,6 +9866,9 @@ impl App {
                 return self.invalidate();
             }
             return self.undo_key(alt);
+        }
+        if self.pad_key(key, ctrl, alt) {
+            return;
         }
         // The detached editor gets keys from its own native window, independently of the main
         // window's floating order. The docked editor gets keys while it is in front there.
@@ -10073,6 +10097,50 @@ impl App {
         self.state.message = Some("Sound stopped".into());
     }
 
+    /// The number pad's keys (FL Studio's manual, "Keyboard & Mouse Shortcuts"): 1 to 9 pick a pattern, + and - the next
+    /// and the previous one, * and / go a bar on or back in song mode, with Alt to the next or the previous time marker.
+    /// Alt with 2 to 6 sets the typing keyboard's octave, 4 its own. (0 is `App::typing_key`'s, which sees its release.)
+    fn pad_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+        use crate::keys::Key;
+        if ctrl || self.shift || !matches!(key, Key::Character(_)) {
+            return false;
+        }
+        let digit = |c: KeyCode| {
+            use KeyCode::*;
+            [Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9].iter().position(|&d| d == c).map(|i| i as u16 + 1)
+        };
+        let now = self.state.pattern().max(1);
+        match self.code {
+            Some(c) if alt && matches!(digit(c), Some(2..=6)) => {
+                self.typing_octave = digit(c).map_or(0, i32::from) - 4;
+                self.state.message = Some(os_lang::tr!("Computer keyboard octave {}", format!("{:+}", self.typing_octave)));
+            }
+            Some(c) if !alt && digit(c).is_some() => crate::patterns::select(&mut self.state, digit(c).unwrap_or(now)),
+            Some(KeyCode::NumpadAdd) if !alt => crate::patterns::select(&mut self.state, (now + 1).min(crate::patterns::MAX)),
+            Some(KeyCode::NumpadSubtract) if !alt => crate::patterns::select(&mut self.state, (now - 1).max(1)),
+            Some(c @ (KeyCode::NumpadMultiply | KeyCode::NumpadStar | KeyCode::NumpadDivide)) => {
+                let on = c != KeyCode::NumpadDivide;
+                let s = &self.state.session;
+                let at = if s.transport.playing() && s.transport.song() { s.transport.tick() as u32 } else { s.song_pos };
+                let to = if alt {
+                    let marks = crate::edit::playlist::markers(s).iter().map(|m| m.position);
+                    if on { marks.filter(|&p| p > at).min() } else { marks.filter(|&p| p < at).max() }
+                } else if self.state.song_mode() {
+                    let bars = crate::edit::playlist::Bars::new(s);
+                    let start = bars.floor(at);
+                    Some(if on { bars.next_grid(at, None).unwrap_or(at) } else if start < at || at == 0 { start } else { bars.floor(at - 1) })
+                } else {
+                    None
+                };
+                let Some(to) = to else { return true };
+                self.set_song_pos(to, true);
+            }
+            _ => return false,
+        }
+        self.invalidate();
+        true
+    }
+
     /// Shift with the digit key `d` (the key in the number row, on any layout): the physical key when it is known, else
     /// the character it types on a US layout.
     pub fn shift_digit(&self, key: &crate::keys::Key, d: u8) -> bool {
@@ -10147,6 +10215,13 @@ impl App {
         if !ctrl && !alt && !self.shift && self.step_edit_key(code, pressed) {
             return true;
         }
+        // The number pad's 0 held: fast forward (FL Studio's manual, "Record/Playback/Transport").
+        if code == KeyCode::Numpad0 && (self.fast_forward || (pressed && !ctrl && !alt && !self.shift && self.state.session.transport.playing())) {
+            self.fast_forward = pressed;
+            let speed: f32 = if pressed { FAST_FORWARD } else { 1.0 };
+            crate::transport::speed_flag().store(speed.to_bits(), std::sync::atomic::Ordering::Relaxed);
+            return true;
+        }
         if !pressed {
             if let Some(i) = self.perf_typed.iter().position(|h| h.0 == code) {
                 let (_, note) = self.perf_typed.remove(i);
@@ -10163,13 +10238,6 @@ impl App {
         // Ctrl / Alt / Shift combinations stay shortcuts (Shift+D, Shift+Q in the piano roll).
         if !self.typing_on() || ctrl || alt || self.shift {
             return false;
-        }
-        if matches!(code, KeyCode::NumpadAdd | KeyCode::NumpadSubtract) {
-            let d = if code == KeyCode::NumpadAdd { 1 } else { -1 };
-            self.typing_octave = (self.typing_octave + d).clamp(-4, 5);
-            self.state.message = Some(os_lang::tr!("Computer keyboard octave {}", format!("{:+}", self.typing_octave)));
-            self.invalidate();
-            return true;
         }
         // Performance mode (spec: ui/performance-mode.md §3): its layout's keys launch the zone's slots as the
         // Performance mode MIDI channel's notes do, and play no note; the other note keys do nothing.
@@ -11113,6 +11181,11 @@ impl App {
             Action::ChannelSelect(_) | Action::RackSelect(_) => {}
             Action::RackRollView => s.rack_roll_view = !s.rack_roll_view,
             Action::RackRoll(i) => {
+                // Shows and hides it (FL Studio's manual, "Piano roll Preview").
+                if s.shown(Win::PianoRoll) && s.selected_channel == i {
+                    s.hide(Win::PianoRoll);
+                    return self.invalidate();
+                }
                 s.selected_channel = i;
                 s.piano.clear_selection();
                 s.raise(Win::PianoRoll);
@@ -11620,9 +11693,11 @@ impl App {
             Action::RackLoop => rk::loop_menu(s, x, y),
             Action::RackSelect(i) => {
                 let sel = &mut self.state.rack.sel;
-                if !sel.remove(&i) {
+                let on = !sel.remove(&i);
+                if on {
                     sel.insert(i);
                 }
+                self.drag = Some(Drag::RackSelMore { from: i, on });
                 return true;
             }
             Action::Step(i, k) => {
@@ -12096,6 +12171,9 @@ fn pattern_shortcut(key: &crate::keys::Key, ctrl: bool, shift: bool) -> Option<c
 
 /// Typing keyboard velocity (fixed, spec: ui/typing-keyboard.md).
 const TYPING_VELOCITY: u8 = 100;
+
+/// How many times as fast as the tempo playback runs while fast forward is held.
+const FAST_FORWARD: f32 = 4.0;
 
 /// Semitone above the lower tier's first C (C4) for a physical key (spec: ui/typing-keyboard.md).
 fn typing_semitone(code: KeyCode) -> Option<i32> {
@@ -23555,7 +23633,7 @@ mod tests {
             frame(&mut app, &mut a, None);
         }
         assert_eq!(app.state.session.project.channels.len(), n + 6);
-        assert_eq!(app.state.session.project.channels.last().unwrap().mixer_track, 11, "after the highest insert in use (5)");
+        assert_eq!(app.state.session.project.channels.last().unwrap().mixer_track, 0, "on the master until it is given a track");
         // Auto resize (minimum height, §7) grows the rack with its rows; with it off the rows overflow into a scroll bar.
         assert!(app.bar(Scroll::RackY).is_none_or(|b| b.max == 0.0), "auto resize fits the rows");
         app.state.rack.auto_resize = crate::rack::AutoResize::Off;

@@ -127,6 +127,16 @@ impl SettingsStore {
         Ok(())
     }
 
+    /// Forgets every setting: all choices are their defaults again.
+    pub fn clear(&self) {
+        let mut s = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        if !s.lines.is_empty() {
+            s.lines.clear();
+            self.rev.fetch_add(1, Ordering::Release);
+            let _ = self.keep(&s);
+        }
+    }
+
     /// Sets each key to its value as `write` does, keeping the file once. A key without a line stays without one when
     /// its value is empty.
     pub fn write_all(&self, pairs: &[(String, String)]) {

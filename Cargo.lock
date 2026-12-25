@@ -4476,6 +4476,7 @@ dependencies = [
  "os-model",
  "os-script",
  "os-session",
+ "os-ui",
  "smith",
 ]
 

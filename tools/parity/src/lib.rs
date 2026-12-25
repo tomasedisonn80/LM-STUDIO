@@ -11,6 +11,7 @@
 
 pub mod checks;
 pub mod compare;
+pub mod desk;
 pub mod lab;
 pub mod player;
 pub mod references;

@@ -15,6 +15,7 @@ mod levels;
 mod newer_effects;
 mod sampler;
 mod timing;
+mod windows;
 
 use crate::lab::Lab;
 
@@ -114,5 +115,6 @@ pub fn all() -> Vec<Check> {
     checks.extend(known_instruments::checks());
     checks.extend(instruments::checks());
     checks.extend(audio_tools::checks());
+    checks.extend(windows::checks());
     checks
 }

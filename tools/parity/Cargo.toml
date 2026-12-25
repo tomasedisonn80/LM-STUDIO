@@ -22,5 +22,6 @@ os-flp.workspace = true
 os-host.workspace = true
 os-model.workspace = true
 os-script = { path = "../../crates/os-script" }
+os-ui = { path = "../../crates/os-ui" }
 os-session = { path = "../../crates/os-session", default-features = false }
 smith = { path = "../../plugins/smith", default-features = false, features = ["linked"] }
