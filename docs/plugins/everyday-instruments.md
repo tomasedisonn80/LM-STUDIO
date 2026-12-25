@@ -55,8 +55,10 @@ its editor, or drop a file on it.
 - **Time stretching** keeps a recording's length on every key, or fits it to a number of beats.
 - **Programs:** a folder of folders, or a SoundFont, holds several. **BY COLOR** plays the one after the chosen for each
   note color, sixteen at once.
-- **A project saved as a zip file** holds the audio file or SoundFont that Lemon Zones plays, as it does for the other
-  instruments here. A folder of recordings or an SFZ file is not put in: keep it beside the project.
+- **A project saved as a zip file** holds everything Lemon Zones plays: a folder with all its recordings, an SFZ file with
+  the recordings it names, a SoundFont or an audio file. Recordings that can't be found are listed after the export, and
+  so are those an SFZ file names by a full path, such as `C:/Samples/Kick.wav`, because the file would look for them
+  there again.
 
 ## Lemon Flow and FLEX
 
@@ -82,12 +84,17 @@ found in it, or from equal parts.
   keys given to slices.
 - **A second deck** holds another loop: choose deck B under EDIT, then a file. DECKS says how the two share the notes:
   side by side on the keys, white and black keys, note color, both at once, by velocity, by a modulation knob with a
-  crossfade, by chance or in turns. The shapes of the crossfades are Lemon Studio's own. Slicex's layering by the song's
-  time is not here.
+  crossfade, by chance or in turns. **Nearest the song's
+  tempo** plays the deck whose loop is closest to it. The shapes of the crossfades are Lemon Studio's own.
 - **Each slice** has its own level, pan, pitch, filter, start, delay, release, cut group, output (eight beside the main
   one), direction and playing on. Click a slice in the picture to hear and edit it. Markers can be moved, added and
-  removed there. Slicex's eight articulators are not here as such.
-- **Envelopes** for volume, cutoff, speed and pan can be drawn, and hold at a point or follow the beat.
+  removed there.
+- **Eight articulators**, as in Slicex: each has a filter in three slopes, and envelopes for pan, volume, cutoff, resonance,
+  speed and start, drawn over time, as an LFO, or by velocity, modulation or chance. Link a slice's level, filter, speed
+  and start to one each on the SLICES page. How far an envelope reaches is partly Lemon Studio's own choice.
+- **Not here:** giving a slice another key, so that slices of one deck share one, and Slicex's attack, decay, sustain and
+  release knobs over a drawn envelope.
+- **Envelopes for every slice**, for volume, cutoff, speed and pan can be drawn, and hold at a point or follow the beat.
 - **Time stretching** changes a slice's length without its pitch. Notes of colors 15 and 16 can play backwards.
 - **To piano roll** sends the slices as notes, as they are or in one of fourteen variations.
 

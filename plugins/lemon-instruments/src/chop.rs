@@ -75,15 +75,21 @@ const SMOOTH: usize = LATER + 7;
 const BACK_COLORS: usize = LATER + 8;
 const DRAWN: usize = LATER + 9;
 const POINT: usize = LATER + 10;
-const COUNT: usize = LATER + 11;
+/// And these after that.
+const LAST: usize = LATER + 11;
+const ART: usize = LAST;
+const ART_TARGET: usize = LAST + 1;
+const ART_SOURCE: usize = LAST + 2;
+const ART_POINT: usize = LAST + 3;
+const COUNT: usize = LAST + 4;
 
 /// The outputs beside the main one.
 const OUTPUTS: usize = 8;
 
 /// How the decks share the notes.
-const WAYS: [&str; 11] = [
+const WAYS: [&str; 12] = [
     "First deck only", "Side by side", "White and black keys", "Note color", "Both", "Both, evened out", "By velocity", "By modulation X", "By modulation Y", "Either, by chance",
-    "In turns",
+    "In turns", "Nearest the song's tempo",
 ];
 const SIDE: i32 = 1;
 const WHITE: i32 = 2;
@@ -92,6 +98,24 @@ const FADES: [&str; 5] = ["None", "Linear", "Balanced", "Unbalanced", "Adding"];
 /// What can be drawn, and the names its lines have.
 const DRAWS: [(&str, &str); 4] = [("Volume", "draw_volume"), ("Cutoff", "draw_cutoff"), ("Speed", "draw_speed"), ("Pan", "draw_pan")];
 const DRAW_NAMES: [&str; 4] = [DRAWS[0].0, DRAWS[1].0, DRAWS[2].0, DRAWS[3].0];
+
+/// The sets of envelopes and a filter that slices are linked to.
+const ARTS: usize = 8;
+const ART_TARGETS: [&str; 6] = ["Pan", "Volume", "Cutoff", "Resonance", "Speed", "Start"];
+const A_PAN: usize = 0;
+const A_VOL: usize = 1;
+const A_CUT: usize = 2;
+const A_RES: usize = 3;
+const A_SPEED: usize = 4;
+const A_START: usize = 5;
+const ART_SOURCES: [&str; 6] = ["Envelope", "LFO", "Velocity", "Modulation X", "Modulation Y", "Chance"];
+/// Those before it run over time, the others over the values of their source.
+const TIMED: usize = 2;
+/// Their names in the lines.
+const T_WORDS: [&str; 6] = ["pan", "vol", "cut", "res", "speed", "start"];
+const S_WORDS: [&str; 6] = ["env", "lfo", "vel", "x", "y", "rand"];
+const ART_FILTERS: [&str; 13] =
+    ["Off", "Low pass 1x", "Low pass 2x", "Low pass 3x", "Band pass 1x", "Band pass 2x", "Band pass 3x", "Band stop 1x", "Band stop 2x", "Band stop 3x", "High pass 1x", "High pass 2x", "High pass 3x"];
 
 /// 5 to 500 ms.
 fn grain(v: i32) -> f64 {
@@ -153,6 +177,10 @@ fn defs() -> Vec<Def> {
         switch("color_reverse", "Note colors 15 and 16 play backwards", "15, 16 BACK", false),
         def("draw", "Envelope to draw", "", Unit::Listed(&DRAW_NAMES), (0, DRAWS.len() as i32 - 1), 0),
         def("point", "Point of the envelope", "POINT", Unit::Count, (1, drawn::POINTS as i32), 1),
+        def("articulator", "Articulator to edit", "NUMBER", Unit::Count, (1, ARTS as i32), 1),
+        def("art_target", "What the articulator moves", "", Unit::Listed(&ART_TARGETS), (0, 5), A_VOL as i32),
+        def("art_source", "What moves it", "", Unit::Listed(&ART_SOURCES), (0, 5), 0),
+        def("art_point", "Point of the articulator's envelope", "POINT", Unit::Count, (1, drawn::POINTS as i32), 1),
     ]);
     out
 }
@@ -204,12 +232,14 @@ static PAGE: Page = Page {
         sec("TO PAN", 1, 6),
         line("TO START", 1, 6),
         sec("DECKS", 1, 2).at(LAYERS),
-        tab("SLICES", "THE SLICE", 2, 0).panel(WIDTH, &ROWS),
+        tab("SLICES", "THE SLICE", 3, 0).panel(WIDTH, &ROWS),
         line("EDIT", 1, 2).at(DECK),
         sec("TIME STRETCH", 1, 4),
         sec("COLORS", 1, 1),
         tab("ENVELOPES", "DRAWN ENVELOPE", 4, 0).panel(WIDTH, &DRAWING),
         line("TO DRAW", 1, 2).at(DRAWN),
+        tab("ARTICULATORS", "ARTICULATOR", 4, 0).panel(WIDTH, &ARTICULATOR),
+        line("TO DRAW", 1, 4).at(ART),
     ],
     picture: None,
     text: Some(Line { id: "loop", heading: "LOOP FILE", show, edit: with_file }),
@@ -367,7 +397,7 @@ fn moved_cuts(text: &str, deck: usize, choice: i32) -> Option<Vec<u32>> {
 }
 
 /// What a slice has of its own.
-const FIELDS: usize = 13;
+const FIELDS: usize = 17;
 const GAIN: usize = 0;
 const S_PAN: usize = 1;
 const SEMIS: usize = 2;
@@ -381,11 +411,17 @@ const GROUP: usize = 9;
 const OUT: usize = 10;
 const BACK: usize = 11;
 const ON: usize = 12;
+/// The articulators its level and pan, its filter, its speed and its start are linked to; 0: none.
+const TO_AMP: usize = 13;
+const TO_FILTER: usize = 14;
+const TO_SPEED: usize = 15;
+const TO_START: usize = 16;
 
 /// Its name, range and what it is until it is changed.
 const FIELD: [(&str, i32, i32, i32); FIELDS] = [
     ("GAIN", -48, 24, 0), ("PAN", -100, 100, 0), ("SEMI", -36, 36, 0), ("FINE", -100, 100, 0), ("CUTOFF", 0, 1000, 1000), ("RESONANCE", 0, 1000, 0), ("START", 0, 1000, 0),
     ("DELAY", 0, 1000, 0), ("RELEASE", 0, 1000, 1000), ("CUT GROUP", 0, 32, 0), ("OUTPUT", 0, OUTPUTS as i32, 0), ("REVERSE", 0, 1, 0), ("PLAY ON", 0, 1, 0),
+    ("AMP ART", 0, ARTS as i32, 0), ("FILTER ART", 0, ARTS as i32, 0), ("SPEED ART", 0, ARTS as i32, 0), ("START ART", 0, ARTS as i32, 0),
 ];
 
 type Fields = [i32; FIELDS];
@@ -449,6 +485,8 @@ fn with_file(raw: &[u8], path: &str) -> Vec<u8> {
 /// A loop in slices, with what each has of its own.
 struct Deck {
     audio: Arc<Audio>,
+    /// The tempo the loop was played at.
+    tempo: f32,
     slices: Vec<(usize, usize)>,
     own: Vec<Fields>,
 }
@@ -460,14 +498,82 @@ impl Deck {
         let at = |k: usize| starts.get(k).map_or(frames, |&x| (x as usize).min(frames));
         let slices: Vec<_> = (0..starts.len()).map(|k| (at(k), at(k + 1))).collect();
         let own = (0..slices.len()).map(|k| fields(state::piece(text, &own_name(deck, k)))).collect();
-        Deck { audio, slices, own }
+        let tempo = audio.beats() * 60.0 * audio.zone.rate / frames.max(1) as f32;
+        Deck { audio, tempo, slices, own }
     }
 }
 
-/// The decks and the drawn envelopes.
+/// A filter and an envelope for each source of each target.
+#[derive(Clone, Default)]
+struct Art {
+    /// Of [`ART_FILTERS`].
+    filter: i32,
+    /// How far the envelope and the LFO reach the cutoff, and the cutoff itself, 0..1000.
+    depth: i32,
+    cut: i32,
+    curves: [[Option<Curve>; ART_SOURCES.len()]; ART_TARGETS.len()],
+}
+
+fn art_name(art: usize) -> String {
+    format!("art{}", art + 1)
+}
+
+fn art_curve_name(art: usize, target: usize, source: usize) -> String {
+    format!("art{}_{}_{}", art + 1, T_WORDS[target], S_WORDS[source])
+}
+
+/// The filter, its envelope's amount and its cutoff, in an articulator's line.
+const KNOBS: [(&str, i32, i32, i32); 3] = [("FILTER", 0, ART_FILTERS.len() as i32 - 1, 0), ("ENV AND LFO", 0, 1000, 1000), ("CUTOFF", 0, 1000, 700)];
+
+fn knobs(line: &str) -> [i32; 3] {
+    let mut words = line.split_whitespace().map(|w| w.parse::<i32>().ok());
+    KNOBS.map(|(_, low, high, plain)| words.next().flatten().unwrap_or(plain).clamp(low, high))
+}
+
+impl Art {
+    fn read(text: &str, art: usize) -> Art {
+        let [filter, depth, cut] = knobs(state::piece(text, &art_name(art)));
+        let curves = std::array::from_fn(|t| std::array::from_fn(|s| Curve::read(state::piece(text, &art_curve_name(art, t, s)))));
+        Art { filter, depth, cut, curves }
+    }
+
+    /// The heights of a target's envelopes now, by source, 0..1.
+    fn heights(&self, target: usize, n: &Note, c: &Ctx, t: f32, gone: Option<f32>, luck: f32) -> impl Iterator<Item = (usize, f32)> {
+        let values = [0.0, 0.0, n.velocity, c.n(X), c.n(Y), luck];
+        self.curves[target].iter().enumerate().filter_map(move |(s, curve)| {
+            let curve = curve.as_ref()?;
+            let y = match s {
+                0 => curve.over(t, gone, c.tempo),
+                1 => {
+                    // Round and round from its first point to its last.
+                    let t = if curve.beats { t * c.tempo / 60.0 } else { t };
+                    let long = curve.knees.last().map_or(0.0, |k| k.x).max(0.001);
+                    curve.at(t % long)
+                }
+                s => curve.at(values[s]),
+            };
+            Some((s, if s == 1 { 0.5 + (y - 0.5) * c.n(LFO) } else if s == 5 { 0.5 + (y - 0.5) * c.n(CHANCE) } else { y }))
+        })
+    }
+
+    /// The sum of a target's envelopes, each from -1 to 1; `depth` counts for those over time.
+    fn sum(&self, target: usize, n: &Note, c: &Ctx, t: f32, gone: Option<f32>, luck: f32, depth: f32) -> f32 {
+        self.heights(target, n, c, t, gone, luck).map(|(s, y)| (2.0 * y - 1.0) * if s < TIMED { depth } else { 1.0 }).sum()
+    }
+}
+
+/// The decks, the drawn envelopes and the articulators.
 pub struct Loop {
     decks: [Option<Deck>; 2],
     curves: [Option<Curve>; DRAWS.len()],
+    arts: [Art; ARTS],
+}
+
+impl Loop {
+    /// The articulator a slice's field links it to.
+    fn art(&self, own: &Fields, field: usize) -> Option<&Art> {
+        self.arts.get(usize::try_from(own[field] - 1).ok()?)
+    }
 }
 
 /// One deck's part of a note.
@@ -482,6 +588,8 @@ struct Part {
     wait: u32,
     level: f32,
     svf: [[Svf; 2]; 3],
+    /// Its articulator's filter, three times over for the steepest.
+    steep: [[Svf; 3]; 2],
     /// A few frames of fade at both ends of what is played.
     faded: f32,
     /// The number of its cut group's newest slice when it began.
@@ -507,6 +615,8 @@ pub struct Voice {
     env: Env,
     lfo: Phase,
     luck: [f32; TARGETS],
+    /// Chance for each of an articulator's targets, 0..1.
+    chance: [f32; ART_TARGETS.len()],
     number: u32,
     cut: f32,
     /// Seconds since it began, and until its key was let go.
@@ -571,6 +681,18 @@ fn chosen(now: &Loop, n: &Note, c: &Ctx, luck: f32, count: u32) -> [Option<(usiz
         8 => both(faded(c.v[FADE], c.n(Y))),
         9 => either(usize::from(luck > 0.0)),
         10 => either(count as usize % 2),
+        11 => {
+            // By how many times faster or slower the loop is; one that has the slice, where only one does.
+            let far = |d: usize| {
+                let deck = now.decks[d].as_ref().filter(|deck| k.is_some_and(|k| k < deck.slices.len()))?;
+                Some((deck.tempo / c.tempo.max(1.0)).log2().abs())
+            };
+            either(match (far(0), far(1)) {
+                (Some(a), Some(b)) => usize::from(b < a),
+                (None, Some(_)) => 1,
+                _ => 0,
+            })
+        }
         _ => either(0),
     }
 }
@@ -612,6 +734,7 @@ impl Sound for Chopper {
         Some(Loop {
             decks: [Some(Deck::new(first, text, 0, choice)), second.map(|a| Deck::new(a, text, 1, choice))],
             curves: DRAWS.map(|(_, name)| Curve::read(state::piece(text, name))),
+            arts: std::array::from_fn(|k| Art::read(text, k)),
         })
     }
 
@@ -631,6 +754,7 @@ impl Sound for Chopper {
             env: Env::default(),
             lfo: Phase(0.0),
             luck: std::array::from_fn(|_| self.noise.next()),
+            chance: std::array::from_fn(|_| 0.5 + 0.5 * self.noise.next()),
             number: self.count,
             cut: 1.0,
             t: 0.0,
@@ -657,6 +781,8 @@ impl Sound for Chopper {
             // A tenth of a second, unless the start may go anywhere in the slice.
             let reach = if c.on(FREE_START) { (b - a) as f32 } else { ((b - a) as f32).min(0.1 * zone.rate) };
             let from = (c.n(START) + moves).clamp(0.0, 0.99) * reach + own[FROM] as f32 / 1000.0 * (b - a) as f32;
+            let moved = now.art(&own, TO_START).map_or(0.0, |a| a.sum(A_START, n, c, 0.0, None, v.chance[A_START], 1.0));
+            let from = (from + moved * reach).max(0.0);
             let from = f64::from(from).min((b - a).saturating_sub(1) as f64);
             v.parts[d] = Some(Part {
                 deck: d,
@@ -666,6 +792,7 @@ impl Sound for Chopper {
                 wait: (own[WAIT] as f32 / 1000.0 * c.rate) as u32,
                 level,
                 svf: Default::default(),
+                steep: Default::default(),
                 faded: 0.0,
                 turn: self.groups[own[GROUP] as usize],
                 cut: 1.0,
@@ -709,7 +836,8 @@ impl Sound for Chopper {
             *g = v.amp.step(&amp, dt) * volume * v.cut;
         }
         let mut alive = false;
-        let (turned, gone) = (v.back, v.gone.map(|g| v.t - g));
+        let (turned, gone, chance) = (v.back, v.gone.map(|g| v.t - g), v.chance);
+        let (now_t, let_go) = (v.t, v.gone);
         for p in v.parts.iter_mut().flatten().filter(|p| !p.over) {
             let Some(deck) = &now.decks[p.deck] else { continue };
             let (Some(&(a, b)), Some(own)) = (deck.slices.get(p.slice), deck.own.get(p.slice)) else { continue };
@@ -717,7 +845,9 @@ impl Sound for Chopper {
             let sign = if backward(own, c, turned) { -1.0 } else { 1.0 };
             let ratio = crate::parts::semitones(bend + own[SEMIS] as f32 + own[FINE] as f32 / 100.0);
             let rate = zone.rate * dt;
-            let own_speed = c.v[SPEED] as f32 / 1000.0;
+            let sum = |field: usize, target: usize, depth: f32| now.art(own, field).map_or(0.0, |a| a.sum(target, n, c, now_t, let_go, chance[target], depth));
+            // A quarter of the way down stands still, half of it plays backwards.
+            let own_speed = c.v[SPEED] as f32 / 1000.0 * (1.0 + 4.0 * sum(TO_SPEED, A_SPEED, 1.0));
             // Stretched, the pitch and the way through the slice are apart.
             let (step, through) = if c.on(STRETCH) {
                 (ratio, own_speed / (c.v[TIMES] as f32 / 1000.0) + faster)
@@ -771,16 +901,31 @@ impl Sound for Chopper {
                     x.iter_mut().for_each(|x| *x = svf.step(*x, &t).0);
                 }
             }
+            if let Some(art) = now.art(own, TO_FILTER).filter(|a| a.filter > 0) {
+                let (kind, times) = ((art.filter - 1) / 3, (art.filter - 1) as usize % 3 + 1);
+                let share = (art.cut as f32 / 1000.0 + sum(TO_FILTER, A_CUT, art.depth as f32 / 1000.0)).clamp(0.0, 1.0);
+                let res = (own[S_RES] as f32 / 1000.0 + sum(TO_FILTER, A_RES, 1.0)).clamp(0.0, 1.0);
+                let t = Tuned::new(20.0 * 1000f32.powf(share), res * 0.95 / times as f32, c.rate);
+                for (svf, x) in p.steep.iter_mut().zip([&mut *x, &mut *y]) {
+                    for svf in &mut svf[..times] {
+                        x.iter_mut().for_each(|x| {
+                            let (low, band, high) = svf.step(*x, &t);
+                            *x = [low, band, low + high, high][kind as usize];
+                        });
+                    }
+                }
+            }
             if c.v[FILTER] > 0 {
                 let t = Tuned::new(20.0 * 1000f32.powf(share), c.n(RES) * 0.95, c.rate);
                 for (svf, x) in p.svf.iter_mut().zip([&mut *x, &mut *y]) {
                     filter(svf, c.v[FILTER], &t, x);
                 }
             }
-            let pan = (pan + own[S_PAN] as f32 / 100.0).clamp(-1.0, 1.0);
+            let level = now.art(own, TO_AMP).map_or(1.0, |a| a.heights(A_VOL, n, c, now_t, let_go, chance[A_VOL]).map(|h| h.1).product::<f32>());
+            let pan = (pan + own[S_PAN] as f32 / 100.0 + sum(TO_AMP, A_PAN, 1.0)).clamp(-1.0, 1.0);
             // A slice's own release ends it before the envelope does.
             let fall = gone.filter(|_| own[FALL] < 1000).map_or(1.0, |t| (1.0 - t / (crate::def::seconds(own[FALL]) as f32).max(0.005)).max(0.0));
-            let gain = p.level * 10f32.powf(own[GAIN] as f32 / 20.0) * fall;
+            let gain = level * p.level * 10f32.powf(own[GAIN] as f32 / 20.0) * fall;
             let ended = own[GROUP] > 0 && p.turn != self.groups[own[GROUP] as usize];
             let port = usize::try_from(own[OUT] - 1).ok().filter(|k| *k < OUTPUTS);
             for i in 0..len {
@@ -1012,6 +1157,10 @@ const ROWS: [Control; FIELDS] = [
     slider!(10, "slice_output", "The output the slice goes to; 0 is the main one"),
     slider!(11, "slice_reverse", "Plays the slice backwards"),
     slider!(12, "slice_on", "Plays on past the slice's end"),
+    slider!(13, "slice_amp_art", "The articulator that moves the slice's level and pan; 0 is none"),
+    slider!(14, "slice_filter_art", "The articulator whose filter the slice goes through; 0 is none"),
+    slider!(15, "slice_speed_art", "The articulator that moves the slice's speed; 0 is none"),
+    slider!(16, "slice_start_art", "The articulator that moves the slice's start; 0 is none"),
 ];
 
 /// A field in words.
@@ -1024,6 +1173,7 @@ fn worded(k: usize, x: i32) -> String {
         WAIT => format!("{x} ms"),
         FALL if x >= 1000 => os_ui::lang::t("Off").into(),
         FALL => format!("{:.2} s", crate::def::seconds(x)),
+        TO_AMP..=TO_START if x == 0 => os_ui::lang::t("Off").into(),
         BACK | ON => os_ui::lang::t(if x > 0 { "On" } else { "Off" }).into(),
         _ => x.to_string(),
     }
@@ -1034,14 +1184,18 @@ fn edited(v: &[i32]) -> String {
     own_name(v[DECK].clamp(0, 1) as usize, v[SLICE].max(1) as usize - 1)
 }
 
+fn draw_bar(c: &mut Canvas, r: Rect, name: &str, share: f32, words: &str) {
+    let bar = Rect::new(r.x + 4.0, r.bottom() - 6.0, r.w - 8.0, 2.0);
+    c.fill_rect(bar, plug::TICK);
+    c.fill_rect(Rect { w: bar.w * share, ..bar }, brand::MAIN);
+    c.text(SMALL, r.x + 4.0, r.y + 4.0, plug::DIM, os_ui::lang::t(name));
+    c.text_right(SMALL, r.right() - 4.0, r.y + 4.0, brand::TEXT, words);
+}
+
 fn draw_slider(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], k: usize) {
     let (name, low, high, _) = FIELD[k];
     let x = fields(state::piece(state::text(raw, COUNT), &edited(v)))[k];
-    let bar = Rect::new(r.x + 4.0, r.bottom() - 6.0, r.w - 8.0, 2.0);
-    c.fill_rect(bar, plug::TICK);
-    c.fill_rect(Rect { w: bar.w * (x - low) as f32 / (high - low) as f32, ..bar }, brand::MAIN);
-    c.text(SMALL, r.x + 4.0, r.y + 4.0, plug::DIM, os_ui::lang::t(name));
-    c.text_right(SMALL, r.right() - 4.0, r.y + 4.0, brand::TEXT, &worded(k, x));
+    draw_bar(c, r, name, (x - low) as f32 / (high - low) as f32, &worded(k, x));
 }
 
 fn edit_slider(raw: &[u8], v: &[i32], s: &mut Stroke, k: usize) -> Option<Vec<u8>> {
@@ -1107,10 +1261,105 @@ const DRAWING: [Control; 4] = [
     },
 ];
 
+/// The articulator's envelope the page shows, with its line's name and whether it runs over time.
+fn art_curve(raw: &[u8], v: &[i32]) -> (String, Curve, bool) {
+    let of = |k: usize, most: usize| (v[k].max(0) as usize).min(most - 1);
+    let (art, target, source) = (v[ART].clamp(1, ARTS as i32) as usize - 1, of(ART_TARGET, ART_TARGETS.len()), of(ART_SOURCE, ART_SOURCES.len()));
+    let name = art_curve_name(art, target, source);
+    let end = if source < TIMED { 2.0 } else { 1.0 };
+    let y = if target == A_VOL { 1.0 } else { 0.5 };
+    let curve = Curve::read(state::piece(state::text(raw, COUNT), &name)).unwrap_or_else(|| Curve::of(&[(0.0, y), (end, y)]));
+    (name, curve, source < TIMED)
+}
+
+/// The state with the articulator's envelope changed.
+fn art_changed(b: &[u8], v: &[i32], f: impl FnOnce(&mut Curve)) -> Option<Vec<u8>> {
+    let (name, mut curve, _) = art_curve(b, v);
+    f(&mut curve);
+    with_lines(b, state::put_piece(state::text(b, COUNT), &name, &curve.write()))
+}
+
+macro_rules! art_knob {
+    ($k:expr, $id:literal, $help:literal) => {
+        Control::Graph {
+            id: $id,
+            rect: Rect::new($k as f32 * 140.0, 216.0, 134.0, 30.0),
+            help: $help,
+            draw: |c, r, raw, v, _| {
+                let x = knobs(state::piece(state::text(raw, COUNT), &art_name(v[ART] as usize - 1)))[$k];
+                let words = match $k {
+                    0 => os_ui::lang::t(ART_FILTERS[x as usize]).to_string(),
+                    1 => format!("{}%", x / 10),
+                    _ => format!("{:.0} Hz", 20.0 * 1000f32.powf(x as f32 / 1000.0)),
+                };
+                let (name, low, high, _) = KNOBS[$k];
+                draw_bar(c, r, name, (x - low) as f32 / (high - low) as f32, &words);
+            },
+            edit: |raw, v, s| {
+                let (text, name) = (state::text(raw, COUNT), art_name(v[ART] as usize - 1));
+                let mut all = knobs(state::piece(text, &name));
+                let (_, low, high, plain) = KNOBS[$k];
+                all[$k] = if s.right { plain } else { low + (s.to.0.clamp(0.0, 1.0) * (high - low) as f32).round() as i32 };
+                with_lines(raw, state::put_piece(text, &name, &all.map(|x| x.to_string()).join(" ")))
+            },
+        }
+    };
+}
+
+const ARTICULATOR: [Control; 7] = [
+    Control::Graph {
+        id: "art_envelope",
+        rect: Rect::new(0.0, 0.0, WIDTH, 206.0),
+        help: "Drag a point, or a line to bend it; right-click adds or removes a point. Velocity, modulation and chance run from left to right",
+        draw: |c, r, raw, v, _| {
+            let (_, curve, timed) = art_curve(raw, v);
+            curve.paint(c, r, timed, v[ART_POINT] as usize - 1);
+        },
+        edit: |raw, v, s| {
+            let (name, mut curve, timed) = art_curve(raw, v);
+            let (point, changed) = curve.draw_on(s, timed)?;
+            let raw = if changed { with_lines(raw, state::put_piece(state::text(raw, COUNT), &name, &curve.write()))? } else { raw.to_vec() };
+            drawn::with_values(&raw, COUNT, &[(ART_POINT, point as i32 + 1)])
+        },
+    },
+    art_knob!(0, "art_filter", "The filter of slices linked to this articulator, and how steep it is"),
+    art_knob!(1, "art_depth", "How far the envelope and the LFO move the cutoff"),
+    art_knob!(2, "art_cutoff", "The filter's cutoff"),
+    Control::Button {
+        id: "art_wait",
+        rect: Rect::new(426.0, 221.0, 86.0, 20.0),
+        caption: "HOLD HERE",
+        help: "The envelope waits at the chosen point until the key is let go",
+        on: |b| state::Block::read(b, COUNT).is_some_and(|block| art_curve(b, &block.values).1.around.is_some()),
+        act: |b, v| {
+            art_changed(b, v, |curve| {
+                let at = (v[ART_POINT] as usize - 1).min(curve.knees.len() - 1);
+                curve.around = if curve.around.is_some() { None } else { Some((at, at)) };
+            })
+        },
+    },
+    Control::Button {
+        id: "art_beats",
+        rect: Rect::new(518.0, 221.0, 86.0, 20.0),
+        caption: "IN BEATS",
+        help: "The ruler's seconds are beats of the song",
+        on: |b| state::Block::read(b, COUNT).is_some_and(|block| art_curve(b, &block.values).1.beats),
+        act: |b, v| art_changed(b, v, |curve| curve.beats = !curve.beats),
+    },
+    Control::Button {
+        id: "art_clear",
+        rect: Rect::new(610.0, 221.0, 86.0, 20.0),
+        caption: "CLEAR",
+        help: "Takes the drawn envelope away",
+        on: |_| false,
+        act: |b, v| with_lines(b, state::put_piece(state::text(b, COUNT), &art_curve(b, v).0, "")),
+    },
+];
+
 instrument!(Chop, Chopper, PAGE, defs(), "lemon-chop", b"LemonStudioChopS", [Sampler], &["Slicex"],
     const READS_FILE: bool = true;,
     // It had one deck and no slices of their own.
-    const WAS: &'static [usize] = &[LATER];,
+    const WAS: &'static [usize] = &[LAST, LATER];,
     const LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
         main_input_channels: None,
         main_output_channels: NonZeroU32::new(2),
@@ -1350,5 +1599,69 @@ mod tests {
         let on_b = with_file(&on_b, "/other.wav");
         assert_eq!([PATH_B, "slice_a3"].map(|n| state::piece(state::text(&on_b, COUNT), n)), ["/other.wav", "-6"]);
         assert_eq!(state::piece(state::text(&with_file(&raw, "/x.wav"), COUNT), "slice_a3"), "");
+    }
+
+    #[test]
+    fn articulators_move_the_slices_linked_to_them() {
+        let (_dir, text) = two();
+        let v = set(&[(CUT_BY, 2), (PIECES, 3)]);
+        let with = |field: usize, lines: &[(&str, &str)]| {
+            let mut f = PLAIN;
+            f[field] = 3;
+            let text = lines.iter().fold(state::put_piece(&text, "slice_a1", &own_line(&f)), |t, (name, line)| state::put_piece(&t, name, line));
+            let v = v.clone();
+            move |velocity: f32| heard(&text, &v, 60, velocity, 0)
+        };
+        let plain = with(TO_AMP, &[])(1.0);
+        // A volume that ends, and one that turns velocity round.
+        let short = with(TO_AMP, &[("art3_vol_env", "|0 1|0.1 0")])(1.0);
+        assert!((4600..=4900).contains(&short.2), "{short:?}");
+        let turned = with(TO_AMP, &[("art3_vol_vel", "|0 1|1 0")]);
+        assert!(turned(1.0).1 < 1e-3 && turned(0.2).1 > 0.05);
+        // Another articulator's envelope is not this slice's.
+        assert_eq!(with(TO_AMP, &[("art2_vol_env", "|0 1|0.1 0")])(1.0), plain);
+        assert!(with(TO_FILTER, &[("art3", "3 1000 100")])(1.0).1 < 0.1 * plain.1);
+        assert!(with(TO_FILTER, &[("art3", "10 1000 900")])(1.0).1 < 0.1 * plain.1);
+        // An LFO that stays at the bottom closes an open filter.
+        assert!(with(TO_FILTER, &[("art3", "3 1000 1000"), ("art3_cut_lfo", "|0 0|1 0")])(1.0).1 < 0.1 * plain.1);
+        // A quarter up is twice as fast, a quarter down stands still.
+        let fast = with(TO_SPEED, &[("art3_speed_env", "|0 0.625|1 0.625")])(1.0);
+        assert!((fast.2 as i32 - 8000).abs() < 60, "{fast:?}");
+        assert!(with(TO_SPEED, &[("art3_speed_env", "|0 0.375|1 0.375")])(1.0).2 < 100);
+        let mut free = v.clone();
+        free[FREE_START] = 1;
+        let mut f = PLAIN;
+        f[TO_START] = 8;
+        let late = state::put_piece(&state::put_piece(&text, "slice_a1", &own_line(&f)), "art8_start_vel", "|0 0.5|1 0.75");
+        assert!((heard(&late, &free, 60, 1.0, 0).2 as i32 - 8000).abs() < 100);
+    }
+
+    #[test]
+    fn the_deck_nearest_the_songs_tempo_plays() {
+        let (dir, _) = two();
+        // The same second of sound, called four beats and two.
+        let paths = [1usize, 2].map(|by| dir.path().join(format!("{by}.wav")));
+        for (path, beats) in paths.iter().zip([2u32, 4]) {
+            let mut b = std::fs::read(path).unwrap();
+            let mut acid = b"acid".to_vec();
+            acid.extend(24u32.to_le_bytes());
+            acid.extend([0u8; 12]);
+            acid.extend(beats.to_le_bytes());
+            acid.extend([4, 0, 4, 0]);
+            acid.extend((beats as f32 * 60.0).to_le_bytes());
+            b.extend(acid);
+            let size = (b.len() - 8) as u32;
+            b[4..8].copy_from_slice(&size.to_le_bytes());
+            std::fs::write(path, b).unwrap();
+        }
+        let v = set(&[(CUT_BY, 2), (PIECES, 3), (LAYERS, 11)]);
+        let text = format!("{}\n{}\ndeck_b={}", Chop::choice(&v), paths[0].display(), paths[1].display());
+        let now = Chopper::load(&text).unwrap();
+        assert_eq!([0, 1].map(|d| now.decks[d].as_ref().unwrap().tempo.round()), [120.0, 240.0]);
+        let picked = |tempo: f32| {
+            let c = Ctx { v: &v, rate: 48000.0, tempo, time: 0, wheel: 0.0, pitch: 0.0 };
+            chosen(&now, &Note { key: 60, ..Note::default() }, &c, 0.0, 0).map(|d| d.is_some())
+        };
+        assert_eq!([picked(100.0), picked(200.0)], [[true, false], [false, true]]);
     }
 }
