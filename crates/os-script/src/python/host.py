@@ -206,6 +206,17 @@ def _process_midi_cc(event):
         event.handled = True
 
 
+# The names of `gamepad`'s constants, in the order of `os_app::gamepads`, which has their values.
+_GAMEPAD = {
+    "GAMEPAD_TYPE_": "UNKNOWN XBOX PLAYSTATION",
+    "XBOX_BUTTON_": "A B X Y LB RB BACK START LEFT_STICK RIGHT_STICK UP DOWN LEFT RIGHT",
+    "XBOX_AXIS_": "LEFT_STICK_X LEFT_STICK_Y RIGHT_STICK_X RIGHT_STICK_Y LEFT_TRIGGER RIGHT_TRIGGER",
+    "PS_BUTTON_": "SQUARE CROSS CIRCLE TRIANGLE L1 R1 L2 R2 SELECT START LEFT_STICK RIGHT_STICK",
+    "PS_AXIS_": "LEFT_X LEFT_Y RIGHT_X RIGHT_Y L2 R2",
+    "PS_POV_": "CENTERED UP RIGHT DOWN LEFT",
+}
+
+
 def _install():
     """Makes the modules of `api.txt`, with each function's parameters and defaults."""
     scope = dict(vars(midi), _call=_call)
@@ -221,6 +232,11 @@ def _install():
             sys.modules[module] = _Module(module)
         setattr(sys.modules[module], function, made[function])
     sys.modules["device"].processMIDICC = _process_midi_cc
+    gamepad = sys.modules["gamepad"]
+    for prefix, names in _GAMEPAD.items():
+        for value, name in enumerate(names.split()):
+            setattr(gamepad, prefix + name, value)
+    gamepad.XBOX_BUTTON_SELECT = gamepad.XBOX_BUTTON_BACK
 
 
 _install()

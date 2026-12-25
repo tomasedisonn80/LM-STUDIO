@@ -77,6 +77,16 @@ def OnRefresh(flags):
 
 `on_midi(event, daw)`, the short form from earlier versions, still works.
 
+## Gamepads
+
+Turn on **Enable gamepads** in **Settings > MIDI**. The gamepads plugged in then appear in the list of input devices, and the **Gamepad script** menu chooses what one does. Without a script it does nothing. One script comes with Lemon Studio: buttons play notes, sticks and triggers send controllers to link, and Start and Select work the transport. Your own go in the user folder's `Gamepad scripts`, as `.py` files; **Scripts folder** opens it while a gamepad is selected.
+
+- `OnInit(name)` gets the gamepad's name. `OnButtonDown(index)`, `OnButtonUp(index)`, `OnAxisChange(index, value)` and `OnHatChange(direction, previous)` get what it does. Sticks go from -1 to 1, up and right positive, and triggers from 0 to 1. `OnIdle` and `OnUpdateBeatIndicator` run as in other scripts.
+- The module `gamepad` has `makeMidiNote`, `axisValueAsCC`, `setDeadZone`, `setRumble`, `getControllerType` and `setLightBarColor`, and names such as `XBOX_BUTTON_A`, `PS_BUTTON_CROSS`, `XBOX_AXIS_LEFT_STICK_X`, `PS_AXIS_LEFT_X` and `PS_POV_UP`. Use the names: FL Studio's manual does not give their numbers, so ours can differ.
+- MIDI channels count from 1. A velocity of 0 ends the note.
+- An unknown gamepad uses the Xbox names.
+- `setLightBarColor` does nothing, and rumble does nothing on a Mac. Touchpads and motion sensors are not read, so `OnTouchpadInput` and the gyroscope callback never run.
+
 ## Differences from FL Studio
 
 You can call every function in the manual. These accept their arguments and do nothing, because Lemon Studio has nothing they could act on:

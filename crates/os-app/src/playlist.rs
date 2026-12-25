@@ -2752,6 +2752,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sub("Audio clips", audio_items(s)),
         PItem::sub("Time markers", time_marker_items(s)),
         PItem::sub("Quantize song jumps", jump_items(s)),
+        PItem::new(RESET_REMOTES.label, Cmd::Option(&RESET_REMOTES)).mark(Mark::Check(s.session.settings.check(&RESET_REMOTES))),
         PItem::sep(),
         PItem::new("Reset empty tracks", Cmd::ResetEmptyTracks),
         PItem::new("Collapse all grouped tracks", Cmd::CollapseAll(true)),
@@ -2797,6 +2798,9 @@ const QUICK_BARS: [u16; 3] = [32, 16, 4];
 pub static RESIZE_FROM_LEFT: crate::prefs::Check = crate::prefs::Check { key: "playlist_resize_from_left", label: "Allow resizing from the left", default: true };
 /// Shift and the wheel over a clip move it in time (with it off: Shift+Alt and the wheel).
 pub static WHEEL_NUDGE: crate::prefs::Check = crate::prefs::Check { key: "playlist_wheel_nudge", label: "Nudge clips with mouse wheel", default: false };
+/// A control moved by hand while playing goes back to its automation at the start of the next clip on it (with it off:
+/// when playback stops and starts again).
+pub static RESET_REMOTES: crate::prefs::Check = crate::prefs::Check { key: "playlist_reset_remotes", label: "Automation clips reset remote controls", default: true };
 /// The list of patterns, audio clips and automation clips at the window's left.
 pub static PICKER_PANEL: crate::prefs::Check = crate::prefs::Check { key: "playlist_picker_panel", label: "Picker panel", default: true };
 

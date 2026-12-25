@@ -112,6 +112,12 @@ impl ParamAuto {
         }
     }
 
+    /// `target`'s next value is sent whatever it was before.
+    pub fn forget_one(&mut self, target: Target) {
+        self.last.retain(|l| l.0 != target);
+        self.last_tick.retain(|l| l.0 != target);
+    }
+
     /// Values are sent again from scratch (after a seek: the plugin gets the value at the new position).
     pub fn forget(&mut self) {
         self.last.clear();
@@ -257,7 +263,7 @@ impl Engine {
                 // The curve's value at the position last read, for the clip's targets that wait alike.
                 let mut value: Option<(f64, Option<f64>)> = None;
                 for &target in &a.targets {
-                    if !is_param(target) || super::surface::is_surface(tracks, target) || pa.done.contains(&target) {
+                    if self.by_hand.keeps(target, a.start) || !is_param(target) || super::surface::is_surface(tracks, target) || pa.done.contains(&target) {
                         continue;
                     }
                     let wait = if first { 0 } else { pdc.wait(target, tick_len) };

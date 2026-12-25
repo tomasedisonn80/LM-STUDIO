@@ -142,7 +142,7 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
                 .iter()
                 .map(|i| {
                     let c = cfg::input(&s.session.settings, &i.name);
-                    let kind = if i.failed { "(in use)".to_string() } else { crate::midi_script::type_name(&s.session.settings, &i.name) };
+                    let kind = if i.failed { "(in use)".to_string() } else { crate::midi_script::type_name(s, &i.name) };
                     (i.name.clone(), format!("{kind}   port {}", port_text(c.port)), c.enabled)
                 })
                 .collect();
@@ -212,13 +212,13 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
         MRow::Script => {
             let input = p.selected_input().map(|i| i.name.as_str());
             let b = Rect::new(x0, y + 3.0, 230.0, 21.0);
-            let name = input.map_or_else(|| crate::midi_script::GENERIC.into(), |n| crate::midi_script::type_name(&s.session.settings, n));
+            let name = input.map_or_else(|| crate::midi_script::GENERIC.into(), |n| crate::midi_script::type_name(s, n));
             let hov = input.is_some() && ui.hit(b, act(MAct::Script(b.x, b.bottom())), "The controller script of the selected input device");
             kit::combo(ui.c, t, b, os_lang::t(&name), f, kit::State::hover(hov));
             if input.is_none() {
                 grey(ui, b);
             }
-            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, os_lang::t("Controller type"));
+            ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, os_lang::t(if input.is_some_and(|n| s.gamepads.has(n)) { "Gamepad script" } else { "Controller type" }));
             let fb = Rect::new(g.right() - 134.0, y + 3.0, 124.0, 21.0);
             let hov = ui.hit(fb, act(MAct::ScriptFolder), "Open the folder that your controller scripts go in");
             button_face(ui, fb, hov);

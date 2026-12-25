@@ -1,0 +1,16 @@
+[package]
+name = "os-gamepad"
+description = "The gamepads plugged in: what their buttons, sticks and triggers do, and their rumble"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+# Read from the kernel's event devices, so that no system library is needed to build or start.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+gilrs = "0.11"

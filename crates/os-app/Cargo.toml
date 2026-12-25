@@ -79,6 +79,7 @@ os-lang.workspace = true
 os-clap = { path = "../os-clap" }
 os-host.workspace = true
 os-paths.workspace = true
+os-gamepad.workspace = true
 os-smf.workspace = true
 lemon-sampler = { path = "../../plugins/lemon-sampler", features = ["linked", "editor"] }
 lemon-parametric-eq-2 = { path = "../../plugins/lemon-parametric-eq-2", optional = true, features = ["linked", "editor"] }

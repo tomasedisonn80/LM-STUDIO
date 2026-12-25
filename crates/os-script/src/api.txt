@@ -393,3 +393,9 @@ launchMapPages.processMapItem(eventData, index, itemIndex, velocity) -> None
 launchMapPages.releaseMapItem(eventData, index) -> None
 launchMapPages.checkMapForHiddenItem() -> None
 launchMapPages.setMapItemTarget(index, itemIndex, target) -> int
+gamepad.makeMidiNote(channel, note, velocity) -> None
+gamepad.axisValueAsCC(channel, ccNum, floatValue, isBipolar) -> None
+gamepad.setDeadZone(axis, value) -> None
+gamepad.setRumble(left, right, durationMS) -> None
+gamepad.getControllerType() -> int
+gamepad.setLightBarColor(r, g, b) -> None

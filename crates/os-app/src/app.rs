@@ -1433,6 +1433,7 @@ pub struct State {
     pub midi: crate::midi_play::Page,
     /// The Remote control settings box, while open, and Multilink to controllers (`crate::remote`).
     pub link_box: Option<crate::remote::LinkBox>,
+    pub gamepads: crate::gamepads::Gamepads,
     pub multilink: crate::remote::Multi,
     /// An automation clip window's Target links list: Add on, the selected row (`crate::auto_targets`).
     pub auto_links: crate::auto_targets::Links,
@@ -2037,6 +2038,7 @@ impl App {
                 bar: crate::toolbar::Bar::load(),
                 midi: Default::default(),
                 link_box: None,
+                gamepads: Default::default(),
                 multilink: Default::default(),
                 auto_links: Default::default(),
                 auto_editor: Default::default(),

@@ -613,6 +613,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     pair(Check(p::PICKUP.label, false), ValueR(p::PERFORMANCE_CHANNEL.label, number_text(&p::PERFORMANCE_CHANNEL))),
                     pair(Check(p::AUTO_ACCEPT.label, true), ValueR(p::MUTING_CHANNEL.label, number_text(&p::MUTING_CHANNEL))),
                     pair(Check(p::FOOT_PEDAL.label, true), Check(p::TOGGLE_ON_RELEASE.label, false)),
+                    Check(p::GAMEPADS.label, false),
                     Buttons(vec![(REFRESH_MIDI, 136.0)]),
                 ]),
                 g("External sync", vec![pair(Midi(MRow::ExtSync), Midi(MRow::Offset(Offset::External))), Midi(MRow::Status)]),

@@ -870,6 +870,25 @@ impl VoiceSlide {
 /// Release fade of a live note (a Lemon Studio choice, spec: ui/typing-keyboard.md open questions).
 const RELEASE_SECONDS: f64 = 0.015;
 
+/// The controls moved by hand while playing, each with the tick from which a clip that starts takes it back (none:
+/// playback has to start afresh).
+#[derive(Debug, Default)]
+struct ByHand(Vec<(os_model::target::Target, Option<u64>)>);
+
+impl ByHand {
+    /// Whether a clip that starts at tick `start` leaves `target` alone.
+    fn keeps(&self, target: os_model::target::Target, start: u64) -> bool {
+        self.0.iter().any(|h| h.0 == target && h.1.is_none_or(|from| start < from))
+    }
+
+    /// Playback goes on at tick `to`.
+    fn jumped(&mut self, to: u64) {
+        for h in &mut self.0 {
+            h.1 = h.1.map(|_| to);
+        }
+    }
+}
+
 /// An automation clip placed on the tick line (spec: ui/playlist.md Â§8, flp/events/automation.md).
 #[derive(Debug, Clone)]
 struct AutoClip {
@@ -1554,6 +1573,8 @@ pub struct Engine {
     auto_last: Vec<(os_model::target::Target, i64)>,
     auto_tempo_last: Option<(os_model::TempoRange, i64)>,
     auto_from: u64,
+    /// The controls moved by hand while playing (`hand_moved`).
+    by_hand: ByHand,
     /// Controller links from slots to targets (spec: plugins/lemon-peak-controller.md "Links").
     ctl_links: Vec<controllers::CtlLink>,
     surface_press: Option<crate::effects::control_surface::SurfacePress>,
@@ -2057,6 +2078,7 @@ impl Engine {
             autos,
             curves,
             auto_last: Vec::new(),
+            by_hand: ByHand::default(),
             auto_tempo_last: None,
             auto_from: 0,
             ctl_links: controllers::links(project),
@@ -3206,7 +3228,7 @@ impl Engine {
     fn chase_automation(&mut self, tick: u64) {
         let mut last: Vec<(os_model::target::Target, usize)> = Vec::new();
         for (i, a) in self.autos.iter().enumerate().filter(|(_, a)| a.end <= tick && a.end > a.start) {
-            for &t in &a.targets {
+            for &t in a.targets.iter().filter(|&&t| !self.by_hand.keeps(t, a.start)) {
                 match last.iter_mut().find(|l| l.0 == t) {
                     Some(l) if self.autos[l.1].end <= a.end => l.1 = i,
                     Some(_) => {}
@@ -3307,6 +3329,7 @@ impl Engine {
         self.looping = old.looping;
         self.loop_range = old.loop_range;
         self.truncated_on_transport = old.truncated_on_transport;
+        self.by_hand = std::mem::take(&mut old.by_hand);
         self.quantized_jump = old.quantized_jump.take();
         if self.quantized_jump.is_some() {
             self.landed = old.landed;
@@ -3640,6 +3663,9 @@ impl Engine {
             let curve = &self.curves[a.curve];
             let Some(n) = a.value_for_tick(&curve.points, now, self.ppq) else { continue };
             for &t in &a.targets {
+                if self.by_hand.keeps(t, a.start) {
+                    continue;
+                }
                 if t == Target::Tempo {
                     tempo.get_or_insert((curve.tempo_range, n));
                 } else if !values.iter().any(|v| v.0 == t) {
@@ -3652,6 +3678,21 @@ impl Engine {
             self.auto_tempo(range, n);
         }
         self.set_auto_values(values, len);
+    }
+
+    /// The control behind target word `target` was moved by hand: its automation clips leave it alone from here on,
+    /// with `returns` until the next clip on it starts, otherwise until playback starts afresh.
+    pub fn hand_moved(&mut self, target: u32, returns: bool) {
+        let target = os_model::target::decode(target);
+        self.by_hand.0.retain(|h| h.0 != target);
+        self.by_hand.0.push((target, returns.then_some(self.tick)));
+        // The clip that takes it back hands its value on whatever it was before.
+        self.auto_last.retain(|l| l.0 != target);
+        self.pdc.waiting.retain(|w| w.1 != target);
+        self.params.forget_one(target);
+        if target == os_model::target::Target::Tempo {
+            self.auto_tempo_last = None;
+        }
     }
 
     /// Passes automation values (2^30 = 1) on to their targets, each only when it differs from the one last passed on;
@@ -5182,6 +5223,7 @@ impl Engine {
         for t in &mut self.tracks {
             t.restore(false);
         }
+        self.by_hand.jumped(to);
         self.sync_controls(to);
         if to > 0 {
             self.late = self.clips_under_way(to);
@@ -12426,6 +12468,44 @@ mod tests {
     /// A jump past a clip that is over finds its target at the clip's last value, as in the reference and as playing up
     /// to there would, and a later clip on the same target decides. Before the first clip it finds the channel's own (a
     /// Lemon Studio difference: the reference leaves the target as it was).
+    /// From FL's public manual, playlist menu, "Automation clips reset remote controls".
+    #[test]
+    fn a_control_moved_by_hand_is_left_alone_until_the_next_clip_or_a_restart() {
+        use os_model::{target, AutoPoint, Automation, Clip, ClipSource};
+        let mut p = song(vec![long_note(0, 960, 0)], vec![Clip::new(0, 960, 0, ClipSource::Pattern(1))]);
+        let mut auto_ch = channel();
+        (auto_ch.index, auto_ch.kind) = (1, ChannelKind::Automation);
+        (auto_ch.pan, auto_ch.volume) = (-1.0, 1.0);
+        p.channels.push(auto_ch);
+        let pitch = target::channel(0, target::CHANNEL_PITCH);
+        let points = vec![AutoPoint::new(0.0, 0.75), AutoPoint::new(4.0, 1.0)];
+        p.automations.push(Automation { channel: 1, targets: vec![pitch], points, header: vec![0; 21], tail: vec![], lfo: Default::default(), tempo_range: Default::default() });
+        for at in [0, 480] {
+            p.arrangements[0].clips.push(Clip::new(at, 384, 1, ClipSource::Channel(1)));
+        }
+        let mut lib = SampleLibrary::new(None);
+        for returns in [true, false] {
+            let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+            let to = |e: &mut Engine, tick: u64| {
+                while e.tick < tick {
+                    e.next_tick();
+                }
+                e.channels[0].knob
+            };
+            assert!(to(&mut e, 96) > 2400.0);
+            e.apply_edit(LiveEdit::ChannelPitch(0, 100));
+            e.hand_moved(pitch, returns);
+            assert_eq!(to(&mut e, 300), 100.0, "the clip leaves it alone");
+            // An edit of the project keeps it so.
+            let mut edited = p.clone();
+            edited.channels[0].pitch_cents = 100;
+            let mut n = Engine::new(&edited, &mut lib, 48000, PlayMode::Song);
+            n.continue_from(&mut e);
+            assert_eq!(to(&mut n, 470), 100.0, "after the clip, and an edit");
+            assert_eq!(to(&mut n, 600) != 100.0, returns, "at the next clip");
+        }
+    }
+
     #[test]
     fn seeking_past_a_finished_clip_keeps_its_last_value() {
         use os_model::{target, AutoPoint, Automation, Clip, ClipSource};

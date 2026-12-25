@@ -61,6 +61,7 @@ impl App {
         self.remote_tick();
         midi_notes::unbend_in(&mut self.state.session, self.state.selected_channel);
         self.midi_out_tick();
+        self.gamepad_tick();
         crate::midi_script::tick(self);
     }
 
@@ -73,6 +74,7 @@ impl App {
         self.state.session.midi.set_ext_sync(cfg::ext_sync(&self.state.session.settings).as_deref());
         let p = &mut self.state.midi;
         p.inputs = self.state.session.midi.inputs.clone();
+        p.inputs.extend(self.state.gamepads.inputs(&self.state.session.settings));
         p.outputs = self.state.session.midi.outputs.clone();
         p.input = p.input.min(p.inputs.len().saturating_sub(1));
         p.output = p.output.min(p.outputs.len().saturating_sub(1));

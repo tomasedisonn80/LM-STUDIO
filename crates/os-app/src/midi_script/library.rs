@@ -14,6 +14,9 @@ use os_script::Source;
 pub(super) const BUNDLED: &str = "bundled:";
 const USER: &str = "user:";
 pub(super) const FILE: &str = "file:";
+/// A gamepad script, bundled or in the user's folder.
+const PAD: &str = "bundled-gamepad:";
+const USER_PAD: &str = "gamepad:";
 
 /// The modules beside a script, at most this many and this long.
 const MAX_MODULES: usize = 128;
@@ -27,6 +30,8 @@ const SCRIPTS: &[(&str, &str)] = bundled![
     "akai_apc_key25", "akai_apc_mini", "akai_mpd218", "akai_mpk_mini", "arturia_minilab", "generic_controls",
     "korg_nanokontrol2", "launchkey_mini", "launchpad_mini", "mackie_control",
 ];
+
+const PADS: &[(&str, &str)] = &[("gamepad", include_str!("devices/device_gamepad.py"))];
 
 /// What the bundled scripts share.
 const SURFACE: &str = include_str!("devices/surface.py");
@@ -57,6 +62,35 @@ pub(super) fn folder() -> Option<PathBuf> {
     Some(crate::user_dir::theme_dir()?.join("Hardware"))
 }
 
+/// The gamepad scripts' folder.
+pub(super) fn pad_folder() -> Option<PathBuf> {
+    Some(crate::user_dir::theme_dir()?.join("Gamepad scripts"))
+}
+
+/// The gamepad scripts: the bundled one, then the user's files, by name.
+pub(super) fn pads() -> Vec<Kind> {
+    let mut own = Vec::new();
+    for f in pad_folder().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".py")
+            && let Ok(text) = crate::script_python::load(&f.path())
+        {
+            own.push(Kind::new(format!("{USER_PAD}{name}"), &text));
+        }
+    }
+    own.sort_by_key(|k| k.name.to_lowercase());
+    PADS.iter().map(|(id, text)| Kind::new(format!("{PAD}{id}"), text)).chain(own).collect()
+}
+
+/// The text of bundled script `key`.
+fn bundled(key: &str) -> Option<(&'static str, &'static str)> {
+    let (all, id) = match key.strip_prefix(PAD) {
+        Some(id) => (PADS, id),
+        None => (SCRIPTS, key.strip_prefix(BUNDLED)?),
+    };
+    all.iter().find(|s| s.0 == id).copied()
+}
+
 impl Kind {
     fn new(key: String, text: &str) -> Kind {
         let name = header(text, "name").unwrap_or_else(|| {
@@ -68,6 +102,9 @@ impl Kind {
     }
 
     fn path(&self) -> Option<PathBuf> {
+        if let Some(file) = self.key.strip_prefix(USER_PAD) {
+            return Some(pad_folder()?.join(file));
+        }
         match self.key.strip_prefix(USER) {
             Some(rel) => Some(folder()?.join(rel)),
             None => self.key.strip_prefix(FILE).map(PathBuf::from),
@@ -76,8 +113,8 @@ impl Kind {
 
     /// The script with the modules beside it, read now.
     pub(super) fn source(&self) -> Result<Source, String> {
-        if let Some(id) = self.key.strip_prefix(BUNDLED) {
-            let (_, text) = SCRIPTS.iter().find(|s| s.0 == id).ok_or("No such controller script")?;
+        if self.key.starts_with(BUNDLED) || self.key.starts_with(PAD) {
+            let (id, text) = bundled(&self.key).ok_or("No such controller script")?;
             return Ok(Source { file: format!("device_{id}.py"), text: (*text).into(), modules: vec![("surface".into(), SURFACE.into())] });
         }
         let path = self.path().ok_or("The user folder is not known")?;
@@ -142,8 +179,8 @@ pub(super) fn all() -> Vec<Kind> {
 }
 
 pub(super) fn find(key: &str) -> Option<Kind> {
-    if let Some(id) = key.strip_prefix(BUNDLED) {
-        return SCRIPTS.iter().find(|s| s.0 == id).map(|s| Kind::new(key.into(), s.1));
+    if key.starts_with(BUNDLED) || key.starts_with(PAD) {
+        return bundled(key).map(|s| Kind::new(key.into(), s.1));
     }
     let path = Kind::new(key.into(), "").path()?;
     crate::script_python::load(&path).ok().map(|text| Kind::new(key.into(), &text))
@@ -151,7 +188,7 @@ pub(super) fn find(key: &str) -> Option<Kind> {
 
 /// The name shown for `key`, without reading a file.
 pub(super) fn name_of(key: &str) -> String {
-    match key.strip_prefix(BUNDLED).and_then(|id| SCRIPTS.iter().find(|s| s.0 == id)) {
+    match bundled(key) {
         Some(s) => Kind::new(key.into(), s.1).name,
         None => Kind::new(key.into(), "").name,
     }

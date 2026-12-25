@@ -112,6 +112,8 @@ struct Device {
     speed: bool,
     /// `launchMapPages`.
     maps: api::launch_map::Maps,
+    /// A gamepad's: its dead zones and what was last sent.
+    held: crate::gamepads::Held,
     /// The device's answer to the identity request.
     id: Vec<u8>,
 }
@@ -162,7 +164,7 @@ impl Device {
             input: input.into(), kind, script, callbacks: None, running: Some((Job::Load, now)), queue: VecDeque::new(), port,
             opened: now, cancelled: Arc::default(), fresh: true, idle_at: now, refresh: 0, meters: false,
             slots: HashMap::new(), clicked: None, repeat: None, pickup: HashMap::new(),
-            feedback: HashMap::new(), speed: false, maps: Default::default(), id: Vec::new(),
+            feedback: HashMap::new(), speed: false, maps: Default::default(), held: Default::default(), id: Vec::new(),
         })
     }
 
@@ -308,7 +310,8 @@ fn sync(app: &mut App) {
             Some(key) if key.is_empty() => continue,
             Some(key) => library::find(&key),
             None => {
-                if app.midi_script.offered.insert(input.clone())
+                if !app.state.gamepads.has(&input)
+                    && app.midi_script.offered.insert(input.clone())
                     && let Some(kind) = library::for_device(&input)
                 {
                     app.say(format!("{input}: a controller script is available ({}). Choose it in Settings > MIDI", kind.name));
@@ -402,6 +405,23 @@ pub(crate) fn observe(app: &mut App, evs: Vec<Ev>) -> Vec<Ev> {
         pump(app, &input, until);
     }
     ordinary
+}
+
+/// What gamepad `input` did, for its script.
+pub(crate) fn gamepad(app: &mut App, input: &str, e: os_gamepad::Event) {
+    let Some(kind) = app.state.gamepads.get(input).map(|p| p.kind) else { return };
+    if app.modal_open() && !matches!(e, os_gamepad::Event::Button(_, false)) {
+        return;
+    }
+    let Some(d) = app.midi_script.each().find(|d| d.input == input && d.callbacks.is_some()) else { return };
+    for (name, args) in d.held.calls(kind, e) {
+        // A script too slow for a stick loses its moves, never a button.
+        if name == "OnAxisChange" && d.queue.len() >= 256 {
+            continue;
+        }
+        d.call(name, args);
+    }
+    pump(app, input, Instant::now() + BUDGET);
 }
 
 /// On every tick: the scripts that should run do, and get what happened since.
@@ -533,8 +553,14 @@ fn drive(app: &mut App, d: &mut Device, until: Instant) -> Result<(), String> {
 /// The script's body ran: `OnInit`, then everything is new to it.
 fn loaded(app: &mut App, d: &mut Device, callbacks: Vec<String>) {
     d.callbacks = Some(callbacks);
-    send(app, d, vec![0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7]);
-    d.call("OnInit", vec![]);
+    let pad = app.state.gamepads.get(&d.input).map(|p| p.name.clone());
+    match pad {
+        Some(name) => d.call("OnInit", vec![name.as_str().into()]),
+        None => {
+            send(app, d, vec![0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7]);
+            d.call("OnInit", vec![]);
+        }
+    }
     let seen = format!("midi_seen:{}", d.input);
     if app.state.session.settings.get(&seen).as_deref() != Some(d.kind.key.as_str()) {
         app.state.session.settings.write(&seen, &d.kind.key);
@@ -566,11 +592,17 @@ pub(crate) fn menu(app: &mut App, x: f32, y: f32) {
     let item = |key: &str, name: &str| {
         PItem::new(name.to_string(), Cmd::MidiScript(ScriptCmd::Choose(input.clone(), key.into()))).mark(Mark::Radio(now == key))
     };
-    let mut items = vec![item("", GENERIC), PItem::sep()];
-    let (own, bundled): (Vec<Kind>, Vec<Kind>) = library::all().into_iter().partition(|k| !k.key.starts_with(library::BUNDLED));
-    items.extend(bundled.iter().map(|k| item(&k.key, &k.name)));
-    items.push(PItem::sep());
-    items.extend(own.iter().map(|k| item(&k.key, &k.name)));
+    let mut items;
+    if app.state.gamepads.has(&input) {
+        items = vec![item("", NO_PAD_SCRIPT), PItem::sep()];
+        items.extend(library::pads().iter().map(|k| item(&k.key, &k.name)));
+    } else {
+        items = vec![item("", GENERIC), PItem::sep()];
+        let (own, bundled): (Vec<Kind>, Vec<Kind>) = library::all().into_iter().partition(|k| !k.key.starts_with(library::BUNDLED));
+        items.extend(bundled.iter().map(|k| item(&k.key, &k.name)));
+        items.push(PItem::sep());
+        items.extend(own.iter().map(|k| item(&k.key, &k.name)));
+    }
     if now.starts_with(library::FILE) {
         items.push(item(&now, &library::name_of(&now)));
     }
@@ -581,13 +613,17 @@ pub(crate) fn menu(app: &mut App, x: f32, y: f32) {
     app.invalidate();
 }
 
+/// The type of a gamepad without a script.
+pub(crate) const NO_PAD_SCRIPT: &str = "(no gamepad script)";
+
 /// The type of an input without a script.
 pub(crate) const GENERIC: &str = "(generic controller)";
 
 /// The controller type of input `input`, as Settings > MIDI shows it.
-pub(crate) fn type_name(st: &crate::settings_file::SettingsStore, input: &str) -> String {
-    match cfg::controller(st, input) {
+pub(crate) fn type_name(s: &crate::app::State, input: &str) -> String {
+    match cfg::controller(&s.session.settings, input) {
         Some(key) if !key.is_empty() => library::name_of(&key),
+        _ if s.gamepads.has(input) => NO_PAD_SCRIPT.into(),
         _ => GENERIC.into(),
     }
 }
@@ -596,7 +632,7 @@ pub(crate) fn run(app: &mut App, c: ScriptCmd) -> Option<String> {
     match c {
         ScriptCmd::Choose(input, key) => {
             choose(app, &input, &key);
-            Some(format!("{input}: {}", type_name(&app.state.session.settings, &input)))
+            Some(format!("{input}: {}", type_name(&app.state, &input)))
         }
         ScriptCmd::File(input) => {
             use crate::filedlg::{FileDlg, Mode};
@@ -610,7 +646,8 @@ pub(crate) fn run(app: &mut App, c: ScriptCmd) -> Option<String> {
             Some("The controller scripts start again".into())
         }
         ScriptCmd::Folder => {
-            let dir = library::folder()?;
+            let pad = app.state.midi.selected_input().is_some_and(|i| app.state.gamepads.has(&i.name));
+            let dir = if pad { library::pad_folder()? } else { library::folder()? };
             if let Err(e) = std::fs::create_dir_all(&dir) {
                 return Some(format!("{}: {e}", dir.display()));
             }
@@ -621,7 +658,7 @@ pub(crate) fn run(app: &mut App, c: ScriptCmd) -> Option<String> {
 }
 
 /// Input `input` takes controller type `key` from now on, also in later sessions.
-pub(crate) fn choose(app: &mut App, input: &str, key: &str) {
+pub fn choose(app: &mut App, input: &str, key: &str) {
     stop(app, input);
     app.midi_script.failed.remove(input);
     cfg::set_controller(&app.state.session.settings, input, key);

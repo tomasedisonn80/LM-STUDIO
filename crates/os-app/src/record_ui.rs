@@ -363,7 +363,14 @@ impl App {
         self.record_control_value(os_model::target::channel(ch.index, os_model::target::CHANNEL_PITCH), ch.pitch_cents);
     }
 
+    /// The control behind target word `target` was moved while playing, so its automation clips leave it alone.
+    fn moved_by_hand(&self, target: u32) {
+        let s = &self.state.session;
+        s.transport.hand_moved(target, s.settings.check(&crate::playlist::RESET_REMOTES));
+    }
+
     fn record_control_value(&mut self, kind: u32, value: i32) {
+        self.moved_by_hand(kind);
         self.start_on_input(Opt::Automation);
         if self.rec_live(Opt::Automation) {
             self.record_point(kind, value);
@@ -373,6 +380,7 @@ impl App {
     /// A plugin's parameter `target` moved in its own window to normalized `level`; `range` is its plain range as the
     /// plugin states it (spec §2 Taking automation; the value: `os_model::target::plugin_point_value`).
     pub fn record_param(&mut self, target: u32, range: (f64, f64), level: f64) {
+        self.moved_by_hand(target);
         self.start_on_input(Opt::Automation);
         if self.rec_live(Opt::Automation) {
             self.record_point(target, os_model::target::plugin_point_value(range.0, range.1, level));

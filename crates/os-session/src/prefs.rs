@@ -525,6 +525,9 @@ pub const AUTO_ACCEPT: Check = Check { key: "midi_auto_accept", label: "Auto acc
 /// (`crate::midi_play`). Spec: ui/midi-settings.md §3.
 pub const FOOT_PEDAL: Check = Check { key: "midi_foot_pedal", label: "Sustain pedal releases notes", default: true };
 
+/// MIDI ▸ Input: gamepads are listed with the input devices and can have scripts.
+pub const GAMEPADS: Check = Check { key: "midi_gamepads", label: "Enable gamepads", default: false };
+
 /// MIDI ▸ Input: the generator muting keys mute while held (`crate::midi_play`). Spec: ui/midi-settings.md §3.
 pub const TOGGLE_ON_RELEASE: Check = Check { key: "midi_toggle_on_release", label: "Toggle on release", default: false };
 
@@ -703,6 +706,7 @@ pub const CHECKS: &[&Check] = &[
     &AUTO_ACCEPT,
     &FOOT_PEDAL,
     &TOGGLE_ON_RELEASE,
+    &GAMEPADS,
     &REC_NOTES,
     &REC_AUTOMATION,
     &REC_AUDIO,

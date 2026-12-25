@@ -743,6 +743,8 @@ enum Cmd {
     SongJump { generation: u64, id: u64, unit: u32, to: u32, report: bool },
     /// Levels changed, and nothing else (`Transport::update`), tagged with the `Update` revision diffed against.
     LiveEdits(u64, Vec<os_engine::LiveEdit>),
+    /// A control was moved by hand: its target word, and whether its next automation clip takes it back.
+    HandMoved(u32, bool),
     Preview(Box<Project>),
     /// Play a project's playlist once on the preview stream (clip preview).
     PreviewSong(Box<Project>),
@@ -1442,6 +1444,14 @@ impl Transport {
             }
             self.ensure_started();
             let _ = self.tx.send(Cmd::Resume);
+        }
+    }
+
+    /// The control behind target word `target` was moved by hand while playing: its automation clips leave it alone,
+    /// with `returns` until the next one starts, otherwise until playback stops and starts again.
+    pub fn hand_moved(&self, target: u32, returns: bool) {
+        if self.playing() {
+            let _ = self.tx.send(Cmd::HandMoved(target, returns));
         }
     }
 
@@ -2910,6 +2920,14 @@ impl Audio {
                     s.with(|e| e.pause());
                 }
                 self.listen_retry = true;
+            }
+            Cmd::HandMoved(target, returns) => {
+                if let Some(s) = &self.main {
+                    s.with(|e| e.hand_moved(target, returns));
+                }
+                if let Some((e, _)) = self.parked.as_mut() {
+                    e.hand_moved(target, returns);
+                }
             }
             Cmd::Resume => self.resume(),
             Cmd::Stop(ring) => self.stop(ring),

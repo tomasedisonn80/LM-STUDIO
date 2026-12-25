@@ -163,7 +163,7 @@ change only the fields they are given. Positions and lengths are ticks (`state.p
 | `clone_pattern` | `pattern` | a copy right after it named "<name> #k"; later ones move up. Result: `pattern` |
 | `copy_pattern` | `from`, `to` (numbers); `name` (optional) | A copy of pattern `from` (empty when the project holds none with that number) as pattern `to`, which none has; nothing else moves. Result: `pattern` |
 | `transpose_pattern` | `pattern`, `semitones`; `channels` (optional) | every note of the pattern, or only those channels' notes |
-| `split_pattern` | `pattern` | Split by channel: a pattern per channel with notes, clips under the original's |
+| `split_pattern` | `pattern`, `own_tracks`?, `grouped`? | Split by channel: a pattern per channel with notes, clips under the original's; `own_tracks` puts each on a track of its own, `grouped` groups those tracks |
 | `set_pattern_signature` | `pattern`, `numerator`, `denominator` | the time signature at the pattern's start, `numerator` 0 for none; its clips follow |
 | `set_pattern_markers` | `pattern`, `markers` (as `set_markers`'s) | the pattern's time markers, in position order; its clips that kept their natural length follow |
 | `set_pattern` | `pattern`; `name`, `color`, `length` (0 = Auto) (optional) | |

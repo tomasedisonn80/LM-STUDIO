@@ -5,6 +5,7 @@
 //! Smaller features the manual describes in passing: ghost notes from other patterns and automatic chords.
 
 use os_app::app::{Action, Win};
+use os_app::gamepads::pad;
 use os_app::ghosts;
 use os_app::remote::RAct;
 use os_app::views::toolbar;
@@ -69,6 +70,28 @@ fn chord_panel(d: &mut Desk) -> Result<(), String> {
 fn link_box(d: &mut Desk) {
     d.app.state.link_box = Some(os_app::remote::LinkBox::for_link(os_app::typein::Target::Tempo, (300.0, 200.0), os_app::remote::Learn::Legacy, None));
     d.settle();
+}
+
+/// Plugs in a gamepad with the bundled script and waits until that runs. Returns the name it is listed with.
+fn gamepad(d: &mut Desk) -> Result<String, String> {
+    d.app.set_gamepads(vec![pad::Pad { id: 7, name: "Test pad".into(), kind: pad::Kind::Xbox }]);
+    let name = d.app.state.gamepads.list[0].0.clone();
+    os_app::midi_script::choose(&mut d.app, &name, "bundled-gamepad:gamepad");
+    ticks(d);
+    Ok(name)
+}
+
+fn ticks(d: &mut Desk) {
+    for _ in 0..200 {
+        d.app.midi_tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+fn press(d: &mut Desk, b: pad::Button, on: bool) -> Result<(), String> {
+    d.app.gamepad_event(7, pad::Event::Button(b, on));
+    ticks(d);
+    Ok(())
 }
 
 pub fn checks() -> Vec<Check> {
@@ -182,6 +205,28 @@ pub fn checks() -> Vec<Check> {
         used("browser.exact-phrase", "Browser, content and cloud", "browser.htm", "a search finds every word in any order, and text in double quotes exactly", |_| {
             let found = os_app::browser_index::found;
             Ok(same((found("deep kick 01", "kick deep"), found("deep kick 01", "\"kick deep\""), found("deep kick 01", "\"deep kick\" 01")), (true, false, true)))
+        }),
+        used("gamepad.script", "Automation", "midi_scripting_gamepads.htm", "a gamepad is an input device whose script gets its buttons and plays notes", |d| {
+            let name = gamepad(d)?;
+            press(d, pad::Button::South, true)?;
+            let on = d.app.state.session.midi_play.lit().count();
+            press(d, pad::Button::South, false)?;
+            let off = d.app.state.session.midi_play.lit().count();
+            Ok(same((d.app.state.midi.inputs.iter().any(|i| i.name == name && i.open), on, off), (true, 1, 0)))
+        }),
+        used("gamepad.transport", "Automation", "midi_scripting_gamepads.htm", "a gamepad script can work the transport", |d| {
+            gamepad(d)?;
+            d.app.state.session.transport.pretend_at(96.0, false);
+            let before = d.app.state.session.transport.playing();
+            press(d, pad::Button::Select, true)?;
+            Ok(same((before, d.app.state.session.transport.playing()), (true, false)))
+        }),
+        used("playlist.reset-remotes", "Playlist", "playlist.htm", "Automation clips reset remote controls is in the playlist's menu", |_| {
+            Ok(same(os_app::playlist::RESET_REMOTES.label, "Automation clips reset remote controls"))
+        }),
+        used("gamepad.enable", "Automation", "midi_scripting_gamepads.htm", "Enable gamepads is in the MIDI settings", |_| {
+            let mut all = os_app::prefs::checks();
+            Ok(same(all.any(|c| c.label == "Enable gamepads"), true))
         }),
     ]
 }
