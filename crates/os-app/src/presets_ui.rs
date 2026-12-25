@@ -450,6 +450,18 @@ pub fn in_new_channel(app: &mut App, path: &Path) -> Option<String> {
     Some(os_lang::tr!("Loading {} in a new channel", shown_name(path)))
 }
 
+/// An instrument's preset in channel `row`: into its instrument when it is one of that, else in place of what plays it.
+pub fn into_channel(app: &mut App, row: usize, path: &Path) -> Option<String> {
+    let uid = uid_of(path)?;
+    if app.state.session.plugins.descriptor(row).is_some_and(|d| crate::plugins::same_uid(&d.uid(), &uid)) {
+        return load_into(app, row, path);
+    }
+    let i = app.state.session.plugins.available.iter().position(|a| crate::plugins::same_uid(&a.desc.uid(), &uid))?;
+    let said = crate::playlist::run(app, crate::plugin_menu::pick(crate::plugin_menu::Target::Replace(row), false, i));
+    app.state.session.plugins.preset_waits.push((row, path.to_path_buf(), std::time::Instant::now()));
+    said.or_else(|| Some(os_lang::tr!("Loading {}", shown_name(path))))
+}
+
 pub(crate) fn drop_sound(app: &mut App, path: &Path) -> Option<String> {
     match sound_preset(&app.state, path) {
         Ok(_) => dropped(app, path),

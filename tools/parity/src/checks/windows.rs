@@ -14,6 +14,7 @@ mod mixer;
 mod performance;
 mod piano;
 mod playlist;
+mod preset_map;
 mod rack;
 mod sampler;
 mod tools;
@@ -94,5 +95,6 @@ pub fn checks() -> Vec<Check> {
     checks.extend(menus::checks());
     checks.extend(performance::checks());
     checks.extend(tools::checks());
+    checks.extend(preset_map::checks());
     checks
 }

@@ -92,6 +92,7 @@ pub mod plugin_scan;
 pub(crate) mod plugin_media;
 pub mod plugins;
 pub mod prefs;
+pub mod audition;
 pub mod presets;
 pub mod preview_track;
 pub mod project_files;

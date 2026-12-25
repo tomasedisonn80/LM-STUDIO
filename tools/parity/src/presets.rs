@@ -95,24 +95,13 @@ fn measure(lab: &Lab) -> Result<Vec<Sound>, String> {
     Ok(all)
 }
 
-/// The keys a preset is meant for: low ones for a bass, the drums of a kit one after another.
-fn keys(plugin: &str, category: &str) -> Vec<u8> {
-    match (plugin, category) {
-        ("Lemon Drumhead", "Loops") => vec![84],
-        ("Lemon Drumhead", _) => (36..52).collect(),
-        // Lemon Trio's basses have their octave in the oscillators.
-        (p, "Bass") if p != "Lemon Trio" => vec![36],
-        _ => vec![60],
-    }
-}
-
 fn listen(plugin: &'static str, category: &'static str, path: &std::path::Path, sample: &str) -> Sound {
     let mut sound = Sound {
         plugin,
         category,
         name: presets::shown_name(path),
         instrument: false,
-        keys: keys(plugin, category),
+        keys: os_session::audition::keys(plugin, category),
         loud: 0.0,
         peak: 0.0,
         rest: 0.0,

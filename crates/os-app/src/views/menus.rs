@@ -378,6 +378,7 @@ const VIEW_ITEMS: &[Item] = &[
     it("Browser", "Alt+F8").on().tick().cmd(MenuCmd::Window(Win::Browser)),
     it("Clip palette", "Ctrl+F8").on().cmd(MenuCmd::ClipPalette),
     it("Plugin palette", "F8").on().cmd(MenuCmd::PluginPalette),
+    it(crate::preset_map::TITLE, "").on().tick().cmd(MenuCmd::Window(Win::PresetMap)),
     it("Tap tempo", "Ctrl+F5").tick().cmd(MenuCmd::Window(Win::Tapper)),
     it("Touch controller", "Alt+F7").tick().cmd(MenuCmd::Window(Win::Touch)),
     it("Script output", "").on().tick().cmd(MenuCmd::Window(Win::ScriptOutput)),

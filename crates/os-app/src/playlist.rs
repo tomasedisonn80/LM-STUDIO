@@ -605,6 +605,8 @@ pub enum Cmd {
     /// Tools (§10): render every track to its own file; move clip starts onto the snap grid.
     ExportTracks,
     ExportTracksOver(TrackSpan),
+    /// The preset map's menus (`crate::preset_map`).
+    PresetMap(crate::preset_map::MCmd),
     /// TOOLS ▸ External tools (`crate::external_tools`).
     ExternalTool(crate::external_tools::TCmd),
     QuantizeStarts,
@@ -5311,6 +5313,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return Some(m);
         }
+        Cmd::PresetMap(c) => {
+            return app.map_cmd(c);
+        }
         Cmd::ExternalTool(c) => {
             let m = crate::external_tools::run(app, c);
             app.invalidate();
@@ -5456,7 +5461,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(os_lang::tr!("Snap: {}", os_lang::t(s.playlist.snap.label())))
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::ExportTracksOver(_) | Cmd::ExternalTool(_) | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::ExportTracksOver(_) | Cmd::ExternalTool(_) | Cmd::PresetMap(_) | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
         Cmd::AutoStep => {
             s.auto_editor.step = !s.auto_editor.step;
             None

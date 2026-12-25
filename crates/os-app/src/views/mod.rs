@@ -26,6 +26,7 @@ pub mod piano;
 pub mod patterns;
 pub mod perf;
 pub mod plugin_palette;
+pub mod preset_map;
 pub mod playlist;
 pub mod project_forms;
 pub mod rack;
@@ -565,6 +566,7 @@ pub(crate) fn paint_base(ui: &mut Ui, s: &State, f: &FrameInfo) {
             Win::Suno => ui.part(Seg::Win(win), a, |ui| suno_mcp::paint(ui, s)),
             Win::Container => ui.part(Seg::Win(win), a, |ui| container::paint(ui, s, f)),
             Win::ControlSurface => ui.part(Seg::Win(win), a, |ui| control_surface::paint(ui, s)),
+            Win::PresetMap => ui.part(Seg::Win(win), a, |ui| preset_map::paint(ui, s)),
             Win::PluginPalette => ui.part(Seg::Win(win), a, |ui| plugin_palette::paint(ui, s, f)),
             _ => {}
         }

@@ -117,6 +117,10 @@ What is off on purpose is listed with its reason in `tools/parity/src/checks/pre
 Lemon Trio's **Level** is Lemon Studio's own: FL's 3x Osc has no output level, and its presets differ by up to 40 dB
 without one. A project's 3x Osc state holds it after FL's own fields, and only when it is not 0 dB.
 
+`cargo run -p parity -- --preset-map` places the instruments' presets for VIEW > Preset map, those that sound alike near
+each other, and writes `crates/os-app/src/preset_map.txt`. Run it after adding, renaming or removing an instrument preset:
+a test in os-app fails until every preset has a place.
+
 ## A heavy song
 
 `cargo run -p parity -- --song` makes a song as people make them: drums, twelve synths with factory presets and eight

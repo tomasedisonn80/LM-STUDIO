@@ -65,31 +65,42 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let keys = pal::has_keys(s);
     // It appears as a menu does (spec: ui/animations.md §4.3), growing from where it opened: its top left.
     let draw = s.motion.borrow_mut().menu_begin(ui.c, Slot::Palette, 0, win, (win.x, win.y), 1.0);
-    // The frame: a rounded tool window, a flat title bar with a hairline under it (Lemon, spec: ui/lemon-design.md §3).
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
-        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + TITLE_H - 1.0, win.w - 2.0, 1.0), lk::hairline(t.window_body));
-    } else {
-        ui.c.fill_rect(win, t.window_border);
-        ui.c.fill_rect(win.inset(1.0), t.window_body);
-        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
-    }
-    ui.hit(win, Action::Swallow, "");
+    frame(ui, win, TITLE_H);
     ui.hit(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 34.0, TITLE_H - 2.0), Action::WinDrag(Win::PluginPalette), "Drag to move");
     icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0), if lemon { t.accent } else { t.glyph });
     super::strum::label(ui, Font::new(17), win.x + 33.0, win.y + TITLE_H / 2.0, -1, t.text, os_lang::t(pal::title(p)));
-    let close = Rect::new(win.right() - 25.0, win.y + 8.0, 16.0, 16.0);
-    let hov = ui.hit(close, Action::CloseWin(Win::PluginPalette), "Close (Esc)");
-    if hov && lemon {
-        lk::window_button_hover(ui.c, t, close.outset(2.0), true);
-    }
-    icons::draw(ui.c, Icon::Close, close.inset(2.5), if hov { t.tx(0xffffff) } else { t.glyph });
+    close_x(ui, win, Win::PluginPalette);
 
     search(ui, s, keys);
     pills(ui, s);
     list(ui, s);
     footer(ui, s);
     Motion::menu_end(ui.c, draw);
+}
+
+/// A tool window's frame: rounded, a flat title bar with a hairline under it (Lemon, spec: ui/lemon-design.md §3).
+pub fn frame(ui: &mut Ui, win: Rect, title_h: f32) {
+    let t = ui.t;
+    if super::lemon(ui) {
+        lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
+        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + title_h - 1.0, win.w - 2.0, 1.0), lk::hairline(t.window_body));
+    } else {
+        ui.c.fill_rect(win, t.window_border);
+        ui.c.fill_rect(win.inset(1.0), t.window_body);
+        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
+    }
+    ui.hit(win, Action::Swallow, "");
+}
+
+/// The close button at the right of such a window's title bar.
+pub fn close_x(ui: &mut Ui, win: Rect, which: Win) {
+    let t = ui.t;
+    let close = Rect::new(win.right() - 25.0, win.y + 8.0, 16.0, 16.0);
+    let hov = ui.hit(close, Action::CloseWin(which), "Close (Esc)");
+    if hov && super::lemon(ui) {
+        lk::window_button_hover(ui.c, t, close.outset(2.0), true);
+    }
+    icons::draw(ui.c, Icon::Close, close.inset(2.5), if hov { t.tx(0xffffff) } else { t.glyph });
 }
 
 /// The search field (§6.2): a magnifier, the text or the placeholder, the caret while the palette has the keyboard,
@@ -100,40 +111,49 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
     let p = &s.palette;
     let field = Rect::new(win.x + PAD, win.y + SEARCH_Y, W_IN, SEARCH_H);
     ui.hit(field, Action::Palette(PalAct::Search), "Search by name, vendor, category or format (Esc clears)");
-    kit::sunken(ui.c, t, field, t.window_body.shade(-0.3));
-    if keys {
-        ui.c.stroke_rrect(field, if super::lemon(ui) { lk::r_btn(t).min(field.h / 2.0) } else { 0.0 }, 1.0, t.accent);
+    self::field(ui, field, &p.query, "Search plugins", keys, p.all);
+    if p.query.is_empty() {
+        return;
     }
-    icons::draw(ui.c, Icon::Search, Rect::new(field.x + 9.0, field.cy() - 7.0, 14.0, 14.0), if keys { t.glyph } else { t.text_dim });
+    let clear = Rect::new(field.right() - 25.0, field.cy() - 8.0, 16.0, 16.0);
+    let hov = ui.hit(clear, Action::Palette(PalAct::Clear), "Clear the search");
+    icons::draw(ui.c, Icon::Close, clear.inset(3.0), if hov { t.tx(0xffffff) } else { t.text_dim });
+}
+
+/// A search field: a magnifier, the text or the placeholder, the caret while it has the keyboard; `all`: selected.
+pub fn field(ui: &mut Ui, r: Rect, text: &str, placeholder: &str, keys: bool, all: bool) {
+    let t = ui.t;
+    kit::sunken(ui.c, t, r, t.window_body.shade(-0.3));
+    if keys {
+        ui.c.stroke_rrect(r, if super::lemon(ui) { lk::r_btn(t).min(r.h / 2.0) } else { 0.0 }, 1.0, t.accent);
+    }
+    icons::draw(ui.c, Icon::Search, Rect::new(r.x + 9.0, r.cy() - 7.0, 14.0, 14.0), if keys { t.glyph } else { t.text_dim });
     let f = Font::new(15);
     let lh = ui.c.line_height(f);
-    let ty = (field.cy() - lh / 2.0).round();
-    let tx = field.x + 31.0;
-    let room = field.right() - 30.0 - tx;
-    if p.query.is_empty() {
-        ui.c.text_clip(f, tx, ty, room, t.text_faint, os_lang::t("Search plugins"));
+    let ty = (r.cy() - lh / 2.0).round();
+    let tx = r.x + 31.0;
+    let room = r.right() - 30.0 - tx;
+    if text.is_empty() {
+        ui.c.text_clip(f, tx, ty, room, t.text_faint, os_lang::t(placeholder));
         if keys {
             ui.c.fill_rect(Rect::new(tx, ty + 2.0, 1.0, lh - 4.0), t.glyph);
         }
         return;
     }
     // A long search shows its end.
-    let mut shown: &str = &p.query;
+    let mut shown: &str = text;
     while ui.c.text_width(f, shown) > room && !shown.is_empty() {
         let cut = shown.char_indices().nth(1).map_or(shown.len(), |(i, _)| i);
         shown = &shown[cut..];
     }
-    if keys && p.all {
+    if keys && all {
         let w = ui.c.text_width(f, shown);
         ui.c.fill_rect(Rect::new(tx - 1.0, ty, w + 2.0, lh), t.accent.with_alpha(90));
     }
     let w = ui.c.text(f, tx, ty, t.text, shown);
-    if keys && !p.all {
+    if keys && !all {
         ui.c.fill_rect(Rect::new((tx + w + 1.0).round(), ty + 2.0, 1.0, lh - 4.0), t.glyph);
     }
-    let clear = Rect::new(field.right() - 25.0, field.cy() - 8.0, 16.0, 16.0);
-    let hov = ui.hit(clear, Action::Palette(PalAct::Clear), "Clear the search");
-    icons::draw(ui.c, Icon::Close, clear.inset(3.0), if hov { t.tx(0xffffff) } else { t.text_dim });
 }
 
 /// The kind pills (both kinds listed) and the arrangement pills at the right (§6.2).

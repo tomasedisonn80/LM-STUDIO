@@ -1334,6 +1334,16 @@ impl Transport {
         let _ = self.tx.send(Cmd::PreviewSample(Box::new(project), Arc::new(sample)));
     }
 
+    /// Plays a sample on the preview stream from another thread, when it is ready.
+    pub fn previewer(&self) -> impl FnOnce(os_engine::sample::Sample) + Send + 'static {
+        self.ensure_started();
+        let project = crate::projects::preview_project(&self.settings, MEMORY_PREVIEW);
+        let tx = self.tx.clone();
+        move |sample| {
+            let _ = tx.send(Cmd::PreviewSample(Box::new(project), Arc::new(sample)));
+        }
+    }
+
     /// Play `sample` through `project` (a preview project, routed as its preview should sound).
     pub fn preview_rendered(&self, mut project: Project, sample: os_engine::sample::Sample) {
         self.ensure_started();

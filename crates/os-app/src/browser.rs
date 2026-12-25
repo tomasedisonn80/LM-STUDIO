@@ -303,16 +303,20 @@ impl App {
             Item::Sample(p) | Item::Preset(p) | Item::Sound(p) | Item::File(p) => p.clone(),
             _ => return None,
         };
-        let on = if let Some(i) = s.browser_favs.iter().position(|f| f.path == path) {
-            s.browser_favs.remove(i);
-            false
-        } else {
-            s.browser_favs.push(Fav { path, label: row.label.clone() });
-            true
-        };
+        let on = !s.browser_favs.iter().any(|f| f.path == path);
+        self.set_favorite_file(&path, &row.label, on);
+        Some(if on { format!("{} added to the favorites", row.label) } else { format!("{} removed from the favorites", row.label) })
+    }
+
+    /// Puts a file in the favorites or takes it out.
+    pub(crate) fn set_favorite_file(&mut self, path: &str, label: &str, on: bool) {
+        let s = &mut self.state;
+        s.browser_favs.retain(|f| f.path != path);
+        if on {
+            s.browser_favs.push(Fav { path: path.into(), label: label.into() });
+        }
         save_favs(&s.browser_favs);
         s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
-        Some(if on { format!("{} added to the favorites", row.label) } else { format!("{} removed from the favorites", row.label) })
     }
 
     /// Keeps the folder index up to date (spec §11): read again when the indexed folders change, at once with "Re-index

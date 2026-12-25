@@ -42,6 +42,8 @@ pub enum Win {
     Plugin,
     /// The Plugin performance monitor (spec: ui/plugin-performance.md).
     Perf,
+    /// The preset map (`crate::preset_map`).
+    PresetMap,
     /// The Tempo tapper (spec: ui/tempo-tapper.md).
     Tapper,
     /// The Touch controller (spec: ui/touch-controller.md).
@@ -186,6 +188,8 @@ pub enum Action {
     CpuPanel,
     /// The Plugin performance monitor's controls (spec: ui/plugin-performance.md).
     Perf(crate::perf::PerfAct),
+    /// The preset map's controls.
+    PresetMap(crate::preset_map::MapAct),
     /// The Tempo tapper's pad and Apply tempo switch (spec: ui/tempo-tapper.md).
     Tapper(crate::tapper::TapAct),
     /// The Touch controller's controls (spec: ui/touch-controller.md).
@@ -1124,6 +1128,8 @@ pub enum Drag {
     /// The browser's splitter: `dx` = grab offset from the browser's edge, `dy` from the bottom of a floating
     /// one held by the splitter's lower end (spec: ui/browser.md §9).
     BrowserSplit { dx: f32, dy: Option<f32>, click: Option<std::time::Instant> },
+    /// From the preset map: a dot, the map, its overview or its volume.
+    PresetMap(crate::preset_map::MapDrag),
     /// The browser by its title: where in it the mouse holds it, and where the press was (`None` once it moves).
     BrowserMove { grab: (f32, f32), press: Option<(f32, f32)> },
     /// Monitor debug panel slider.
@@ -1267,6 +1273,7 @@ pub struct State {
     pub cpu: crate::cpu::Cpu,
     /// The Plugin performance monitor's readings and options (read with the CPU panel while it is shown).
     pub perf: crate::perf::Perf,
+    pub preset_map: crate::preset_map::MapUi,
     /// The Tempo tapper: where it is, the count of taps, the pad's flash.
     pub tapper: crate::tapper::TapperUi,
     /// The container's window: where it is, which container it shows, the levels its chain plays.
@@ -2000,6 +2007,7 @@ impl App {
                 monitor: crate::monitor::Monitor::with_cfg(load_monitor_cfg()),
                 cpu: crate::cpu::Cpu::saved(),
                 perf: crate::perf::Perf::default(),
+                preset_map: Default::default(),
                 tapper: Default::default(),
                 container: Default::default(),
                 control_surface: Default::default(),
@@ -7297,6 +7305,7 @@ impl App {
             self.armed = None;
         }
         if self.drag.is_none() {
+            self.map_hover();
             self.lasso_move(x, y);
         }
         if let Some(d) = self.drag.clone() {
@@ -7768,6 +7777,7 @@ impl App {
                     }
                 }
                 Drag::BrowserSplit { dx, .. } => self.browser_split_drag(x - dx),
+                Drag::PresetMap(d) => self.map_drag(d),
                 Drag::BrowserMove { grab, press } => self.browser_title_drag(grab, press),
                 Drag::SongPosHold { .. } => {}
                 Drag::PrefSlider { label, x: x0, w } => self.pref_slider_drag(label, x0, w),
@@ -8470,6 +8480,7 @@ impl App {
             }
             // Settings > MIDI's Port and offset boxes: right-click resets (spec: ui/midi-settings.md §1).
             Some(Action::Settings(views::settings::SAct::Midi(m))) if m.is_value() => return self.midi_page_reset(*m),
+            Some(Action::PresetMap(a)) => return self.map_menu(*a),
             Some(Action::PatternNext) => {
                 self.state.pat_ui.menu_at = Some((x, y));
                 self.state.menu_open = Some(views::menus::PATTERNS);
@@ -8810,7 +8821,8 @@ impl App {
         }
         if let Some(Drag::Browser { item, started, .. }) = self.drag.clone() {
             self.drag = None;
-            return self.browser_drop(item, started);
+            self.browser_drop(item, started);
+            return self.map_dropped();
         }
         if let Some(Drag::SlotCopy { track, slot }) = self.drag.clone() {
             self.drag = None;
@@ -9747,6 +9759,10 @@ impl App {
             self.state.settings.scroll = (self.state.settings.scroll - (dy + dx) * 63.0).min(max).max(0.0);
             return None;
         }
+        if matches!(area, Some(Action::PresetMap(crate::preset_map::MapAct::Map))) {
+            self.map_wheel(dy + dx);
+            return Some(Win::PresetMap);
+        }
         if matches!(area, Some(Action::Palette(crate::plugin_palette::PalAct::List | crate::plugin_palette::PalAct::Row(_)) | Action::Scrollbar(Scroll::Palette))) {
             self.palette_wheel(dy + dx);
             return Some(Win::PluginPalette);
@@ -10090,6 +10106,9 @@ impl App {
         // So does a box of the settings window's Info page while it is edited, and a cell of File ▸ Browser extra
         // search folders.
         if self.info_key(key, ctrl, alt) || self.folder_cell_key(key, ctrl, alt) || self.name_key(key, ctrl, alt) {
+            return;
+        }
+        if self.map_key(key, ctrl, alt) {
             return;
         }
         // So does the plugin palette's search while the palette is in front (spec: ui/plugin-menu.md §6.1).
@@ -11357,6 +11376,7 @@ impl App {
                 }
             }
             Action::Perf(p) => self.perf_act(p),
+            Action::PresetMap(a) => self.map_act(a),
             Action::Tapper(a) => self.tapper_act(a),
             Action::Touch(a) => self.touch_act(a),
             Action::Strum(a) => self.strum_act(a),
@@ -11509,6 +11529,7 @@ impl App {
             // (spec: ui/channel-rack.md §5).
             Action::ToggleWin(Win::Browser) => s.show_browser = !s.show_browser,
             Action::ToggleWin(Win::Perf) => self.toggle_perf(),
+            Action::ToggleWin(Win::PresetMap) => self.toggle_preset_map(),
             Action::ToggleWin(Win::Tapper) => self.toggle_tapper(),
             Action::ToggleWin(Win::Touch) => self.toggle_touch(),
             Action::ToggleWin(w) => {

@@ -1,0 +1,394 @@
+Citrus	Bass	Acid Drop	23	704
+Citrus	Bass	Acid Square	62	726
+Citrus	Bass	Electric Fifth	87	802
+Citrus	Bass	Fuzz Lane	118	887
+Citrus	Bass	Glass Bottom	97	794
+Citrus	Bass	Growl Mouth	43	686
+Citrus	Bass	Hollow Pipe	137	892
+Citrus	Bass	Metal Pluck Bass	93	771
+Citrus	Bass	Pump Eighths	30	721
+Citrus	Bass	Reese Shadow	43	724
+Citrus	Bass	Round Fingers	78	772
+Citrus	Bass	Rubber Sub	74	797
+Citrus	Bass	Slap Contact	82	785
+Citrus	Bass	Warm Organ Bass	63	815
+Citrus	Bass	Wide Saw Floor	129	882
+Citrus	Bells	Bicycle Bell	502	681
+Citrus	Bells	Digital Bell	497	718
+Citrus	Bells	Gong Mist	785	723
+Citrus	Bells	Ice Bell	534	725
+Citrus	Bells	Lullaby Box	502	706
+Citrus	Bells	Tiny Chime	531	686
+Citrus	Bells	Tower Bell	648	133
+Citrus	Bells	Tubular Hall	537	659
+Citrus	Brass and winds	Bamboo Reed	518	151
+Citrus	Brass and winds	Breath Flute	602	376
+Citrus	Brass and winds	Clay Ocarina	441	140
+Citrus	Brass and winds	FM Brass	535	168
+Citrus	Brass and winds	Muted Trumpet	557	184
+Citrus	Brass and winds	Pan Pipe	454	140
+Citrus	Brass and winds	Section Hit	547	161
+Citrus	Brass and winds	Soft Horns	537	152
+Citrus	Brass and winds	Stadium Brass	449	453
+Citrus	Drums	Metal Hat	619	629
+Citrus	Drums	Noise Snare	393	779
+Citrus	Drums	Synth Kick Hard	390	799
+Citrus	Drums	Synth Kick Round	383	809
+Citrus	Drums	Wood Tick	370	785
+Citrus	Drums	Zap Tom	377	829
+Citrus	Effects	Alarm Tower	536	492
+Citrus	Effects	Data Glitch	715	672
+Citrus	Effects	Falling Star	363	154
+Citrus	Effects	Riser Long	514	61
+Citrus	Effects	Submarine Ping	420	137
+Citrus	Effects	Wind Tunnel	780	649
+Citrus	Keys	Amber Tines	452	285
+Citrus	Keys	Ballad Tines	472	278
+Citrus	Keys	Bark Piano	479	255
+Citrus	Keys	Clav Bite	524	268
+Citrus	Keys	Crystal Keys	500	266
+Citrus	Keys	Felt Hammer	429	301
+Citrus	Keys	Harpsi Wire	531	258
+Citrus	Keys	House Keys	461	257
+Citrus	Keys	Night Bus Keys	465	288
+Citrus	Keys	Ripple Keys	426	288
+Citrus	Keys	Toy Piano	439	246
+Citrus	Keys	Wurly Smoke	455	245
+Citrus	Leads	Bent Copper	709	372
+Citrus	Leads	Bright Stack	745	463
+Citrus	Leads	Broken Radio	780	399
+Citrus	Leads	Fifth Wheel	748	394
+Citrus	Leads	Laser Line	730	401
+Citrus	Leads	Needle Point	692	399
+Citrus	Leads	Night Glide	667	379
+Citrus	Leads	Paper Kazoo	753	406
+Citrus	Leads	Phase Ink	655	374
+Citrus	Leads	Silver Thread	712	386
+Citrus	Leads	Soft Reed	680	394
+Citrus	Leads	Square Dance	669	339
+Citrus	Leads	Sync Teeth	736	422
+Citrus	Leads	Whistle Wire	615	380
+Citrus	Organs	Chapel Pipes	308	430
+Citrus	Organs	Click Organ	287	407
+Citrus	Organs	House Organ	308	417
+Citrus	Organs	Overdriven Rotor	326	454
+Citrus	Organs	Pocket Reed Organ	686	231
+Citrus	Organs	Sunday Drawbars	300	407
+Citrus	Pads	Bowed Glass	963	87
+Citrus	Pads	Choir of Wires	960	186
+Citrus	Pads	Dawn Chorus	949	149
+Citrus	Pads	Deep Space Hum	884	119
+Citrus	Pads	Drift Glass	924	65
+Citrus	Pads	Frozen Lake	981	80
+Citrus	Pads	Halo	964	64
+Citrus	Pads	Moving Fog	939	157
+Citrus	Pads	Slow Harbour	893	128
+Citrus	Pads	Sweep Season	951	162
+Citrus	Pads	Tape Clouds	947	98
+Citrus	Pads	Velvet Strings	967	166
+Citrus	Pads	Warm Blanket	935	77
+Citrus	Plucks	Chip Pluck	346	619
+Citrus	Plucks	Dub Echo	403	605
+Citrus	Plucks	Festival Pluck	374	592
+Citrus	Plucks	Glass Harp Pluck	369	644
+Citrus	Plucks	Kalimba Thumb	363	626
+Citrus	Plucks	Koto Bend	595	320
+Citrus	Plucks	Muted Wire	356	609
+Citrus	Plucks	Nylon Ghost	578	301
+Citrus	Plucks	Rain Drop	391	611
+Citrus	Plucks	Steel Dust	586	312
+Citrus	Plucks	Trance Gate Pluck	380	604
+Citrus	Plucks	Wooden Drop	345	637
+Citrus	Strings	Chamber Bow	795	246
+Citrus	Strings	Octave Section	810	255
+Citrus	Strings	Shimmer Ensemble	806	231
+Citrus	Strings	Solo Cello Line	778	252
+Citrus	Strings	Tape Strings	783	241
+Citrus	Strings	Tight Staccato	749	229
+Citrus	Synths	Chip Arcade	648	299
+Citrus	Synths	Data Stream	630	191
+Citrus	Synths	Glass Sequence	632	284
+Citrus	Synths	Hoover Bend	408	449
+Citrus	Synths	Neon Stab	634	259
+Citrus	Synths	Ring Fence	816	533
+Citrus	Synths	Robot Vowel	659	231
+Citrus	Synths	Rubber Chord	635	272
+Citrus	Synths	Seventies Poly	633	224
+Citrus	Synths	Super Stack	634	211
+Lemon Acid	Bass	Burnt Rubber	13	716
+Lemon Acid	Bass	Lime Squeeze	16	736
+Lemon Acid	Bass	Pencil Lead	57	751
+Lemon Acid	Bass	Quiet Corridor	22	747
+Lemon Acid	Bass	Rubber Duck	29	736
+Lemon Acid	Leads	Echo Lemon	642	391
+Lemon Acid	Programs	Four Rooms	196	919
+Lemon Acid	Sequences	Midnight Drip	235	934
+Lemon Acid	Sequences	Slow Leak	210	933
+Lemon Acid	Sequences	Square Dancefloor	223	929
+Lemon Acid	Sequences	Warehouse Steps	209	920
+Lemon Bass Drum	Kicks	Cardboard	266	819
+Lemon Bass Drum	Kicks	Cheap Sampler	236	829
+Lemon Bass Drum	Kicks	Clap Along	260	831
+Lemon Bass Drum	Kicks	Long Boulevard	248	839
+Lemon Bass Drum	Kicks	Warehouse	248	825
+Lemon Drumhead	Kits	Big Hall Toms	337	968
+Lemon Drumhead	Kits	Crumbled Tape	349	1000
+Lemon Drumhead	Kits	Pocket Machine	343	980
+Lemon Drumhead	Kits	Skins and Shells	353	988
+Lemon Drumhead	Kits	Tin Kitchen	356	975
+Lemon Drumhead	Loops	Broken Escalator	142	971
+Lemon Drumhead	Loops	Hill Parade	147	959
+Lemon Drumhead	Loops	Key Change	141	996
+Lemon Drumhead	Loops	Steady Hands	142	984
+Lemon Drumpad	Drums	Big Room	304	820
+Lemon Drumpad	Drums	Clay Pot	395	822
+Lemon Drumpad	Drums	Dry Leaves	427	401
+Lemon Drumpad	Drums	Garden Tom	318	813
+Lemon Drumpad	Drums	Rim Of The Bucket	615	617
+Lemon Duo	Arps	Night Tram	754	582
+Lemon Duo	Bass	Kerbstone	89	883
+Lemon Duo	Bass	Wide Load	32	757
+Lemon Duo	Bass	Wobble Board	123	870
+Lemon Duo	Gated	Picket Fence	752	321
+Lemon Duo	Leads	Hard Tail	738	387
+Lemon Duo	Leads	Ring Road	733	469
+Lemon Duo	Leads	Twin Kite	725	388
+Lemon Duo	Pads	Breathing Room	972	213
+Lemon Duo	Pads	Duvet Day	934	105
+Lemon Duo	Plucks	Skipping Stone	418	614
+Lemon FM	Bass	Rubber Boots	75	812
+Lemon FM	Bells	Tin Chapel	528	709
+Lemon FM	Brass	Paper Horns	475	329
+Lemon FM	Keys	Drawbar Office	461	306
+Lemon FM	Keys	Night Shift Piano	415	298
+Lemon FM	Mallets	Wooden Spoons	315	691
+Lemon Matrix	Bass	Toolbox Bass	50	811
+Lemon Matrix	Bass	Wire Brush	37	745
+Lemon Matrix	Bells	Bronze Hour	528	674
+Lemon Matrix	Bells	Ice Counter	508	695
+Lemon Matrix	Keys	Drawbar Six	391	323
+Lemon Matrix	Keys	Tine Garden	412	286
+Lemon Matrix	Leads	Angry Kazoo	750	475
+Lemon Matrix	Leads	Clear Signal	654	386
+Lemon Matrix	Pads	Glasshouse	945	111
+Lemon Matrix	Pads	Slow Vowels	985	202
+Lemon Matrix	Sequences	Relay Station	689	591
+Lemon Morph	Bass	Low Tide	35	710
+Lemon Morph	Bells	Melting Bell	541	706
+Lemon Morph	Drawn	Falling Glass	695	0
+Lemon Morph	Drawn	Two Halves	708	4
+Lemon Morph	Keys	Church Mouse	533	278
+Lemon Morph	Keys	Half a Piano	471	265
+Lemon Morph	Leads	Brass Wasp	713	400
+Lemon Morph	Pads	Cloud Choir	979	151
+Lemon Morph	Pads	Steel Sunrise	952	125
+Lemon Morph	Pads	Tide Pool	948	82
+Lemon Morph	Voices	Vowel Ladder	331	244
+Lemon Morph	Winds	Reed Bed	650	322
+Lemon Prism	Bass	Folded Steel	31	691
+Lemon Prism	Bass	Undertow	97	872
+Lemon Prism	Drawn	Bent Bell	700	14
+Lemon Prism	Drawn	Comb Garden	721	4
+Lemon Prism	Drawn	Stairwell	733	1
+Lemon Prism	Effects	Comb Weather	1000	233
+Lemon Prism	Keys	Fog Piano	440	294
+Lemon Prism	Leads	Bent Light	677	349
+Lemon Prism	Leads	Prism Stack	720	410
+Lemon Prism	Pads	Northern Glass	961	146
+Lemon Prism	Pads	Two Oceans	978	173
+Lemon Prism	Pads	Warped Halo	938	89
+Lemon Prism	Plucks	Grain of Salt	395	595
+Lemon Prism	Plucks	Marble Run	357	639
+Lemon Saw	Arps	Turnstile	754	595
+Lemon Saw	Bass	Anchor Chain	77	880
+Lemon Saw	Bass	Night Reese	85	857
+Lemon Saw	Bass	Tar Bubble	84	870
+Lemon Saw	Effects	Long Climb	500	495
+Lemon Saw	Leads	Seven Kites	737	453
+Lemon Saw	Leads	Torn Sail	763	474
+Lemon Saw	Leads	Warm Kettle	709	358
+Lemon Saw	Pads	Harbour Lights	901	115
+Lemon Saw	Pads	Static Meadow	985	215
+Lemon Saw	Plucks	Copper Drop	431	613
+Lemon Six	Arps	Commuter Arp	756	569
+Lemon Six	Bass	Corner Shop Bass	68	890
+Lemon Six	Bass	Square Boots	55	887
+Lemon Six	Brass	Town Brass	468	343
+Lemon Six	Keys	Rainy Organ	402	313
+Lemon Six	Pads	Paper Lanterns	922	78
+Lemon Six	Pads	Slow Ferry	947	57
+Lemon Six	Pads	Sundeck	898	77
+Lemon Six	Plucks	Ticket Pluck	334	630
+Lemon Six	Strings	Six Violas	755	241
+Lemon Speech	Voices	Good Morning	328	230
+Lemon Speech	Voices	Machine Count	318	238
+Lemon Speech	Voices	Major Song	316	251
+Lemon Speech	Voices	Secret	679	600
+Lemon Speech	Voices	Small Giant	56	660
+Lemon String	Bass	Finger Five	1	720
+Lemon String	Bass	Upright Friend	0	746
+Lemon String	Bells	Tin Star	547	695
+Lemon String	Bowed	Attic Cello	560	552
+Lemon String	Bowed	Winter Bows	453	188
+Lemon String	Guitars	Garage Wire	705	314
+Lemon String	Guitars	Nylon Evening	524	403
+Lemon String	Guitars	Porch Guitar	530	392
+Lemon String	Harps	Window Harp	534	380
+Lemon String	Winds	Bottle Choir	68	650
+Lemon Trio	Bass	Analog saw bass	204	554
+Lemon Trio	Bass	Analog saw bass 2	197	530
+Lemon Trio	Bass	Bassline	170	470
+Lemon Trio	Bass	Changing bass	230	415
+Lemon Trio	Bass	Copper Sub	139	539
+Lemon Trio	Bass	Fat bass	239	428
+Lemon Trio	Bass	Gliding bass	177	502
+Lemon Trio	Bass	Hard bass	228	434
+Lemon Trio	Bass	Noisy bass	217	426
+Lemon Trio	Bass	Noisy bass 2	143	515
+Lemon Trio	Bass	Pure bass	138	552
+Lemon Trio	Bass	Pure bass 2	157	530
+Lemon Trio	Bass	Pure bass 3	93	515
+Lemon Trio	Bass	Square bass	155	432
+Lemon Trio	Bass	Square bass 2	190	519
+Lemon Trio	Bass	Square bass 3	146	442
+Lemon Trio	Bass	Super bass	149	502
+Lemon Trio	Bass	Synth bass	158	476
+Lemon Trio	Bass	Synth bass 2	192	433
+Lemon Trio	Bass	Synth bass 3	136	465
+Lemon Trio	Bass	Synth bass 4	205	432
+Lemon Trio	Bass	Tech bass	145	528
+Lemon Trio	Bass	Weird bass	127	544
+Lemon Trio	Brass and winds	Brass	550	173
+Lemon Trio	Brass and winds	Brass 2	462	436
+Lemon Trio	Brass and winds	Brass 3	449	440
+Lemon Trio	Brass and winds	Brass 4	536	140
+Lemon Trio	Brass and winds	Cheap trumpet	555	142
+Lemon Trio	Brass and winds	Flute	589	123
+Lemon Trio	Brass and winds	Odd brass	518	169
+Lemon Trio		Default	283	395
+Lemon Trio	Drums	Clap	660	651
+Lemon Trio	Drums	Closed hi-hat	632	630
+Lemon Trio	Drums	Hi-hat	440	402
+Lemon Trio	Drums	Kick	341	788
+Lemon Trio	Drums	Kick 2	365	819
+Lemon Trio	Drums	Kick 3	376	796
+Lemon Trio	Drums	Kick 4	403	832
+Lemon Trio	Drums	Kick 5	416	829
+Lemon Trio	Drums	Log drum	370	807
+Lemon Trio	Drums	Open hi-hat	413	394
+Lemon Trio	Drums	Snare	373	772
+Lemon Trio	Drums	Snare 2	407	775
+Lemon Trio	Drums	Snare and kick	347	800
+Lemon Trio	Drums	Snare and kick 2	334	801
+Lemon Trio	Effects	Droplets	377	740
+Lemon Trio	Effects	Glitchy	384	727
+Lemon Trio	Effects	Laser	567	469
+Lemon Trio	Effects	Sci-fi	558	480
+Lemon Trio	Effects	Sci-fi 2	462	476
+Lemon Trio	Effects	Sci-fi 3	464	488
+Lemon Trio	Effects	Sci-fi 4	471	505
+Lemon Trio	Effects	Sci-fi 5	458	500
+Lemon Trio	Effects	Sci-fi 6	461	514
+Lemon Trio	Effects	Space hooter	544	482
+Lemon Trio	Effects	Warble	552	469
+Lemon Trio	Effects	Warble 2	459	527
+Lemon Trio	Effects	Warped	565	491
+Lemon Trio	Effects	Whip	707	683
+Lemon Trio	Effects	Wind	503	56
+Lemon Trio	Effects	Zap	477	494
+Lemon Trio	Keys and bells	Bell	631	469
+Lemon Trio	Keys and bells	Chime synth	672	521
+Lemon Trio	Keys and bells	Chip	663	544
+Lemon Trio	Keys and bells	Chip 2	663	531
+Lemon Trio	Keys and bells	Chip 3	651	535
+Lemon Trio	Keys and bells	Digital keys	113	469
+Lemon Trio	Keys and bells	Organ	640	493
+Lemon Trio	Keys and bells	Organ 2	637	480
+Lemon Trio	Keys and bells	Wild keys	647	504
+Lemon Trio	Leads	Gliding lead	829	370
+Lemon Trio	Leads	Paper Reed	807	376
+Lemon Trio	Leads	Rave lead	770	357
+Lemon Trio	Leads	Raw lead	779	386
+Lemon Trio	Leads	Tech lead	751	371
+Lemon Trio	Leads	Trance lead	730	376
+Lemon Trio	Short	Short	247	673
+Lemon Trio	Short	Short 2	260	680
+Lemon Trio	Short	Short 3	214	658
+Lemon Trio	Short	Short 4	236	667
+Lemon Trio	Short	Short 5	223	668
+Lemon Trio	Short	Short square	283	681
+Lemon Trio	Short	Short square 2	272	675
+Lemon Trio	Strings and pads	Band-pass string	914	327
+Lemon Trio	Strings and pads	Notched string	904	336
+Lemon Trio	Strings and pads	Smooth string	782	287
+Lemon Trio	Strings and pads	String	387	492
+Lemon Trio	Strings and pads	String 2	376	485
+Lemon Trio	Strings and pads	Tech pad	784	300
+Lemon Trio	Synths	Analog synth	643	245
+Lemon Trio	Synths	Dark mono synth	368	441
+Lemon Trio	Synths	Detuned	350	743
+Lemon Trio	Synths	Dreamy analog	621	210
+Lemon Trio	Synths	Fat analog	381	443
+Lemon Trio	Synths	Fat mono synth	414	463
+Lemon Trio	Synths	Fat mono synth 2	395	453
+Lemon Trio	Synths	Mixed wave synth	648	220
+Lemon Trio	Synths	Mysterious synth	646	233
+Lemon Trio	Synths	Nasty	401	464
+Lemon Trio	Synths	Rave growl	658	264
+Lemon Trio	Synths	Smooth synth	323	724
+Lemon Trio	Synths	Tidal Arc	873	303
+Lemon Twelve	Arpeggios	Glass Stairs	735	284
+Lemon Twelve	Bass	Double Decker	56	900
+Lemon Twelve	Bells	Frozen Lake	518	687
+Lemon Twelve	Brass	Harbour Lights	475	354
+Lemon Twelve	Lead	Night Taxi	735	254
+Lemon Twelve	Lead	Torn Poster	813	432
+Lemon Twelve	Pads	North Window	926	95
+Lemon Twelve	Pads	Slow Glass	935	53
+Smith	Bass	Gravel Bass	170	457
+Smith	Bass	Hollow Log Bass	150	456
+Smith	Bass	Iron Sub	146	473
+Smith	Bass	Piston Bass	197	543
+Smith	Bass	Steel Rope Bass	137	452
+Smith	Bells	Broken Clock	726	724
+Smith	Bells	Bronze Plate	756	709
+Smith	Bells	Cold Chime	747	698
+Smith	Bells	Frost Bell	742	710
+Smith	Bells	Lattice Bell	727	703
+Smith	Bells	Star Dust Bell	739	722
+Smith	Bells	Temple Bowl	772	718
+Smith	Effects	Engine Room	761	666
+Smith	Effects	Haunted Rail	772	659
+Smith	Effects	Metal Rain	751	682
+Smith	Keys	Copper Keys	732	112
+Smith	Keys	Dream Piano	732	100
+Smith	Keys	Dust Piano	734	125
+Smith	Keys	Felt Keys	724	134
+Smith	Keys	Glass Clav	708	123
+Smith	Keys	Hollow Rhodium	719	116
+Smith	Keys	Thin Ice Keys	706	110
+Smith	Leads	Burnt Saw	845	364
+Smith	Leads	Nasal Prism	863	348
+Smith	Leads	Plasma Line	896	489
+Smith	Leads	Wire Voice	841	377
+Smith	Pads	Crystal Drift	951	177
+Smith	Pads	Glass Choir	609	644
+Smith	Pads	Northern Air	947	231
+Smith	Pads	Paper Lantern	948	244
+Smith	Pads	Silver Choir	942	296
+Smith	Pads	Soft Machine Hum	924	311
+Smith	Pads	Underwater Light	937	307
+Smith	Plucks	Echo Koto	347	559
+Smith	Plucks	Harp Wire	304	595
+Smith	Plucks	Mandolin Mist	315	601
+Smith	Plucks	Marble Drop	346	571
+Smith	Plucks	Pebble	338	584
+Smith	Plucks	Rust Pluck	362	598
+Smith	Plucks	Silk String	333	573
+Smith	Strings	Bowed Metal	891	337
+Smith	Strings	Glass Strings	909	488
+Smith	Strings	Thin Ensemble	911	313
+Smith	Synths	Lattice Stab	321	702
+Smith	Synths	Magnet Sequence	622	264
+Smith	Synths	Static Bloom	648	200
+Smith	Synths	Vapour Chord	885	307
