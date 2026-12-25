@@ -8,11 +8,18 @@ on:
     branches: [codex-dex]
     paths:
       - crates/os-au/**
+      - crates/os-au-unit/**
       - crates/os-bridge/**
       - crates/os-host/**
       - crates/lemonstudio-bridge/**
       - crates/os-session/src/plugin_bridge.rs
       - crates/os-session/tests/plugin_bridge.rs
+      - crates/os-app/src/as_plugin.rs
+      - crates/os-session/src/as_plugin.rs
+      - crates/os-session/src/transport/host.rs
+      - crates/os-session/tests/lemon_studio_plugin.rs
+      - plugins/lemon-studio/**
+      - tools/bundle-plugins/**
       - .github/workflows/plugin-hosting.yml
   workflow_dispatch:
 
@@ -70,3 +77,28 @@ jobs:
           cargo build --locked -p lemonstudio
           cp target/debug/lemonstudio "$RUNNER_TEMP/lemonstudio"
           OS_PLUGIN_BRIDGE="$RUNNER_TEMP/lemonstudio" OS_BRIDGE_PLUGIN="$RUNNER_TEMP/clipper.clap" cargo test --locked -p os-session --test plugin_bridge -- --nocapture
+
+      # Lemon Studio inside another program (docs/run-as-plugin.md), with this repository's plugin host as that program.
+      - name: Test Lemon Studio as a plugin
+        shell: bash
+        run: |
+          cargo build --locked -p lemonstudio
+          cargo run --locked -p bundle-plugins -- --only lemon-studio
+          export LEMONSTUDIO_PROGRAM="$PWD/target/debug/lemonstudio"
+          if [ "$RUNNER_OS" = Windows ]; then LEMONSTUDIO_PROGRAM=$(cygpath -w "$LEMONSTUDIO_PROGRAM.exe"); fi
+          for plugin in "$PWD"/target/bundled/Lemon\ Studio.{clap,vst3}; do
+            if [ "$RUNNER_OS" = Windows ]; then plugin=$(cygpath -w "$plugin"); fi
+            OS_STUDIO_PLUGIN="$plugin" cargo test --locked -p os-session --test lemon_studio_plugin -- --nocapture
+          done
+
+      # Apple's own check of Audio Units, which Logic Pro runs before it loads one.
+      - name: Test Lemon Studio as an Audio Unit
+        if: runner.os == 'macOS' && !cancelled()
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          ditto "target/bundled/Lemon Studio.component" ~/Library/Audio/Plug-Ins/Components/"Lemon Studio.component"
+          killall -9 AudioComponentRegistrar || true
+          export LEMONSTUDIO_PROGRAM="$PWD/target/debug/lemonstudio"
+          auval -v aumu LmSt Lemn
+          auval -v aumu LmSM Lemn
+          OS_STUDIO_PLUGIN="$HOME/Library/Audio/Plug-Ins/Components/Lemon Studio.component" cargo test --locked -p os-session --test lemon_studio_plugin -- --nocapture

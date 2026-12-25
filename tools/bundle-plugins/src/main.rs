@@ -7,10 +7,12 @@
 //! `<target>/plugins`) and writes `<target>/bundled/<Name>.vst3` (bundle folder) and `<Name>.clap` (a bundle folder too
 //! on macOS, ad-hoc signed like the VST3 one so Apple silicon loads them); `--install` copies them to the per-user
 //! plugin folders (no admin rights needed): `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}` on Windows, `~/.vst3` and `~/.clap` on Linux,
-//! `~/Library/Audio/Plug-Ins/{VST3,CLAP}` on macOS. A plugin whose installed copy is already this build is left as it
+//! `~/Library/Audio/Plug-Ins/{VST3,CLAP}` on macOS, where the plugins of `UNITS` are made as Audio Units too
+//! (`<Name>.component`, installed to `Components` beside those). A plugin whose installed copy is already this build is left as it
 //! is, so the run from source (`cargo run -p lemonstudio --release`, which installs them before it starts) costs little when
 //! nothing changed, and the plugin scan has nothing new to look at. With `LEMON_UNIVERSAL=1` on macOS each plugin is built
 //! for Apple silicon and for Intel and the two are joined, as releases have them.
+//! `--only <package>...` does this for some of them.
 //!
 // spec: plugins/plugin-formats.md (bundles and install folders)
 
@@ -21,6 +23,9 @@ use std::time::SystemTime;
 /// (cargo package, library file stem, display name).
 const PLUGINS: &[(&str, &str, &str)] =
     &[("lemon-sampler", "lemon_sampler", "Lemon Sampler"), ("lemon-parametric-eq-2", "lemon_parametric_eq_2", "Lemon Parametric EQ"), ("lemon-3x-osc", "lemon_3x_osc", "Lemon Trio"), ("lemon-limiter", "lemon_limiter", "Lemon Limiter"), ("lemon-reverb", "lemon_reverb", "Lemon Reverb"), ("lemon-delay", "lemon_delay", "Lemon Delay"), ("lemon-soft-clipper", "lemon_soft_clipper", "Lemon Soft Clipper"), ("lemon-fast-distortion", "lemon_fast_distortion", "Lemon Fast Distortion"), ("lemon-balance", "lemon_balance", "Lemon Balance"), ("lemon-stereo-enhancer", "lemon_stereo_enhancer", "Lemon Stereo Enhancer"), ("lemon-transient-processor", "lemon_transient_processor", "Lemon Transient Processor"), ("lemon-chorus", "lemon_chorus", "Lemon Chorus"), ("lemon-stereo-shaper", "lemon_stereo_shaper", "Lemon Stereo Shaper"), ("lemon-filter", "lemon_filter", "Lemon Filter"), ("citrus", "citrus", "Citrus"), ("smith", "smith", "Smith"), ("tesla", "tesla", "Tesla"), ("pulp-filter", "pulp_filter", "Pulp Filter"), ("press", "press", "Press"), ("lemon-flanger", "lemon_flanger", "Lemon Flanger"), ("lemon-phaser", "lemon_phaser", "Lemon Phaser"), ("lemon-peak-controller", "lemon_peak_controller", "Lemon Peak Controller"), ("lemon-formula-controller", "lemon_formula_controller", "Lemon Formula Controller"), ("lemon-slicer", "lemon_slicer", "Lemon Slicer"), ("lemon-vocoder", "lemon_vocoder", "Lemon Vocoder"), ("lemon-drum-sampler", "lemon_drum_sampler", "Lemon Drum Sampler"), ("lemon-drop", "lemon_drop", "Lemon Drop"), ("lemon-step-gate", "lemon_step_gate", "Lemon Step Gate"), ("lemon-soundfont", "lemon_soundfont", "Lemon SoundFont Player"), ("lemon-studio", "lemon_studio", "Lemon Studio")];
+/// The Audio Units among them, on macOS only: (cargo package, factory function, the units as (subtype, name)). The
+/// library knows its units by the same subtypes, and their maker as `os_au_unit::MANUFACTURER`.
+const UNITS: &[(&str, &str, &[(&str, &str)])] = &[("lemon-studio", "LemonStudioAUFactory", &[("LmSt", "Lemon Studio"), ("LmSM", "Lemon Studio Multi")])];
 /// The plugins' earlier display names: an install removes bundles left under them (same plugin ids, so a DAW would
 /// list each plugin twice).
 const OLD_NAMES: &[&str] = &["Lemon Parametric EQ 2", "Lemon 3x Osc", "Open Sampler", "Open Parametric EQ 2", "Open 3x Osc"];
@@ -45,7 +50,8 @@ fn main() {
     // A build folder of their own: Lemon Studio links some plugins with their `linked` feature, and a plugin library's
     // file names carry no hash, so the app's build and this one would each overwrite the other's and rebuild every time.
     let build = target.join("plugins");
-    for (pkg, stem, name) in PLUGINS {
+    let only: Vec<String> = std::env::args().skip_while(|a| a != "--only").skip(1).take_while(|a| !a.starts_with("--")).collect();
+    for (pkg, stem, name) in PLUGINS.iter().filter(|p| only.is_empty() || only.iter().any(|o| o == p.0)) {
         let library = |platform: Option<&str>| {
             let mut cmd = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
             cmd.args(["build", "--release", "--lib", "-p", pkg]).current_dir(&root).env("CARGO_TARGET_DIR", &build);
@@ -68,9 +74,15 @@ fn main() {
         let built = std::fs::metadata(&lib).and_then(|m| m.modified()).expect("library time stamp");
         let vst3 = out.join(format!("{name}.vst3"));
         let clap = out.join(format!("{name}.clap"));
+        let unit = (cfg!(target_os = "macos") && UNITS.iter().any(|u| u.0 == *pkg)).then(|| out.join(format!("{name}.component")));
         if cfg!(target_os = "macos") {
-            mac_bundle(&lib, &vst3, pkg, name);
-            mac_bundle(&lib, &clap, pkg, name);
+            mac_bundle(&lib, &vst3, pkg, name, "");
+            mac_bundle(&lib, &clap, pkg, name, "");
+            if let Some(unit) = &unit {
+                mac_bundle(&lib, unit, pkg, name, &unit_list(pkg));
+                stamp(&module(unit, name), built);
+                println!("{}", unit.display());
+            }
         } else {
             let arch = vst3.join("Contents").join(BUNDLE_ARCH);
             std::fs::create_dir_all(&arch).expect("vst3 bundle");
@@ -87,7 +99,10 @@ fn main() {
                     let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
                 }
             }
-            let copies = [(&vst3, vst3_dir.join(format!("{name}.vst3"))), (&clap, clap_dir.join(format!("{name}.clap")))];
+            let mut copies = vec![(&vst3, vst3_dir.join(format!("{name}.vst3"))), (&clap, clap_dir.join(format!("{name}.clap")))];
+            if let Some(unit) = &unit {
+                copies.push((unit, vst3_dir.with_file_name("Components").join(format!("{name}.component"))));
+            }
             if copies.iter().all(|(from, to)| same_build(&module(from, name), &module(to, name))) {
                 println!("{name} is installed and up to date");
                 continue;
@@ -158,9 +173,46 @@ fn bundle_module(name: &str) -> String {
     }
 }
 
-/// A macOS plugin bundle at `bundle` (`.vst3` or `.clap`, written afresh): `Contents/Info.plist`, `Contents/PkgInfo`
+/// What the `Info.plist` of `pkg`'s `.component` says of its Audio Units.
+fn unit_list(pkg: &str) -> String {
+    let mut version = env!("CARGO_PKG_VERSION").split('.').map(|n| n.parse().unwrap_or(0u32));
+    let mut next = || version.next().unwrap_or(0);
+    let version = (next() << 16 | next() << 8 | next()).max(1);
+    let units = UNITS.iter().filter(|u| u.0 == pkg).flat_map(|(_, factory, units)| units.iter().map(move |u| (factory, u)));
+    let each: String = units
+        .map(|(factory, (subtype, name))| {
+            format!(
+                "
+        <dict>
+            <key>type</key>
+            <string>aumu</string>
+            <key>subtype</key>
+            <string>{subtype}</string>
+            <key>manufacturer</key>
+            <string>Lemn</string>
+            <key>name</key>
+            <string>Lemon Studio: {name}</string>
+            <key>description</key>
+            <string>{name}</string>
+            <key>factoryFunction</key>
+            <string>{factory}</string>
+            <key>version</key>
+            <integer>{version}</integer>
+            <key>tags</key>
+            <array><string>Synthesizer</string></array>
+        </dict>"
+            )
+        })
+        .collect();
+    format!("
+    <key>AudioComponents</key>
+    <array>{each}
+    </array>")
+}
+
+/// A macOS plugin bundle at `bundle` (`.vst3`, `.clap` or `.component`, written afresh, `more` in its `Info.plist`): `Contents/Info.plist`, `Contents/PkgInfo`
 /// and the module in `Contents/MacOS`, ad-hoc signed (Apple silicon loads no unsigned code).
-fn mac_bundle(lib: &Path, bundle: &Path, pkg: &str, name: &str) {
+fn mac_bundle(lib: &Path, bundle: &Path, pkg: &str, name: &str, more: &str) {
     if bundle.is_dir() {
         std::fs::remove_dir_all(bundle).expect("old bundle");
     } else if bundle.exists() {
@@ -172,13 +224,13 @@ fn mac_bundle(lib: &Path, bundle: &Path, pkg: &str, name: &str) {
     std::fs::copy(lib, arch.join(bundle_module(name))).expect("copy module");
     let format = bundle.extension().and_then(|e| e.to_str()).unwrap_or_default();
     std::fs::write(contents.join("PkgInfo"), "BNDL????").expect("PkgInfo");
-    std::fs::write(contents.join("Info.plist"), info_plist(&format!("org.lemonstudio.{pkg}.{format}"), name)).expect("Info.plist");
+    std::fs::write(contents.join("Info.plist"), info_plist(&format!("org.lemonstudio.{pkg}.{format}"), name, more)).expect("Info.plist");
     let signed = Command::new("codesign").args(["--force", "--sign", "-"]).arg(bundle).status().is_ok_and(|s| s.success());
     assert!(signed, "could not sign {}", bundle.display());
 }
 
 /// A plugin bundle's `Info.plist`.
-fn info_plist(id: &str, name: &str) -> String {
+fn info_plist(id: &str, name: &str, more: &str) -> String {
     let version = env!("CARGO_PKG_VERSION");
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -206,7 +258,7 @@ fn info_plist(id: &str, name: &str) -> String {
     <key>CFBundleVersion</key>
     <string>{version}</string>
     <key>NSHighResolutionCapable</key>
-    <true/>
+    <true/>{more}
 </dict>
 </plist>
 "#

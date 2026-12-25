@@ -12,6 +12,7 @@ doctest = false
 [dependencies]
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
 lemon-small-fx = { path = "../lemon-small-fx" }
+os-au-unit.workspace = true
 os-bridge.workspace = true
 os-paths.workspace = true
 os-theme = { path = "../../crates/os-theme" }

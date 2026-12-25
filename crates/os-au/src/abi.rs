@@ -114,7 +114,7 @@ impl StreamDescription {
         const FLOAT_PACKED_NON_INTERLEAVED: u32 = 1 | 8 | 32;
         StreamDescription {
             sample_rate: f64::from(rate),
-            format_id: super::id::fourcc(b"lpcm"),
+            format_id: u32::from_be_bytes(*b"lpcm"),
             format_flags: FLOAT_PACKED_NON_INTERLEAVED,
             bytes_per_packet: 4,
             frames_per_packet: 1,

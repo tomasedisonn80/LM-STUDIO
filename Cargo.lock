@@ -2922,6 +2922,7 @@ dependencies = [
  "base64",
  "lemon-small-fx",
  "nih_plug",
+ "os-au-unit",
  "os-bridge",
  "os-paths",
  "os-theme",
@@ -4137,6 +4138,15 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "os-engine",
  "os-host",
+]
+
+[[package]]
+name = "os-au-unit"
+version = "0.0.1"
+dependencies = [
+ "clap-sys 0.5.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
 ]
 
 [[package]]

@@ -45,7 +45,10 @@ fn root(dir: &Path) -> Option<PathBuf> {
 /// are not touched. One that fails doesn't keep the rest from being installed.
 pub fn install(from: &Path, vst3: &Path, clap: &Path) -> Result<(), String> {
     let mut failed = Vec::new();
-    for (kind, to) in [("VST3", vst3), ("CLAP", clap)] {
+    // Only the Mac's zip has Audio Units; their folder is beside the VST3 one.
+    let components = vst3.with_file_name("Components");
+    let units = from.join("Components").is_dir().then_some(("Components", components.as_path()));
+    for (kind, to) in [("VST3", vst3), ("CLAP", clap)].into_iter().chain(units) {
         std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
         let list = std::fs::read_dir(from.join(kind)).map_err(|e| format!("{kind}: {e}"))?;
         for bundle in list.flatten().map(|e| e.path()) {

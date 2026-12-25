@@ -312,8 +312,10 @@ jobs:
             Windows) cp target/release/lemonstudio.exe "sign/$program.exe" ;;
             macOS) ditto "target/bundled/$app.app" "sign/$app.app" ;;
           esac
-          for kind in vst3 clap; do
+          if [ "$RUNNER_OS" = macOS ]; then mkdir -p "$plugins/Components"; fi
+          for kind in vst3 clap component; do
             folder=$(echo "$kind" | tr a-z A-Z)
+            if [ "$kind" = component ]; then folder=Components; fi
             for b in target/bundled/*."$kind"; do
               if [ -e "$b" ]; then cp -R "$b" "$plugins/$folder/"; fi
             done
@@ -334,7 +336,7 @@ jobs:
           shopt -s nullglob
           bash tools/package/macos/sign.sh "sign/$APP.app"
           # A folder each: a plugin's two bundles are told apart by more than their names there.
-          for folder in "$PLUGINS/VST3" "$PLUGINS/CLAP"; do
+          for folder in "$PLUGINS/VST3" "$PLUGINS/CLAP" "$PLUGINS/Components"; do
             bundles=("$folder"/*)
             if [ "${#bundles[@]}" -gt 0 ]; then bash tools/package/macos/sign.sh "${bundles[@]}"; fi
           done

@@ -1,7 +1,7 @@
 # Lemon Studio inside another DAW
 
-Lemon Studio can play as an instrument in another program, as FL Studio does. The VST3 and CLAP plugins it installs for
-other DAWs include two for this:
+Lemon Studio can play as an instrument in another program, as FL Studio does. The plugins it installs for other DAWs
+include two for this, as VST3, CLAP and, on macOS, Audio Units (for Logic Pro and GarageBand):
 
 - **Lemon Studio**: the whole mix on one stereo output.
 - **Lemon Studio Multi**: 16 stereo outputs. A mixer track's output menu lists them as Lemon 1 to Lemon 16.
@@ -25,7 +25,6 @@ turn off **Settings > Audio > Slave tempo**.
 
 ## Limits
 
-- No Audio Units version, so it doesn't show up in Logic Pro or GarageBand. FL Studio has one.
 - Notes from the other program start up to one tick of the project late (about 5 ms at 120 BPM).
 - Notes that go to channels by MIDI channel are played, not recorded.
 - Samples stay in their own files, as with any project: only the project is in the other program's song.

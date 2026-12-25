@@ -21,7 +21,7 @@ use os_bridge::studio::{Call, Format, Options, Saved, Status, Studio, Time};
 
 use crate::panel::{self, Tail};
 
-/// Names the program to start, before what is installed.
+/// Names the program to start, instead of what is installed.
 const PROGRAM: &str = "LEMONSTUDIO_PROGRAM";
 /// How long a call waits for Lemon Studio's interface (it may be loading a project).
 const CALL: Duration = Duration::from_secs(20);
@@ -31,9 +31,11 @@ const ASK: Duration = Duration::from_millis(500);
 
 /// The Lemon Studio that started last on this computer (`os_paths::PROGRAM_FILE`), else one where installers put it.
 fn program() -> Option<PathBuf> {
-    let named = std::env::var_os(PROGRAM).map(PathBuf::from);
+    if let Some(named) = std::env::var_os(PROGRAM).map(PathBuf::from) {
+        return named.is_file().then_some(named);
+    }
     let last = os_paths::user_file(os_paths::PROGRAM_FILE).and_then(|f| std::fs::read_to_string(f).ok()).map(|t| PathBuf::from(t.trim()));
-    let mut places: Vec<PathBuf> = named.into_iter().chain(last).collect();
+    let mut places: Vec<PathBuf> = last.into_iter().collect();
     #[cfg(windows)]
     for (key, folder, file) in [("Stable", "Lemon Studio", "LemonStudio.exe"), ("Nightly", "Lemon Studio Nightly", "LemonStudioNightly.exe")] {
         places.extend(installed(key).map(|d| d.join(file)));

@@ -4,7 +4,7 @@
 
 //! Lemon Studio as a plugin, whole: this test is the other program. It loads the built plugin, which starts the built
 //! Lemon Studio, gives it a project as its song keeps one, plays it, and takes the project back.
-//! `LEMONSTUDIO_PROGRAM=<a built lemonstudio> OS_STUDIO_PLUGIN=<the built lemon-studio .clap or .vst3>`, and a screen
+//! `LEMONSTUDIO_PROGRAM=<a built lemonstudio> OS_STUDIO_PLUGIN=<the built lemon-studio .clap, .vst3 or .component>`, and a screen
 //! (Xvfb will do); without them it does nothing.
 
 use std::path::{Path, PathBuf};
@@ -117,6 +117,9 @@ fn near(got: &[usize], want: &[usize]) {
 }
 
 fn children() -> usize {
+    if cfg!(windows) {
+        return 0;
+    }
     let out = std::process::Command::new("pgrep").arg("-P").arg(std::process::id().to_string()).output().unwrap();
     // `pgrep` itself is one.
     String::from_utf8_lossy(&out.stdout).split_whitespace().filter(|p| Path::new(&format!("/proc/{p}")).exists()).count()
@@ -125,7 +128,11 @@ fn children() -> usize {
 #[test]
 fn another_program_plays_lemon_studio() {
     let (Some(_), Some(path)) = (std::env::var_os("LEMONSTUDIO_PROGRAM"), std::env::var_os("OS_STUDIO_PLUGIN").map(PathBuf::from)) else { return };
-    let format = if path.extension().is_some_and(|e| e == "vst3") { Format::Vst3 } else { Format::Clap };
+    let format = match path.extension().and_then(|e| e.to_str()) {
+        Some("vst3") => Format::Vst3,
+        Some("component") => Format::Au,
+        _ => Format::Clap,
+    };
     let dir = std::env::temp_dir().join(format!("lemon-studio-plugin-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let library = os_session::plugins::load_file(&path, format).unwrap();
@@ -139,7 +146,7 @@ fn another_program_plays_lemon_studio() {
         assert_eq!(plugin.lock().unwrap().extra_outputs(), ports);
         // A new one gives its song a project; this one is given ours, in the same form.
         let state = plugin.lock().unwrap().save_state().expect("a state");
-        let state = with_project(state, &saved);
+        let state = with_project(state, &saved, &id(name));
         let started = Instant::now();
         assert!(plugin.lock().unwrap().load_state(&state));
         println!("{name}: loaded in {:?}", started.elapsed());
@@ -185,7 +192,7 @@ fn another_program_plays_lemon_studio() {
 }
 
 /// The plugin's state (JSON, with whatever its format puts around it) with `saved` as its project.
-fn with_project(state: Vec<u8>, saved: &os_session::as_plugin::Saved) -> Vec<u8> {
+fn with_project(state: Vec<u8>, saved: &os_session::as_plugin::Saved, id: &str) -> Vec<u8> {
     use base64::Engine;
     let start = state.iter().position(|&b| b == b'{').unwrap();
     // A VST3 state goes on after it with the controller's part.
@@ -194,5 +201,13 @@ fn with_project(state: Vec<u8>, saved: &os_session::as_plugin::Saved) -> Vec<u8>
     let json = serde_json::to_vec(&json).unwrap();
     // Only the CLAP state has its length in front.
     let clap = start == 8 && state[..8] == (state.len() as u64 - 8).to_le_bytes();
-    if clap { [&(json.len() as u64).to_le_bytes()[..], &json].concat() } else { json }
+    let framed = [&(json.len() as u64).to_le_bytes()[..], &json].concat();
+    if state.starts_with(b"bplist") {
+        // An Audio Unit's: a property list with the unit's codes (its id here) and the CLAP state as data.
+        let code = |i: usize| i32::from_str_radix(&id[i..i + 8], 16).unwrap();
+        let data = base64::prelude::BASE64_STANDARD.encode(framed);
+        let codes = format!("<key>type</key><integer>{}</integer><key>subtype</key><integer>{}</integer><key>manufacturer</key><integer>{}</integer>", code(0), code(8), code(16));
+        return format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>version</key><integer>0</integer>{codes}<key>data</key><data>{data}</data></dict></plist>").into_bytes();
+    }
+    if clap { framed } else { json }
 }

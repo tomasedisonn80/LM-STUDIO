@@ -18,8 +18,10 @@ Linux
 macOS
   VST3: ~/Library/Audio/Plug-Ins/VST3
   CLAP: ~/Library/Audio/Plug-Ins/CLAP
+  Audio Units (for Logic Pro and GarageBand): the Components folder's contents go to
+        ~/Library/Audio/Plug-Ins/Components
   The plugins are not notarized by Apple. After copying them, run in Terminal:
-    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/*.vst3 ~/Library/Audio/Plug-Ins/CLAP/*.clap
+    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/*.vst3 ~/Library/Audio/Plug-Ins/CLAP/*.clap ~/Library/Audio/Plug-Ins/Components/Lemon*.component
   or DAWs won't load them.
 
 Lemon Studio is free software under the GNU General Public License, version 3 or later:

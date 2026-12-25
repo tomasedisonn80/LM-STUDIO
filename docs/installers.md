@@ -54,6 +54,7 @@ The plugins for other DAWs, when chosen, go to the per-user plugin folders that 
 | Linux | `~/.vst3` | `~/.clap` |
 
 They include [Lemon Studio itself as a plugin](run-as-plugin.md), which starts the installed program.
+On macOS that one is also installed as an Audio Unit, in `~/Library/Audio/Plug-Ins/Components`.
 
 These are the folders `cargo run -p bundle-plugins -- --install` uses, so a build from source and an installed copy
 agree on where the plugins are.

@@ -196,6 +196,21 @@ impl<O: Outputs> Vst3Plugin for InDaw<O> {
 nih_export_clap!(LemonStudio, LemonStudioMulti);
 nih_export_vst3!(LemonStudio, LemonStudioMulti);
 
+/// The Audio Units: Logic Pro and GarageBand load nothing else. Their subtypes are in the bundle's `Info.plist` too
+/// (tools/bundle-plugins).
+const UNITS: [os_au_unit::Offered; 2] =
+    [os_au_unit::Offered { subtype: *b"LmSt", plugin: c"org.lemonstudio.lemon-studio" }, os_au_unit::Offered { subtype: *b"LmSM", plugin: c"org.lemonstudio.lemon-studio-multi" }];
+
+/// Makes the Audio Units' instances.
+///
+/// # Safety
+/// `desc` is null or valid.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub unsafe extern "C" fn LemonStudioAUFactory(desc: *const os_au_unit::AudioComponentDescription) -> *mut std::ffi::c_void {
+    unsafe { os_au_unit::make((&raw const clap_entry).cast(), &UNITS, desc) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -61,7 +61,7 @@ pub fn checks() -> Vec<Check> {
         exists("platform.plugin", AREA, "flstudio_vst_plugin.htm", "runs inside another DAW as a VST or Audio Units plugin", |_| {
             // How it plays there is tested in os-session: `tests/as_plugin.rs` and `tests/lemon_studio_plugin.rs`.
             let there = PLUGINS.contains("\"lemon-studio\"") && PROGRAM.contains("as_plugin::ARG");
-            Ok(Outcome { pass: there, measured: if there { "VST3 and CLAP, with 1 or 16 stereo outputs; no Audio Units" } else { "runs by itself only" }.into() })
+            Ok(Outcome { pass: there, measured: if there { "VST3 and CLAP, with 1 or 16 stereo outputs, and Audio Units on macOS" } else { "runs by itself only" }.into() })
         }),
         from(DOWNLOAD, exists("platform.signed", AREA, "", "opens without a warning from Windows or macOS", |_| {
             Ok(Outcome { pass: false, measured: "not there: needs a Windows signing certificate and an Apple developer membership; the release workflow uses them once set".into() })
