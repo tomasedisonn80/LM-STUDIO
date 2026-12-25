@@ -97,7 +97,7 @@ pub trait Frames {
     fn busy(&self) -> bool {
         false
     }
-    /// Keys pressed in a frame (Windows, macOS).
+    /// Keys pressed in a frame (Linux: F1 only).
     fn take_keys(&self) -> Vec<KeyMsg> {
         Vec::new()
     }

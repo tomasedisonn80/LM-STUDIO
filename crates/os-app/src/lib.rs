@@ -22,6 +22,8 @@ pub mod as_plugin;
 pub mod audio_clipboard;
 pub mod audio_log_ui;
 pub mod help_links;
+pub mod manual;
+pub mod manual_controls;
 pub mod diagnostics;
 pub use os_session::audio_cfg;
 pub use os_session::midi_notes;

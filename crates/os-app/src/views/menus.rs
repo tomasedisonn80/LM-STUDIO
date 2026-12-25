@@ -478,9 +478,9 @@ const TOOLS_B: &[Item] = &[
 ];
 
 const HELP: &[Item] = &[
-    it("Help index", "").on().cmd(MenuCmd::Web(crate::help_links::HELP_INDEX_URL)),
+    it("Help index", "").on().cmd(MenuCmd::Web(crate::manual::INDEX)),
     it("Tutorials", "").sub().cmd(MenuCmd::Sub(Sub::Tutorials)),
-    it("Keyboard shortcuts", "").on().cmd(MenuCmd::Web(crate::help_links::SHORTCUTS_URL)),
+    it("Keyboard shortcuts", "").on().cmd(MenuCmd::Web(crate::manual::SHORTCUTS)),
     head("Support"),
     it("Troubleshooting", "").on().cmd(MenuCmd::Web(crate::help_links::TROUBLESHOOTING_URL)),
     it("Report a bug", "").on().cmd(MenuCmd::Web(crate::help_links::REPORT_BUG_URL)),

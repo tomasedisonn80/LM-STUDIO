@@ -92,6 +92,8 @@ struct Conn {
 
 thread_local! {
     static CONN: RefCell<Option<Rc<Conn>>> = const { RefCell::new(None) };
+    /// F1 pressed in a frame since the last `take_keys`.
+    static KEYS: RefCell<Vec<KeyMsg>> = const { RefCell::new(Vec::new()) };
     /// The main window has the keyboard focus (`main_focused`), known before the connection opens.
     static MAIN_FOCUSED: Cell<bool> = const { Cell::new(true) };
     /// Dialogs open now (`unpinned`): the frames are not kept above while there is one.
@@ -273,6 +275,12 @@ impl FrameWindow {
             // front of the app's windows, as clicks on the frame do.
             for b in [xproto::ButtonIndex::M1, xproto::ButtonIndex::M2, xproto::ButtonIndex::M3] {
                 c.grab_button(false, area, EventMask::BUTTON_PRESS, xproto::GrabMode::SYNC, xproto::GrabMode::ASYNC, x11rb::NONE, x11rb::NONE, b, xproto::ModMask::ANY)?;
+            }
+            // F1 in the editor opens its help (`take_keys`), with Caps Lock and Num Lock (M2) on too.
+            if let Some(f1) = crate::winit_keys::to_scancode(os_app::keys::KeyCode::F1).and_then(|s| u8::try_from(s + 8).ok()) {
+                for locks in [xproto::ModMask::default(), xproto::ModMask::LOCK, xproto::ModMask::M2, xproto::ModMask::LOCK | xproto::ModMask::M2] {
+                    c.grab_key(false, win, locks, f1, xproto::GrabMode::ASYNC, xproto::GrabMode::ASYNC)?;
+                }
             }
             c.map_window(area)?;
             // The plugin parents its editor into `area` through its own connection: it must exist on the server first.
@@ -754,6 +762,11 @@ impl Frame {
         let screen = |x: f32, y: f32| self.to_screen(x, y);
         match e {
             Event::Expose(_) => self.dirty.set(true),
+            // The grabbed F1: the frame selects no other keys.
+            Event::KeyPress(_) => {
+                KEYS.with(|q| q.borrow_mut().push(KeyMsg { code: os_app::keys::KeyCode::F1, pressed: true, ctrl: false, alt: false }));
+                os_clap::wake();
+            }
             // A click in the plugin's editor (the grab on the area; `pump` lets the editor have it).
             Event::ButtonPress(e) if e.event == self.area => self.clicked(),
             Event::ButtonPress(e) => {
@@ -1077,12 +1090,18 @@ pub fn in_keymap(keymap: &[u8; 32], code: os_app::keys::KeyCode) -> bool {
 fn window_of(e: &Event) -> Option<xproto::Window> {
     Some(match e {
         Event::Expose(e) => e.window,
+        Event::KeyPress(e) => e.event,
         Event::ButtonPress(e) => e.event,
         Event::ButtonRelease(e) => e.event,
         Event::MotionNotify(e) => e.event,
         Event::ClientMessage(e) => e.window,
         _ => return None,
     })
+}
+
+/// The keys caught in the frames since the last call: F1 alone, the others stay with the editor (UI thread).
+pub fn take_keys() -> Vec<KeyMsg> {
+    KEYS.with(|k| std::mem::take(&mut *k.borrow_mut()))
 }
 
 /// UI tick: handles the frames' window events (input, close, expose) and follows the active window.

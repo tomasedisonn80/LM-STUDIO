@@ -3437,13 +3437,17 @@ impl App {
         }
         self.state.session.transport.listen(listen);
         // Keys pressed while a plugin window has the focus still play the typing keyboard.
-        #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
+        #[cfg(plugin_windows)]
         for k in self.state.editor_host.frames.take_keys() {
             let code = k.code;
             if code != KeyCode::Unidentified {
                 // Space keeps playing / stopping the song (the typing keyboard does not use it).
                 if !self.typing_key(code, k.pressed, k.ctrl, k.alt) && k.pressed && code == crate::keys::KeyCode::Space {
                     self.key(&crate::keys::Key::Named(crate::keys::NamedKey::Space), k.ctrl, k.alt);
+                }
+                // F1 opens the plugin's page: the click that gave its editor the keyboard brought it to the front.
+                if k.pressed && code == crate::keys::KeyCode::F1 {
+                    self.key(&crate::keys::Key::Named(crate::keys::NamedKey::F1), k.ctrl, k.alt);
                 }
             }
         }
@@ -10095,8 +10099,12 @@ impl App {
         if matches!(key, Key::Named(NamedKey::Escape)) {
             self.finish_rack_graph();
         }
-        // A dialog takes every key.
+        // A dialog takes every key but F1; the shortcut editor takes that too, as a shortcut to set.
         if self.modal_open() {
+            let editor = matches!(self.state.dialogs.last().map(|d| &d.body), Some(crate::dialog::Body::Keys(_)));
+            if !editor && matches!(key, Key::Named(NamedKey::F1)) && !ctrl && !alt && !self.shift {
+                return self.help_in_front();
+            }
             return self.dialog_key(key, ctrl, alt);
         }
         if self.state.playlist.edit.as_ref().is_some_and(|e| matches!(e.target, crate::playlist::EditTarget::Suno(_))) {
@@ -10340,7 +10348,7 @@ impl App {
                     s.raise(back);
                 }
             }
-            Key::Named(NamedKey::F1) if !ctrl && !alt && !self.shift => self.act(Action::Util(Util::Help)),
+            Key::Named(NamedKey::F1) if !ctrl && !alt && !self.shift => self.help_in_front(),
             Key::Named(NamedKey::Backspace) if !ctrl && !alt && !self.shift => self.act(Action::GlobalSnapToggle),
             // Piano roll editing keys (spec: ui/piano-roll.md §8).
             // Ctrl+A also makes the whole pattern the time selection, as FL does (spec: ui/piano-keys.md §4 rule 4).
@@ -11838,7 +11846,7 @@ impl App {
                     piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
                 }
             }
-            Action::Util(Util::Help) => self.open_web(crate::help_links::HELP_INDEX_URL),
+            Action::Util(Util::Help) => self.open_web(crate::manual::INDEX),
             Action::Util(Util::Save) => self.menu_item(0, views::menus::FILE_SAVE_AS),
             Action::Util(Util::AudioEditor) => self.audio_editor(0, false),
             Action::Util(Util::NewAudioEditor) => self.audio_editor(0, true),
@@ -30947,7 +30955,7 @@ mod tests {
         // Help: the left click opens the help index; the right click is About, on the release over the button only.
         let help = hit_rect(&app, &Action::Util(Util::Help));
         click(&mut app, &mut c, help);
-        assert_eq!(app.state.message, Some(format!("Opening {}", crate::help_links::HELP_INDEX_URL)));
+        assert_eq!(app.state.message.as_deref(), Some("Opening the manual: Lemon Studio manual"));
         assert!(app.state.dialogs.is_empty());
         right(&mut app, &mut c, help, (help.cx() + 40.0, help.cy()));
         assert!(!app.state.settings.open);

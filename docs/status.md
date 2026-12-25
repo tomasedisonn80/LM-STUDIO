@@ -239,7 +239,7 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
   waveform in place of its meter; Extra properties (the title bar's other button) shows or hides the polarity, swap
   and separation controls. Both saved in `.lemon` projects
 - The mixer slot menu's Help opens the plugin's own help page (CLAP and VST3 plugins that name one; Lemon Studio's
-  own effects open the list of built-in effects), and Scaling ▸ sizes a hosted plugin's window: Main (the program's
+  own open their page of the manual), and Scaling ▸ sizes a hosted plugin's window: Main (the program's
   scale) or 100 % to 200 %, saved in `.lemon` projects
 - Change icon... in the mixer track menu draws an icon under the track's name, and in the slot menu before the
   slot's name and on its plugin window; the icons move with their tracks and slots and are saved in `.lemon` projects. The slot menu's
@@ -472,10 +472,11 @@ the workspace with the Piano roll and Mixer side by side under it; Save custom l
 Custom brings it back. The Tablet layouts are greyed (they need the toolbar at the bottom). VIEW > Background > Set
 image wallpaper... makes a PNG or JPEG picture the theme's workspace wallpaper; the HTML document and the background
 colour are greyed. VIEW > Align all channel editors (Shift+F12) puts the channel window back right of the Channel
-rack and cascades the docked plugin windows of rack channels from there, each title showing. HELP > Help index,
-Tutorials ▸, Keyboard shortcuts, Troubleshooting and Lemon Studio website open the website's pages in the web browser,
-as does the toolbar's Help button; What's new and Report a bug open the GitHub releases and the bug report form, and
-a built-in plugin's Help opens its page in the wiki. HELP > Diagnostics writes a plain-text report (build, system,
+rack and cascades the docked plugin windows of rack channels from there, each title showing. F1 opens
+the page of the [manual](manual.md) about the window, dialog or plugin in front, in the web browser and without the
+internet; HELP > Help index, Keyboard shortcuts, the toolbar's Help button and a built-in plugin's Help open their pages
+of it. HELP > Tutorials ▸ has the manual's first song and the website's pages for starting out; Troubleshooting and
+Lemon Studio website open the website, What's new and Report a bug the GitHub releases and the bug report form. HELP > Diagnostics writes a plain-text report (build, system,
 audio settings, plugins found, open project) to Diagnostics.txt in the user folder and opens it. HELP > About..., the
 toolbar's logo and a right click on its Help button open the About page of the settings. TOOLS > Save MIDI clipboard
 to browser writes the piano

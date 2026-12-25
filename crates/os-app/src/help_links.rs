@@ -4,148 +4,30 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! The pages Lemon Studio opens in the default web browser (Lemon Studio's design): HELP's entries, the toolbar's Help
-//! button, the About page's buttons and a plugin's Help. They go to the website's wiki, with what the website leaves
-//! out on GitHub: the releases (the site has no changelog of its own and links to them too), bug reports and the
-//! source code. Diagnostics writes a report instead (`crate::diagnostics`).
+//! button, the About page's buttons and a plugin's Help. How Lemon Studio works is in the manual that comes with it
+//! (`crate::manual`); setting up, solving problems and the project's own pages are on the website, with what the website
+//! leaves out on GitHub: the releases (the site has no changelog of its own and links to them too), bug reports and
+//! the source code. Diagnostics writes a report instead (`crate::diagnostics`).
 
 pub const WEBSITE_URL: &str = "https://getlemonstudio.app/";
 pub const HELP_INDEX_URL: &str = "https://getlemonstudio.app/wiki/";
-pub const SHORTCUTS_URL: &str = "https://getlemonstudio.app/wiki/reference/keyboard-shortcuts/";
 pub const TROUBLESHOOTING_URL: &str = "https://getlemonstudio.app/wiki/reference/troubleshooting/";
 pub const WHATS_NEW_URL: &str = "https://github.com/ItsAlphaNeon/Lemon-Studio/releases";
 pub const REPORT_BUG_URL: &str = "https://github.com/ItsAlphaNeon/Lemon-Studio/issues/new/choose";
 pub const SOURCE_CODE_URL: &str = "https://github.com/ItsAlphaNeon/Lemon-Studio";
 
-/// HELP ▸ Tutorials ▸, as (entry, page): the wiki's pages for starting out, in the order it gives them.
+/// HELP ▸ Tutorials ▸, as (entry, page): the manual's first song and the wiki's pages for starting out.
 pub const TUTORIALS: [(&str, &str); 5] = [
     ("Start here", "https://getlemonstudio.app/wiki/getting-started/"),
     ("Set up your audio", "https://getlemonstudio.app/wiki/getting-started/audio-setup/"),
     ("A tour of the window", "https://getlemonstudio.app/wiki/getting-started/tour/"),
-    ("Your first song", "https://getlemonstudio.app/wiki/getting-started/first-song/"),
+    ("Your first song", crate::manual::FIRST_SONG),
     ("Command-line rendering", "https://getlemonstudio.app/wiki/reference/command-line-rendering/"),
 ];
 
-/// The wiki's overview of Lemon Studio's own plugins.
-pub const PLUGINS_URL: &str = "https://getlemonstudio.app/wiki/plugins/";
-
-/// Plugin guides as paths relative to the wiki index or full URLs.
-const PLUGIN_PAGES: &[(&str, &str)] = &[
-    ("Lemon Sampler", "instruments/lemon-sampler"),
-    ("Lemon Trio", "instruments/lemon-trio"),
-    ("Citrus", "instruments/citrus"),
-    ("Smith", "instruments/smith"),
-    ("Lemon Slicer", "instruments/lemon-slicer"),
-    ("Lemon Drum Sampler", "instruments/lemon-drum-sampler"),
-    ("Lemon SoundFont Player", "instruments/lemon-soundfont-player"),
-    ("Lemon Parametric EQ", "effects/lemon-parametric-eq"),
-    ("Pulp Filter", "effects/pulp-filter"),
-    ("Press", "effects/press"),
-    ("Lemon Limiter", "effects/lemon-limiter"),
-    ("Lemon Reverb", "effects/lemon-reverb"),
-    ("Lemon Delay", "effects/lemon-delay"),
-    ("Lemon Soft Clipper", "effects/lemon-soft-clipper"),
-    ("Lemon Fast Distortion", "effects/lemon-fast-distortion"),
-    ("Lemon Balance", "effects/lemon-balance"),
-    ("Lemon Stereo Enhancer", "effects/lemon-stereo-enhancer"),
-    ("Lemon Transient Processor", "effects/lemon-transient-processor"),
-    ("Lemon Chorus", "effects/lemon-chorus"),
-    ("Lemon Stereo Shaper", "effects/lemon-stereo-shaper"),
-    ("Lemon Filter", "effects/lemon-filter"),
-    ("Lemon Flanger", "effects/lemon-flanger"),
-    ("Lemon Phaser", "effects/lemon-phaser"),
-    ("Lemon Vocoder", "effects/lemon-vocoder"),
-    ("Lemon Drop", "effects/lemon-drop"),
-    ("Lemon Step Gate", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/lemon-step-gate.md"),
-    ("Lemon Vocal Harmony", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/lemon-vocal-harmony.md"),
-    ("Lemon Step Repeat", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/lemon-step-repeat.md"),
-    ("Lemon Compressor", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Tempo Delay", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Send", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Wave Shaper", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Overdrive", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Auto Pan", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Multiband Compressor", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Seven-Band EQ", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Sweetener", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Squeeze", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Convolver", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Morph EQ", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/mix-effects.md"),
-    ("Lemon Time Bender", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Vocal Tuner", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Vintage Chorus", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Super Chorus", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Distortion Rack", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Performance FX", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Relooper", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Grand Reverb", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Guitar Rack", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/signature-effects.md"),
-    ("Lemon Transient Splitter", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Master Compressor", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Voice Tuner", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Loudness", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Quick Loudness", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Bass Harmonics", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Pitch Shifter", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Frequency Shifter", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Turntable", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Delay Bank", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Multiband Delay", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Analog Phaser", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Unison Flanger", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Stereo Spread", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Band Splitter", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Classic Vocoder", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon XY Controller", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon XYZ Controller", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Clock", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Level Meter", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Spectrum", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Tuner", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Notebook", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Rich Notebook", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Web Notebook", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Visualizer", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Keyboard Lights", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon MIDI Synth", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Video Player", "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/more-effects.md"),
-    ("Lemon Peak Controller", "controllers/lemon-peak-controller"),
-    ("Lemon Formula Controller", "controllers/lemon-formula-controller"),
-    ("Tesla", "tools/tesla"),
-    ("Lemon Container", "tools/lemon-container"),
-];
-
-/// The guide the instruments of `lemon-instruments` share.
-const INSTRUMENTS_PAGE: &str = "https://github.com/tomasedisonn80/LM-STUDIO/blob/codex-dex/docs/plugins/everyday-instruments.md";
-
-/// Those of them with guides of their own.
-const DEEP: [&str; 9] =
-    ["Lemon Prism", "Lemon String", "Lemon Saw", "Lemon Matrix", "Lemon Morph", "Lemon Duo", "Lemon Drumhead", "Lemon Acid", "Lemon Six"];
-
-const MORE: [&str; 11] = [
-    "Lemon FM",
-    "Lemon Pluck",
-    "Lemon Bass Drum",
-    "Lemon Drumpad",
-    "Lemon Grains",
-    "Lemon Loop Cutter",
-    "Lemon Traveler",
-    "Lemon Image Synth",
-    "Lemon Speech",
-    "Lemon Roulette",
-    "Lemon Twelve",
-];
-
-/// The plugin menu's guide for `name` or the wiki's plugin overview.
+/// The manual's page about the built-in plugin `name`, or its list of plugins.
 pub fn plugin_page(name: &str) -> String {
-    match PLUGIN_PAGES.iter().find(|&&(plugin, _)| plugin == name) {
-        Some((_, page)) if page.starts_with("https://") => (*page).to_owned(),
-        Some((_, page)) => format!("{PLUGINS_URL}{page}/"),
-        None if os_session::instruments::is_note_tool(name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "note-tools"),
-        None if DEEP.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "deep-synths"),
-        None if MORE.contains(&name) => INSTRUMENTS_PAGE.replace("everyday-instruments", "more-instruments"),
-        None if os_session::instruments::names().any(|n| n == name) => INSTRUMENTS_PAGE.to_owned(),
-        None => PLUGINS_URL.to_owned(),
-    }
+    crate::manual::plugin_address(name).unwrap_or_else(|| crate::manual::PLUGINS.into())
 }
 
 /// HELP ▸ Tutorials ▸'s entries.
@@ -167,10 +49,29 @@ pub fn open(url: &str) {
 }
 
 impl crate::app::App {
-    /// Opens `url` in the default web browser, the hint bar saying so.
+    /// Opens `url`, a web address or a page of the manual, in the default web browser, the hint bar saying so.
     pub fn open_web(&mut self, url: &str) {
-        open(url);
-        self.state.message = Some(os_lang::tr!("Opening {}", url));
+        self.state.message = Some(match url.strip_prefix(crate::manual::SCHEME) {
+            Some(page) => {
+                // The tests only name the page.
+                let ready = if cfg!(test) { Ok(String::new()) } else { crate::manual::ready(page) };
+                match ready {
+                    Ok(at) => {
+                        open(&at);
+                        os_lang::tr!("Opening the manual: {}", crate::manual::title(page).unwrap_or(page))
+                    }
+                    Err(e) => {
+                        let text = os_lang::tr!("The manual could not be written: {}", e);
+                        self.tell(crate::dialog::Kind::Warning, "Manual", vec![(text.clone(), false)]);
+                        text
+                    }
+                }
+            }
+            None => {
+                open(url);
+                os_lang::tr!("Opening {}", url)
+            }
+        });
     }
 }
 
@@ -184,8 +85,8 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let at = |label: &str| (0..20).find(|&i| item_at(HELP_MENU, i).is_some_and(|it| it.label == label)).unwrap();
         for (label, url) in [
-            ("Help index", super::HELP_INDEX_URL),
-            ("Keyboard shortcuts", super::SHORTCUTS_URL),
+            ("Help index", "the manual: Lemon Studio manual"),
+            ("Keyboard shortcuts", "the manual: Keyboard shortcuts"),
             ("Troubleshooting", super::TROUBLESHOOTING_URL),
             ("Report a bug", super::REPORT_BUG_URL),
             ("What's new", super::WHATS_NEW_URL),
@@ -197,16 +98,7 @@ mod tests {
         }
     }
 
-    /// Help goes to the website: the wiki is what Help index, the tutorials and a plugin's Help open.
-    #[test]
-    fn help_goes_to_the_website() {
-        let pages = [super::HELP_INDEX_URL, super::SHORTCUTS_URL, super::TROUBLESHOOTING_URL, super::PLUGINS_URL];
-        for url in pages.into_iter().chain(super::TUTORIALS.map(|(_, url)| url)) {
-            assert!(url.starts_with("https://getlemonstudio.app/wiki/"), "{url}");
-        }
-    }
-
-    /// Tutorials ▸ works: its submenu lists the wiki's pages for starting out, each opening its page.
+    /// Tutorials ▸ works: its submenu lists the pages for starting out, each opening its page.
     #[test]
     fn tutorials_open_their_pages() {
         use crate::views::menus::submenu;
@@ -243,13 +135,10 @@ mod tests {
         }
     }
 
-    /// Every plugin built into Lemon Studio has its page in the wiki; any other name gets the overview.
+    /// Any other name gets the list of plugins (`crate::manual` has a page for every built-in one).
     #[test]
-    fn built_in_plugins_have_their_pages() {
-        for a in crate::plugins::builtin().iter().chain(&crate::plugins::builtin_effects()) {
-            assert_ne!(super::plugin_page(&a.desc.name), super::PLUGINS_URL, "{}", a.desc.name);
-        }
-        assert_eq!(super::plugin_page(crate::container::CONTAINER), "https://getlemonstudio.app/wiki/plugins/tools/lemon-container/");
-        assert_eq!(super::plugin_page("Not a plugin"), super::PLUGINS_URL);
+    fn plugins_have_their_pages() {
+        assert_eq!(super::plugin_page(crate::container::CONTAINER), "manual:plugin-lemon-container");
+        assert_eq!(super::plugin_page("Not a plugin"), crate::manual::PLUGINS);
     }
 }

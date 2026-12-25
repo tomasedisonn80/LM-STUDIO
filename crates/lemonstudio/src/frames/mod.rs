@@ -29,7 +29,7 @@ mod hyprland;
 pub use x11::{
     busy, default_position, exposed, first_position, focus_main, in_keymap, keys_down, lift_hide, lift_show,
     main_focused, paint_dirty, pointer, pointer_in_docked, pump, row_window_at, screen_to_main,
-    set_transient, stack, take_exposed, take_lift_input, unpinned, FrameWindow as NativeFrame,
+    set_transient, stack, take_exposed, take_keys, take_lift_input, unpinned, FrameWindow as NativeFrame,
 };
 
 #[cfg(target_os = "macos")]
@@ -78,7 +78,6 @@ impl Frames for NativeFrames {
     fn busy(&self) -> bool {
         busy()
     }
-    #[cfg(any(windows, target_os = "macos"))]
     fn take_keys(&self) -> Vec<KeyMsg> {
         take_keys()
     }

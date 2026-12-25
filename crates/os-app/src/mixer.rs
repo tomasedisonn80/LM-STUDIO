@@ -549,7 +549,7 @@ pub fn sep_text(sep: f64) -> String {
 
 /// The help page of the plugin in slot `slot` of the current track (spec: ui/plugin-window.md "Help", Lemon Studio's
 /// design): a hosted plugin's own page (`os_host::Plugin::help_url`); for Lemon Studio's own plugins, the effects the
-/// engine plays itself and a container, its page in the wiki. `None`: an empty slot, or a hosted plugin that names no
+/// engine plays itself and a container, its page in the manual (`crate::manual`). `None`: an empty slot, or a hosted plugin that names no
 /// page.
 pub fn slot_help(app: &App, slot: u8) -> Option<String> {
     let s = &app.state;
@@ -559,7 +559,7 @@ pub fn slot_help(app: &App, slot: u8) -> Option<String> {
         Some(h) => {
             let p = h.plugin.lock().ok()?;
             let own = crate::plugins::builtin_effects().iter().chain(&crate::plugins::builtin()).any(|a| a.desc.id == p.desc().id);
-            p.help_url().or_else(|| own.then(|| crate::help_links::plugin_page(&p.desc().name)))
+            own.then(|| crate::help_links::plugin_page(&p.desc().name)).or_else(|| p.help_url())
         }
         None => {
             let own = p.name == crate::container::CONTAINER || os_engine::effects::from_slot(&p.name, &p.state, 44100).is_some();
@@ -1931,8 +1931,8 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         let name = slot_name(&app.state.session, app.state.selected_mixer, slot).unwrap_or_default();
         return Some(match slot_help(app, slot) {
             Some(url) => {
-                crate::help_links::open(&url);
-                format!("Opening {url}")
+                app.open_web(&url);
+                return app.state.message.take();
             }
             None => format!("{name} has no help page"),
         });
@@ -4414,7 +4414,7 @@ mod tests {
         assert!(!a.state.mixer.waveforms && a.state.mixer.waves.is_empty());
     }
 
-    /// The slot menu's Help (Lemon Studio's design): an effect the engine plays itself opens its page in the wiki, under
+    /// The slot menu's Help (Lemon Studio's design): an effect the engine plays itself opens its page in the manual, under
     /// its Lemon Studio name, and so does a container; a plugin naming no page says so.
     #[test]
     fn slot_help_opens_the_plugins_page() {
@@ -4426,9 +4426,9 @@ mod tests {
         let help = slot_menu(&a, 0, 0.0, 0.0).items.iter().find(|i| i.label == "Help").map(|i| (i.enabled, i.cmd.clone())).unwrap();
         assert_eq!(help, (true, Cmd::Mixer(MCmd::SlotHelp(0))));
         assert_eq!(run(&mut a, MCmd::SlotHelp(0)).as_deref(), Some("Test FX has no help page"));
-        assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some(format!("Opening {}", crate::help_links::plugin_page("Lemon Balance"))));
+        assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some("Opening the manual: Lemon Balance".into()));
         track_mut(&mut a.state.session, 2).unwrap().slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::container::CONTAINER.into(), state: crate::container::encode(&[]) });
-        assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some(format!("Opening {}", crate::help_links::plugin_page(crate::container::CONTAINER))));
+        assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some("Opening the manual: Lemon Container".into()));
     }
 
     /// FL's measured group drags, in the percentages its hint shows (spec: ui/mixer.md §4): `kept` levels, the pressed

@@ -1,0 +1,3017 @@
+# Lemon Sampler
+	Keep on disk	Off	On	Off
+	Resample	Off	On	On
+	Load regions	Off	On	On
+	Load slice markers	Off	On	Off
+	Click removal	Fade out only	Crossfade (tail continues)	Fade out only
+	Sample start offset	0%	100%	0%
+	Loop start position	0	0	0
+	Loop end position	0	0	0
+	Use loop points	Off	On	On
+	Ping pong loop	Off	On	Off
+	Pitch shift	-1200 cents	+1200 cents	0 cents
+	Time stretch (multiplicator)	25.00%	400.00%	100.00%
+	Time stretch (time)	0:00:00	1024:00:00	0:00:00
+	Stretching method	Resample	e2 speech	Resample
+	Remove DC offset	Off	On	Off
+	Normalize	Off	On	Off
+	Reverse	Off	On	Off
+	Reverse polarity	Off	On	Off
+	Fade stereo	Off	On	Off
+	Swap stereo	Off	On	Off
+	Sample start	0 %	100 %	0 %
+	Sample end	0 %	100 %	100 %
+	Quick fade in	0%	100%	0%
+	Quick fade out	0%	100%	0%
+	Crossfade loop	0%	100%	0%
+	Silence trimming threshold	0%	100%	0%
+	Boost	0%	100%	0%
+	EQ	-100%	100%	0%
+	Ring modulation mix	0%	100%	0%
+	Ring modulation frequency	0%	100%	50%
+	Filter cutoff	0%	100%	100%
+	Filter resonance	0%	100%	0%
+	Clipping	Off	On	Off
+	Reverb type	A	B	B
+	Reverb amount	0%	100%	0%
+	Stereo delay	100% left	100% right	Centered
+	Pogo effect	-100%	100%	0%
+Panning	Panning envelope	Off	On	Off
+Panning	Panning delay	0%	100%	0%
+Panning	Panning attack	0%	100%	31%
+Panning	Panning hold	0%	100%	31%
+Panning	Panning decay	0%	100%	46%
+Panning	Panning sustain	0%	100%	39%
+Panning	Panning release	0%	100%	31%
+Panning	Panning attack tension	-100%	100%	0%
+Panning	Panning decay tension	-100%	100%	0%
+Panning	Panning release tension	-100%	100%	0%
+Panning	Panning amount	-100%	100%	0%
+Panning	Panning tempo	Off	On	Off
+Panning	Panning LFO shape	Sine	Pulse	Sine
+Panning	Panning LFO delay	0%	100%	0%
+Panning	Panning LFO attack	0%	100%	31%
+Panning	Panning LFO amount	-100%	100%	0%
+Panning	Panning LFO speed	0%	100%	50%
+Panning	Panning LFO tempo	Off	On	Off
+Panning	Panning LFO global	Off	On	Off
+Volume	Volume envelope	Off	On	Off
+Volume	Volume delay	0%	100%	0%
+Volume	Volume attack	0%	100%	31%
+Volume	Volume hold	0%	100%	31%
+Volume	Volume decay	0%	100%	46%
+Volume	Volume sustain	0%	100%	39%
+Volume	Volume release	0%	100%	31%
+Volume	Volume attack tension	-100%	100%	0%
+Volume	Volume decay tension	-100%	100%	0%
+Volume	Volume release tension	-100%	100%	-79%
+Volume	Volume amount	-100%	100%	0%
+Volume	Volume tempo	Off	On	Off
+Volume	Volume LFO shape	Sine	Pulse	Sine
+Volume	Volume LFO delay	0%	100%	0%
+Volume	Volume LFO attack	0%	100%	31%
+Volume	Volume LFO amount	-100%	100%	0%
+Volume	Volume LFO speed	0%	100%	50%
+Volume	Volume LFO tempo	Off	On	Off
+Volume	Volume LFO global	Off	On	Off
+Mod A	Mod A envelope	Off	On	Off
+Mod A	Mod A delay	0%	100%	0%
+Mod A	Mod A attack	0%	100%	31%
+Mod A	Mod A hold	0%	100%	31%
+Mod A	Mod A decay	0%	100%	46%
+Mod A	Mod A sustain	0%	100%	39%
+Mod A	Mod A release	0%	100%	31%
+Mod A	Mod A attack tension	-100%	100%	0%
+Mod A	Mod A decay tension	-100%	100%	0%
+Mod A	Mod A release tension	-100%	100%	0%
+Mod A	Mod A amount	-100%	100%	0%
+Mod A	Mod A tempo	Off	On	Off
+Mod A	Mod A LFO shape	Sine	Pulse	Sine
+Mod A	Mod A LFO delay	0%	100%	0%
+Mod A	Mod A LFO attack	0%	100%	31%
+Mod A	Mod A LFO amount	-100%	100%	0%
+Mod A	Mod A LFO speed	0%	100%	50%
+Mod A	Mod A LFO tempo	Off	On	Off
+Mod A	Mod A LFO global	Off	On	Off
+Mod B	Mod B envelope	Off	On	Off
+Mod B	Mod B delay	0%	100%	0%
+Mod B	Mod B attack	0%	100%	31%
+Mod B	Mod B hold	0%	100%	31%
+Mod B	Mod B decay	0%	100%	46%
+Mod B	Mod B sustain	0%	100%	39%
+Mod B	Mod B release	0%	100%	31%
+Mod B	Mod B attack tension	-100%	100%	0%
+Mod B	Mod B decay tension	-100%	100%	0%
+Mod B	Mod B release tension	-100%	100%	0%
+Mod B	Mod B amount	-100%	100%	0%
+Mod B	Mod B tempo	Off	On	Off
+Mod B	Mod B LFO shape	Sine	Pulse	Sine
+Mod B	Mod B LFO delay	0%	100%	0%
+Mod B	Mod B LFO attack	0%	100%	31%
+Mod B	Mod B LFO amount	-100%	100%	0%
+Mod B	Mod B LFO speed	0%	100%	50%
+Mod B	Mod B LFO tempo	Off	On	Off
+Mod B	Mod B LFO global	Off	On	Off
+Pitch	Pitch envelope	Off	On	Off
+Pitch	Pitch delay	0%	100%	0%
+Pitch	Pitch attack	0%	100%	31%
+Pitch	Pitch hold	0%	100%	31%
+Pitch	Pitch decay	0%	100%	46%
+Pitch	Pitch sustain	0%	100%	39%
+Pitch	Pitch release	0%	100%	31%
+Pitch	Pitch attack tension	-100%	100%	0%
+Pitch	Pitch decay tension	-100%	100%	0%
+Pitch	Pitch release tension	-100%	100%	0%
+Pitch	Pitch amount	-100%	100%	0%
+Pitch	Pitch tempo	Off	On	Off
+Pitch	Pitch LFO shape	Sine	Pulse	Sine
+Pitch	Pitch LFO delay	0%	100%	0%
+Pitch	Pitch LFO attack	0%	100%	31%
+Pitch	Pitch LFO amount	-100%	100%	0%
+Pitch	Pitch LFO speed	0%	100%	50%
+Pitch	Pitch LFO tempo	Off	On	Off
+Pitch	Pitch LFO global	Off	On	Off
+	Filter frequency (modulation X)	0%	100%	100%
+	Filter bandwidth (modulation Y)	0%	100%	0%
+	Filter type	Fast LP	SVF LPx2	Fast LP
+	Root note	C0	B10	C5
+	Fine tuning	-100 cents	100 cents	0 cents
+	Affected by the main pitch	Off	On	On
+	Add root note to key	Off	On	Off
+# Lemon Trio
+	Osc 1 panning	100% left	100% right	Centered
+	Osc 1 shape	Sine	Custom	Sine
+	Osc 1 coarse pitch	-24 semitones	+24 semitones	+0 semitone
+	Osc 1 fine pitch	-100 cents	+100 cents	+0 cent
+	Osc 1 stereo phase offset	-100%	100%	0%
+	Osc 1 stereo detune	-50 cents	+50 cents	+0 cent
+	Osc 2 mix level	0%	100%	50%
+	Osc 2 panning	100% left	100% right	Centered
+	Osc 2 shape	Sine	Custom	Sine
+	Osc 2 coarse pitch	-24 semitones	+24 semitones	-12 semitones
+	Osc 2 fine pitch	-100 cents	+100 cents	+0 cent
+	Osc 2 stereo phase offset	-100%	100%	0%
+	Osc 2 stereo detune	-50 cents	+50 cents	+0 cent
+	Osc 3 mix level	0%	100%	25%
+	Osc 3 panning	100% left	100% right	Centered
+	Osc 3 shape	Sine	Custom	Sine
+	Osc 3 coarse pitch	-24 semitones	+24 semitones	-24 semitones
+	Osc 3 fine pitch	-100 cents	+100 cents	+0 cent
+	Osc 3 stereo phase offset	-100%	100%	0%
+	Osc 3 stereo detune	-50 cents	+50 cents	+0 cent
+	Stereo phase randomness	0%	100%	0%
+	High quality	Off	On	Off
+	Panning envelope - Use envelope	Off	On	Off
+	Panning envelope - Predelay time	0%	100%	0%
+	Panning envelope - Attack time	0%	100%	31%
+	Panning envelope - Hold time	0%	100%	31%
+	Panning envelope - Decay time	0%	100%	46%
+	Panning envelope - Sustain level	0%	100%	39%
+	Panning envelope - Release time	0%	100%	31%
+	Panning envelope - Modulation amount	-100%	100%	0%
+	Panning LFO - Predelay time	0%	100%	0%
+	Panning LFO - Attack time	0%	100%	31%
+	Panning LFO - Amount	-100%	100%	0%
+	Panning LFO - Speed	0%	100%	50%
+	Panning LFO - Shape	sine	pulse	sine
+	Panning envelope - Attack tension	-100%	100%	0%
+	Panning envelope - Decay tension	-100%	100%	0%
+	Panning envelope - Release tension	-100%	100%	0%
+	Volume envelope - Use envelope	Off	On	Off
+	Volume envelope - Predelay time	0%	100%	0%
+	Volume envelope - Attack time	0%	100%	31%
+	Volume envelope - Hold time	0%	100%	31%
+	Volume envelope - Decay time	0%	100%	46%
+	Volume envelope - Sustain level	0%	100%	39%
+	Volume envelope - Release time	0%	100%	31%
+	Volume envelope - Modulation amount	-100%	100%	0%
+	Volume LFO - Predelay time	0%	100%	0%
+	Volume LFO - Attack time	0%	100%	31%
+	Volume LFO - Amount	-100%	100%	0%
+	Volume LFO - Speed	0%	100%	50%
+	Volume LFO - Shape	sine	pulse	sine
+	Volume envelope - Attack tension	-100%	100%	0%
+	Volume envelope - Decay tension	-100%	100%	0%
+	Volume envelope - Release tension	-100%	100%	-79%
+	Filter cutoff envelope - Use envelope	Off	On	Off
+	Filter cutoff envelope - Predelay time	0%	100%	0%
+	Filter cutoff envelope - Attack time	0%	100%	31%
+	Filter cutoff envelope - Hold time	0%	100%	31%
+	Filter cutoff envelope - Decay time	0%	100%	46%
+	Filter cutoff envelope - Sustain level	0%	100%	39%
+	Filter cutoff envelope - Release time	0%	100%	31%
+	Filter cutoff envelope - Modulation amount	-100%	100%	0%
+	Filter cutoff LFO - Predelay time	0%	100%	0%
+	Filter cutoff LFO - Attack time	0%	100%	31%
+	Filter cutoff LFO - Amount	-100%	100%	0%
+	Filter cutoff LFO - Speed	0%	100%	50%
+	Filter cutoff LFO - Shape	sine	pulse	sine
+	Filter cutoff envelope - Attack tension	-100%	100%	0%
+	Filter cutoff envelope - Decay tension	-100%	100%	0%
+	Filter cutoff envelope - Release tension	-100%	100%	0%
+	Filter resonance envelope - Use envelope	Off	On	Off
+	Filter resonance envelope - Predelay time	0%	100%	0%
+	Filter resonance envelope - Attack time	0%	100%	31%
+	Filter resonance envelope - Hold time	0%	100%	31%
+	Filter resonance envelope - Decay time	0%	100%	46%
+	Filter resonance envelope - Sustain level	0%	100%	39%
+	Filter resonance envelope - Release time	0%	100%	31%
+	Filter resonance envelope - Modulation amount	-100%	100%	0%
+	Filter resonance LFO - Predelay time	0%	100%	0%
+	Filter resonance LFO - Attack time	0%	100%	31%
+	Filter resonance LFO - Amount	-100%	100%	0%
+	Filter resonance LFO - Speed	0%	100%	50%
+	Filter resonance LFO - Shape	sine	pulse	sine
+	Filter resonance envelope - Attack tension	-100%	100%	0%
+	Filter resonance envelope - Decay tension	-100%	100%	0%
+	Filter resonance envelope - Release tension	-100%	100%	0%
+	Pitch envelope - Use envelope	Off	On	Off
+	Pitch envelope - Predelay time	0%	100%	0%
+	Pitch envelope - Attack time	0%	100%	31%
+	Pitch envelope - Hold time	0%	100%	31%
+	Pitch envelope - Decay time	0%	100%	46%
+	Pitch envelope - Sustain level	0%	100%	39%
+	Pitch envelope - Release time	0%	100%	31%
+	Pitch envelope - Modulation amount	-2400 cents	+2400 cents	+0 cent
+	Pitch LFO - Predelay time	0%	100%	0%
+	Pitch LFO - Attack time	0%	100%	31%
+	Pitch LFO - Amount	-2400 cents	+2400 cents	+0 cent
+	Pitch LFO - Speed	0%	100%	50%
+	Pitch LFO - Shape	sine	pulse	sine
+	Pitch envelope - Attack tension	-100%	100%	0%
+	Pitch envelope - Decay tension	-100%	100%	0%
+	Pitch envelope - Release tension	-100%	100%	0%
+	Filter frequency (modulation X)	0%	100%	100%
+	Filter bandwidth (modulation Y)	0%	100%	0%
+	Filter type	Fast LP	SVF LPx2	Fast LP
+	Level	-24.0 dB	+24.0 dB	+0.0 dB
+# Citrus
+	Mod A	-1	1	0
+	Mod B	-1	1	0
+# Smith
+	Mod A	-1	1	0
+	Mod B	-1	1	0
+# Lemon Slicer
+	Pitch shift	-1200 cents	+1200 cents	0 cents
+	Attack	Off	1000ms	Off
+	Decay	Off	1000ms	4ms
+	Declick	Off	On	On
+	Play to end	Off	On	Off
+	Time stretch	25.0%	400.0%	100.0%
+	Fit to tempo	Off	On	On
+# Lemon Drum Sampler
+# Lemon SoundFont Player
+# Lemon Kick
+	Start frequency	-24.00 semitones	36.00 semitones	0.00 semitones
+	End frequency	-12.00 semitones	12.00 semitones	-6.00 semitones
+	Sweep time	10.0 ms	810.0 ms	60.0 ms
+	Volume decay	20.0 ms	1.520 s	550.3 ms
+	Click	0.0%	100.0%	50.0%
+	Distortion	0.0%	100.0%	0.0%
+# Lemon Bass
+	Bass	0.0%	100.0%	50.0%
+	Mid	0.0%	100.0%	50.0%
+	Treble	0.0%	100.0%	50.0%
+# Lemon Keys
+	Sound	Grand piano	Organ	Grand piano
+	Decay	-100.0%	100.0%	0.0%
+	Release	-100.0%	100.0%	0.0%
+	Hardness	-100.0%	100.0%	0.0%
+	Velocity to hardness	-100.0%	100.0%	0.0%
+	Muffle	0.0%	100.0%	0.0%
+	Velocity to muffle	0.0%	100.0%	50.0%
+	Velocity sensitivity	-100.0%	100.0%	0.0%
+	Stereo	0.0%	100.0%	50.0%
+	Tune	-100.0%	100.0%	0.0%
+	Detune	0.0%	100.0%	0.0%
+	Stretch	-100.0%	100.0%	0.0%
+	Treble	-100.0%	100.0%	0.0%
+	Auto pan and tremolo	-100.0%	100.0%	0.0%
+	Auto pan and tremolo speed	0.1 Hz	12.0 Hz	1.7 Hz
+	Overdrive	0.0%	100.0%	0.0%
+# Lemon Analog
+	Oscillator 1 pulse width	0.0%	100.0%	50.0%
+	Oscillator 1 coarse pitch	-100.0%	100.0%	0.0%
+	Oscillator 1 fine pitch	-100.0%	100.0%	0.0%
+	Oscillator 1 level	0.0%	100.0%	70.0%
+	Oscillator 1 LFO to pitch	-100.0%	100.0%	0.0%
+	Oscillator 1 envelope to pitch	-100.0%	100.0%	0.0%
+	Oscillator 1 shape	Triangle	Noise	Saw
+	Oscillator 1 on	Off	On	On
+	Oscillator 1 octave up	Off	On	Off
+	Oscillator 1 two octaves up	Off	On	Off
+	Oscillator 1 warm	Off	On	Off
+	Oscillator 2 pulse width	0.0%	100.0%	50.0%
+	Oscillator 2 coarse pitch	-100.0%	100.0%	0.0%
+	Oscillator 2 fine pitch	-100.0%	100.0%	6.0%
+	Oscillator 2 level	0.0%	100.0%	70.0%
+	Oscillator 2 LFO to pitch	-100.0%	100.0%	0.0%
+	Oscillator 2 envelope to pitch	-100.0%	100.0%	0.0%
+	Oscillator 2 shape	Triangle	Noise	Saw
+	Oscillator 2 on	Off	On	On
+	Oscillator 2 octave up	Off	On	Off
+	Oscillator 2 two octaves up	Off	On	Off
+	Oscillator 2 warm	Off	On	Off
+	Oscillator 3 pulse width	0.0%	100.0%	50.0%
+	Oscillator 3 coarse pitch	-100.0%	100.0%	0.0%
+	Oscillator 3 fine pitch	-100.0%	100.0%	-6.0%
+	Oscillator 3 level	0.0%	100.0%	70.0%
+	Oscillator 3 LFO to pitch	-100.0%	100.0%	0.0%
+	Oscillator 3 envelope to pitch	-100.0%	100.0%	0.0%
+	Oscillator 3 shape	Triangle	Noise	Saw
+	Oscillator 3 on	Off	On	Off
+	Oscillator 3 octave up	Off	On	Off
+	Oscillator 3 two octaves up	Off	On	Off
+	Oscillator 3 warm	Off	On	Off
+	LFO delay	0.0%	100.0%	0.0%
+	LFO rate	0.0 Hz	31.8 Hz	4.0 Hz
+	LFO shape	Triangle	Noise	Triangle
+	LFO on	Off	On	Off
+	LFO retrigger	Off	On	On
+	Filter cutoff	20.0 Hz	20.000 kHz	2.518 kHz
+	Filter emphasis	0.0%	100.0%	15.0%
+	Envelope to cutoff	-100.0%	100.0%	30.0%
+	LFO to cutoff	-100.0%	100.0%	0.0%
+	Key to cutoff	-100.0%	100.0%	0.0%
+	Filter high pass	0.0%	100.0%	0.0%
+	Filter band pass	0.0%	100.0%	0.0%
+	Filter attack	0.0 ms	4.000 s	0.0 ms
+	Filter decay	0.0 ms	4.000 s	364.5 ms
+	Filter sustain	0.0%	100.0%	40.0%
+	Filter release	0.0 ms	4.000 s	108.0 ms
+	Filter on	Off	On	On
+	Filter follows the volume envelope	Off	On	Off
+	Volume attack	0.0 ms	4.000 s	0.0 ms
+	Volume decay	0.0 ms	4.000 s	500.0 ms
+	Volume sustain	0.0%	100.0%	70.0%
+	Volume release	0.0 ms	4.000 s	62.5 ms
+	Volume	0.0%	100.0%	70.0%
+	Chorus	Off	On	Off
+# Lemon Mini
+	Waveform	Saw	Spread 2	Saw
+	Voice mode	Poly	Lead	Poly
+	Transpose	-12.00 semitones	12.00 semitones	0.00 semitones
+	Modifier	0.0%	100.0%	50.0%
+	Noise	0.0%	100.0%	0.0%
+	Volume attack	0.0 ms	10.00 s	0.6 ms
+	Volume decay	0.0 ms	10.00 s	640.0 ms
+	Volume sustain	0.0%	100.0%	70.0%
+	Volume release	0.0 ms	10.00 s	196.8 ms
+	Filter cutoff	20.0 Hz	20.000 kHz	1.449 kHz
+	Filter resonance	0.0%	100.0%	20.0%
+	Key to cutoff	-100.0%	100.0%	20.0%
+	Velocity to cutoff	-100.0%	100.0%	15.0%
+	Filter attack	0.0 ms	10.00 s	0.0 ms
+	Filter decay	0.0 ms	10.00 s	640.0 ms
+	Filter sustain	0.0%	100.0%	30.0%
+	Filter release	0.0 ms	10.00 s	196.8 ms
+	Filter envelope amount	-100.0%	100.0%	30.0%
+	LFO shape	Sine	Square	Sine
+	LFO destination	Filter	Oscillator	Filter
+	LFO rate	1/32	2 bars	1/4
+	LFO amount	-100.0%	100.0%	0.0%
+	Delay time	1/32	2 bars	1/8D
+	Delay feedback	0.0%	100.0%	35.0%
+	Delay filter	20.0 Hz	20.000 kHz	3.557 kHz
+	Delay mix	0.0%	100.0%	0.0%
+	Chorus rate	0.0%	100.0%	30.0%
+	Chorus modulation	0.0%	100.0%	40.0%
+	Chorus mix	0.0%	100.0%	0.0%
+	Phaser rate	1/32	2 bars	1 bar
+	Phaser width	0.0%	100.0%	50.0%
+	Phaser feedback	0.0%	100.0%	40.0%
+	Phaser frequency	20.0 Hz	20.000 kHz	893.4 Hz
+	Phaser mix	0.0%	100.0%	0.0%
+	Overdrive	0.0%	100.0%	0.0%
+	Decimator	0.0%	100.0%	0.0%
+	Volume	0.0%	100.0%	70.0%
+# Lemon Groove
+	Oscillator 1 shape	Sine	Vowel	Saw
+	Oscillator 1 pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Oscillator 1 fine pitch	-1.00 semitones	1.00 semitones	0.00 semitones
+	Oscillator 2 shape	Sine	Vowel	Saw
+	Oscillator 2 pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Oscillator 2 fine pitch	-1.00 semitones	1.00 semitones	0.00 semitones
+	Oscillator 3 shape	Sine	Vowel	Saw
+	Oscillator 3 pitch	-24.00 semitones	24.00 semitones	-12.00 semitones
+	Oscillator 3 fine pitch	-1.00 semitones	1.00 semitones	0.00 semitones
+	Modulation	Off	2 to 1 RM	Off
+	Modulation amount	0.0%	100.0%	30.0%
+	Oscillator 2 mix	0.0%	100.0%	30.0%
+	Oscillator 3 mix	0.0%	100.0%	0.0%
+	Noise mix	0.0%	100.0%	0.0%
+	Oscillator 2 inverted	Off	On	Off
+	Oscillator 2 phase	0.0%	100.0%	0.0%
+	Unison phase	0.0%	100.0%	50.0%
+	Oscillator 2 starts with the note	Off	On	On
+	Unison voices	1	16	3
+	Unison stereo	0.0%	100.0%	60.0%
+	Unison detune	0.0%	100.0%	20.0%
+	Octave	-3	3	0
+	Slide time	0.0 ms	10.00 s	80.0 ms
+	One voice with slides	Off	On	Off
+	Filter type	Low pass	High pass	Low pass
+	Filter cutoff	20.0 Hz	20.000 kHz	2.891 kHz
+	Filter resonance	0.0%	100.0%	20.0%
+	Keyboard to cutoff	0.0%	100.0%	20.0%
+	Envelope 1 attack	0.0 ms	10.00 s	0.0 ms
+	Envelope 1 decay	0.0 ms	10.00 s	428.7 ms
+	Envelope 1 amount	-100.0%	100.0%	25.0%
+	Envelope 1 destination	Off	Volume	Cutoff
+	Envelope 2 attack	0.0 ms	10.00 s	0.0 ms
+	Envelope 2 decay	0.0 ms	10.00 s	428.7 ms
+	Envelope 2 amount	-100.0%	100.0%	0.0%
+	Envelope 2 destination	Off	Volume	Off
+	LFO 1 rate	0.1 Hz	30.0 Hz	2.3 Hz
+	LFO 1 length when synced	1/32	2 bars	1/4
+	LFO 1 amount	-100.0%	100.0%	0.0%
+	LFO 1 destination	Off	Volume	Cutoff
+	LFO 1 shape	Sine	Square	Sine
+	LFO 1 in time with the song	Off	On	Off
+	LFO 1 starts with the note	Off	On	Off
+	LFO 2 rate	0.1 Hz	30.0 Hz	2.3 Hz
+	LFO 2 length when synced	1/32	2 bars	1/4
+	LFO 2 amount	-100.0%	100.0%	0.0%
+	LFO 2 destination	Off	Volume	Cutoff
+	LFO 2 shape	Sine	Square	Sine
+	LFO 2 in time with the song	Off	On	Off
+	LFO 2 starts with the note	Off	On	Off
+	Volume attack	0.0 ms	10.00 s	2.2 ms
+	Volume decay	0.0 ms	10.00 s	911.3 ms
+	Volume sustain	0.0%	100.0%	70.0%
+	Volume release	0.0 ms	10.00 s	219.5 ms
+	Amplitude	0.0%	100.0%	70.0%
+	Output	0.0%	100.0%	70.0%
+	Pan	-100.0%	100.0%	0.0%
+	Pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Distortion amount	0.0%	100.0%	40.0%
+	Distortion low pass	0.0%	100.0%	80.0%
+	Distortion	Off	On	Off
+	Crusher amount	0.0%	100.0%	30.0%
+	Crusher low pass	0.0%	100.0%	90.0%
+	Crusher	Off	On	Off
+	Flanger depth	0.0%	100.0%	50.0%
+	Flanger feedback	0.0%	100.0%	50.0%
+	Flanger	Off	On	Off
+	Phaser depth	0.0%	100.0%	50.0%
+	Phaser feedback	0.0%	100.0%	50.0%
+	Phaser	Off	On	Off
+	Low pass cutoff	0.0%	100.0%	60.0%
+	Low pass resonance	0.0%	100.0%	30.0%
+	Low pass	Off	On	Off
+	High pass cutoff	0.0%	100.0%	30.0%
+	High pass resonance	0.0%	100.0%	30.0%
+	High pass	Off	On	Off
+	Echo feedback	0.0%	100.0%	40.0%
+	Echo filter	0.0%	100.0%	70.0%
+	Echo	Off	On	Off
+	Reverb feedback	0.0%	100.0%	50.0%
+	Reverb level	0.0%	100.0%	30.0%
+	Reverb	Off	On	Off
+	Panning position	0.0%	100.0%	50.0%
+	Panning width	0.0%	100.0%	50.0%
+	Panning	Off	On	Off
+	Trance release	0.0%	100.0%	40.0%
+	Trance drop	0.0%	100.0%	70.0%
+	Trance	Off	On	Off
+# Lemon Harmonics
+	Phase randomness	-100.0%	100.0%	0.0%
+	Low harmonics protection	0.0%	100.0%	50.0%
+	Sub harmonic 1	0.0%	100.0%	0.0%
+	Sub harmonic 3	0.0%	100.0%	0.0%
+	Sub harmonic 4	0.0%	100.0%	0.0%
+	Timbre EQ band 1 (and 5 more like it)	-100.0%	100.0%	0.0%
+	Harmonic mask 1 (and 11 more like it)	0.0%	100.0%	100.0%
+	Harmonic mask mix	0.0%	100.0%	0.0%
+	Harmonic mask mix LFO amount	-100.0%	100.0%	0.0%
+	Stereo tremolo depth	0.0%	100.0%	0.0%
+	Volume attack	0.0 ms	10.00 s	0.0 ms
+	Volume decay	0.0 ms	10.00 s	10.00 s
+	Volume release	0.0 ms	10.00 s	270.0 ms
+	Velocity to attack	Off	On	Off
+	Release velocity to release	Off	On	Off
+	Pluck decay	0.0 ms	10.00 s	10.00 s
+	Velocity to pluck decay	Off	On	Off
+	Alternate pluck	Off	On	Off
+	Pluck uses the harmonic mask	Off	On	Off
+	Pluck only on release	Off	On	Off
+	Volume	0.0%	200.0%	100.0%
+	Velocity to volume	Off	On	On
+	Pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Harmonics' detuning	-24.00 semitones	24.00 semitones	0.00 semitones
+	Grittiness	-100.0%	100.0%	0.0%
+	Vibrato depth	0.0%	100.0%	0.0%
+	Pitch LFO amount	-100.0%	100.0%	0.0%
+	Portamento	Off	On	Off
+	Legato	Off	On	Off
+	Portamento and legato time	-100.0%	100.0%	20.0%
+	Velocity to portamento	Off	On	Off
+	Adaptive filter envelope	Off	On	On
+	Filter attack	0.0 ms	10.00 s	0.0 ms
+	Filter decay	0.0 ms	10.00 s	911.3 ms
+	Filter attack slope	-100.0%	100.0%	0.0%
+	Filter decay slope	-100.0%	100.0%	0.0%
+	Filter envelope amount	-100.0%	100.0%	40.0%
+	Velocity to filter envelope	Off	On	Off
+	Filter frequency	20.0 Hz	20.000 kHz	1.604 kHz
+	Filter scale	Octaves	Hertz	Octaves
+	Filter width	0.0%	100.0%	50.0%
+	Key to filter frequency	-200.0%	200.0%	0.0%
+	Filter LFO amount	-100.0%	100.0%	0.0%
+	Resonance	0.0%	100.0%	15.0%
+	Resonance scale	Octaves	Hertz	Octaves
+	Resonance offset	-24.00 semitones	24.00 semitones	0.00 semitones
+	Resonance self-oscillation	0.0%	100.0%	0.0%
+	Adaptive width	Off	On	Off
+	Self-oscillation follows motion	Off	On	Off
+	Unison order	1	9	1
+	Unison panning	-100%	100%	67%
+	Unison pitch thickness	0.0%	100.0%	23.4%
+	Unison phase	0.0%	100.0%	50.0%
+	Unison variation	0.0%	100.0%	0.0%
+	Unison type	Classic	Blurred	Classic
+	Phaser mix	0.0%	100.0%	0.0%
+	Phaser scale	Octaves	Harmonics	Octaves
+	Phaser width	0.0%	100.0%	20.0%
+	Phaser width LFO amount	-100.0%	100.0%	0.0%
+	Phaser offset	0.0%	100.0%	0.0%
+	Phaser offset LFO amount	-100.0%	100.0%	0.0%
+	Phaser offset motion	-100.0%	100.0%	10.0%
+	Key to phaser offset	-200.0%	200.0%	0.0%
+	Harmonizer mix	0.0%	100.0%	0.0%
+	Harmonizer width	0.0%	100.0%	50.0%
+	Harmonizer width LFO amount	-100.0%	100.0%	0.0%
+	Velocity to harmonizer width	Off	On	Off
+	Harmonizer strength	0.0%	100.0%	50.0%
+	Harmonizer type	Octaves	Up five	Octaves
+	Harmonizer position	Pre-filter	Final	Pre-filter
+	LFO shape	Sine	Pitch	Sine
+	Global LFO	Off	On	Off
+	LFO attack	0.0 ms	10.00 s	0.0 ms
+	LFO speed	-100.0%	100.0%	68.8%
+	Chorus type	Slow	Seasick	Classic
+	Chorus mix	0.0%	100.0%	0.0%
+	Delay type	Stereo	Wide	Ping pong
+	Delay level	0.0%	100.0%	0.0%
+	Delay feedback	0.0%	90.0%	40.0%
+	Delay time	0	384	72
+	Reverb type	Closet	Endless	Hall
+	Reverb level	0.0%	100.0%	0.0%
+	Compression level	0.0%	100.0%	0.0%
+	Velocity to unison pitch	Off	On	Off
+	Timbre	Saw	Custom	Saw
+	Filter type	Low, gentle	Comb	Low
+	Resonance type	Peak	Noise	Peak
+	Phaser type	Round	Frequency	Round
+	Compression type	Limit	Distort	Limit
+# Lemon Drum Synth
+Each drum	Frequency	20.0 Hz	20.000 kHz	47.4 Hz
+Each drum	Sweep	-100.0%	100.0%	52.0%
+Each drum	Sweep time	0.0 ms	10.00 s	41.0 ms
+Each drum	Bandwidth	0.0%	100.0%	0.0%
+Each drum	Harmonics	-100.0%	100.0%	-12.0%
+Each drum	Decay	0.0 ms	10.00 s	640.0 ms
+Each drum	Level	0.0%	100.0%	90.0%
+Each drum	Noise	Off	On	Off
+Each drum	Inverted phase	Off	On	Off
+Each drum	Second frequency	20.0 Hz	20.000 kHz	2.518 kHz
+Each drum	Second bandwidth	0.0%	100.0%	70.0%
+Each drum	Second attack	0.0 ms	10.00 s	0.0 ms
+Each drum	Second decay	0.0 ms	10.00 s	270.0 ms
+Each drum	Second envelope shape	0.0%	100.0%	0.0%
+Each drum	Second level	0.0%	100.0%	0.0%
+Each drum	Ring modulation	Off	On	Off
+Each drum	Voices	Mono	Group 4	Mono
+Each drum	Triggers	1	8	1
+Each drum	Trigger spacing	1.0 ms	100.0 ms	11.0 ms
+Each drum	Trigger decay	0.0 ms	10.00 s	17.3 ms
+Each drum	Tone filter	-100.0%	100.0%	0.0%
+Each drum	Click	0.0%	100.0%	25.0%
+Each drum	Release	0.0 ms	10.00 s	10.00 s
+Each drum	Velocity to level	-100.0%	100.0%	70.0%
+Each drum	Velocity to pitch	-100.0%	100.0%	0.0%
+Each drum	Velocity to decay	-100.0%	100.0%	0.0%
+Each drum	Pan	-100.0%	100.0%	0.0%
+Each drum	Volume	0.0%	100.0%	70.0%
+Each drum	Sample	Kick Punch	File	Kick Punch
+Each drum	Sample tuning	-36.00 semitones	36.00 semitones	0.00 semitones
+Each drum	Sample mix	0.0%	100.0%	0.0%
+Each drum	Morph target	C0	B9	C0
+Each drum	Morph amount	0.0%	100.0%	0.0%
+Each drum	Send output	0	10	0
+Each drum	Send level	0.0%	100.0%	70.0%
+# Lemon Zones
+	Tune	-48.00 semitones	48.00 semitones	0.00 semitones
+	Fine tune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Start	0.0%	100.0%	0.0%
+	Program	1	512	1
+	Loop	As the file	One shot	As the file
+	Reverse	Off	On	Off
+	Filter 1 type	Off	Vowel	Off
+	Filter 1 frequency	20.0 Hz	20.000 kHz	5.024 kHz
+	Filter 1 emphasis	0.0%	100.0%	10.0%
+	Filter 1 shape	0.0%	100.0%	0.0%
+	Filter 2 type	Off	Vowel	Off
+	Filter 2 frequency	20.0 Hz	20.000 kHz	79.6 Hz
+	Filter 2 emphasis	0.0%	100.0%	10.0%
+	Filter 2 shape	0.0%	100.0%	0.0%
+	Filters side by side	Off	On	Off
+	Amp attack	0.0 ms	10.00 s	0.0 ms
+	Amp decay	0.0 ms	10.00 s	640.0 ms
+	Amp sustain	0.0%	100.0%	100.0%
+	Amp release	0.0 ms	10.00 s	393.0 ms
+	Envelope attack	0.0 ms	10.00 s	0.0 ms
+	Envelope decay	0.0 ms	10.00 s	640.0 ms
+	Envelope sustain	0.0%	100.0%	0.0%
+	Envelope release	0.0 ms	10.00 s	393.0 ms
+	LFO rate	0.0 Hz	40.0 Hz	4.8 Hz
+	LFO attack	0.0 ms	10.00 s	0.0 ms
+	LFO shape	Triangle	Random	Sine
+	LFO runs on between notes	Off	On	Off
+	Envelope to filter	-100.0%	100.0%	0.0%
+	Envelope to pitch	-100.0%	100.0%	0.0%
+	LFO to filter	-100.0%	100.0%	0.0%
+	LFO to pitch	-100.0%	100.0%	0.0%
+	LFO to level	-100.0%	100.0%	0.0%
+	Velocity to level	-100.0%	100.0%	70.0%
+	Velocity to filter	-100.0%	100.0%	0.0%
+	Key to filter	-100.0%	100.0%	0.0%
+	Ring modulation rate	1.0 Hz	5.000 kHz	388.4 Hz
+	Ring modulation mix	0.0%	100.0%	0.0%
+	Decimator and quantizer	0.0%	100.0%	0.0%
+	Drive	0.0%	100.0%	0.0%
+	Play mode	Poly	Legato	Poly
+	Glide	0.0 ms	10.00 s	0.0 ms
+	Delay time	1/32	2 bars	1/8D
+	Delay feedback	0.0%	100.0%	35.0%
+	Delay mix	0.0%	100.0%	0.0%
+	Delay bounces	Off	On	On
+	Chorus rate	0.0%	100.0%	25.0%
+	Chorus depth	0.0%	100.0%	40.0%
+	Chorus mix	0.0%	100.0%	0.0%
+	Reverb room	0.0%	100.0%	50.0%
+	Reverb decay	0.0 ms	10.00 s	2.160 s
+	Reverb mix	0.0%	100.0%	0.0%
+	Pan	-100.0%	100.0%	0.0%
+	Volume	0.0%	100.0%	70.0%
+	A program for each note color	Off	On	Off
+	Time stretching	Off	On	Off
+	Stretch to the song's beats	Off	On	Off
+	Stretched length	10.0%	800.0%	100.0%
+	Length in quarters of a beat	1	128	16
+	Grain length	5.0 ms	500.0 ms	50.0 ms
+	Grain smoothing	0.0%	100.0%	50.0%
+	Zone to edit	1	2048	1
+# Lemon Flow
+	Sound	Studio Piano	Impact	Studio Piano
+	Macro 1: tone	-100.0%	100.0%	0.0%
+	Macro 2: motion	0.0%	100.0%	0.0%
+	Macro 3: spread	-100.0%	100.0%	0.0%
+	Macro 4: body	0.0%	100.0%	0.0%
+	Macro 5: punch	0.0%	100.0%	0.0%
+	Macro 6: grit	0.0%	100.0%	0.0%
+	Macro 7: space	-100.0%	100.0%	0.0%
+	Macro 8: air	0.0%	100.0%	0.0%
+	Pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Fine pitch	-1.00 semitones	1.00 semitones	0.00 semitones
+	Filter cutoff	-100.0%	100.0%	0.0%
+	Filter resonance	-100.0%	100.0%	0.0%
+	Filter envelope amount	-100.0%	100.0%	0.0%
+	Filter attack	-100.0%	100.0%	0.0%
+	Filter hold	0.0 ms	10.00 s	0.0 ms
+	Filter decay	-100.0%	100.0%	0.0%
+	Filter sustain	-100.0%	100.0%	0.0%
+	Filter release	-100.0%	100.0%	0.0%
+	Volume attack	-100.0%	100.0%	0.0%
+	Volume hold	0.0 ms	10.00 s	0.0 ms
+	Volume decay	-100.0%	100.0%	0.0%
+	Volume sustain	-100.0%	100.0%	0.0%
+	Volume release	-100.0%	100.0%	0.0%
+	Master filter type	Off	Comb -	Off
+	Master filter cutoff	20.0 Hz	20.000 kHz	1.262 kHz
+	Master filter resonance	0.0%	100.0%	20.0%
+	Delay time	1/32	2 bars	1/8D
+	Delay feedback	0.0%	100.0%	40.0%
+	Delay mix	-100.0%	100.0%	0.0%
+	Delay color	20.0 Hz	20.000 kHz	5.024 kHz
+	Delay modulation	0.0%	100.0%	0.0%
+	Delay type	Narrow	Ping pong	Ping pong
+	Reverb decay	0.0 ms	10.00 s	2.383 s
+	Reverb size	0.0%	100.0%	60.0%
+	Reverb mix	-100.0%	100.0%	0.0%
+	Reverb color	20.0 Hz	20.000 kHz	7.096 kHz
+	Limiter type	Limiter	Distortion	Limiter
+	Limiter gain	0.0%	400.0%	100.0%
+	Limiter mix	0.0%	100.0%	100.0%
+	Master level	0.0%	100.0%	70.0%
+	Arpeggio	Off	Random	Off
+	Arpeggio step	1/32	2 bars	1/16
+	Arpeggio octaves	1	4	1
+	Arpeggio note length	0.0%	100.0%	75.0%
+# Lemon Chop
+	Slices	Markers	Equal parts	Markers
+	Sensitivity	0.0%	100.0%	50.0%
+	Equal parts	1	64	16
+	Key of the first slice	0	120	60
+	Play on past the slice	Off	On	Off
+	Reverse	Off	On	Off
+	Loop the slice's second half	Off	On	Off
+	A slice cuts the one before	Off	On	Off
+	Start reaches the whole slice	Off	On	Off
+	Master level	0.0%	100.0%	70.0%
+	Master pitch	-12.00 semitones	12.00 semitones	0.00 semitones
+	Master randomness	0.0%	100.0%	100.0%
+	Master LFO	0.0%	100.0%	100.0%
+	Modulation X	0.0%	100.0%	50.0%
+	Modulation Y	0.0%	100.0%	50.0%
+	Filter type	Off	High pass, steep	Off
+	Filter cutoff	20.0 Hz	20.000 kHz	2.518 kHz
+	Filter resonance	0.0%	100.0%	20.0%
+	Volume attack	0.0 ms	10.00 s	0.0 ms
+	Volume decay	0.0 ms	10.00 s	1.250 s
+	Volume sustain	0.0%	100.0%	100.0%
+	Volume release	0.0 ms	10.00 s	41.0 ms
+	Envelope attack	0.0 ms	10.00 s	0.0 ms
+	Envelope decay	0.0 ms	10.00 s	428.7 ms
+	LFO rate	0.1 Hz	30.0 Hz	5.0 Hz
+	Pan	-100.0%	100.0%	0.0%
+	Speed	10.0%	400.0%	100.0%
+	Start	0.0%	100.0%	0.0%
+	Envelope to volume	-100.0%	100.0%	0.0%
+	LFO to volume	-100.0%	100.0%	0.0%
+	Velocity to volume	-100.0%	100.0%	60.0%
+	Modulation X to volume	-100.0%	100.0%	0.0%
+	Modulation Y to volume	-100.0%	100.0%	0.0%
+	Chance to volume	-100.0%	100.0%	0.0%
+	Envelope to cutoff	-100.0%	100.0%	0.0%
+	LFO to cutoff	-100.0%	100.0%	0.0%
+	Velocity to cutoff	-100.0%	100.0%	0.0%
+	Modulation X to cutoff	-100.0%	100.0%	0.0%
+	Modulation Y to cutoff	-100.0%	100.0%	0.0%
+	Chance to cutoff	-100.0%	100.0%	0.0%
+	Envelope to speed	-100.0%	100.0%	0.0%
+	LFO to speed	-100.0%	100.0%	0.0%
+	Velocity to speed	-100.0%	100.0%	0.0%
+	Modulation X to speed	-100.0%	100.0%	0.0%
+	Modulation Y to speed	-100.0%	100.0%	0.0%
+	Chance to speed	-100.0%	100.0%	0.0%
+	Envelope to pan	-100.0%	100.0%	0.0%
+	LFO to pan	-100.0%	100.0%	0.0%
+	Velocity to pan	-100.0%	100.0%	0.0%
+	Modulation X to pan	-100.0%	100.0%	0.0%
+	Modulation Y to pan	-100.0%	100.0%	0.0%
+	Chance to pan	-100.0%	100.0%	0.0%
+	Envelope to start	-100.0%	100.0%	0.0%
+	LFO to start	-100.0%	100.0%	0.0%
+	Velocity to start	-100.0%	100.0%	0.0%
+	Modulation X to start	-100.0%	100.0%	0.0%
+	Modulation Y to start	-100.0%	100.0%	0.0%
+	Chance to start	-100.0%	100.0%	0.0%
+	What the decks play	First deck only	Nearest the song's tempo	First deck only
+	Crossfade between the decks	None	Adding	Linear
+	Deck to edit	A	B	A
+	Slice to edit	1	128	1
+	Time stretching	Off	On	Off
+	Stretched length	10.0%	800.0%	100.0%
+	Grain length	5.0 ms	500.0 ms	50.0 ms
+	Grain smoothing	0.0%	100.0%	50.0%
+	Note colors 15 and 16 play backwards	Off	On	Off
+	Envelope to draw	Volume	Pan	Volume
+	Point of the envelope	1	32	1
+	Articulator to edit	1	8	1
+	What the articulator moves	Pan	Start	Volume
+	What moves it	Envelope	Chance	Envelope
+	Point of the articulator's envelope	1	32	1
+# Lemon Prism
+	Part A on	Off	On	On
+	Part A volume	0.0%	100.0%	70.0%
+	Part A panning	-100.0%	100.0%	0.0%
+	Part A phase	0.0%	100.0%	0.0%
+	Part A phases: random partials to free running	-100.0%	100.0%	0.0%
+	Part A timbre 1	Sine	Custom	Saw
+	Part A timbre 2	Sine	Custom	Square
+	Part A timbre mix	0.0%	100.0%	0.0%
+	Part A timbre blending	Fade	Minimum	Fade
+	Part A sub partial an octave down	0.0%	100.0%	0.0%
+	Part A sub partial 2	0.0%	100.0%	0.0%
+	Part A sub partial 3	0.0%	100.0%	0.0%
+	Part A sub partials all below the note	Off	On	Off
+	Part A low partials kept from the filters	0.0%	100.0%	0.0%
+	Part A clipping of loud partials	0.0%	100.0%	0.0%
+	Part A plays the file	Off	On	Off
+	Part A file's own levels	0.0%	100.0%	100.0%
+	Part A file start	0.0%	100.0%	0.0%
+	Part A file speed	-100.0%	100.0%	50.0%
+	Part A file loop	One shot	Ping pong	One shot
+	Part A file formants kept	0.0%	100.0%	0.0%
+	Part A file sharpening	0.0%	100.0%	0.0%
+	Part A blur	0.0%	100.0%	0.0%
+	Part A blur attack	0.0 ms	10.00 s	156.2 ms
+	Part A blur decay	0.0 ms	10.00 s	911.3 ms
+	Part A blur across partials	0.0%	100.0%	0.0%
+	Part A prism	-100.0%	100.0%	0.0%
+	Part A prism mode	Multiply	Add	Multiply
+	Part A prism follows the levels	0.0%	100.0%	0.0%
+	Part A harmonizer	0.0%	100.0%	0.0%
+	Part A harmonizer copies	1	8	2
+	Part A harmonizer strength	0.0%	100.0%	60.0%
+	Part A harmonizer shift, octaves	0.0%	300.0%	100.0%
+	Part A harmonizer gap, partials	0	16	0
+	Part A unison voices	1	8	1
+	Part A unison type	Classic	Random	Classic
+	Part A unison with every other voice inverted	Off	On	Off
+	Part A unison panning	0.0%	100.0%	70.0%
+	Part A unison pitch	0.0%	100.0%	25.0%
+	Part A unison phase	0.0%	100.0%	100.0%
+	Part A pitch	-36.00 semitones	36.00 semitones	0.00 semitones
+	Part A detune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Part A tremolo	0.0%	100.0%	0.0%
+	Part A tremolo speed	0.1 Hz	30.0 Hz	5.0 Hz
+	Part A tremolo across the sides	0.0%	100.0%	50.0%
+	Part A filter 1 kind	Off	Drawn	Low pass
+	Part A filter 1 frequency	20.0 Hz	20.000 kHz	7.096 kHz
+	Part A filter 1 width	0.0%	100.0%	35.0%
+	Part A filter 1 envelope	-100.0%	100.0%	0.0%
+	Part A filter 1 key tracking	-100.0%	100.0%	30.0%
+	Part A filter 1 resonance	0.0%	100.0%	10.0%
+	Part A filter 1 resonance shape	Classic	Drawn	Classic
+	Part A filter 1 resonance width	0.0%	100.0%	30.0%
+	Part A filter 1 resonance offset	-24.00 semitones	24.00 semitones	0.00 semitones
+	Part A filter 1 self-oscillation	0.0%	100.0%	0.0%
+	Part A filter 2 kind	Off	Drawn	Off
+	Part A filter 2 frequency	20.0 Hz	20.000 kHz	7.096 kHz
+	Part A filter 2 width	0.0%	100.0%	35.0%
+	Part A filter 2 envelope	-100.0%	100.0%	0.0%
+	Part A filter 2 key tracking	-100.0%	100.0%	30.0%
+	Part A filter 2 resonance	0.0%	100.0%	10.0%
+	Part A filter 2 resonance shape	Classic	Drawn	Classic
+	Part A filter 2 resonance width	0.0%	100.0%	30.0%
+	Part A filter 2 resonance offset	-24.00 semitones	24.00 semitones	0.00 semitones
+	Part A filter 2 self-oscillation	0.0%	100.0%	0.0%
+	Part A filters: 1, both side by side, 2 after 1	-100.0%	100.0%	0.0%
+	Part A pluck	0.0%	100.0%	0.0%
+	Part A pluck also shortens the blur	Off	On	Off
+	Part A phaser	0.0%	100.0%	0.0%
+	Part A phaser kind	Classic	Drawn	Classic
+	Part A phaser scale	Octaves	Partials	Octaves
+	Part A phaser width	0.0%	100.0%	30.0%
+	Part A phaser offset	0.0%	100.0%	0.0%
+	Part A phaser speed	-100.0%	100.0%	10.0%
+	Part A phaser key tracking	-100.0%	100.0%	0.0%
+	Part A low partials	-100.0%	100.0%	0.0%
+	Part A middle partials	-100.0%	100.0%	0.0%
+	Part A high partials	-100.0%	100.0%	0.0%
+	Part A attack	0.0 ms	10.00 s	0.0 ms
+	Part A decay	0.0 ms	10.00 s	1.250 s
+	Part A sustain	0.0%	100.0%	85.0%
+	Part A release	0.0 ms	10.00 s	270.0 ms
+	Part A envelope attack	0.0 ms	10.00 s	0.0 ms
+	Part A envelope decay	0.0 ms	10.00 s	911.3 ms
+	Part A envelope sustain	0.0%	100.0%	0.0%
+	Part A envelope release	0.0 ms	10.00 s	270.0 ms
+	Part A envelope to pitch	-100.0%	100.0%	0.0%
+	Part A LFO shape	Triangle	Random	Triangle
+	Part A LFO rate	0.1 Hz	30.0 Hz	4.4 Hz
+	Part A LFO tempo sync	Free	64/16	Free
+	Part A LFO free running	Off	On	Off
+	Part A LFO to pitch	0.0%	100.0%	0.0%
+	Part A LFO to filters	-100.0%	100.0%	0.0%
+	Part A LFO to volume	0.0%	100.0%	0.0%
+	Part B on	Off	On	Off
+	Part B volume	0.0%	100.0%	70.0%
+	Part B panning	-100.0%	100.0%	0.0%
+	Part B phase	0.0%	100.0%	0.0%
+	Part B phases: random partials to free running	-100.0%	100.0%	0.0%
+	Part B timbre 1	Sine	Custom	Saw
+	Part B timbre 2	Sine	Custom	Square
+	Part B timbre mix	0.0%	100.0%	0.0%
+	Part B timbre blending	Fade	Minimum	Fade
+	Part B sub partial an octave down	0.0%	100.0%	0.0%
+	Part B sub partial 2	0.0%	100.0%	0.0%
+	Part B sub partial 3	0.0%	100.0%	0.0%
+	Part B sub partials all below the note	Off	On	Off
+	Part B low partials kept from the filters	0.0%	100.0%	0.0%
+	Part B clipping of loud partials	0.0%	100.0%	0.0%
+	Part B plays the file	Off	On	Off
+	Part B file's own levels	0.0%	100.0%	100.0%
+	Part B file start	0.0%	100.0%	0.0%
+	Part B file speed	-100.0%	100.0%	50.0%
+	Part B file loop	One shot	Ping pong	One shot
+	Part B file formants kept	0.0%	100.0%	0.0%
+	Part B file sharpening	0.0%	100.0%	0.0%
+	Part B blur	0.0%	100.0%	0.0%
+	Part B blur attack	0.0 ms	10.00 s	156.2 ms
+	Part B blur decay	0.0 ms	10.00 s	911.3 ms
+	Part B blur across partials	0.0%	100.0%	0.0%
+	Part B prism	-100.0%	100.0%	0.0%
+	Part B prism mode	Multiply	Add	Multiply
+	Part B prism follows the levels	0.0%	100.0%	0.0%
+	Part B harmonizer	0.0%	100.0%	0.0%
+	Part B harmonizer copies	1	8	2
+	Part B harmonizer strength	0.0%	100.0%	60.0%
+	Part B harmonizer shift, octaves	0.0%	300.0%	100.0%
+	Part B harmonizer gap, partials	0	16	0
+	Part B unison voices	1	8	1
+	Part B unison type	Classic	Random	Classic
+	Part B unison with every other voice inverted	Off	On	Off
+	Part B unison panning	0.0%	100.0%	70.0%
+	Part B unison pitch	0.0%	100.0%	25.0%
+	Part B unison phase	0.0%	100.0%	100.0%
+	Part B pitch	-36.00 semitones	36.00 semitones	0.00 semitones
+	Part B detune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Part B tremolo	0.0%	100.0%	0.0%
+	Part B tremolo speed	0.1 Hz	30.0 Hz	5.0 Hz
+	Part B tremolo across the sides	0.0%	100.0%	50.0%
+	Part B filter 1 kind	Off	Drawn	Low pass
+	Part B filter 1 frequency	20.0 Hz	20.000 kHz	7.096 kHz
+	Part B filter 1 width	0.0%	100.0%	35.0%
+	Part B filter 1 envelope	-100.0%	100.0%	0.0%
+	Part B filter 1 key tracking	-100.0%	100.0%	30.0%
+	Part B filter 1 resonance	0.0%	100.0%	10.0%
+	Part B filter 1 resonance shape	Classic	Drawn	Classic
+	Part B filter 1 resonance width	0.0%	100.0%	30.0%
+	Part B filter 1 resonance offset	-24.00 semitones	24.00 semitones	0.00 semitones
+	Part B filter 1 self-oscillation	0.0%	100.0%	0.0%
+	Part B filter 2 kind	Off	Drawn	Off
+	Part B filter 2 frequency	20.0 Hz	20.000 kHz	7.096 kHz
+	Part B filter 2 width	0.0%	100.0%	35.0%
+	Part B filter 2 envelope	-100.0%	100.0%	0.0%
+	Part B filter 2 key tracking	-100.0%	100.0%	30.0%
+	Part B filter 2 resonance	0.0%	100.0%	10.0%
+	Part B filter 2 resonance shape	Classic	Drawn	Classic
+	Part B filter 2 resonance width	0.0%	100.0%	30.0%
+	Part B filter 2 resonance offset	-24.00 semitones	24.00 semitones	0.00 semitones
+	Part B filter 2 self-oscillation	0.0%	100.0%	0.0%
+	Part B filters: 1, both side by side, 2 after 1	-100.0%	100.0%	0.0%
+	Part B pluck	0.0%	100.0%	0.0%
+	Part B pluck also shortens the blur	Off	On	Off
+	Part B phaser	0.0%	100.0%	0.0%
+	Part B phaser kind	Classic	Drawn	Classic
+	Part B phaser scale	Octaves	Partials	Octaves
+	Part B phaser width	0.0%	100.0%	30.0%
+	Part B phaser offset	0.0%	100.0%	0.0%
+	Part B phaser speed	-100.0%	100.0%	10.0%
+	Part B phaser key tracking	-100.0%	100.0%	0.0%
+	Part B low partials	-100.0%	100.0%	0.0%
+	Part B middle partials	-100.0%	100.0%	0.0%
+	Part B high partials	-100.0%	100.0%	0.0%
+	Part B attack	0.0 ms	10.00 s	0.0 ms
+	Part B decay	0.0 ms	10.00 s	1.250 s
+	Part B sustain	0.0%	100.0%	85.0%
+	Part B release	0.0 ms	10.00 s	270.0 ms
+	Part B envelope attack	0.0 ms	10.00 s	0.0 ms
+	Part B envelope decay	0.0 ms	10.00 s	911.3 ms
+	Part B envelope sustain	0.0%	100.0%	0.0%
+	Part B envelope release	0.0 ms	10.00 s	270.0 ms
+	Part B envelope to pitch	-100.0%	100.0%	0.0%
+	Part B LFO shape	Triangle	Random	Triangle
+	Part B LFO rate	0.1 Hz	30.0 Hz	4.4 Hz
+	Part B LFO tempo sync	Free	64/16	Free
+	Part B LFO free running	Off	On	Off
+	Part B LFO to pitch	0.0%	100.0%	0.0%
+	Part B LFO to filters	-100.0%	100.0%	0.0%
+	Part B LFO to volume	0.0%	100.0%	0.0%
+	Balance of parts A and B	0.0%	100.0%	50.0%
+	Velocity to volume	0.0%	100.0%	70.0%
+	Depth of all LFOs	-100.0%	100.0%	100.0%
+	Volume into the effects	0.0%	100.0%	70.0%
+	Volume after the effects	0.0%	100.0%	70.0%
+	Pitch	-12.00 semitones	12.00 semitones	0.00 semitones
+	Pitch bend range	0	24	2
+	Polyphony	1	24	10
+	Slides	Off	Legato	Off
+	Slide time	0.0 ms	10.00 s	270.0 ms
+	Distortion	0.0%	100.0%	0.0%
+	Distortion asymmetry	0.0%	100.0%	0.0%
+	Distortion filter	20.0 Hz	20.000 kHz	10.024 kHz
+	Distortion wet	0.0%	100.0%	100.0%
+	Chorus	Off	On	Off
+	Chorus depth	0.0%	100.0%	40.0%
+	Chorus speed	0.1 Hz	30.0 Hz	0.6 Hz
+	Chorus mix	0.0%	100.0%	50.0%
+	Delay	Off	On	Off
+	Delay time	1.0 ms	1.000 s	354.8 ms
+	Delay tempo sync	Free	64/16	3/16
+	Delay feedback	0.0%	100.0%	40.0%
+	Delay stereo offset	-100.0%	100.0%	0.0%
+	Delay volume	0.0%	100.0%	30.0%
+	Reverb	Off	On	Off
+	Reverb size	0.0%	100.0%	50.0%
+	Reverb decay	200.0 ms	12.00 s	1.901 s
+	Reverb low pass	20.0 Hz	20.000 kHz	7.096 kHz
+	Reverb damping	0.0%	100.0%	40.0%
+	Reverb volume	0.0%	100.0%	25.0%
+	Compression	0.0%	100.0%	0.0%
+	Route 1 source (and 7 more like it)	None	Release speed	Mod wheel
+	Route 1 amount (and 7 more like it)	-100.0%	100.0%	40.0%
+	Route 1 destination, both parts (and 7 more like it)	None	Formant	Filter 1 freq
+	Part A plays the picture	Off	On	Off
+	Part B plays the picture	Off	On	Off
+	Time across the picture	0.0 ms	10.00 s	2.160 s
+	Partials up the picture	8	512	128
+	Part to draw	A	B	A
+	What the curve is for	Volume	Equalizer	Volume
+	What the curve is read by	Time	Mod Z	Time
+	Point of the curve	1	32	1
+	Strumming of chords	Off	Random	Off
+	Time from a chord's first note to its last	0.0 ms	10.00 s	156.2 ms
+	Strumming quicker or slower at its end	-100.0%	100.0%	0.0%
+	Modulation X	-100.0%	100.0%	0.0%
+	Modulation Y	-100.0%	100.0%	0.0%
+	Modulation Z	-100.0%	100.0%	0.0%
+	Release velocity to the length of the release	0.0%	100.0%	0.0%
+	Part A order of units	0	5039	0
+	Part B order of units	0	5039	0
+	Order of effects	0	119	0
+# Lemon String
+	Click to noise	0.0%	100.0%	25.0%
+	Noise rate	0.0%	100.0%	70.0%
+	High cut	20.0 Hz	20.000 kHz	3.557 kHz
+	High cut resonance	0.0%	100.0%	0.0%
+	Overdrive	0.0%	100.0%	0.0%
+	Exciter attack	0.0 ms	10.00 s	0.0 ms
+	Exciter decay	0.0 ms	10.00 s	106.5 ms
+	Exciter sustain	0.0%	100.0%	0.0%
+	Low cut	20.0 Hz	20.000 kHz	39.9 Hz
+	Low cut resonance	0.0%	100.0%	0.0%
+	String 1 decay	20.0 ms	40.00 s	4.090 s
+	String 1 reflects upside down	Off	On	Off
+	String 1 damping	0.0%	100.0%	35.0%
+	String 1 damping sharpness	0.0%	100.0%	30.0%
+	String 1 far end's damping	-100.0%	100.0%	0.0%
+	String 1 second pickup	-100.0%	100.0%	40.0%
+	String 1 pickup feedback	0.0%	100.0%	0.0%
+	String 2 decay	20.0 ms	40.00 s	4.090 s
+	String 2 reflects upside down	Off	On	Off
+	String 2 damping	0.0%	100.0%	35.0%
+	String 2 damping sharpness	0.0%	100.0%	30.0%
+	String 2 far end's damping	-100.0%	100.0%	0.0%
+	String 2 second pickup	-100.0%	100.0%	40.0%
+	String 2 pickup feedback	0.0%	100.0%	0.0%
+	String 2 ratio	1/2	4/1	1/1
+	String 2 detune	-0.50 semitones	0.50 semitones	0.03 semitones
+	String 1 to 2	0.0%	100.0%	40.0%
+	Stereo spread	-100.0%	100.0%	30.0%
+	Saturation	0.0%	100.0%	0.0%
+	Attack	0.0 ms	10.00 s	0.0 ms
+	Decay	0.0 ms	10.00 s	1.250 s
+	Sustain	0.0%	100.0%	100.0%
+	Release	0.0 ms	10.00 s	359.4 ms
+	Resonance 1 (and 7 more like it)	20.0 Hz	20.000 kHz	105.0 Hz
+	Resonance 1 feedback (and 7 more like it)	0.0%	100.0%	30.0%
+	Envelope attack	0.0 ms	10.00 s	80.0 ms
+	Envelope decay	0.0 ms	10.00 s	1.250 s
+	Envelope sustain	0.0%	100.0%	50.0%
+	Envelope release	0.0 ms	10.00 s	270.0 ms
+	LFO rate	0.1 Hz	30.0 Hz	4.4 Hz
+	Matrix 1 source (and 7 more like it)	---	Release	Velocity
+	Matrix 1 amount (and 7 more like it)	-100.0%	100.0%	20.0%
+	Matrix 1 destination (and 7 more like it)	---	Noise rate	High cut
+	Transpose	-36	36	0
+	Tune	-0.50 semitones	0.50 semitones	0.00 semitones
+	Polyphony	1	24	12
+	Volume	0.0%	100.0%	70.0%
+	Delay	Off	On	Off
+	Delay time	1.0 ms	1.000 s	354.8 ms
+	Delay sync	Free	64/16	Free
+	Delay feedback	0.0%	100.0%	35.0%
+	Delay mix	0.0%	100.0%	25.0%
+	Chorus	Off	On	Off
+	Chorus depth	0.0%	100.0%	30.0%
+	Chorus speed	0.1 Hz	30.0 Hz	0.6 Hz
+	Chorus mix	0.0%	100.0%	40.0%
+	Reverb	Off	On	On
+	Reverb decay	200.0 ms	12.00 s	1.262 s
+	Reverb color	20.0 Hz	20.000 kHz	5.024 kHz
+	Reverb mix	0.0%	100.0%	15.0%
+# Lemon Saw
+	Noise level	0.0%	100.0%	0.0%
+	Sync frequency	0.0%	100.0%	30.0%
+	Sync	Off	On	Off
+	Sub level	0.0%	100.0%	40.0%
+	Sub phase	0.0%	100.0%	0.0%
+	Sub octave	-2	2	-1
+	Sub detune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Sub retrigger	Off	On	On
+	Sub inverted	Off	On	Off
+	Sub square	Off	On	Off
+	Filter mode	LP 24	HP	LP 24
+	Cutoff	20.0 Hz	20.000 kHz	3.557 kHz
+	Resonance	0.0%	100.0%	20.0%
+	Key to cutoff	0.0%	100.0%	30.0%
+	Velocity to cutoff	0.0%	100.0%	0.0%
+	Volume attack	0.0 ms	10.00 s	0.0 ms
+	Volume decay	0.0 ms	10.00 s	640.0 ms
+	Volume sustain	0.0%	100.0%	80.0%
+	Volume release	0.0 ms	10.00 s	219.5 ms
+	Level	0.0%	100.0%	70.0%
+	Panning	-100.0%	100.0%	0.0%
+	Envelope to	Cutoff	Pitch	Cutoff
+	Envelope attack	0.0 ms	10.00 s	0.0 ms
+	Envelope decay	0.0 ms	10.00 s	740.9 ms
+	Envelope sustain	0.0%	100.0%	0.0%
+	Envelope release	0.0 ms	10.00 s	219.5 ms
+	Envelope amount	-100.0%	100.0%	20.0%
+	LFO to	Cutoff	Pan	Cutoff
+	LFO speed	0.0%	100.0%	40.0%
+	LFO attack	0.0 ms	10.00 s	0.0 ms
+	LFO release	0.0 ms	10.00 s	10.00 s
+	LFO amount	0.0%	100.0%	0.0%
+	LFO shape	Triangle	Random	Triangle
+	LFO retrigger	Off	On	On
+	LFO tempo sync	Off	On	Off
+	LFO inverted	Off	On	Off
+	Unison voices	1	8	1
+	Unison detune	0.0%	100.0%	25.0%
+	Unison panning	0.0%	100.0%	70.0%
+	Every other unison voice an octave up	Off	On	Off
+	Unison retrigger	Off	On	Off
+	Mono	Off	On	Off
+	Glide between held notes only	Off	On	Off
+	Glide time does not depend on the distance	Off	On	On
+	Glide time	0.0 ms	10.00 s	0.0 ms
+	Polyphony	4	24	16
+	Pitch bend range	1	12	2
+	Transpose	-24	24	0
+	Fine tune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Arpeggiator	Off	On	Off
+	Arpeggiator mode	Up	Rnd	Up
+	Arpeggiator step	1/32	4/4	1/16
+	Arpeggiator octaves	1	4	1
+	Chorus	Off	On	Off
+	Chorus depth	0.0%	100.0%	50.0%
+	Chorus rate	0.1 Hz	30.0 Hz	0.7 Hz
+	Chorus mix	0.0%	100.0%	50.0%
+	Phaser	Off	On	Off
+	Phaser center	20.0 Hz	20.000 kHz	632.5 Hz
+	Phaser rate	0.1 Hz	30.0 Hz	0.3 Hz
+	Phaser depth	0.0%	100.0%	50.0%
+	Phaser feedback	0.0%	100.0%	30.0%
+	Phaser mix	0.0%	100.0%	70.0%
+	Delay	Off	On	Off
+	Delay left, sixteenths	1	16	3
+	Delay right, sixteenths	1	16	4
+	Delay feedback	0.0%	100.0%	40.0%
+	Delay time modulation	0.0%	100.0%	0.0%
+	Delay low cut	20.0 Hz	20.000 kHz	195.4 Hz
+	Delay high cut	20.0 Hz	20.000 kHz	6.181 kHz
+	Delay mix	0.0%	100.0%	30.0%
+	Reverb	Off	On	Off
+	Reverb decay	200.0 ms	12.00 s	1.901 s
+	Reverb high cut	20.0 Hz	20.000 kHz	7.096 kHz
+	Reverb damping	0.0%	100.0%	40.0%
+	Reverb mix	0.0%	100.0%	25.0%
+	Matrix 1 source (and 5 more like it)	None	Envelope	Mod wheel
+	Matrix 1 amount (and 5 more like it)	-100.0%	100.0%	0.0%
+	Matrix 1 destination (and 5 more like it)	None	Unison detune	Cutoff
+# Lemon Matrix
+	Oscillator 1 on (and 5 more like it)	Off	On	On
+	Oscillator 1 wave (and 5 more like it)	Sine	Custom	Sine
+	Oscillator 1 pitch (and 5 more like it)	-99	99	0
+	Oscillator 1 detune (and 5 more like it)	-0.99 semitones	0.99 semitones	0.00 semitones
+	Oscillator 1 frequency offset (and 5 more like it)	0.0 Hz	500.0 Hz	0.0 Hz
+	Oscillator 1 phase (and 5 more like it)	0.0%	100.0%	0.0%
+	Oscillator 1 free running (and 5 more like it)	Off	On	Off
+	Oscillator 1 velocity (and 5 more like it)	0.0%	100.0%	0.0%
+	Oscillator 1 level the attack starts from (and 5 more like it)	0.0%	100.0%	0.0%
+	Oscillator 1 attack (and 5 more like it)	0.0 ms	10.00 s	0.0 ms
+	Oscillator 1 decay (and 5 more like it)	0.0 ms	10.00 s	1.250 s
+	Oscillator 1 sustain (and 5 more like it)	0.0%	100.0%	100.0%
+	Oscillator 1 release (and 5 more like it)	0.0 ms	10.00 s	640.0 ms
+	Oscillator 1 modulates 1 (and 35 more like it)	0.0%	100.0%	0.0%
+	Oscillator 1 panning (and 5 more like it)	-100.0%	100.0%	0.0%
+	Oscillator 1 level (and 5 more like it)	0.0%	100.0%	100.0%
+	LFO 1 to oscillator 1's level (and 11 more like it)	0.0%	100.0%	0.0%
+	LFO 2 to pitch	0.0%	100.0%	0.0%
+	Filter envelope to pitch	-100.0%	100.0%	0.0%
+	Pitch bend range	0	24	2
+	Filter mode	Off	HP	LP
+	Cutoff	20.0 Hz	20.000 kHz	7.096 kHz
+	Resonance	0.0%	100.0%	10.0%
+	Key to cutoff	0.0%	100.0%	30.0%
+	Velocity to cutoff	0.0%	100.0%	0.0%
+	Envelope to cutoff	-100.0%	100.0%	0.0%
+	LFO 1 to cutoff	-100.0%	100.0%	0.0%
+	Filter attack	0.0 ms	10.00 s	0.0 ms
+	Filter decay	0.0 ms	10.00 s	911.3 ms
+	Filter sustain	0.0%	100.0%	0.0%
+	Filter release	0.0 ms	10.00 s	270.0 ms
+	LFO 1 wave	Sine	Gated 4	Sine
+	LFO 1 speed	0.1 Hz	30.0 Hz	4.4 Hz
+	LFO 1 tempo sync	Free	64/16	Free
+	LFO 1 free running	Off	On	Off
+	LFO 2 wave	Sine	Gated 4	Sine
+	LFO 2 speed	0.1 Hz	30.0 Hz	4.4 Hz
+	LFO 2 tempo sync	Free	64/16	Free
+	LFO 2 free running	Off	On	Off
+	Volume attack	0.0 ms	10.00 s	0.0 ms
+	Volume decay	0.0 ms	10.00 s	640.0 ms
+	Volume sustain	0.0%	100.0%	100.0%
+	Volume release	0.0 ms	10.00 s	270.0 ms
+	Velocity curve	0.0%	100.0%	0.0%
+	Drive	0.0%	100.0%	0.0%
+	Volume	0.0%	100.0%	70.0%
+	Transpose	-24	24	0
+	Polyphony	1	32	16
+	Unison voices	1	8	1
+	Unison detune	0.0%	100.0%	25.0%
+	Unison panning	0.0%	100.0%	70.0%
+	Glide	Bend VT	Held ST	Bend ST
+	Glide time	0.0 ms	10.00 s	0.0 ms
+	Sequencer	Off	On	Off
+	Sequencer steps	1	64	16
+	Swing	Off	On	Off
+	Ping pong	Off	On	Off
+	Random order	Off	On	Off
+	Two sequences of 32 steps	Off	On	Off
+	Effect 1 kind	Off	Lo-Fi	Off
+	Effect 1 time: echo, flanger delay, reverb decay	0.0%	100.0%	50.0%
+	Effect 1 tempo sync	Free	64/16	Free
+	Effect 1 feedback	0.0%	100.0%	35.0%
+	Effect 1 rate, or samples of lo-fi	0.0%	100.0%	35.0%
+	Effect 1 depth, or bits of lo-fi	0.0%	100.0%	40.0%
+	Effect 1 tone: high cut, phaser frequency, lo-fi filter	20.0 Hz	20.000 kHz	5.024 kHz
+	Effect 1 blur, or reverb damping	0.0%	100.0%	30.0%
+	Effect 1 mix	0.0%	100.0%	35.0%
+	Effect 1 inverted feedback	Off	On	Off
+	Effect 1 inverted mix	Off	On	Off
+	Effect 2 kind	Off	Lo-Fi	Off
+	Effect 2 time: echo, flanger delay, reverb decay	0.0%	100.0%	50.0%
+	Effect 2 tempo sync	Free	64/16	Free
+	Effect 2 feedback	0.0%	100.0%	35.0%
+	Effect 2 rate, or samples of lo-fi	0.0%	100.0%	35.0%
+	Effect 2 depth, or bits of lo-fi	0.0%	100.0%	40.0%
+	Effect 2 tone: high cut, phaser frequency, lo-fi filter	20.0 Hz	20.000 kHz	5.024 kHz
+	Effect 2 blur, or reverb damping	0.0%	100.0%	30.0%
+	Effect 2 mix	0.0%	100.0%	35.0%
+	Effect 2 inverted feedback	Off	On	Off
+	Effect 2 inverted mix	Off	On	Off
+	Effect 2 before effect 1	Off	On	Off
+	Equalizer	Off	On	Off
+	Equalizer 60 Hz (18 dB) (and 3 more like it)	-100.0%	100.0%	0.0%
+	Equalizer 1.8K Hz (18 dB)	-100.0%	100.0%	0.0%
+	Equalizer 4K Hz (18 dB)	-100.0%	100.0%	0.0%
+	Equalizer 8K Hz (18 dB)	-100.0%	100.0%	0.0%
+	Equalizer 14K Hz (18 dB)	-100.0%	100.0%	0.0%
+	Route 1 source (and 5 more like it)	None	Key	Mod wheel
+	Route 1 amount (and 5 more like it)	-100.0%	100.0%	0.0%
+	Route 1 destination (and 5 more like it)	None	Drive	LFO 1 depth
+# Lemon Morph
+	Generator A spectrum	Sine	Drawn	Soft pad
+	Generator A mix	0.0%	100.0%	80.0%
+	Generator A panning	-100.0%	100.0%	0.0%
+	Generator A mute	Off	On	Off
+	Generator A rate	-100.0%	100.0%	0.0%
+	Generator A key to rate	-100.0%	100.0%	0.0%
+	Generator A velocity to rate	-100.0%	100.0%	0.0%
+	Generator A loop	Off	Ping-Pong	Off
+	Generator A time in beats	Off	On	Off
+	Generator A leaves its loop when the key is let go	Off	On	Off
+	Generator A range of the partials' detuning	0.0%	100.0%	100.0%
+	Generator A range of the partials' panning	0.0%	100.0%	50.0%
+	Generator A PWM filter	Off	-	Off
+	Generator A PWM rate	0.1 Hz	30.0 Hz	0.5 Hz
+	Generator A PWM phase	0.0%	100.0%	20.0%
+	Generator A PWM free running	Off	On	Off
+	Generator B spectrum	Sine	Drawn	Saw
+	Generator B mix	0.0%	100.0%	80.0%
+	Generator B panning	-100.0%	100.0%	0.0%
+	Generator B mute	Off	On	Off
+	Generator B rate	-100.0%	100.0%	0.0%
+	Generator B key to rate	-100.0%	100.0%	0.0%
+	Generator B velocity to rate	-100.0%	100.0%	0.0%
+	Generator B loop	Off	Ping-Pong	Off
+	Generator B time in beats	Off	On	Off
+	Generator B leaves its loop when the key is let go	Off	On	Off
+	Generator B range of the partials' detuning	0.0%	100.0%	100.0%
+	Generator B range of the partials' panning	0.0%	100.0%	50.0%
+	Generator B PWM filter	Off	-	Off
+	Generator B PWM rate	0.1 Hz	30.0 Hz	0.5 Hz
+	Generator B PWM phase	0.0%	100.0%	20.0%
+	Generator B PWM free running	Off	On	Off
+	Generator C spectrum	Sine	Drawn	Voice ah
+	Generator C mix	0.0%	100.0%	80.0%
+	Generator C panning	-100.0%	100.0%	0.0%
+	Generator C mute	Off	On	Off
+	Generator C rate	-100.0%	100.0%	0.0%
+	Generator C key to rate	-100.0%	100.0%	0.0%
+	Generator C velocity to rate	-100.0%	100.0%	0.0%
+	Generator C loop	Off	Ping-Pong	Off
+	Generator C time in beats	Off	On	Off
+	Generator C leaves its loop when the key is let go	Off	On	Off
+	Generator C range of the partials' detuning	0.0%	100.0%	100.0%
+	Generator C range of the partials' panning	0.0%	100.0%	50.0%
+	Generator C PWM filter	Off	-	Off
+	Generator C PWM rate	0.1 Hz	30.0 Hz	0.5 Hz
+	Generator C PWM phase	0.0%	100.0%	20.0%
+	Generator C PWM free running	Off	On	Off
+	Generator D spectrum	Sine	Drawn	Bell
+	Generator D mix	0.0%	100.0%	80.0%
+	Generator D panning	-100.0%	100.0%	0.0%
+	Generator D mute	Off	On	Off
+	Generator D rate	-100.0%	100.0%	0.0%
+	Generator D key to rate	-100.0%	100.0%	0.0%
+	Generator D velocity to rate	-100.0%	100.0%	0.0%
+	Generator D loop	Off	Ping-Pong	Off
+	Generator D time in beats	Off	On	Off
+	Generator D leaves its loop when the key is let go	Off	On	Off
+	Generator D range of the partials' detuning	0.0%	100.0%	100.0%
+	Generator D range of the partials' panning	0.0%	100.0%	50.0%
+	Generator D PWM filter	Off	-	Off
+	Generator D PWM rate	0.1 Hz	30.0 Hz	0.5 Hz
+	Generator D PWM phase	0.0%	100.0%	20.0%
+	Generator D PWM free running	Off	On	Off
+	Path place 1 across (and 3 more like it)	0.0%	100.0%	0.0%
+	Path place 1 up (and 3 more like it)	0.0%	100.0%	100.0%
+	Time from place 1 to 2	0.0 ms	10.00 s	1.664 s
+	Time from place 2 to 3	0.0 ms	10.00 s	1.664 s
+	Time from place 3 to 4	0.0 ms	10.00 s	1.664 s
+	Path loop	Off	Ping-Pong	Off
+	Path time in beats	Off	On	Off
+	Path rate	-100.0%	100.0%	0.0%
+	Key to path rate	-100.0%	100.0%	0.0%
+	Velocity to path rate	-100.0%	100.0%	0.0%
+	Noise mix	0.0%	100.0%	0.0%
+	Noise panning	-100.0%	100.0%	0.0%
+	Noise decay	0.0 ms	10.00 s	428.7 ms
+	Noise level after the decay	0.0%	100.0%	10.0%
+	Velocity to noise	0.0%	100.0%	50.0%
+	Noise filter	Off	HP	LP
+	Noise cutoff	20.0 Hz	20.000 kHz	3.557 kHz
+	Noise resonance	0.0%	100.0%	0.0%
+	Key to noise cutoff	0.0%	100.0%	0.0%
+	Envelope 1 attack (and 3 more like it)	0.0 ms	10.00 s	80.0 ms
+	Envelope 1 decay (and 3 more like it)	0.0 ms	10.00 s	1.250 s
+	Envelope 1 sustain (and 3 more like it)	0.0%	100.0%	50.0%
+	Envelope 1 release (and 3 more like it)	0.0 ms	10.00 s	640.0 ms
+	Attack	0.0 ms	10.00 s	33.8 ms
+	Decay	0.0 ms	10.00 s	1.250 s
+	Sustain	0.0%	100.0%	100.0%
+	Release	0.0 ms	10.00 s	548.7 ms
+	Velocity curve	0.0%	100.0%	50.0%
+	Drive	0.0%	100.0%	0.0%
+	Level	0.0%	100.0%	70.0%
+	Polyphony	1	32	12
+	Transpose	-24	24	0
+	Fine tune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Pitch bend range	0	24	2
+	Glide	Bend VT	Held ST	Bend ST
+	Glide time	0.0 ms	10.00 s	0.0 ms
+	Chorus	Off	On	Off
+	Chorus depth	0.0%	100.0%	40.0%
+	Chorus rate	0.1 Hz	30.0 Hz	0.6 Hz
+	Chorus mix	0.0%	100.0%	50.0%
+	Delay	Off	On	Off
+	Delay time	2.0 ms	999.0 ms	350.9 ms
+	Delay ping-pong, to the left or right first	-100.0%	100.0%	50.0%
+	Delay feedback	0.0%	100.0%	35.0%
+	Delay time modulation	0.0%	100.0%	0.0%
+	Delay mix	0.0%	100.0%	30.0%
+	Reverb	Off	On	On
+	Reverb decay	200.0 ms	12.00 s	1.901 s
+	Reverb high cut	20.0 Hz	20.000 kHz	5.024 kHz
+	Reverb mix	0.0%	100.0%	20.0%
+	Equalizer	Off	On	Off
+	Equalizer 60 Hz (12 dB) (and 3 more like it)	-100.0%	100.0%	0.0%
+	Equalizer 1.8K Hz (12 dB)	-100.0%	100.0%	0.0%
+	Equalizer 4K Hz (12 dB)	-100.0%	100.0%	0.0%
+	Equalizer 8K Hz (12 dB)	-100.0%	100.0%	0.0%
+	Equalizer 14K Hz (12 dB)	-100.0%	100.0%	0.0%
+	Route 1 source (and 11 more like it)	None	Envelope 4	Mod wheel
+	Route 1 amount (and 11 more like it)	-100.0%	100.0%	100.0%
+	Route 1 destination (and 11 more like it)	None	Pan	Morph X
+	Generator to draw	A	D	A
+	Zone to draw	1	16	1
+	Breakpoint to draw	1	32	1
+	What is drawn	Level	Window	Level
+	Partials drawn together	One	Widest	One
+	Spectrum to start from	Sine	Metal	Soft pad
+	Noise sample's speed	25.0%	400.0%	100.0%
+	Noise sample's loop	Off	Ping-Pong	Off
+	Noise sample in mono	Off	On	Off
+# Lemon Duo
+	Balance of A and B	0.0%	100.0%	50.0%
+	Noise	0.0%	100.0%	0.0%
+	Oscillator A pulse	Off	On	Off
+	Oscillator A ring modulation	Off	On	Off
+	Oscillator A sync	Off	On	Off
+	Oscillator A pulse width	0.0%	100.0%	100.0%
+	Oscillator B pulse	Off	On	Off
+	Oscillator B pulse width	0.0%	100.0%	100.0%
+	Oscillator B pitch	-24	24	0
+	Oscillator B detune	0.00 semitones	0.50 semitones	0.08 semitones
+	Filter mode	LP	HP	LP
+	Cutoff	20.0 Hz	20.000 kHz	3.557 kHz
+	Resonance	0.0%	100.0%	15.0%
+	Key to cutoff	0.0%	100.0%	30.0%
+	Velocity to cutoff	0.0%	100.0%	0.0%
+	Volume attack	0.0 ms	10.00 s	0.0 ms
+	Volume decay	0.0 ms	10.00 s	640.0 ms
+	Volume sustain	0.0%	100.0%	80.0%
+	Volume release	0.0 ms	10.00 s	219.5 ms
+	Envelope to	Cutoff	PW A B	Cutoff
+	Envelope amount	-100.0%	100.0%	20.0%
+	Envelope attack	0.0 ms	10.00 s	0.0 ms
+	Envelope decay	0.0 ms	10.00 s	640.0 ms
+	Envelope sustain	0.0%	100.0%	0.0%
+	Envelope release	0.0 ms	10.00 s	219.5 ms
+	LFO to	Cutoff	Pan	Cutoff
+	LFO amount	-100.0%	100.0%	0.0%
+	LFO rate	0.1 Hz	30.0 Hz	2.3 Hz
+	LFO shape	Saw	Random	Triangle
+	LFO tempo sync	Free	64/16	Free
+	LFO retrigger	Off	On	Off
+	Mod wheel to	Cutoff	PW A B	Cutoff
+	Mod wheel amount	-100.0%	100.0%	0.0%
+	Pitch bend range	0	24	2
+	Unison voices	1	16	1
+	Unison detune	0.0%	100.0%	25.0%
+	Unison panning	0.0%	100.0%	70.0%
+	Every other unison voice an octave up	Off	On	Off
+	Mono	Off	On	Off
+	Glide between held notes only	Off	On	Off
+	Glide time does not depend on the distance	Off	On	On
+	Polyphony	1	32	16
+	Glide time	0.0 ms	10.00 s	0.0 ms
+	Transpose	-24	24	0
+	Fine tune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Gain	0.0%	100.0%	70.0%
+	Arpeggiator	Off	Random	Off
+	Arpeggiator octaves	1	4	1
+	Arpeggiator step	1/32	4/4	1/16
+	Delay	Off	On	Off
+	Delay left, sixteenths	1	16	3
+	Delay right, sixteenths	1	16	4
+	Delay feedback	0.0%	100.0%	40.0%
+	Delay time modulation	0.0%	100.0%	0.0%
+	Delay low cut	20.0 Hz	20.000 kHz	195.4 Hz
+	Delay high cut	20.0 Hz	20.000 kHz	6.181 kHz
+	Delay level	0.0%	100.0%	30.0%
+	Chorus	Off	On	Off
+	Chorus depth	0.0%	100.0%	40.0%
+	Chorus rate	0.1 Hz	30.0 Hz	0.7 Hz
+	Chorus level	0.0%	100.0%	50.0%
+	Gate	Off	On	Off
+	Gate step	1/32	4/4	1/16
+	Gate depth	0.0%	100.0%	100.0%
+	Gate smoothness	0.0%	100.0%	20.0%
+	Gate step 1 (and 15 more like it)	Off	On	On
+# Lemon Drumhead
+	Pad 1 volume (and 15 more like it)	0.0%	100.0%	75.0%
+	Pad 1 panning (and 15 more like it)	-100.0%	100.0%	0.0%
+	Pad 1 mute (and 15 more like it)	Off	On	Off
+	Pad 1 solo (and 15 more like it)	Off	On	Off
+	Pad 1 cut group (0: none) (and 15 more like it)	0	16	0
+	Pad 1 key (and 15 more like it)	0	127	36
+	Pad 1 mallet amplitude (and 15 more like it)	0.0%	100.0%	30.0%
+	Pad 1 mallet decay (and 15 more like it)	0.5 ms	200.0 ms	2.2 ms
+	Pad 1 mallet noise (and 15 more like it)	0.0%	100.0%	6.0%
+	Pad 1 mallet noise phase (and 15 more like it)	0.0%	100.0%	30.0%
+	Pad 1 mallet noise the same each time (and 15 more like it)	Off	On	Off
+	Pad 1 membrane decay (and 15 more like it)	40.0 ms	10.00 s	326.0 ms
+	Pad 1 tension (and 15 more like it)	0.0%	100.0%	13.0%
+	Pad 1 material (and 15 more like it)	0.0%	100.0%	25.0%
+	Pad 1 membrane cutoff (and 15 more like it)	20.0 Hz	20.000 kHz	726.2 Hz
+	Pad 1 place of the stroke (and 15 more like it)	0.0%	100.0%	30.0%
+	Pad 1 size (and 15 more like it)	0.0%	100.0%	90.0%
+	Pad 1 shape, square to round (and 15 more like it)	0.0%	100.0%	100.0%
+	Pad 1 low cut (and 15 more like it)	20.0 Hz	20.000 kHz	39.9 Hz
+	Pad 1 low cut resonance (and 15 more like it)	0.0%	100.0%	0.0%
+	Pad 1 sweep start (and 15 more like it)	20.0 Hz	20.000 kHz	632.5 Hz
+	Pad 1 sweep decay (and 15 more like it)	5.0 ms	1.000 s	28.7 ms
+	Pad 1 sweep level (and 15 more like it)	0.0%	100.0%	80.0%
+	Pad 1 mid frequency (and 15 more like it)	20.0 Hz	20.000 kHz	632.5 Hz
+	Pad 1 mid frequency's move after the stroke (and 15 more like it)	-100.0%	100.0%	0.0%
+	Pad 1 mid level (and 15 more like it)	-100.0%	100.0%	0.0%
+	Pad 1 mid level's move after the stroke (and 15 more like it)	-100.0%	100.0%	0.0%
+	Pad 1 mid resonance (and 15 more like it)	0.0%	100.0%	20.0%
+	Pad 1 mid decay (and 15 more like it)	5.0 ms	1.000 s	41.6 ms
+	Pad 1 mid strokes after the first (and 15 more like it)	0	3	0
+	Pad 1 high frequency (and 15 more like it)	20.0 Hz	20.000 kHz	5.024 kHz
+	Pad 1 high level (and 15 more like it)	-100.0%	100.0%	0.0%
+	Pad 1 high resonance (and 15 more like it)	0.0%	100.0%	0.0%
+	Pad 1 hold (and 15 more like it)	40.0 ms	10.00 s	10.00 s
+	Pad 1 lo-fi (and 15 more like it)	0.0%	100.0%	0.0%
+	Pad 1 pitch (and 15 more like it)	-24.00 semitones	24.00 semitones	0.00 semitones
+	Pad 1 velocity target 1 (and 63 more like it)	None	Pitch	Mallet amplitude
+	Pad 1 velocity target 1 at full velocity (and 63 more like it)	0.0%	100.0%	100.0%
+	Sequence	Off	On	Off
+	Key that plays the sequence	0	127	84
+	Swing	0.0%	100.0%	0.0%
+	Equalizer	Off	On	Off
+	Equalizer 60 Hz (6 dB) (and 3 more like it)	-100.0%	100.0%	0.0%
+	Equalizer 1.8K Hz (6 dB)	-100.0%	100.0%	0.0%
+	Equalizer 4K Hz (6 dB)	-100.0%	100.0%	0.0%
+	Equalizer 8K Hz (6 dB)	-100.0%	100.0%	0.0%
+	Equalizer 14K Hz (6 dB)	-100.0%	100.0%	0.0%
+	Limiter	Off	On	Off
+	Limiter gain (24 dB)	0.0%	100.0%	25.0%
+	Limiter release	5.0 ms	1.000 s	70.7 ms
+	Master volume	0.0%	100.0%	80.0%
+	Pad 1 pattern (and 15 more like it)	1	16	1
+	Pad 1 output (0: main) (and 15 more like it)	0	10	0
+# Lemon Acid
+	Tuning	-100.0%	100.0%	0.0%
+	Fixed pulse	Off	On	On
+	Square to saw	0.0%	100.0%	100.0%
+	Cutoff	0.0%	100.0%	40.0%
+	Resonance	0.0%	100.0%	70.0%
+	Envelope to cutoff	0.0%	100.0%	50.0%
+	Decay	30.0 ms	3.000 s	189.3 ms
+	Accent	0.0%	100.0%	60.0%
+	Volume	0.0%	100.0%	75.0%
+	Cutoff range	Extended	Original	Original
+	High pass	20.0 Hz	20.000 kHz	45.8 Hz
+	Shortest decay, for accents	30.0 ms	3.000 s	30.0 ms
+	Key to cutoff	-100.0%	100.0%	0.0%
+	LFO to pulse width	0.0%	100.0%	0.0%
+	LFO rate	0.1 Hz	30.0 Hz	0.3 Hz
+	Pulse width	0.0%	100.0%	66.0%
+	Volume smoothing	0.0%	100.0%	0.0%
+	Distortion	Off	On	Off
+	Distortion high pass	20.0 Hz	20.000 kHz	112.5 Hz
+	Distortion drive	0.0%	100.0%	50.0%
+	Distortion tone	20.0 Hz	20.000 kHz	3.557 kHz
+	Distortion volume	0.0%	100.0%	60.0%
+	Delay	Off	On	Off
+	Delay follows the tempo	Off	On	On
+	Delay amount	0.0%	100.0%	30.0%
+	Delay time	0.0%	100.0%	40.0%
+	Right side's share of the time	0.0%	100.0%	100.0%
+	Delay feedback	0.0%	100.0%	45.0%
+	Delay tone	20.0 Hz	20.000 kHz	5.024 kHz
+	Delay width	0.0%	100.0%	70.0%
+	Reverb	Off	On	Off
+	Reverb low cut	20.0 Hz	20.000 kHz	224.4 Hz
+	Reverb high cut	20.0 Hz	20.000 kHz	7.096 kHz
+	Reverb predelay	0.0%	100.0%	15.0%
+	Predelay feedback	0.0%	100.0%	0.0%
+	Room size	0.0%	100.0%	50.0%
+	Reverb diffusion	0.0%	100.0%	80.0%
+	Reverb decay	200.0 ms	12.00 s	1.549 s
+	Reverb high damping	20.0 Hz	20.000 kHz	5.024 kHz
+	Dry level	0.0%	100.0%	100.0%
+	Early reflections	0.0%	100.0%	30.0%
+	Wet level	0.0%	100.0%	30.0%
+	Sequencer	Off	On	Off
+	Steps	1	16	16
+	Sequence transpose	-24	24	0
+	Gate length	0.0%	100.0%	50.0%
+	Shuffle	0.0%	100.0%	0.0%
+	Own tempo	Off	On	Off
+	Sequencer tempo	40	250	130
+	Program	0	127	60
+	The program's patch	1	128	1
+	The program's sequence	1	128	1
+	The program's transpose	-24	24	0
+	Keys choose the program while the sequencer is on	Off	On	Off
+# Lemon Six
+	Arpeggio	Off	On	Off
+	Arpeggio mode	Down	Up	Up
+	Arpeggio range	1 octave	3 octaves	1 octave
+	Arpeggio rate	0.0%	100.0%	55.0%
+	Arpeggio follows the tempo	Off	On	On
+	LFO rate	0.0%	100.0%	55.0%
+	LFO follows the tempo	Off	On	Off
+	LFO delay	0.0 ms	1.500 s	0.0 ms
+	LFO trigger	Auto	Manual	Auto
+	LFO started by hand	Off	On	Off
+	LFO to pitch	0.0%	100.0%	0.0%
+	Pulse width	0.0%	100.0%	30.0%
+	Pulse width source	LFO	Env	LFO
+	Pulse wave	Off	On	Off
+	Saw wave	Off	On	On
+	Sub wave	Off	On	Off
+	Sub level	0.0%	100.0%	50.0%
+	Noise level	0.0%	100.0%	0.0%
+	High pass	0.0%	100.0%	0.0%
+	Cutoff	0.0%	100.0%	60.0%
+	Resonance	0.0%	100.0%	15.0%
+	Envelope polarity	Positive	Negative	Positive
+	Envelope to cutoff	0.0%	100.0%	25.0%
+	LFO to cutoff	0.0%	100.0%	0.0%
+	Key to cutoff	0.0%	100.0%	50.0%
+	Volume from	Env	Gate	Env
+	Attack	1.5 ms	3.000 s	2.2 ms
+	Decay	2.0 ms	12.00 s	154.9 ms
+	Sustain	0.0%	100.0%	70.0%
+	Release	2.0 ms	12.00 s	42.0 ms
+	Chorus	Off	I + II	I
+	Hold	Off	On	Off
+	Octave	-1	+1	0
+	Volume	0.0%	100.0%	70.0%
+	Arpeggio starts on the step	Off	On	Off
+	Velocity to volume	Off	On	On
+	Sub in phase	Off	On	Off
+	Chorus noise only with notes	Off	On	On
+	Chorus noise	Off	On	Off
+	High quality	Off	On	Off
+# Lemon FM
+	Attack	0.0%	100.0%	0.0%
+	Decay	0.0%	100.0%	65.0%
+	Release	0.0%	100.0%	43.9%
+	Wave brightness	0.0%	100.0%	0.0%
+	Octave	-3	3	0
+	Vibrato speed	0.0%	100.0%	41.2%
+	Vibrato amount	0.0%	100.0%	0.0%
+	Modulator 1 coarse	0.0%	100.0%	32.0%
+	Modulator 1 fine	0.0%	100.0%	0.0%
+	Modulator 1 start level	0.0%	100.0%	48.8%
+	Modulator 1 time	0.0%	100.0%	54.9%
+	Modulator 1 sustain	0.0%	100.0%	13.7%
+	Modulator 1 release	0.0%	100.0%	45.8%
+	Modulator 1 velocity	0.0%	100.0%	61.0%
+	Modulator 1 heard	0.0%	100.0%	0.0%
+	Modulator 2 coarse	0.0%	100.0%	61.0%
+	Modulator 2 fine	0.0%	100.0%	0.0%
+	Modulator 2 start level	0.0%	100.0%	18.3%
+	Modulator 2 time	0.0%	100.0%	30.5%
+	Modulator 2 sustain	0.0%	100.0%	0.0%
+	Modulator 2 release	0.0%	100.0%	45.8%
+	Modulator 2 velocity	0.0%	100.0%	61.0%
+# Lemon Pluck
+	Decay	0.0%	100.0%	50.0%
+	Color	0.0%	100.0%	50.0%
+	Normalize decay	Off	On	Off
+	Gate	Off	On	Off
+	Widen	Off	On	Off
+# Lemon Bass Drum
+	Output level (20 dB)	-100.0%	100.0%	0.0%
+	Duration	50.0 ms	2.000 s	457.3 ms
+	Sampling ratio	5.0%	200.0%	100.0%
+	Base	20.0 Hz	200.0 Hz	46.9 Hz
+	Peak	40.0 Hz	4.000 kHz	364.8 Hz
+	Slide	2.0 ms	500.0 ms	44.0 ms
+	Slave base	-100.0%	100.0%	10.0%
+	Slave peak	-100.0%	100.0%	30.0%
+	Slave slide	-100.0%	100.0%	-30.0%
+	Slave phase	-100.0%	100.0%	0.0%
+	Click level	0.0%	100.0%	25.0%
+	Click low cut	0.0%	100.0%	30.0%
+	Click frequency	200.0 Hz	8.000 kHz	1.265 kHz
+	Drive	0.0%	100.0%	15.0%
+	Sub-bass	0.0%	100.0%	15.0%
+	Attack	0.0 ms	100.0 ms	0.0 ms
+	Sample attack	50.0 ms	2.000 s	50.0 ms
+	Sample decay	50.0 ms	2.000 s	151.2 ms
+	Sample sustain	0.0%	100.0%	0.0%
+	Sample delay (100 ms)	-100.0%	100.0%	0.0%
+	Sample pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Sample low pass	20.0 Hz	20.000 kHz	20.000 kHz
+	Sample mix	0.0%	100.0%	15.0%
+# Lemon Drumpad
+	Volume	0.0%	100.0%	33.0%
+	Panning	-100.0%	100.0%	0.0%
+	Mallet amplitude	0.0%	100.0%	30.0%
+	Mallet decay	0.5 ms	200.0 ms	2.2 ms
+	Mallet noise	0.0%	100.0%	20.0%
+	Mallet noise phase	0.0%	100.0%	30.0%
+	Mallet noise the same each time	Off	On	Off
+	Membrane decay	40.0 ms	10.00 s	632.5 ms
+	Tension	0.0%	100.0%	32.0%
+	Material	0.0%	100.0%	40.0%
+	Membrane cutoff	20.0 Hz	20.000 kHz	7.096 kHz
+	Place of the stroke	0.0%	100.0%	30.0%
+	Size	0.0%	100.0%	75.0%
+	Shape, square to round	0.0%	100.0%	100.0%
+	Low cut	20.0 Hz	20.000 kHz	39.9 Hz
+	Low cut resonance	0.0%	100.0%	0.0%
+	Sweep start	20.0 Hz	20.000 kHz	363.9 Hz
+	Sweep decay	5.0 ms	1.000 s	27.2 ms
+	Sweep level	0.0%	100.0%	20.0%
+	Mid frequency	20.0 Hz	20.000 kHz	632.5 Hz
+	Mid frequency's move after the stroke	-100.0%	100.0%	0.0%
+	Mid level	-100.0%	100.0%	0.0%
+	Mid level's move after the stroke	-100.0%	100.0%	0.0%
+	Mid resonance	0.0%	100.0%	20.0%
+	Mid decay	5.0 ms	1.000 s	41.6 ms
+	Mid strokes after the first	0	3	0
+	High frequency	20.0 Hz	20.000 kHz	5.024 kHz
+	High level	-100.0%	100.0%	0.0%
+	High resonance	0.0%	100.0%	0.0%
+	Hold	40.0 ms	10.00 s	10.00 s
+	Lo-fi	0.0%	100.0%	0.0%
+	Pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Velocity target 1 (and 3 more like it)	None	Pitch	Mallet amplitude
+	Velocity target 1 at full velocity (and 3 more like it)	0.0%	100.0%	100.0%
+# Lemon Grains
+	Grain attack	0.0 ms	500.0 ms	25.0 ms
+	Grain hold	0.0 ms	500.0 ms	50.0 ms
+	Grain spacing	0.0%	300.3%	100.0%
+	Wave spacing	-300.3%	300.3%	100.0%
+	Wave spacing LFO depth	0.0%	300.0%	0.0%
+	Wave spacing LFO speed	0.1 Hz	20.0 Hz	0.5 Hz
+	Random grain order	0.0%	100.0%	0.0%
+	Grain panning	0.0%	100.0%	0.0%
+	Loop	Off	On	On
+	Hold the position	Off	On	Off
+	Start	0.0%	100.0%	0.0%
+	Transient grain hold	0.0 ms	500.0 ms	80.0 ms
+	Transients	Off	Detect	Off
+	Key to	Pitch	Transient	Pitch
+# Lemon Loop Cutter
+	Slicing	Built-in	None	Built-in
+	The loop's tempo (0: found)	0.0	300.0	0.0
+	Time stretch	None	Stretch	Resample
+	One slice on all keys	Off	On	Off
+	Slice on all keys	1	128	1
+	Monophonic	Off	On	Off
+	Semitones	-24.00 semitones	24.00 semitones	0.00 semitones
+	Cents	-1.00 semitones	1.00 semitones	0.00 semitones
+	First slice's key	0	127	60
+	Volume	0.0%	100.0%	80.0%
+	Slice 1 gain (and 127 more like it)	0.0%	200.0%	100.0%
+	Slice 1 pan (and 127 more like it)	-100.0%	100.0%	0.0%
+	Slice 1 attack (and 127 more like it)	0.0 ms	4.000 s	0.0 ms
+	Slice 1 release (and 127 more like it)	0.0 ms	4.000 s	32.0 ms
+	Slice 1 transpose (and 127 more like it)	-24.00 semitones	24.00 semitones	0.00 semitones
+	Slice 1 detune (and 127 more like it)	-1.00 semitones	1.00 semitones	0.00 semitones
+	Slice 1 filter (and 127 more like it)	Off	BP	Off
+	Slice 1 cutoff (and 127 more like it)	20.0 Hz	20.000 kHz	2.518 kHz
+	Slice 1 resonance (and 127 more like it)	0.0%	100.0%	20.0%
+	Slice 1 play to end (and 127 more like it)	Off	On	Off
+	Slice 1 hold (and 127 more like it)	Off	On	Off
+	Slice 1 reverse (and 127 more like it)	Off	On	Off
+# Lemon Traveler
+	Key to edit	C0	G10	C5
+	Curve to edit	Path	Volume	Path
+	Volume	0.0%	100.0%	80.0%
+# Lemon Image Synth
+	Frequency range	110.0 Hz	14.080 kHz	3.284 kHz
+	Length of a pixel	1.0 ms	1.000 s	47.9 ms
+	Scale	Hertz	Pitch	Pitch
+	Use blue	Off	On	Off
+	Grainy	Off	On	Off
+	Loop	Off	On	On
+	Widen	-100.0%	100.0%	0.0%
+	Most rows	8	256	96
+	Volume	0.0%	100.0%	70.0%
+# Lemon Speech
+	Personality	Man	Choir	Man
+	Style	Sing	Random	Natural
+	Mode	Normal	Whispered	Normal
+	Words a minute	40	400	160
+	Pitch	-24.00 semitones	24.00 semitones	0.00 semitones
+	Keys	Say it all	A word each	Say it all
+	Volume	0.0%	100.0%	70.0%
+# Lemon Roulette
+	Volume	0.0%	200.0%	100.0%
+	Magic dust	0.0%	100.0%	50.0%
+	Dust kind	A	D	A
+# Lemon Twelve
+	DCO 1 pulse	Off	On	Off
+	DCO 1 saw	Off	On	On
+	DCO 1 sub	Off	On	Off
+	DCO 1 sub in phase	Off	On	Off
+	DCO 1 sub level	0.0%	100.0%	50.0%
+	LFO 1 to DCO 1 pitch (and 3 more like it)	0.0%	100.0%	0.0%
+	Envelope 2 to DCO 1 pitch	-100.0%	100.0%	0.0%
+	DCO 1 pulse width	0.0%	100.0%	30.0%
+	DCO 1 pulse width source	LFO	Env	LFO
+	DCO 2 pulse	Off	On	Off
+	DCO 2 saw	Off	On	On
+	DCO 2 sub	Off	On	Off
+	DCO 2 sub in phase	Off	On	Off
+	DCO 2 sub level	0.0%	100.0%	50.0%
+	Envelope 2 to DCO 2 pitch	-100.0%	100.0%	0.0%
+	DCO 2 pulse width	0.0%	100.0%	30.0%
+	DCO 2 pulse width source	LFO	Env	LFO
+	DCO 2 semitones	-24	24	0
+	DCO 2 detune	-1.00 semitones	1.00 semitones	0.08 semitones
+	DCO 2 hard sync	Off	On	Off
+	DCO 1 modulates DCO 2	0.0%	100.0%	0.0%
+	Shape of 1 > 2	Sine	Square	Sine
+	DCO 2 modulates DCO 1	0.0%	100.0%	0.0%
+	Shape of 2 > 1	Sine	Square	Sine
+	DCO 1 level	0.0%	100.0%	80.0%
+	DCO 2 level	0.0%	100.0%	60.0%
+	Noise	0.0%	100.0%	0.0%
+	DCO 2 modulates DCO 1's level	0.0%	100.0%	0.0%
+	Cutoff	0.0%	100.0%	56.0%
+	Resonance	0.0%	100.0%	15.0%
+	Filter FM shape	DCO 1	Square	Sine
+	Envelope polarity	Positive	Negative	Positive
+	Envelope 1 to cutoff	0.0%	100.0%	30.0%
+	LFO 1 to cutoff	0.0%	100.0%	0.0%
+	Key to cutoff	0.0%	100.0%	50.0%
+	Slope	6 dB	24 dB	24 dB
+	Filter FM	0.0%	100.0%	0.0%
+	High pass	Off	On	Off
+	High pass frequency	0.0%	100.0%	20.0%
+	Volume from	Env 1	Env 2	Env 2
+	Velocity to volume	0.0%	100.0%	70.0%
+	Smooth	0.0%	100.0%	10.0%
+	Envelope 1 attack	0.0 ms	10.00 s	0.0 ms
+	Envelope 1 decay	0.0 ms	10.00 s	1.106 s
+	Envelope 1 sustain	0.0%	100.0%	35.0%
+	Envelope 1 release	0.0 ms	10.00 s	428.7 ms
+	Envelope 2 attack	0.0 ms	10.00 s	2.2 ms
+	Envelope 2 decay	0.0 ms	10.00 s	1.664 s
+	Envelope 2 sustain	0.0%	100.0%	80.0%
+	Envelope 2 release	0.0 ms	10.00 s	428.7 ms
+	LFO 1 rate	0.1 Hz	30.0 Hz	4.4 Hz
+	LFO 1 shape	Sine	Rnd glide	Triangle
+	LFO 1 follows the tempo	Off	On	Off
+	LFO 1 delay	0.0 ms	4.000 s	0.0 ms
+	LFO 1 starts	Auto	Manual	Auto
+	LFO 1 phase	0.0%	100.0%	0.0%
+	LFO 2 rate	0.1 Hz	30.0 Hz	1.7 Hz
+	LFO 2 shape	Sine	Rnd glide	Sine
+	LFO 2 follows the tempo	Off	On	Off
+	LFO 2 delay	0.0 ms	4.000 s	0.0 ms
+	LFO 2 starts	Auto	Manual	Auto
+	LFO 2 phase	0.0%	100.0%	0.0%
+	Start the manual LFOs	Off	On	Off
+	LFOs start with every note	Off	On	Off
+	Play mode	Poly 1	Mono 2b	Poly 1
+	Portamento	0.0 ms	3.000 s	0.0 ms
+	Portamento mode	Exp	Linear	Linear
+	Hold	Off	On	Off
+	Octave	-1	+1	0
+	Arpeggio	Off	On	Off
+	Arpeggio starts on the step	Off	On	Off
+	Arpeggio mode	Up	As played	Up
+	Arpeggio range	1 octave	3 octaves	1 octave
+	Arpeggio follows the tempo	Off	On	On
+	Arpeggio step	1/32	4/4	1/16
+	Arpeggio rate	0.0%	100.0%	55.0%
+	Arpeggio gate	0.0%	100.0%	50.0%
+	Master tune	-1.00 semitones	1.00 semitones	0.00 semitones
+	Pan	-100.0%	100.0%	0.0%
+	Volume	0.0%	100.0%	70.0%
+	Modulation 1 source (and 7 more like it)	None	Random	None
+	Modulation 1 destination (and 7 more like it)	None	LFO to cutoff	None
+	Modulation 1 amount (and 7 more like it)	-100.0%	100.0%	0.0%
+	Chorus	Off	I + II	I
+	Chorus noise	0.0%	100.0%	0.0%
+	Saturation	Off	On	Off
+	Saturation amount	0.0%	100.0%	30.0%
+	Saturation place	Pre	Post	Pre
+	Hyper chorus	Off	On	Off
+	Eight lines	Off	On	Off
+	Hyper chorus delay	0.0%	100.0%	40.0%
+	Hyper chorus feedback	0.0%	100.0%	0.0%
+	Hyper chorus modulation	0.0%	100.0%	40.0%
+	Hyper chorus rate	0.1 Hz	30.0 Hz	0.6 Hz
+	Hyper chorus movement	0.0%	100.0%	30.0%
+	Hyper chorus movement rate	0.1 Hz	30.0 Hz	0.2 Hz
+	Hyper chorus high pass	20.0 Hz	20.000 kHz	79.6 Hz
+	Hyper chorus low pass	20.0 Hz	20.000 kHz	14.159 kHz
+	Hyper chorus phase difference	0.0%	100.0%	100.0%
+	Hyper chorus mix	0.0%	100.0%	40.0%
+	Equalizer	Off	On	Off
+	Low gain (18 dB)	-100.0%	100.0%	0.0%
+	Low frequency	20.0 Hz	20.000 kHz	112.5 Hz
+	Low Q	0.0%	100.0%	20.0%
+	Middle gain (18 dB)	-100.0%	100.0%	0.0%
+	Middle frequency	20.0 Hz	20.000 kHz	957.3 Hz
+	Middle Q	0.0%	100.0%	20.0%
+	High gain (18 dB)	-100.0%	100.0%	0.0%
+	High frequency	20.0 Hz	20.000 kHz	5.024 kHz
+	High Q	0.0%	100.0%	20.0%
+	Delay	Off	On	Off
+	Delay follows the tempo	Off	On	On
+	Delay step	1/32	4/4	3/16
+	Delay time	1.0 ms	1.000 s	251.2 ms
+	Right tap	-100.0%	100.0%	0.0%
+	Delay feedback	0.0%	100.0%	40.0%
+	Delay tone, dark to thin	-100.0%	100.0%	0.0%
+	Delay stereo	0.0%	100.0%	70.0%
+	Delay blur	0.0%	100.0%	20.0%
+	Delay amount	0.0%	100.0%	30.0%
+	Reverb	Off	On	Off
+	Reverb low cut	20.0 Hz	20.000 kHz	112.5 Hz
+	Reverb high cut	20.0 Hz	20.000 kHz	7.096 kHz
+	Reverb predelay	0.0 ms	200.0 ms	8.0 ms
+	Predelay feedback	0.0%	100.0%	0.0%
+	Reverb size	0.0%	100.0%	60.0%
+	Reverb diffusion	0.0%	100.0%	70.0%
+	Reverb decay	200.0 ms	12.00 s	1.549 s
+	Reverb damping	20.0 Hz	20.000 kHz	2.518 kHz
+	Reverb width	0.0%	100.0%	100.0%
+	Early reflections	0.0%	100.0%	20.0%
+	Reverb dry	0.0%	100.0%	100.0%
+	Reverb wet	0.0%	100.0%	30.0%
+# Lemon Color Mapper
+	Color 1 output (and 15 more like it)	1	16	1
+	Color 1 becomes (and 15 more like it)	1	16	1
+# Lemon Note Envelope
+	Articulator shown	1	16	1
+	Target shown	Velocity	Mod Y	Velocity
+	Curve shown	Envelope	LFO	Envelope
+	Articulator 1 color (and 15 more like it)	Any	16	1
+	Articulator 1 lowest key (and 15 more like it)	C0	G10	C0
+	Articulator 1 highest key (and 15 more like it)	C0	G10	G10
+	Articulator 1 velocity base (and 15 more like it)	0.0%	100.0%	100.0%
+	Articulator 1 velocity envelope (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 velocity LFO (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 velocity envelope length (and 15 more like it)	10.0 ms	20000 ms	447 ms
+	Articulator 1 velocity LFO cycle (and 15 more like it)	10.0 ms	20000 ms	143 ms
+	Articulator 1 pitch base (and 15 more like it)	0.0%	100.0%	0.0%
+	Articulator 1 pitch envelope (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 pitch LFO (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 pitch envelope length (and 15 more like it)	10.0 ms	20000 ms	447 ms
+	Articulator 1 pitch LFO cycle (and 15 more like it)	10.0 ms	20000 ms	143 ms
+	Articulator 1 pan base (and 15 more like it)	0.0%	100.0%	0.0%
+	Articulator 1 pan envelope (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 pan LFO (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 pan envelope length (and 15 more like it)	10.0 ms	20000 ms	447 ms
+	Articulator 1 pan LFO cycle (and 15 more like it)	10.0 ms	20000 ms	143 ms
+	Articulator 1 mod X base (and 15 more like it)	0.0%	100.0%	0.0%
+	Articulator 1 mod X envelope (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 mod X LFO (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 mod X envelope length (and 15 more like it)	10.0 ms	20000 ms	447 ms
+	Articulator 1 mod X LFO cycle (and 15 more like it)	10.0 ms	20000 ms	143 ms
+	Articulator 1 mod Y base (and 15 more like it)	0.0%	100.0%	0.0%
+	Articulator 1 mod Y envelope (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 mod Y LFO (and 15 more like it)	-100.0%	100.0%	0.0%
+	Articulator 1 mod Y envelope length (and 15 more like it)	10.0 ms	20000 ms	447 ms
+	Articulator 1 mod Y LFO cycle (and 15 more like it)	10.0 ms	20000 ms	143 ms
+# Lemon Key Mapper
+	Base key	C	B	C
+	Offset	-12 st	12 st	0 st
+	Several keys	All	Cycle down	All
+	Pitch slide	0 steps	64 steps	0 steps
+	Enable	Off	On	On
+# Lemon Keyboard Splitter
+	Zone shown	1	16	1
+	Zone 1 transpose (and 15 more like it)	-48 st	48 st	0 st
+	Zone 1 random (and 15 more like it)	Off	On	Off
+	Zone 1 absolute velocity (and 15 more like it)	Off	On	Off
+# Lemon Level Scaler
+	Velocity center	0.0%	100.0%	0.0%
+	Velocity tension	-100.0%	100.0%	0.0%
+	Velocity multiply	0.0%	200.0%	100.0%
+	Velocity offset	-100.0%	100.0%	0.0%
+	Velocity humanize	0.0%	100.0%	0.0%
+	Velocity humanize mode	Spread	Subtract	Spread
+	Release center	0.0%	100.0%	0.0%
+	Release tension	-100.0%	100.0%	0.0%
+	Release multiply	0.0%	200.0%	100.0%
+	Release offset	-100.0%	100.0%	0.0%
+	Release humanize	0.0%	100.0%	0.0%
+	Release humanize mode	Spread	Subtract	Spread
+	Fine pitch center	-100.0%	100.0%	0.0%
+	Fine pitch tension	-100.0%	100.0%	0.0%
+	Fine pitch multiply	0.0%	200.0%	100.0%
+	Fine pitch offset	-100.0%	100.0%	0.0%
+	Fine pitch humanize	0.0%	100.0%	0.0%
+	Fine pitch humanize mode	Spread	Subtract	Spread
+	Pan center	-100.0%	100.0%	0.0%
+	Pan tension	-100.0%	100.0%	0.0%
+	Pan multiply	0.0%	200.0%	100.0%
+	Pan offset	-100.0%	100.0%	0.0%
+	Pan humanize	0.0%	100.0%	0.0%
+	Pan humanize mode	Spread	Subtract	Spread
+	Mod X center	-100.0%	100.0%	0.0%
+	Mod X tension	-100.0%	100.0%	0.0%
+	Mod X multiply	0.0%	200.0%	100.0%
+	Mod X offset	-100.0%	100.0%	0.0%
+	Mod X humanize	0.0%	100.0%	0.0%
+	Mod X humanize mode	Spread	Subtract	Spread
+	Mod Y center	-100.0%	100.0%	0.0%
+	Mod Y tension	-100.0%	100.0%	0.0%
+	Mod Y multiply	0.0%	200.0%	100.0%
+	Mod Y offset	-100.0%	100.0%	0.0%
+	Mod Y humanize	0.0%	100.0%	0.0%
+	Mod Y humanize mode	Spread	Subtract	Spread
+# Lemon Note Script
+	Input 1 (and 31 more like it)	0.0%	100.0%	50.0%
+# Lemon Note Sequencer
+	Steps	0	64	16
+	Step length	1/64	3/8	1/16
+	Gate time	1%	125%	80%
+	Swing	-50.0%	50.0%	0.0%
+	Pattern shift	-63	63	0
+	Restart on	Beat 0	Play	Beat 0
+	Output velocity	Lane	Lane + input	Lane
+	Mode	On	3 notes on/thru	On
+	Color it takes	All	16	All
+	Color it gives	All	16	All
+	Lowest key it takes	C0	G10	C0
+	Highest key it takes	C0	G10	G10
+	Keys outside the range	Truncate	Wrap	Truncate
+	Input quantize	Off	2 bars	Off
+	Latch	Off	On	Off
+	Order	By pitch	Chord as played	By pitch
+	Missing notes	Don't play	Fixed key	Don't play
+	Missing notes' octave	None	-1	None
+	Smart bend	-12	12	0
+	Scale root	Off/Note 1	B	Off/Note 1
+	Scale	Off/chromatic	Pentatonic blues	Off/chromatic
+	Force to scale	All notes	Moved notes	All notes
+	Fixed note	C0	G10	C5
+	Transpose octaves	-3	3	0
+	Transpose	-12 st	12 st	0 st
+	Random velocity	0.0%	100.0%	0.0%
+	Random gate	0.0%	100.0%	0.0%
+	Random start	0.0%	100.0%	0.0%
+	Lowest key out	C0	G10	C0
+	Highest key out	C0	G10	G10
+	Steps shown	1-16	49-64	1-16
+	Octave moves only note 1	Off	On	On
+	Scale step follows the scale	Off	On	On
+# Lemon Parametric EQ
+	Band 1 level (and 6 more like it)	-18.0dB	18.0dB	0.0dB
+	Band 1 freq (and 6 more like it)	20Hz	20000Hz	63Hz
+	Band 1 width (and 6 more like it)	0%	100%	61%
+	Band 1 type (and 6 more like it)	Disabled	High shelf	Low shelf
+	Band 1 order (and 6 more like it)	Steep 8	Gentle 8	2
+	Main level	-18.0dB	18.0dB	0.0dB
+# Pulp Filter
+# Press
+# Lemon Limiter
+	Gain	-INFdB  0.00	18.1dB  8.00	0.0dB  1.00
+	Soft saturation threshold	-INFdB  0.00	0.0dB  1.00	0.0dB  1.00
+	Limiter ceiling	-INFdB  0.00	12.0dB  4.00	0.0dB  1.00
+	Limiter attack time	0.00ms	1000.00ms	2.00ms
+	Limiter attack curve	1	8	3
+	Limiter release time	0.00ms	2000.00ms	85.53ms
+	Limiter release curve	1	8	3
+	Limiter peak window	0.00ms	1000.00ms	10.00ms
+	Comp threshold	-INFdB  0.00	0.0dB  1.00	0.0dB  1.00
+	Comp ratio	1:4.0	20.0:1	1:1.0
+	Comp knee	-100%	100%	0%
+	Comp attack time	0.00ms	1000.00ms	0.00ms
+	Comp release time	0.00ms	2000.00ms	248.22ms
+	Comp curve	1	8	1
+	Comp RMS window	0.00ms	1000.00ms	1.00ms
+	Noise gain	-INFdB  0.00	0.0dB  1.00	0.0dB  1.00
+	Noise threshold	-INFdB  0.00	0.0dB  1.00	-INFdB  0.00
+	Noise release time	0.00ms	2000.00ms	50.01ms
+# Lemon Reverb
+	Low cut	Off	3000Hz	75Hz
+	High cut	0.5kHz	Off	4.0kHz
+	Predelay	0ms	1000ms	0ms
+	Room size	1	100	50
+	Diffusion	0	100	100
+	Decay time	0.1sec	20.0sec	1.5sec
+	High damping	0.5kHz	Off	4.0kHz
+	Bass multiplier	20%	300%	100%
+	Crossover	25Hz	2000Hz	500Hz
+	Stereo separation	100% separated	100% merged	Original
+	Dry level	0%	125%	100%
+	Early reflection level	0%	125%	100%
+	Wet level	0%	125%	100%
+	Mod Speed	0%	100%	33%
+	Mod Depth	0%	100%	0%
+	Tempo-based predelay	Off	On	Off
+	Mid / side input	Off	On	Off
+# Lemon Delay
+	Input wet	0.0%	100.0%	100.0%
+	Delay type	Fake Stereo	OFF	True Stereo
+	Tempo sync	Off	On	On
+	Keep pitch	Off	On	Off
+	Time	0:1	16:0	4:0
+	Delay time R/L offset	-100.0%	100.0%	0.0%
+	Time smooth	0.0%	100.0%	50.0%
+	Stereo spread	0.0%	100.0%	100.0%
+	Modulation rate	0.1Hz	20.0Hz	1.1Hz
+	Modulation time	0.0%	100.0%	0.0%
+	Modulation cutoff	0.0%	100.0%	0.0%
+	Diffusion level	0.0%	100.0%	0.0%
+	Diffusion spread	0.0%	100.0%	0.0%
+	Distortion type	Limit	Saturate	Saturate
+	Feedback level	0.0%	125.0%	62.5%
+	Filter mode	LP	OFF	LP
+	Feedback cutoff	270.0Hz	21985.0Hz	21985.0Hz
+	Feedback resonance	0.0%	100.0%	0.0%
+	Distortion	0.0%	100.0%	0.0%
+	Distortion knee	0.0%	100.0%	0.0%
+	Distortion symmetry	0.0%	100.0%	0.0%
+	Rate reduction	192.3 Hz	Max Hz	Max Hz
+	Bits reduction	2.0 bits	Max bits	Max bits
+	Output wet	0.0%	100.0%	100.0%
+	Output tone	-100.0%	100.0%	0.0%
+	Output dry	0.0%	100.0%	100.0%
+# Lemon Soft Clipper
+	Threshold	-42.1dB	-0.1dB	-2.1dB
+	Post gain	-INFdB	5.6dB	0.0dB
+# Lemon Fast Distortion
+	Pre amp	-12.7dB	11.0dB	0.0dB
+	Threshold	1	10	10
+	Type	A	B	A
+	Mix	0.0%	100.0%	100.0%
+	Post gain	-INFdB	0.0dB	0.0dB
+# Lemon Balance
+	Balance	100.0% left	100.0% right	Centred
+	Volume	-INFdB	5.6dB	0.0dB
+# Lemon Stereo Enhancer
+	Pan	100.0% left	100.0% right	Centred
+	Volume	-INFdB	5.6dB	0.0dB
+	Stereo separation	75.0% separated	75.0% merged	None
+	Phase offset	500.00ms left	500.00ms right	Off
+	Phase offset placement	Pre	Post	Post
+	Inversion	None	Right	None
+# Lemon Transient Processor
+	Attack	-60.00%	+40.00%	0%
+	Drive	-20.0dB	23.5dB	-20.0dB
+	Release	-100.00%	+60.00%	0%
+	Gain	-9.0dB	9.0dB	0.0dB
+	Attack shape	Sharp	Slow	Mid
+	Release shape	Sharp	Slow	Mid
+	Split frequency	5.0Hz	1000.0Hz	253.8Hz
+	Split balance	100.0% low	100.0% high	Centred
+	Processing	Off	On	On
+# Lemon Chorus
+	Delay	0.05ms	30.00ms	15.03ms
+	Depth	0.00ms	5.00ms	2.25ms
+	Stereo	-0.1 deg	179.9 deg	59.9 deg
+	LFO 1 speed	0.00Hz	5.00Hz	0.45Hz
+	LFO 2 speed	0.00Hz	5.00Hz	1.25Hz
+	LFO 3 speed	0.00Hz	5.00Hz	2.45Hz
+	LFO 1 wave	Arc	Sharp sines	Arc
+	LFO 2 wave	Arc	Sharp sines	Arc
+	LFO 3 wave	Arc	Sharp sines	Arc
+	Cross type	Highs	Lows	Highs
+	Cross cutoff	8.2Hz	12.54kHz	320.2Hz
+	Wet only	Off	On	Off
+# Lemon Stereo Shaper
+	Right into left	-200.0%	200.0%	0.0%
+	Left	-200.0%	200.0%	100.0%
+	Right	-200.0%	200.0%	100.0%
+	Left into right	-200.0%	200.0%	0.0%
+	Delay	500.00ms left	500.00ms right	Off
+	Phase	10.0Hz left	10.0Hz right	Off
+	Effects position	Off	Post	Post
+# Lemon Filter
+	Cutoff frequency	0.0 Hz	7.35 kHz	7.35 kHz
+	Resonance	0.0%	100.0%	20.0%
+	Low pass	-INFdB	0.0dB	0.0dB
+	Band pass	-INFdB	0.0dB	-INFdB
+	High pass	-INFdB	0.0dB	-12.7dB
+	X 2	Off	On	Off
+	Center	Off	On	On
+# Tesla
+	Play / pause	Off	On	Off
+	Record	Off	On	Off
+# Lemon Flanger
+	Delay	0.00ms	20.00ms	0.00ms
+	Depth	0.00ms	20.00ms	2.35ms
+	Rate	0.000Hz	5.000Hz	0.313Hz
+	Phase	0 deg	360 deg	118 deg
+	Damp	0.0%	100.0%	0.0%
+	Shape	Sine	Triangle	Sine
+	Feedback	0%	100%	23%
+	Invert feedback	Off	On	On
+	Invert wet	Off	On	On
+	Dry	-INFdB	0.0dB	-3.1dB
+	Wet	-INFdB	0.0dB	-4.4dB
+	Cross	-INFdB	0.0dB	-6.0dB
+# Lemon Phaser
+	Sweep frequency	0.000 / 0.00Hz	2.000 / 10.00Hz	0.238 / 1.19Hz
+	Minimum depth	0.0%	100.0%	10.0%
+	Maximum depth	0.0%	100.0%	80.0%
+	Frequency range	2Hz	10Hz	2Hz
+	Stereo	0.0 deg	180.0 deg	90.0 deg
+	Stages	3 stages	23 stages	8 stages
+	Feedback	0.0%	100.0%	40.0%
+	Dry - wet	100.0% wet	0.0% wet	50.0% wet
+	Output gain	-INFdB	6.0dB	4.1dB
+# Lemon Peak Controller
+	Peak base	0.0%	100.0%	0.0%
+	Peak volume	-200%	200%	100%
+	Peak tension	-100%	100%	0%
+	Peak decay	4%	100%	52%
+	LFO base	0.0%	100.0%	0.0%
+	LFO volume	-100%	100%	0%
+	LFO tension	-100%	100%	0%
+	LFO speed	0.031 beats	128.00 beats	4.00 beats
+	LFO shape	Sine	Random	Sine
+	LFO phase	0.0%	100.0%	0.0%
+	Mute	Off	On	Off
+	Ramp controllers	Off	On	Off
+# Lemon Formula Controller
+	a parameter	0.000	1.000	0.000
+	b parameter	0.000	1.000	0.000
+	c parameter	0.000	1.000	0.000
+# Lemon Vocoder
+	Wet level	-INFdB	18.1dB	0.0dB
+	Modulator pass-through level	-INFdB	5.6dB	0.0dB
+	Modulator pass-through high-pass	Off	15000Hz	5785Hz
+	Carrier pass-through level	-INFdB	5.6dB	-INFdB
+	Carrier pass-through low-pass	40Hz	Off	503Hz
+	Carrier added noise level	0%	100%	0%
+	Carrier added noise high-pass	Off	15000Hz	5785Hz
+	Hold time	0.00ms	250.00ms	0.91ms
+	Attack time	0.00ms	1000.00ms	2.00ms
+	Release time	0.00ms	2000.00ms	31.28ms
+	Band width	1%	400%	75%
+	Hold mode	Peak	RMS	Peak
+	Order	1	4	2
+	Band count	5	100	47
+	Modulator input	Own track	Input 16	Own track
+	Carrier input	Internal carrier	Input 16	Input 1
+	L/R interlaced input	Off	On	Off
+	Modulator bandwidth multiplier	0.25×	4.00×	1.00×
+	Modulator pitch shift	-2400 cents	2400 cents	0 cents
+	Modulation unison order	Off	5	Off
+	Modulator unison shift	0 cents	2400 cents	250 cents
+	Modulator unison panning	-100%	100%	0%
+	Attack curve	0.25×	4.00×	1.00×
+	Release curve	0.25×	4.00×	1.00×
+	Contour source	OFF	BOTH	OFF
+	Contour destination	OFF	BOTH	OFF
+# Lemon Drop
+	Hold visualization	Off	On	Off
+# Lemon Step Gate
+	Step rate	1 / beat	8 / beat	4 / beat
+	Amount	0%	100%	100%
+	Edge fade	0 ms	30 ms	2 ms
+	Step 1 (and 15 more like it)	0%	100%	100%
+# Lemon Vocal Harmony
+	Key	C	B	C
+	Scale	Chromatic	Minor	Chromatic
+	Correction	0%	100%	100%
+	Response	10 ms	250 ms	45 ms
+	Harmony interval	-12 st	+12 st	+7 st
+	Harmony level	0%	100%	30%
+# Lemon Step Repeat
+	Step rate	1 / beat	8 / beat	4 / beat
+	Amount	0%	100%	100%
+	Edge fade	0 ms	30 ms	2 ms
+	Step 1 (and 15 more like it)	0%	100%	0%
+	Direction	Repeat	Reverse	Repeat
+# Lemon Compressor
+	Threshold	-60.0 dB	0.0 dB	0.0 dB
+	Ratio	0.4:1	30.0:1	1.0:1
+	Gain	-30.0 dB	30.0 dB	0.0 dB
+	Attack	0.0 ms	400.0 ms	10.0 ms
+	Release	1 ms	4000 ms	200 ms
+	Type	Hard, 0 dB knee	Soft/R, 15 dB knee	Hard, 0 dB knee
+	Compress by	Own signal	Sidechain	Own signal
+# Lemon Tempo Delay
+	Input pan	100.0% left	100.0% right	Centred
+	Input volume	-INFdB	5.6dB	-5.2dB
+	Dry volume	-INFdB	5.6dB	0.0dB
+	Feedback volume	0.0%	100.0%	50.4%
+	Time	0:00 steps	16:00 steps	3:00 steps
+	Stereo offset	500.00 ms left	500.00 ms right	None
+	Feedback mode	Normal	Ping pong	Normal
+	Feedback cutoff	20 Hz	Off	Off
+# Lemon Send
+	Pan	100.0% left	99.2% right	Centred
+	Dry	0.0%	100.0%	0.0%
+	Volume	-INFdB	5.6dB	0.0dB
+	Send to	Master	Track 999	Master
+# Lemon Wave Shaper
+	Pre	-12.7dB	11.0dB	0.0dB
+	Mix	0.0%	100.0%	100.0%
+	Post	-INFdB	0.0dB	0.0dB
+	Graph	Unipolar	Bipolar	Unipolar
+	Output	As it is	Centred	As it is
+	Oversampling	Off	8 times	Off
+# Lemon Overdrive
+	Pre band	0.0%	100.0%	0.0%
+	Color	80 Hz	8.00 kHz	800 Hz
+	Pre amp	0.0%	100.0%	0.0%
+	Pre amp power	x1	x100	x1
+	Post filter	Off	200 Hz	Off
+	Post gain	-INFdB	0.0dB	0.0dB
+# Lemon Auto Pan
+	Pan	100.0% left	100.0% right	Centred
+	Volume	-INFdB	5.6dB	0.0dB
+	LFO shape	Sine	Square	Sine
+	LFO target	Off	Volume	Off
+	LFO amount	0.0%	100.0%	50.0%
+	LFO speed	0.02 s	5.52 s	2.02 s
+# Lemon Multiband Compressor
+	Main gain	-INFdB	17.0dB	0.0dB
+	Limiter	No limiter	Limiter	Limiter
+	Filters	Butterworth	Linear phase	Butterworth
+	High band	Active	Bypass	Active
+	High cutoff	20 Hz	20.00 kHz	3.00 kHz
+	High gain	-INFdB	17.0dB	0.0dB
+	High threshold	-60.00 dB	0.00 dB	0.00 dB
+	High ratio	1.00:1	Infinite:1	1.00:1
+	High attack	0.1 ms	100.0 ms	10.0 ms
+	High release	10.0 ms	1000.0 ms	200.0 ms
+	High knee	0.0%	100.0%	50.0%
+	Mid band	Active	Bypass	Active
+	Mid lower cutoff	20 Hz	20.00 kHz	200 Hz
+	Mid upper cutoff	20 Hz	20.00 kHz	3.00 kHz
+	Mid gain	-INFdB	17.0dB	0.0dB
+	Mid threshold	-60.00 dB	0.00 dB	0.00 dB
+	Mid ratio	1.00:1	Infinite:1	1.00:1
+	Mid attack	0.1 ms	100.0 ms	10.0 ms
+	Mid release	10.0 ms	1000.0 ms	200.0 ms
+	Mid knee	0.0%	100.0%	50.0%
+	Low band	Active	Bypass	Active
+	Low cutoff	20 Hz	20.00 kHz	200 Hz
+	Low gain	-INFdB	17.0dB	0.0dB
+	Low threshold	-60.00 dB	0.00 dB	0.00 dB
+	Low ratio	1.00:1	Infinite:1	1.00:1
+	Low attack	0.1 ms	100.0 ms	10.0 ms
+	Low release	10.0 ms	1000.0 ms	200.0 ms
+	Low knee	0.0%	100.0%	50.0%
+# Lemon Seven-Band EQ
+	Band 1 level (and 6 more like it)	-18.00 dB	18.00 dB	0.00 dB
+	Band 1 frequency (and 6 more like it)	20 Hz	20.00 kHz	63 Hz
+	Band 1 width (and 6 more like it)	0.0%	100.0%	61.2%
+	Band 1 type (and 6 more like it)	Off	High shelf	Low shelf
+	Main level	-18.00 dB	18.00 dB	0.00 dB
+# Lemon Sweetener
+	Setting	A	D	A
+	Amount	0.0%	100.0%	60.0%
+# Lemon Squeeze
+	Squarize	Off	1.00 bits	Off
+	Puncher preserve	0.000 ms	1000.000 ms	0.000 ms
+	Puncher impact	0.000 ms	1000.000 ms	0.000 ms
+	Impact relation	Free	Half	Free
+	Puncher amount	0.0%	100.0%	0.0%
+	Filter frequency	20.0 Hz	Off	Off
+	Filter resonance	0.0%	100.0%	0.0%
+	Filter place	Before	After	After
+	Mix	0.0%	100.0%	100.0%
+	Gain	-INFdB	5.6dB	0.0dB
+# Lemon Convolver
+	Dry	0.0%	100.0%	100.0%
+	Input separation	100.0% apart	100.0% together	As it is
+	Wet	0.0%	100.0%	30.0%
+	Normalize	Off	On	On
+	Wet separation	100.0% apart	100.0% together	As it is
+	Delay	0 ms	1000 ms	0 ms
+	Self-convolve	Off	On	Off
+	Stretch	25.00%	400.00%	100.00%
+	EQ	0.0%	100.0%	100.0%
+	Reverse	Off	On	Off
+# Lemon Morph EQ
+	Band shift	-30.00 bands	30.00 bands	0.00 bands
+	Band mix	-100.0%	100.0%	100.0%
+	Morph	Bank 1.00	Bank 8.00	Bank 1.00
+	Smoothness	0.0%	100.0%	0.0%
+	Volume	-INFdB	5.6dB	0.0dB
+	Output	Main	Send only	Main
+	Mode	Replace	Add	Replace
+	Oversampling	1 time	2 times	1 time
+	Band width	0.0%	100.0%	50.0%
+	Bank shown	Master	8	1
+	Curve shown	Volume	Send	Volume
+	Drawing tool	Pencil	Curve	Pencil
+# Lemon Time Bender
+	Time slot	1	36	1
+	Volume slot	1	36	1
+	Time mix	0.0%	100.0%	100.0%
+	Volume mix	0.0%	100.0%	100.0%
+	Attack	0.0 ms	500.0 ms	0.0 ms
+	Release	0.0 ms	1000.0 ms	0.0 ms
+	Tension	-100.0%	100.0%	0.0%
+	Hold	Off	On	Off
+	Scratch	-4.00 beats	4.00 beats	0.00 beats
+	Remove DC offset	Off	On	Off
+	Attack compensation	Off	On	Off
+	High quality	Off	On	On
+	Click reduction	Off	On	On
+	Slots from notes	Off	On	On
+# Lemon Vocal Tuner
+	Correction speed	0.0%	100.0%	50.0%
+	Stereo spread	0.0%	100.0%	50.0%
+	Gender	-12.00 st	12.00 st	0.00 st
+	Fine tune	-100.0 ct	100.0 ct	0.0 ct
+	Bypass	Off	On	Off
+	Leave C	Off	On	Off
+	Leave C#	Off	On	Off
+	Leave D	Off	On	Off
+	Leave D#	Off	On	Off
+	Leave E	Off	On	Off
+	Leave F	Off	On	Off
+	Leave F#	Off	On	Off
+	Leave G	Off	On	Off
+	Leave G#	Off	On	Off
+	Leave A	Off	On	Off
+	Leave A#	Off	On	Off
+	Leave B	Off	On	Off
+	Voice 1 pan (and 3 more like it)	-100.0%	100.0%	0.0%
+	Keep formants	Off	On	Off
+	A pitch	415.30 Hz	466.16 Hz	440.00 Hz
+	Pitch reference	Left	Independent	Left
+	MIDI	Off	On	Off
+	Octaves	Off	On	Off
+	Harmonize	Off	On	Off
+	Key	C	B	C
+	Scale	Major	Minor	Major
+	Mix with input	Off	On	Off
+	Velocity	Off	On	Off
+	Lowest pitch	40 Hz	220 Hz	80 Hz
+	Note C	Off	On	On
+	Note C#	Off	On	On
+	Note D	Off	On	On
+	Note D#	Off	On	On
+	Note E	Off	On	On
+	Note F	Off	On	On
+	Note F#	Off	On	On
+	Note G	Off	On	On
+	Note G#	Off	On	On
+	Note A	Off	On	On
+	Note A#	Off	On	On
+	Note B	Off	On	On
+	MIDI port	-1	255	-1
+	Notes from	Key and scale	Own choice	Key and scale
+# Lemon Vintage Chorus
+	Mode	I	Edit	I
+	I + II	Off	On	Off
+	Speed	0.000 Hz	10.000 Hz	0.513 Hz
+	LFO type	Triangle	Sine	Triangle
+	Left/right phase	0°	360°	180°
+	Time 1	0.20 ms	10.00 ms	1.66 ms
+	Time 2	0.20 ms	10.00 ms	5.35 ms
+	Mix	0.0%	100.0%	50.0%
+	Mono input	Off	On	Off
+	Invert wet	Off	On	Off
+	Feedback	0.0%	63.0%	0.0%
+	High pass	10.0 Hz	170 Hz	10.0 Hz
+	Gain	0.0 dB	12.0 dB	0.0 dB
+	Noise	0.0%	100.0%	0.0%
+	Noise gate	Off	On	Off
+	Tempo sync	Off	On	Off
+	Start phase	0°	360°	0°
+# Lemon Super Chorus
+	Delay	0.50 ms	40.00 ms	1.86 ms
+	Feedback	0.0%	100.0%	0.0%
+	Mod rate	0.050 Hz	12.000 Hz	0.340 Hz
+	Modulation	0.0%	100.0%	40.0%
+	Movement	0.0%	100.0%	30.0%
+	Movement rate	0.020 Hz	8.000 Hz	0.121 Hz
+	Delay lines	4	8	4
+	Low pass	7.14 kHz	22.00 kHz	22.00 kHz
+	High pass	120 Hz	10.90 kHz	120 Hz
+	Mix	0.0%	100.0%	50.0%
+	LFO phase difference	0°	360°	360°
+# Lemon Distortion Rack
+	1 Overdrive band (and 3 more like it)	0.0%	100.0%	0.0%
+	1 Overdrive color (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Overdrive drive (and 3 more like it)	0.0%	100.0%	0.0%
+	1 Overdrive level (and 3 more like it)	0.0%	100.0%	100.0%
+	1 Overdrive tone (and 3 more like it)	0.0%	100.0%	0.0%
+	1 Overdrive x100 (and 3 more like it)	Off	On	Off
+	1 Folder drive (and 3 more like it)	0.0%	100.0%	5.0%
+	1 Folder split (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Folder asymmetry (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Folder threshold (and 3 more like it)	0.0%	100.0%	100.0%
+	1 Warp drive (and 3 more like it)	0.0%	100.0%	5.0%
+	1 Warp split (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Warp asymmetry (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Warp threshold (and 3 more like it)	0.0%	100.0%	100.0%
+	1 Warp amount (and 3 more like it)	0.0%	100.0%	20.0%
+	1 Warp mode (and 3 more like it)	Fold	Bend	Fold
+	1 Fast pre (and 3 more like it)	50.0%	150.0%	100.0%
+	1 Fast threshold (and 3 more like it)	1	10	10
+	1 Fast post (and 3 more like it)	0.0%	100.0%	100.0%
+	1 Fast mix (and 3 more like it)	0.0%	100.0%	100.0%
+	1 Fast type (and 3 more like it)	A	B	A
+	1 Clip threshold (and 3 more like it)	0.8%	99.2%	78.1%
+	1 Clip post (and 3 more like it)	0.0%	125.0%	100.0%
+	1 Drive (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Asymmetry (and 3 more like it)	-50.0%	50.0%	0.0%
+	1 Wet (and 3 more like it)	0.0%	200.0%	100.0%
+	1 Dry (and 3 more like it)	-100.0%	100.0%	0.0%
+	1 Tone (and 3 more like it)	50.0%	110.0%	95.0%
+	1 Abrasive drive (and 3 more like it)	0.0%	100.0%	20.0%
+	1 Abrasive gate (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Abrasive mix (and 3 more like it)	0.0%	100.0%	20.0%
+	1 Abrasive level (and 3 more like it)	0.0%	100.0%	50.0%
+	1 Abrasive noise (and 3 more like it)	0.0%	100.0%	84.0%
+	1 Abrasive filter (and 3 more like it)	Off	On	Off
+	1 Rate crush (and 3 more like it)	0.0%	100.0%	0.0%
+	1 Bit crush (and 3 more like it)	0.0%	100.0%	0.0%
+	1 In (and 3 more like it)	-INF dB	12.0 dB	0.0 dB
+	1 Mix (and 3 more like it)	0.0%	100.0%	100.0%
+	1 Out (and 3 more like it)	-INF dB	12.0 dB	0.0 dB
+	1 Cutoff (and 3 more like it)	20.0 Hz	20.00 kHz	20.00 kHz
+	1 Resonance (and 3 more like it)	0.0%	100.0%	0.0%
+	1 Stereo separation in (and 3 more like it)	-100.0%	100.0%	0.0%
+	1 Stereo separation out (and 3 more like it)	-100.0%	100.0%	0.0%
+	1 Chorus delay (and 3 more like it)	0.0 ms	32.0 ms	4.5 ms
+	1 Chorus feedback (and 3 more like it)	0.0%	100.0%	48.0%
+	1 Chorus speed (and 3 more like it)	0.0%	100.0%	25.0%
+	1 Chorus depth (and 3 more like it)	0.0%	100.0%	33.2%
+	1 Chorus blur (and 3 more like it)	0.0%	100.0%	0.0%
+	1 Chorus color (and 3 more like it)	-100.0%	100.0%	0.0%
+	1 Distortion model (and 3 more like it)	Overdrive	Crusher	Classic
+	1 Oversampling (and 3 more like it)	1x	8x	2x
+	1 Remove DC offset (and 3 more like it)	Off	On	On
+	1 Off (and 3 more like it)	Off	On	Off
+	1 Filter model (and 3 more like it)	Low pass 6	All pass	Low pass 12
+	1 Cabinet (and 3 more like it)	1	59	1
+	1 Chorus model (and 3 more like it)	Stereo	Cross	Stereo
+	1 Module (and 3 more like it)	Empty	Cabinet	Distortion
+	Soft clip output	Off	On	Off
+# Lemon Performance FX
+	Effect	Distort	Ring	Filter
+	Bypass	Off	On	Off
+	Dry/wet	0.0%	100.0%	100.0%
+	X	0.0%	100.0%	50.0%
+	Y	0.0%	100.0%	25.0%
+	Beats per cycle	1/8	8	1
+	Tempo multiplier	1.00x	8.00x	1.00x
+	X modulation	-100.0%	100.0%	0.0%
+	Y modulation	-100.0%	100.0%	0.0%
+	LFO shape	Sine	Square	Sine
+	Input gain	-INF dB	12.0 dB	0.0 dB
+	Output gain	-INF dB	12.0 dB	0.0 dB
+# Lemon Relooper
+	Dry	-INF dB	0.0 dB	0.0 dB
+	Loop A	-INF dB	0.0 dB	0.0 dB
+	Loop B	-INF dB	0.0 dB	0.0 dB
+	Reverse	0.0%	100.0%	0.0%
+	Shift	0.0%	100.0%	0.0%
+	Down/up	0.0%	100.0%	50.0%
+	Spread	-100.0%	100.0%	0.0%
+	Min length A	20 ms	2000 ms	500 ms
+	A/B ratio	0.250	8.000	1.000
+	Sensitivity	0.0%	100.0%	50.0%
+	Bouncing rate	-100.0%	100.0%	0.0%
+	Ignore transients	Off	On	Off
+	Flush	Off	On	Off
+	Mode	Auto	Tempo	Auto
+	Bypass	Off	On	Off
+	Update A	Off	On	Off
+	Update B	Off	On	Off
+	Update A and B	Off	On	Off
+	Deterministic	Off	On	Off
+	Tempo length	1 bar	1/80	1/4
+	Tempo trigger	1 bar	Off	Off
+	Ignore	0.0%	100.0%	0.0%
+	Flush on stop	Off	On	On
+	Lookahead	Off	On	On
+	Transient source	Left	Left + right	Left + right
+	Architecture	Mono to stereo	Stereo to stereo	Stereo to stereo
+	Sidechain input	0	127	0
+# Lemon Grand Reverb
+	Wet gain	-INF dB	15.0 dB	0.0 dB
+	Input high cut	40.0 Hz	20.00 kHz	20.00 kHz
+	Input low cut	20.0 Hz	5.00 kHz	20.0 Hz
+	Reverb	Off	On	On
+	Decay	0.25 s	20.00 s	3.00 s
+	Pre-delay	0.0 ms	500.0 ms	10.0 ms
+	Pre-delay steps	0.02 steps	16.00 steps	0.50 steps
+	Brightness	0.0%	100.0%	70.0%
+	Character	0%	100%	50%
+	Size	1%	100%	40%
+	Mod frequency	0.05 Hz	10.00 Hz	0.25 Hz
+	Mod amplitude	0%	100%	20%
+	Diffusion	0.0%	100.0%	70.0%
+	Freeze mode	Normal	Sustain	Normal
+	High quality	Off	On	On
+	Pitch	Off	On	Off
+	Feedback pitch	-12.0 st	12.0 st	12.0 st
+	Feedback delay	1.0 ms	500.0 ms	100.0 ms
+	Feedback delay steps	0.02 steps	16.00 steps	4.00 steps
+	Feedback gain	0.0%	100.0%	40.0%
+	Feedback high cut	40.0 Hz	20.00 kHz	10.00 kHz
+	Feedback low cut	20.0 Hz	5.00 kHz	100 Hz
+	Reverb mix	0.0%	100.0%	100.0%
+	Envelope scale	-100.0%	100.0%	0.0%
+	Envelope threshold	-60.0 dB	0.0 dB	-24.0 dB
+	Envelope attack	0 ms	1000 ms	10 ms
+	Envelope decay	50 ms	1000 ms	200 ms
+	Envelope offset	0%	100%	0%
+	Envelope mode	Off	Decay	Off
+	Sidechain	Off	On	Off
+	Envelope low cut	20.0 Hz	2.00 kHz	20.0 Hz
+	Envelope smooth	1.0 ms	100.0 ms	10.0 ms
+	Dry	-INF dB	15.0 dB	0.0 dB
+	Wet	-INF dB	15.0 dB	-5.2 dB
+	Peak frequency	40.0 Hz	10.00 kHz	1.00 kHz
+	Peak gain	-18.0 dB	18.0 dB	0.0 dB
+	Peak Q	0.25	50.00	1.00
+	Width	0.00	2.00	1.25
+	Limiter	Off	On	On
+	Pitch path	Feedback	Feedforward	Feedback
+	Direct amp	0.0%	100.0%	0.0%
+	Pitch 1	-12.0 st	12.0 st	0.0 st
+	Pitch 2	-12.0 st	12.0 st	12.0 st
+	Amp 1	0.0%	100.0%	2.0%
+	Amp 2	0.0%	100.0%	100.0%
+	Delay 1	0.0 ms	500.0 ms	2.0 ms
+	Delay 1 steps	0.00 steps	20.83 steps	4.00 steps
+	Delay 2	0.0 ms	500.0 ms	100.0 ms
+	Delay 2 steps	0.00 steps	16.00 steps	4.00 steps
+	Pre-delay sync	Off	On	Off
+	Feedback delay sync	Off	On	Off
+	Delay 1 sync	Off	On	Off
+	Delay 2 sync	Off	On	Off
+	Sidechain input	0	127	0
+# Lemon Guitar Rack
+	Input	-INF dB	12.0 dB	0.0 dB
+	Output	-INF dB	12.0 dB	0.0 dB
+	Equalizer	Off	On	Off
+	125 Hz	-18.0 dB	18.0 dB	0.0 dB
+	250 Hz	-18.0 dB	18.0 dB	0.0 dB
+	500 Hz	-18.0 dB	18.0 dB	0.0 dB
+	1 kHz (and 4 more like it)	-18.0 dB	18.0 dB	0.0 dB
+	Cabinet	None	Horn 2	None
+	Pedal 1 knob 1 (and 19 more like it)	0.0%	100.0%	50.0%
+	Pedal 1 on (and 4 more like it)	Off	On	On
+	Pedal 1 (and 4 more like it)	None	Tubedrive	None
+# Lemon Transient Splitter
+	Sensitivity	0.0%	100.0%	50.0%
+	Mode	Smooth	Dense	Balanced
+	Hold	1.00 ms	500 ms	12.0 ms
+	Release	1.00 ms	1000 ms	15.8 ms
+	Stereo link	Off	On	On
+	Lookahead	Off	On	Off
+	Envelope hold	1.00 ms	2000 ms	20.9 ms
+	Envelope release	1.00 ms	5000 ms	70.7 ms
+	Transient part	Off	On	On
+	Transient level	-60.0 dB	24.0 dB	0.0 dB
+	Transient effect	Off	Delay	Off
+	Transient mix	0.0%	100.0%	100.0%
+	Transient tilt	-100.0%	100.0%	0.0%
+	Transient drive	0.0 dB	36.0 dB	6.0 dB
+	Transient warmth	0.0%	100.0%	30.0%
+	Transient time curve	-100.0%	100.0%	50.0%
+	Transient amp curve	-100.0%	100.0%	-50.0%
+	Transient diffusion	0.0%	100.0%	60.0%
+	Transient diffusion delay	5.00 ms	500 ms	50.0 ms
+	Transient feedback	0.0%	100.0%	40.0%
+	Transient delay time	0.0625 beats	4.0000 beats	0.7500 beats
+	Transient tempo sync	Off	On	On
+	Sustain part	Off	On	On
+	Sustain level	-60.0 dB	24.0 dB	0.0 dB
+	Sustain effect	Off	Delay	Off
+	Sustain mix	0.0%	100.0%	100.0%
+	Sustain tilt	-100.0%	100.0%	0.0%
+	Sustain drive	0.0 dB	36.0 dB	6.0 dB
+	Sustain warmth	0.0%	100.0%	30.0%
+	Sustain time curve	-100.0%	100.0%	50.0%
+	Sustain amp curve	-100.0%	100.0%	-50.0%
+	Sustain diffusion	0.0%	100.0%	60.0%
+	Sustain diffusion delay	5.00 ms	500 ms	50.0 ms
+	Sustain feedback	0.0%	100.0%	40.0%
+	Sustain delay time	0.0625 beats	4.0000 beats	0.7500 beats
+	Sustain tempo sync	Off	On	On
+# Lemon Master Compressor
+	Detector	Feedforward	Sidechain	Feedforward
+	Algorithm	Neutral	Upward	Neutral
+	Sidechain high-pass	0.00 Hz	20.00 kHz	0.00 Hz
+	Sidechain low-pass	20.0 Hz	20.00 kHz	20.00 kHz
+	Attack	0.0%	100.0%	40.0%
+	Release	0.0%	100.0%	40.0%
+	Release mode	Piecewise	Continuous	Continuous
+	Threshold	-60.0 dB	0.0 dB	-18.0 dB
+	Auto threshold	Off	On	Off
+	Auto threshold trim	-6 dB	+6 dB	0 dB
+	Ratio	1.00 : 1	20.0 : 1	2.46 : 1
+	Channels	Stereo	Mid-side	Stereo
+	Link	0.0%	100.0%	100.0%
+	Mid-side balance	-100.0%	100.0%	0.0%
+	Dry/wet	0.0%	100.0%	100.0%
+	Gain	-24.0 dB	24.0 dB	0.0 dB
+	Auto gain	Off	On	Off
+	Auto gain trim	-6 dB	+6 dB	0 dB
+	DC filter	Off	On	Off
+	Delta	Off	On	Off
+	Oversampling	Off	On	Off
+	Enabled	Off	On	On
+# Lemon Voice Tuner
+	Mode	Mono	Rotate Down	Mono
+	Vocal range	Bass	Alto/Soprano	Bari/Tenor
+	Snapping	Relative	Absolute	Relative
+	Octave	0	9	5
+	Root	C	B	C
+	Scale	Chromatic	Custom	Chromatic
+	C	Off	On	On
+	C sharp	Off	On	Off
+	D	Off	On	On
+	D sharp	Off	On	Off
+	E	Off	On	On
+	F	Off	On	On
+	F sharp	Off	On	Off
+	G	Off	On	On
+	G sharp	Off	On	Off
+	A	Off	On	On
+	A sharp	Off	On	Off
+	B	Off	On	On
+	Correction speed	0.0%	100.0%	50.0%
+	Stabilization	0.0%	100.0%	25.0%
+	Response	0.0%	100.0%	50.0%
+	Amount	0.0%	100.0%	100.0%
+	Sibilant pass	0.0%	200.0%	100.0%
+	Octave filter	Off	On	Off
+	MIDI	Off	On	Off
+	Gate	Off	On	On
+	Velocity	Off	On	Off
+	Formants	Preserve	Follow	Preserve
+	Formant shift	-12.00 st	12.00 st	0.00 st
+	Formant follow	-100.0%	100.0%	100.0%
+	Gliding speed	0.0%	100.0%	70.0%
+	Humanization	0.0%	100.0%	0.0%
+	Detuning	-12.00 st	12.00 st	0.00 st
+	Spread	-100.0%	100.0%	0.0%
+	Vibrato amount	0.0%	100.0%	0.0%
+	Vibrato rate	2.00 Hz	20.0 Hz	5.51 Hz
+	Lead voice	Off	On	On
+	Offset 1 (and 7 more like it)	-12 st	12 st	0 st
+	Arpeggiator	Off	On	Off
+	Arpeggiator period	0.1	16.0	0.5
+	Arpeggiator tempo sync	Off	On	On
+	Increment	-12 st	12 st	2 st
+	Increment from	Manual	Adaptive	Manual
+	Boundary	Wrap	Fold	Wrap
+	Arpeggiator shape	Linear	Wanderer	Linear
+# Lemon Loudness
+	Input gain	-24.0 dB	48.0 dB	0.0 dB
+	Emphasis mode	Versatile	Steady	Versatile
+	Emphasis amount	0.0%	100.0%	50.0%
+	Envelope order	1	4	2
+	Hardness	0	9	4
+	Linking	0.0%	100.0%	100.0%
+	Mid/side	Off	On	Off
+	Output ceiling	-24.0 dB	0.0 dB	0.0 dB
+	DC block	Off	On	Off
+	Instant recovery	Off	On	Off
+	True peak	Off	On	On
+	Oversampling	Off	16x	Off
+	Level matching	Off	On	Off
+	Delta	Off	On	Off
+	Bypass	Off	On	Off
+# Lemon Quick Loudness
+	Input gain	-24.0 dB	48.0 dB	0.0 dB
+	Emphasis	0.0%	100.0%	30.0%
+	Output gain	-96.00 dB	0.00 dB	0.00 dB
+	Clipping	Soft	Hard	Soft
+	Level matching	Off	On	Off
+	Bypass	Off	On	Off
+# Lemon Bass Harmonics
+	Pre gain	0.0 dB	36.0 dB	6.0 dB
+	Pre gain limiter	Off	On	On
+	Multi-band	Off	On	On
+	Lookahead	Off	On	Off
+	Harmonics slope	-48.0 dB	0.0 dB	-12.0 dB
+	Invert polarity	Off	On	Off
+	Diffusion depth	0.0%	100.0%	50.0%
+	Diffusion mix	0.0%	100.0%	0.0%
+	Low gain on	Off	On	On
+	Low gain	-24.0 dB	24.0 dB	0.0 dB
+	Crossover cutoff	30.0 Hz	500 Hz	109 Hz
+	High gain on	Off	On	On
+	High gain	-24.0 dB	24.0 dB	0.0 dB
+	Low cut	10.0 Hz	300 Hz	10.0 Hz
+	Dry/wet	0.0%	100.0%	100.0%
+# Lemon Pitch Shifter
+	Engine	Voice	Music	Voice
+	Pitch	-12.00 st	12.00 st	0.00 st
+	Formant	-12.00 st	12.00 st	0.00 st
+	Formant correction	0.0%	100.0%	0.0%
+	Pitch mode	Relative	C6	Relative
+	Pitch detector	Fast	Accurate	Fast
+	Analysis channel	Left	Left+Right	Left+Right
+	Grain duration	5.00 ms	500 ms	79.2 ms
+	Grain density	1.0	8.0	4.0
+	Grain jitter	0.0%	100.0%	0.0%
+	Grain random	0.0%	100.0%	0.0%
+	Delay	0.00 ms	2000 ms	0.00 ms
+	Delay tempo sync	Off	On	Off
+	Delay mode	Post	No shift	Pre
+	Feedback	0.0%	100.0%	0.0%
+	Mix	0.0%	100.0%	100.0%
+# Lemon Frequency Shifter
+	Mix	0.00%	100.00%	100.00%
+	Type	Shifter	Sidechain	Shifter
+	Frequency	0.00 of range	1.00 of range	0.50 of range
+	L/R phase	0.00%	100.00%	0.00%
+	Sideband left	0.00%	100.00%	100.00%
+	Sideband right	0.00%	100.00%	100.00%
+	Feedback	0.00%	100.00%	0.00%
+	Stereo	0.00%	100.00%	50.00%
+	Frequency range	20 kHz	Tempo	20 kHz
+	Start phase	0.00%	100.00%	0.00%
+# Lemon Turntable
+	Platter	0.00 degrees	360.00 degrees	180.00 degrees
+	Direction	Backwards	Forward	Pause
+	Hold	Off	On	Off
+	Speed	0.25 x	4.00 x	1.00 x
+	Acceleration	0.0%	100.0%	70.0%
+	Sensitivity	0.0%	100.0%	50.0%
+	Smooth 1 (and 3 more like it)	0.0 ms	50.0 ms	4.0 ms
+	Pan	-100.0%	100.0%	0.0%
+	Volume	0.0%	100.0%	80.0%
+	Mute	Off	On	Off
+# Lemon Delay Bank
+	Dry	0.0%	100.0%	100.0%
+	Wet	0.0%	100.0%	100.0%
+	Input volume	0.0%	100.0%	100.0%
+	Global feedback	0.0%	100.0%	100.0%
+	Oversampling	Off	On	Off
+	Bank 1 on (and 7 more like it)	Off	On	On
+	Bank 1 pan (and 7 more like it)	-100.00 %	100 %	0.00 %
+	Bank 1 volume (and 7 more like it)	0.0%	125.0%	100.0%
+	Bank 1 filter (and 7 more like it)	Off	High shelf	Off
+	Bank 1 filter slope (and 7 more like it)	12 dB	36 dB	12 dB
+	Bank 1 filter gain (and 7 more like it)	0.0%	200.0%	100.0%
+	Bank 1 cutoff (and 7 more like it)	20.0 Hz	20.00 kHz	20.00 kHz
+	Bank 1 resonance (and 7 more like it)	0.00%	100.00%	0.00%
+	Bank 1 filter place (and 7 more like it)	Pre	Post	Pre
+	Bank 1 feedback mode (and 7 more like it)	Off	P.Pong	Norm
+	Bank 1 first echo (and 7 more like it)	Process	Leave	Process
+	Bank 1 tempo sync (and 7 more like it)	Off	On	On
+	Bank 1 time (and 7 more like it)	0.000 steps	16.000 steps	3.000 steps
+	Bank 1 stereo offset (and 7 more like it)	-50.00 %	50.0 %	0.00 %
+	Bank 1 separation (and 7 more like it)	-100.00 %	100 %	0.00 %
+	Bank 1 feedback pan (and 7 more like it)	-100.00 %	100 %	0.00 %
+	Bank 1 feedback volume (and 7 more like it)	0.0%	100.0%	50.0%
+	Bank 1 feedback filter (and 7 more like it)	Off	High shelf	Off
+	Bank 1 feedback filter slope (and 7 more like it)	12 dB	36 dB	12 dB
+	Bank 1 feedback filter gain (and 7 more like it)	0.0%	200.0%	100.0%
+	Bank 1 feedback cutoff (and 7 more like it)	20.0 Hz	20.00 kHz	20.00 kHz
+	Bank 1 feedback resonance (and 7 more like it)	0.00%	100.00%	0.00%
+	Bank 1 grain division (and 7 more like it)	0.00	64.0	0.00
+	Bank 1 grain shape (and 7 more like it)	0.0%	100.0%	50.0%
+	Bank 1 output pan (and 7 more like it)	-100.00 %	100 %	0.00 %
+	Bank 1 output volume (and 7 more like it)	-125.0%	125.0%	100.0%
+	Bank 1 to the next bank (and 7 more like it)	-125.0%	125.0%	0.0%
+# Lemon Multiband Delay
+	Filter type	Gentle	Linear phase	Steep
+	Scale	-100.0%	100.0%	100.0%
+	A tenth of the times	Off	On	Off
+	Harmonic scale	Off	On	Off
+	Harmonic weighting	Off	On	Off
+	Feedback	0.0%	100.0%	0.0%
+	Smoothing time	0 ms	1000 ms	100 ms
+	Keep pitch	Off	On	Off
+	Morph	1.00	8.00	1.00
+	Wet	0.0%	100.0%	100.0%
+	Dry	0.0%	100.0%	0.0%
+	Wet processing	Off	Clip	Off
+	High pass	10.0 Hz	2.00 kHz	10.0 Hz
+	Curve shown	Delay	Pan	Delay
+	Drawing tool	Pencil	Curve	Curve
+	Bank shown	1	8	1
+# Lemon Analog Phaser
+	Minimum frequency	0.00 Hz	20480.00 Hz	200.00 Hz
+	Maximum frequency	0.00 Hz	20480.00 Hz	3000.00 Hz
+	Feedback	0.0%	100.0%	30.0%
+	Manual	Off	On	Off
+	Manual frequency	0.00 Hz	20480.00 Hz	800.00 Hz
+	High quality	Off	On	On
+	Speed	0.00%	100.00%	32.55%
+	Tempo sync	Off	On	Off
+	LFO shape	Triangle	Sine	Triangle
+	Tension	0.0%	100.0%	0.0%
+	Start phase	0.0 deg	360.0 deg	0.0 deg
+	Left/right phase	0.0 deg	360.0 deg	0.0 deg
+	Delay	Off	On	Off
+	Delay keeps pitch	Off	On	Off
+	Delay mix	0.0%	100.0%	33.3%
+	Delay stereo	0.0%	200.0%	100.0%
+	Delay time	0.00 steps	16.00 steps	3.00 steps
+	Delay tempo sync	Off	On	On
+	Delay feedback	0.0%	100.0%	40.0%
+	Delay low pass	0.0 Hz	20480.0 Hz	8000.0 Hz
+	Delay high pass	0.0 Hz	20480.0 Hz	100.0 Hz
+	Mix	0%	100%	50%
+	Mono input	Off	On	Off
+	Noise	0.0%	100.0%	0.0%
+	Noise gate	Off	On	On
+	Color gain	0.0 dB	12.0 dB	0.0 dB
+	Color frequency	0.00 Hz	6500.00 Hz	200.00 Hz
+	Input high pass	0.00 Hz	800.00 Hz	20.00 Hz
+	Feedback high pass	0.00 Hz	800.00 Hz	20.00 Hz
+	Lowest rate	0.0000 Hz	15.0000 Hz	0.0500 Hz
+	Highest rate	0.0000 Hz	15.0000 Hz	5.0000 Hz
+	LFO scale	0.0%	100.0%	0.0%
+	LFO pull	0.0%	100.0%	0.0%
+	Engine	V1	V2	V1
+	Drive	0.0%	100.0%	0.0%
+	Invert feedback	Off	On	Off
+# Lemon Unison Flanger
+	Order	0	9	4
+	Depth	0.00 ms	8.00 ms	0.50 ms
+	Speed	0.00 Hz	8.00 Hz	0.50 Hz
+	Delay	0.00 ms	20.00 ms	5.00 ms
+	Spread	0.0%	100.0%	50.0%
+	Stereo cross	-100.0%	100.0%	0.0%
+	Dry	-100.0%	100.0%	0.0%
+	Wet	-100.0%	100.0%	100.0%
+# Lemon Stereo Spread
+	Spread	0.00%	100.00%	50.00%
+	Separation	-100.00%	100.00%	0.00%
+	Low bypass	10.00 Hz	10000.00 Hz	100.00 Hz
+	Mono lows	Off	On	Off
+	Effect on	Off	On	On
+	Show the input	Off	On	On
+	Show the output	Off	On	On
+# Lemon Band Splitter
+	Bands	2 bands	3 bands	3 bands
+	Low frequency	30.0 Hz	16.00 kHz	200 Hz
+	Low slope	6 dB	96 dB	24 dB
+	High frequency	30.0 Hz	16.00 kHz	3.19 kHz
+	High slope	6 dB	96 dB	24 dB
+	Filter type	Normal	Linear phase	Normal
+	Precision	Low	Highest	Medium
+	Low level	-60.0 dB	18.0 dB	0.0 dB
+	Mid level	-60.0 dB	18.0 dB	0.0 dB
+	High level	-60.0 dB	18.0 dB	0.0 dB
+	Low mute	Off	On	Off
+	Mid mute	Off	On	Off
+	High mute	Off	On	Off
+	Low solo	Off	On	Off
+	Mid solo	Off	On	Off
+	High solo	Off	On	Off
+	Low send	-60.0 dB	18.0 dB	0.0 dB
+	Mid send	-60.0 dB	18.0 dB	0.0 dB
+	High send	-60.0 dB	18.0 dB	0.0 dB
+	Low send mute	Off	On	Off
+	Mid send mute	Off	On	Off
+	High send mute	Off	On	Off
+	Low send solo	Off	On	Off
+	Mid send solo	Off	On	Off
+	High send solo	Off	On	Off
+# Lemon Classic Vocoder
+	Lowest frequency	0 Hz	22050 Hz	80 Hz
+	Highest frequency	0 Hz	22050 Hz	10000 Hz
+	Frequency scale	0% log	100% log	100% log
+	Invert frequencies	Off	On	Off
+	Formant	-24.00 semitones	24.00 semitones	0.00 semitones
+	Bandwidth	0%	200%	100%
+	Attack	0 ms	1000 ms	5 ms
+	Decay	0 ms	1000 ms	30 ms
+	Hold	Off	On	Off
+	Modulator mix	0.0%	100.0%	0.0%
+	Carrier mix	0.0%	100.0%	0.0%
+	Vocoder mix	0.0%	100.0%	100.0%
+# Lemon XY Controller
+	X position	0.00%	100.00%	50.00%
+	X minimum	0.00%	100.00%	0.00%
+	X maximum	0.00%	100.00%	100.00%
+	X tension	-100.0%	100.0%	0.0%
+	Y position	0.00%	100.00%	50.00%
+	Y minimum	0.00%	100.00%	0.00%
+	Y maximum	0.00%	100.00%	100.00%
+	Y tension	-100.0%	100.0%	0.0%
+	Speed	0.0%	100.0%	100.0%
+	Acceleration	0.0%	100.0%	100.0%
+# Lemon XYZ Controller
+	X position	0.00%	100.00%	50.00%
+	X minimum	0.00%	100.00%	0.00%
+	X maximum	0.00%	100.00%	100.00%
+	X tension	-100.0%	100.0%	0.0%
+	Y position	0.00%	100.00%	50.00%
+	Y minimum	0.00%	100.00%	0.00%
+	Y maximum	0.00%	100.00%	100.00%
+	Y tension	-100.0%	100.0%	0.0%
+	Z position	0.00%	100.00%	50.00%
+	Z minimum	0.00%	100.00%	0.00%
+	Z maximum	0.00%	100.00%	100.00%
+	Z tension	-100.0%	100.0%	0.0%
+	Speed	0.0%	100.0%	100.0%
+	Acceleration	0.0%	100.0%	100.0%
+# Lemon Clock
+	Show	Bar:Step:Tick	Bar:Beat:Tick	Bar:Beat:Tick
+	Color	White	Lemon	Lemon
+# Lemon Level Meter
+	Range	24 dB	72 dB	48 dB
+	Peak hold	Off	Forever	Forever
+	Fall	6 dB/s	120 dB/s	24 dB/s
+# Lemon Spectrum
+	Mode	Bars	Rolling	Bars
+	Amp	0%	100%	50%
+	Scale	0%	100%	100%
+	Windowing	Off	On	On
+	Show peaks	Off	On	On
+	Stereo	Off	On	Off
+# Lemon Tuner
+	Reference	400 Hz	480 Hz	440 Hz
+	Reactivity	0%	100%	50%
+	Bass	Off	On	Off
+	Visual	Basic	Dial	Dial
+# Lemon Notebook
+	Page	1	100	1
+# Lemon Rich Notebook
+	Page	1	100	1
+# Lemon Web Notebook
+# Lemon Visualizer
+	Scene	Bars	Pulse	Bars
+	Colors	Lemon	Night	Lemon
+	Amount	0.0%	200.0%	100.0%
+	Speed	0.0%	200.0%	100.0%
+	Size	25.0%	200.0%	100.0%
+	Smoothing	0.0%	100.0%	60.0%
+	Beat	0.0%	100.0%	30.0%
+# Lemon Keyboard Lights
+	Amplitude	0	6	3
+	Mode	Spectrum	Typing piano	Spectrum
+	Decay	0%	100%	50%
+	Color mode	Green	Rainbow	Green to red
+	Keyboard	Off	On	On
+	Chroma Link	Off	On	Off
+	Headset	Off	On	Off
+	Mouse	Off	On	Off
+	Mouse mat	Off	On	Off
+	Keypad	Off	On	Off
+# Lemon MIDI Synth
+	Volume	0.0%	100.0%	80.0%
+	Reverb	Off	On	On
+	Chorus	Off	On	Off
+	Channel 1 instrument (and 14 more like it)	Acoustic Grand Piano	Gunshot	Acoustic Grand Piano
+	Channel 10 drums	Standard kit	Sound effects	Standard kit
+# Lemon Video Player
+	Follow the song	Off	On	On
+	Loop	Off	On	Off
+	Play (when not following the song)	Off	On	Off
+	Song time the video starts at	-600.000 s	600.000 s	0.000 s
+	Sound	Off	On	On
+	Sound level	0.0%	100.0%	100.0%
+	Time shown	Milliseconds	SMPTE	Milliseconds
+	Picture	Fill	Keep shape	Keep shape
