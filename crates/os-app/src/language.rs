@@ -215,6 +215,7 @@ mod tests {
                     app.state.raise(Win::Plugin);
                 }),
             ),
+            ("shortcuts", false, Box::new(App::open_keymap)),
             ("tapper", false, Box::new(|app| app.act(Action::ToggleWin(Win::Tapper)))),
             ("touch", false, Box::new(|app| app.act(Action::ToggleWin(Win::Touch)))),
             ("perf", false, Box::new(|app| app.act(Action::ToggleWin(Win::Perf)))),

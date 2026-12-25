@@ -22782,3 +22782,117 @@ msgstr "Die Sekunden des Lineals sind Beats des Songs"
 
 msgid "Forget this curve"
 msgstr "Diese Kurve verwerfen"
+
+msgid "Paint drum hits tool"
+msgstr "Drum-Pinsel-Werkzeug"
+
+msgid "Color selected notes"
+msgstr "Gewählte Noten färben"
+
+msgid "Run last script again"
+msgstr "Letztes Skript erneut ausführen"
+
+msgid "Center on the playhead"
+msgstr "Auf Abspielposition zentrieren"
+
+msgid "Quick zoom 1"
+msgstr "Schnellzoom 1"
+
+msgid "Quick zoom 2"
+msgstr "Schnellzoom 2"
+
+msgid "Quick zoom 3"
+msgstr "Schnellzoom 3"
+
+msgid "Zoom out far"
+msgstr "Weit herauszoomen"
+
+msgid "Zoom on time selection"
+msgstr "Auf Zeitauswahl zoomen"
+
+msgid "Zoom to fit the notes"
+msgstr "Zoom an Noten anpassen"
+
+msgid "No script has been run yet"
+msgstr "Es wurde noch kein Skript ausgeführt"
+
+msgid "On selection"
+msgstr "Auf Auswahl"
+
+msgid "Fit the notes"
+msgstr "An Noten anpassen"
+
+msgid "Nudge notes with mouse wheel"
+msgstr "Noten mit dem Mausrad rücken"
+
+msgid "S curve"
+msgstr "S-Kurve"
+
+msgid "S sine"
+msgstr "S-Sinus"
+
+msgid "Widest"
+msgstr "Am breitesten"
+
+msgid "Noise sample's speed"
+msgstr "Tempo des Rausch-Samples"
+
+msgid "Noise sample's loop"
+msgstr "Loop des Rausch-Samples"
+
+msgid "Noise sample in mono"
+msgstr "Rausch-Sample in Mono"
+
+msgid "An audio file each note starts, at its own pitch on every key; without one the noise is white"
+msgstr "Eine Audiodatei, die jede Note startet, auf jeder Taste in eigener Tonhöhe; ohne sie ist das Rauschen weiß"
+
+msgid "Played at the start of each note"
+msgstr "Wird am Anfang jeder Note gespielt"
+
+msgid "The breakpoint's 128 partials: draw their levels, detuning or panning, or how the zone's answer to velocity and are filtered; right-click resets"
+msgstr "Die 128 Teiltöne des Breakpoints: Pegel, Verstimmung oder Panorama zeichnen, oder wie die Zone auf Anschlag reagiert und gefiltert wird; Rechtsklick setzt zurück"
+
+msgid "Release speed"
+msgstr "Loslassgeschwindigkeit"
+
+msgid "Blur across partials"
+msgstr "Unschärfe über Teiltöne"
+
+msgid "Filters, pluck, phaser"
+msgstr "Filter, Zupfen, Phaser"
+
+msgid "Strumming of chords"
+msgstr "Strumming von Akkorden"
+
+msgid "Time from a chord's first note to its last"
+msgstr "Zeit von der ersten bis zur letzten Akkordnote"
+
+msgid "Strumming quicker or slower at its end"
+msgstr "Strumming am Ende schneller oder langsamer"
+
+msgid "Modulation Z"
+msgstr "Modulation Z"
+
+msgid "Release velocity to the length of the release"
+msgstr "Release-Anschlag → Release-Länge"
+
+msgid "Order of effects"
+msgstr "Reihenfolge der Effekte"
+
+msgid "Sound goes from the top to the bottom; click one to move it down, right-click to move it up"
+msgstr "Der Klang läuft von oben nach unten; Klick schiebt nach unten, Rechtsklick nach oben"
+
+msgid "Part A, timbre 1: the whole file is one cycle"
+msgstr "Part A, Timbre 1: Die ganze Datei ist ein Zyklus"
+
+msgid "Part A, timbre 2"
+msgstr "Part A, Timbre 2"
+
+msgid "Part B, timbre 1"
+msgstr "Part B, Timbre 1"
+
+msgid "Part B, timbre 2"
+msgstr "Part B, Timbre 2"
+
+msgid "Another kind of line to the chosen point; drag the line to bend it"
+msgstr "Andere Linienart zum gewählten Punkt; Linie ziehen, um sie zu biegen"

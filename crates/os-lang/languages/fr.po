@@ -22782,3 +22782,117 @@ msgstr "Les secondes de la règle sont des temps du morceau"
 
 msgid "Forget this curve"
 msgstr "Oublier cette courbe"
+
+msgid "Paint drum hits tool"
+msgstr "Outil pinceau de batterie"
+
+msgid "Color selected notes"
+msgstr "Colorer les notes sélectionnées"
+
+msgid "Run last script again"
+msgstr "Relancer le dernier script"
+
+msgid "Center on the playhead"
+msgstr "Centrer sur la tête de lecture"
+
+msgid "Quick zoom 1"
+msgstr "Zoom rapide 1"
+
+msgid "Quick zoom 2"
+msgstr "Zoom rapide 2"
+
+msgid "Quick zoom 3"
+msgstr "Zoom rapide 3"
+
+msgid "Zoom out far"
+msgstr "Dézoomer au loin"
+
+msgid "Zoom on time selection"
+msgstr "Zoomer sur la sélection de temps"
+
+msgid "Zoom to fit the notes"
+msgstr "Zoomer pour voir les notes"
+
+msgid "No script has been run yet"
+msgstr "Aucun script n'a encore été lancé"
+
+msgid "On selection"
+msgstr "Sur la sélection"
+
+msgid "Fit the notes"
+msgstr "Adapter aux notes"
+
+msgid "Nudge notes with mouse wheel"
+msgstr "Pousser les notes avec la molette"
+
+msgid "S curve"
+msgstr "Courbe en S"
+
+msgid "S sine"
+msgstr "Sinus en S"
+
+msgid "Widest"
+msgstr "La plus large"
+
+msgid "Noise sample's speed"
+msgstr "Vitesse de l'échantillon de bruit"
+
+msgid "Noise sample's loop"
+msgstr "Boucle de l'échantillon de bruit"
+
+msgid "Noise sample in mono"
+msgstr "Échantillon de bruit en mono"
+
+msgid "An audio file each note starts, at its own pitch on every key; without one the noise is white"
+msgstr "Un fichier audio lancé par chaque note, à sa propre hauteur sur toutes les touches ; sans lui, le bruit est blanc"
+
+msgid "Played at the start of each note"
+msgstr "Joué au début de chaque note"
+
+msgid "The breakpoint's 128 partials: draw their levels, detuning or panning, or how the zone's answer to velocity and are filtered; right-click resets"
+msgstr "Les 128 partiels du point : dessinez niveaux, désaccord ou panoramique, ou la réponse de la zone à la vélocité et son filtrage ; clic droit réinitialise"
+
+msgid "Release speed"
+msgstr "Vitesse de relâchement"
+
+msgid "Blur across partials"
+msgstr "Flou entre partiels"
+
+msgid "Filters, pluck, phaser"
+msgstr "Filtres, pincement, phaser"
+
+msgid "Strumming of chords"
+msgstr "Grattage des accords"
+
+msgid "Time from a chord's first note to its last"
+msgstr "Temps de la première à la dernière note de l'accord"
+
+msgid "Strumming quicker or slower at its end"
+msgstr "Grattage plus rapide ou plus lent à la fin"
+
+msgid "Modulation Z"
+msgstr "Modulation Z"
+
+msgid "Release velocity to the length of the release"
+msgstr "Vélocité de relâchement → durée du relâchement"
+
+msgid "Order of effects"
+msgstr "Ordre des effets"
+
+msgid "Sound goes from the top to the bottom; click one to move it down, right-click to move it up"
+msgstr "Le son va du haut vers le bas ; clic pour en descendre un, clic droit pour le monter"
+
+msgid "Part A, timbre 1: the whole file is one cycle"
+msgstr "Partie A, timbre 1 : le fichier entier est un cycle"
+
+msgid "Part A, timbre 2"
+msgstr "Partie A, timbre 2"
+
+msgid "Part B, timbre 1"
+msgstr "Partie B, timbre 1"
+
+msgid "Part B, timbre 2"
+msgstr "Partie B, timbre 2"
+
+msgid "Another kind of line to the chosen point; drag the line to bend it"
+msgstr "Un autre type de ligne jusqu'au point choisi ; glissez la ligne pour la courber"

@@ -22782,3 +22782,117 @@ msgstr "标尺的秒数改为歌曲的拍"
 
 msgid "Forget this curve"
 msgstr "清除此曲线"
+
+msgid "Paint drum hits tool"
+msgstr "鼓点画笔工具"
+
+msgid "Color selected notes"
+msgstr "为所选音符着色"
+
+msgid "Run last script again"
+msgstr "再次运行上一个脚本"
+
+msgid "Center on the playhead"
+msgstr "以播放头为中心"
+
+msgid "Quick zoom 1"
+msgstr "快速缩放 1"
+
+msgid "Quick zoom 2"
+msgstr "快速缩放 2"
+
+msgid "Quick zoom 3"
+msgstr "快速缩放 3"
+
+msgid "Zoom out far"
+msgstr "大幅缩小"
+
+msgid "Zoom on time selection"
+msgstr "缩放到时间选区"
+
+msgid "Zoom to fit the notes"
+msgstr "缩放以显示所有音符"
+
+msgid "No script has been run yet"
+msgstr "尚未运行过脚本"
+
+msgid "On selection"
+msgstr "到选区"
+
+msgid "Fit the notes"
+msgstr "适应音符"
+
+msgid "Nudge notes with mouse wheel"
+msgstr "用鼠标滚轮微移音符"
+
+msgid "S curve"
+msgstr "S 曲线"
+
+msgid "S sine"
+msgstr "S 正弦"
+
+msgid "Widest"
+msgstr "最宽"
+
+msgid "Noise sample's speed"
+msgstr "噪声采样速度"
+
+msgid "Noise sample's loop"
+msgstr "噪声采样循环"
+
+msgid "Noise sample in mono"
+msgstr "噪声采样单声道"
+
+msgid "An audio file each note starts, at its own pitch on every key; without one the noise is white"
+msgstr "每个音符触发的音频文件，所有键均以原始音高播放；没有文件时为白噪声"
+
+msgid "Played at the start of each note"
+msgstr "在每个音符开始时播放"
+
+msgid "The breakpoint's 128 partials: draw their levels, detuning or panning, or how the zone's answer to velocity and are filtered; right-click resets"
+msgstr "断点的 128 个分音：绘制电平、失谐或声像，或区域对力度的响应及滤波；右键重置"
+
+msgid "Release speed"
+msgstr "松键速度"
+
+msgid "Blur across partials"
+msgstr "跨分音模糊"
+
+msgid "Filters, pluck, phaser"
+msgstr "滤波器、拨弦、移相器"
+
+msgid "Strumming of chords"
+msgstr "和弦扫弦"
+
+msgid "Time from a chord's first note to its last"
+msgstr "和弦首音到末音的时间"
+
+msgid "Strumming quicker or slower at its end"
+msgstr "扫弦结尾加快或放慢"
+
+msgid "Modulation Z"
+msgstr "调制 Z"
+
+msgid "Release velocity to the length of the release"
+msgstr "松键力度 → 释音长度"
+
+msgid "Order of effects"
+msgstr "效果顺序"
+
+msgid "Sound goes from the top to the bottom; click one to move it down, right-click to move it up"
+msgstr "声音自上而下经过；点击下移，右键上移"
+
+msgid "Part A, timbre 1: the whole file is one cycle"
+msgstr "声部 A，音色 1：整个文件为一个周期"
+
+msgid "Part A, timbre 2"
+msgstr "声部 A，音色 2"
+
+msgid "Part B, timbre 1"
+msgstr "声部 B，音色 1"
+
+msgid "Part B, timbre 2"
+msgstr "声部 B，音色 2"
+
+msgid "Another kind of line to the chosen point; drag the line to bend it"
+msgstr "到所选点的另一种线条；拖动线条使其弯曲"

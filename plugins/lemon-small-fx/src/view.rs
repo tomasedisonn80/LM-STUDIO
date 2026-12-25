@@ -423,6 +423,7 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: boo
     if cap.is_empty() {
         let lh = ui.c.line_height(LABEL);
         let text = ui.m.text(id);
+        let text = os_ui::lang::made(&text);
         ui.c.text_center(LABEL, Rect::new(cx - 50.0, cy + r + 6.0, 100.0, lh), brand::MAIN, &text);
     } else {
         inst::caption(ui.c, ui.t, cx, cy + r + 7.0, cap, false);

@@ -300,11 +300,15 @@ fn words_are_found_one_and_two_bytes_wide() {
     assert!(w.contains(&"Grand".into()) && w.contains(&"Strings".into()), "{w:?}");
 }
 
-/// Writes every editor as a picture to `target/instruments` when `LEMON_PICTURES` is set.
+/// Writes every editor as a picture to `target/instruments` when `LEMON_PICTURES` is set, in the language whose tag
+/// `LEMON_LANGUAGE` holds.
 #[cfg(feature = "editor")]
 #[test]
 fn editors_paint() {
     use lemon_small_fx::editor::Logic;
+    if let Some(l) = std::env::var("LEMON_LANGUAGE").ok().and_then(|tag| os_ui::lang::find(&tag)) {
+        os_ui::lang::set(l);
+    }
     let palette = os_plugkit::palette();
     for e in &ALL {
         let spec = (e.spec)();
