@@ -53,8 +53,16 @@ impl App {
         self.invalidate();
     }
 
+    /// The Stop button's menu.
+    pub(crate) fn stop_menu(&mut self, x: f32, y: f32) {
+        use crate::playlist::{Cmd, Mark, PItem, Popup};
+        let on = self.state.session.settings.check(&crate::prefs::REMEMBER_SEEK);
+        let items = vec![PItem::new("Remember seek time", Cmd::RememberSeek).mark(Mark::Check(on))];
+        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+    }
+
     /// The question popup, under the Record button.
-    fn record_question(&mut self) {
+    pub(crate) fn record_question(&mut self) {
         use crate::playlist::{Cmd, PItem, Popup};
         let arm = |label: &'static str, notes: bool, automation: bool| PItem::new(label, Cmd::Rec(RecCmd::Arm { notes, automation }));
         let audio = crate::one_click_ui::inputs(false);
@@ -285,13 +293,18 @@ impl App {
             it("Automation", Opt::Automation),
             // Audio: the armed mixer tracks record, into the playlist (spec: audio/track-io.md §2.5).
             it("Audio", Opt::Audio),
+            it("Clips", Opt::Clips),
             PItem::head("Options"),
             it("Ask what to record", Opt::Ask),
             it("Recording starts playback", Opt::StartsPlayback),
             it("Disarm on stop", Opt::DisarmOnStop),
+            it("Enable recording markers", Opt::Markers),
             PItem::head("Quantize"),
             it("Note start time", Opt::QuantizeStart),
             it("Note end time", Opt::QuantizeEnd),
+            it("Leave note duration", Opt::KeepLength),
+            it("Record to step sequencer", Opt::Steps),
+            it("Automation points", Opt::QuantizeAutomation),
         ];
         self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
     }
@@ -1026,6 +1039,7 @@ mod tests {
         assert_eq!(labels, ["Respect recording filter", "Only when recording"]);
         let ctrl = |app: &mut App, ch: &str| app.key(&Key::Character(String::from(ch)), true, false);
         // A focused playlist keeps Ctrl+P (Performance mode) and Ctrl+B (duplicate); elsewhere they switch the options.
+        app.state.raise(crate::app::Win::Playlist);
         assert!(app.pl_focus());
         ctrl(&mut app, "i");
         ctrl(&mut app, "p");
@@ -1119,13 +1133,18 @@ mod tests {
                 "Notes",
                 "Automation",
                 "Audio",
+                "Clips",
                 "Options",
                 "Ask what to record",
                 "Recording starts playback",
                 "Disarm on stop",
+                "Enable recording markers",
                 "Quantize",
                 "Note start time",
-                "Note end time"
+                "Note end time",
+                "Leave note duration",
+                "Record to step sequencer",
+                "Automation points",
             ]
         );
         assert!(Opt::Notes.on(&crate::settings_file::store()) && Opt::Automation.on(&crate::settings_file::store()) && Opt::QuantizeStart.on(&crate::settings_file::store()) && Opt::QuantizeEnd.on(&crate::settings_file::store()) && !Opt::DisarmOnStop.on(&crate::settings_file::store()));

@@ -27,8 +27,17 @@ pub enum Opt {
     Audio,
     StartsPlayback,
     DisarmOnStop,
+    /// Clips launched in performance mode.
+    Clips,
+    /// Start and Stop recording markers work.
+    Markers,
     QuantizeStart,
     QuantizeEnd,
+    /// The quantized note keeps its played length; not together with `QuantizeEnd`.
+    KeepLength,
+    /// Notes are written as steps.
+    Steps,
+    QuantizeAutomation,
     /// The record options (spec §3): Start on input and its right-click checks, Recording precount, Blend.
     Wait,
     WaitFilter,
@@ -68,6 +77,11 @@ impl Opt {
             Opt::Audio => &p::REC_AUDIO,
             Opt::StartsPlayback => &p::REC_STARTS_PLAYBACK,
             Opt::DisarmOnStop => &p::REC_DISARM_ON_STOP,
+            Opt::Clips => &p::REC_CLIPS,
+            Opt::Markers => &p::REC_MARKERS,
+            Opt::KeepLength => &p::REC_KEEP_LENGTH,
+            Opt::Steps => &p::REC_STEPS,
+            Opt::QuantizeAutomation => &p::REC_QUANTIZE_AUTOMATION,
             Opt::QuantizeStart => &p::REC_QUANTIZE_START,
             Opt::QuantizeEnd => &p::REC_QUANTIZE_END,
             Opt::Wait => &p::REC_WAIT,
@@ -232,6 +246,9 @@ pub fn quantized_on(st: &crate::settings_file::SettingsStore, u: Option<u32>, st
         _ => t,
     };
     let a = q(start, Opt::QuantizeStart.on(st));
+    if Opt::KeepLength.on(st) {
+        return (a, a + (end - start.min(end)).max(1));
+    }
     let b = q(end, Opt::QuantizeEnd.on(st));
     let b = if b > a { b } else { a + u.unwrap_or(1) };
     (a, b)
@@ -243,7 +260,10 @@ pub fn point_in(s: &mut Session, kind: u32, value: i32) {
     let t = s.transport.tick();
     open_take_in(s, song);
     let Some(at) = rec_pattern_tick_in(s, t, song) else { return };
-    let tick = at.max(0.0).round() as u32;
+    let mut tick = at.max(0.0).round() as u32;
+    if let Some(unit) = s.rec.unit.filter(|_| Opt::QuantizeAutomation.on(&s.settings)) {
+        tick = round(tick, unit.max(1));
+    }
     let Some(take) = s.rec.take.as_mut() else { return };
     let same = |target| os_model::target::same(target, kind);
     let last = take.controls.iter().find(|c| same(c.0)).map(|c| c.1);
@@ -269,7 +289,7 @@ pub fn down_in(s: &mut Session, src: Src, key: u16, velocity: u8, channel: u16, 
     if song && live {
         advance_song_punches(s, start);
     }
-    if song && s.rec.punched_out {
+    if song && s.rec.punched_out && Opt::Markers.on(&s.settings) {
         return;
     }
     open_take_in(s, song);
@@ -397,7 +417,7 @@ fn write_held_in(s: &mut Session, h: Held, end: HeldEnd) {
         _ => None,
     };
     // An ordinary release just before a Stop recording marker also must not snap beyond it.
-    let punch_end = if s.transport.song() {
+    let punch_end = if s.transport.song() && Opt::Markers.on(&s.settings) {
         crate::edit::playlist::markers(s).iter().filter(|m| m.kind == TimeMarker::PUNCH_OUT && f64::from(m.position) > h.start)
             .map(|m| source_tick(f64::from(m.position))).min()
     } else {
@@ -422,8 +442,18 @@ fn write_held_in(s: &mut Session, h: Held, end: HeldEnd) {
         a = a.clamp(first, end - 1);
         b = b.clamp(a + 1, end);
     }
+    // Record to step sequencer: a step, which has no length.
+    let steps = Opt::Steps.on(&s.settings);
+    if steps {
+        let step = (u32::from(s.project.ppq) / 4).max(1);
+        a = round(start, step);
+        if let Some((_, end)) = limits.filter(|&(_, end)| a >= end) {
+            a = (end - 1) / step * step;
+        }
+        b = a + 1;
+    }
     let take = s.rec.take.as_mut().expect("checked");
-    let mut note = Note { length: b - a, key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) };
+    let mut note = Note { length: if steps { 0 } else { b - a }, key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) };
     note.mod_x = h.extra.mod_x.unwrap_or(note.mod_x);
     note.mod_y = h.extra.mod_y.unwrap_or(note.mod_y);
     if let Some(g) = h.extra.group {
@@ -469,6 +499,10 @@ fn finish_take(s: &mut Session, end: HeldEnd) {
 /// Observe punch markers before processing a note at that playback tick, including events
 /// delivered before the next periodic recording poll.
 fn advance_song_punches(s: &mut Session, now: f64) {
+    if !Opt::Markers.on(&s.settings) {
+        s.rec.punched_out = false;
+        return;
+    }
     let Some(from) = s.rec.last.filter(|&tick| tick <= now) else { return };
     let mut passed: Vec<_> = crate::edit::playlist::markers(s).iter()
         .filter(|m| matches!(m.kind, TimeMarker::PUNCH_IN | TimeMarker::PUNCH_OUT))
@@ -560,7 +594,7 @@ pub fn tick_in(s: &mut Session, sel: Option<(u32, u32)>) -> bool {
     // Performance mode (spec: ui/performance-mode.md §3b): a stop with Record armed (since playback started) writes
     // what the launched tracks played.
     let r = &s.rec;
-    if r.was_live && !live && r.armed && r.since.is_some() && s.transport.song()
+    if r.was_live && !live && r.armed && r.since.is_some() && s.transport.song() && Opt::Clips.on(&s.settings)
         && let Some(stop) = r.last
     {
         let n = crate::perform::record(s, stop.max(0.0) as u32);

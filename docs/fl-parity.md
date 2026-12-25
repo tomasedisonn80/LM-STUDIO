@@ -52,6 +52,16 @@ An instrument or effect is easiest to measure by itself: `tools/parity/src/playe
 name, and plays notes or sound through it at 120 BPM without a project. `checks/instruments.rs` and
 `checks/newer_effects.rs` are full of examples.
 
+What a window does is measured by using it: `tools/parity/src/desk.rs` opens a project in the app without showing it,
+presses keys, clicks, drags and picks menu entries, and the check looks at what changed. `checks/windows/` has a file
+for each window, and one for the transport, recording and the keys that work everywhere.
+
+To run only some checks, give the start of their names:
+
+```bash
+cargo run -p parity -- --only transport.
+```
+
 A new plugin with a counterpart in FL Studio passes its "exists" check once `project_plugins::has_recreation` knows the
 name that project files store. Its sound still needs behaviour checks and references.
 

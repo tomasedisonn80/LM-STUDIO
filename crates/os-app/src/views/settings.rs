@@ -722,13 +722,13 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             // Where takes go now: the project's data folder's Recorded folder, else the user folder's.
             let folder = crate::track_rec::folder(&s.session).display().to_string();
             vec![
-                g("Recording filter", vec![Check2(p::REC_NOTES.label, true, p::REC_AUTOMATION.label, true), Check(p::REC_AUDIO.label, false)]),
+                g("Recording filter", vec![Check2(p::REC_NOTES.label, true, p::REC_AUTOMATION.label, true), Check2(p::REC_AUDIO.label, false, p::REC_CLIPS.label, true)]),
                 g("Options", vec![
                     Check2(p::REC_ASK.label, true, p::REC_LOOP.label, false),
                     Check2(p::REC_STARTS_PLAYBACK.label, false, p::REC_BLEND.label, false),
-                    Check(p::REC_DISARM_ON_STOP.label, false),
+                    Check2(p::REC_DISARM_ON_STOP.label, false, p::REC_MARKERS.label, true),
                 ]),
-                g("Quantize", vec![Check2(p::REC_QUANTIZE_START.label, true, p::REC_QUANTIZE_END.label, true)]),
+                g("Quantize", vec![Check2(p::REC_QUANTIZE_START.label, true, p::REC_QUANTIZE_END.label, true), Check2(p::REC_KEEP_LENGTH.label, false, p::REC_STEPS.label, false), Check(p::REC_QUANTIZE_AUTOMATION.label, false)]),
                 g("Start on input", vec![Check(p::REC_WAIT.label, false), Check2(p::REC_WAIT_FILTER.label, true, p::REC_WAIT_ARMED.label, false)]),
                 g("Count-in", vec![Check(p::REC_COUNT_IN.label, false), combo(p::choice(&p::COUNT_IN_LENGTH), 80.0, p::COUNT_IN_LENGTH.label)]),
                 g("Audio recording", vec![

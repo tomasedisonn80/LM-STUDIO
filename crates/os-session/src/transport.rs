@@ -1672,7 +1672,7 @@ impl Transport {
     }
 
     /// Shows as playing at `tick` of the pattern (`song` false) or the playlist, without starting anything.
-    #[cfg(any(test, feature = "test-util"))]
+    /// Tests and the comparison with FL Studio (`tools/parity`) play this way: it needs no output device.
     pub fn pretend_at(&self, tick: f64, song: bool) {
         if let Ok(mut p) = self.shared.pace.lock() {
             *p = None;

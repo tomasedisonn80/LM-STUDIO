@@ -171,6 +171,9 @@ const fn a(cat: Cat, name: &'static str, default: &'static str) -> Act {
 pub const ACTIONS: &[Act] = &[
     a(Cat::Global, "Play / stop", "Space"),
     a(Cat::Global, "Play / pause", "Ctrl+Space"),
+    a(Cat::Global, "Maximize or restore the arranger", "Enter"),
+    a(Cat::Global, "Help index", "F1"),
+    a(Cat::Global, "Snap on / off", "Backspace"),
     a(Cat::Global, "Record", "R"),
     a(Cat::Global, "Switch pattern / song mode", "L"),
     a(Cat::Global, "Stop sound", "Ctrl+H"),

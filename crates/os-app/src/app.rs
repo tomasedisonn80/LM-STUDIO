@@ -1711,6 +1711,8 @@ pub struct App {
     wheel_at: Option<std::time::Instant>,
     /// Last press on the CPU panel, for its double click (the Plugin performance monitor).
     cpu_click: Option<std::time::Instant>,
+    /// The last Stop, for a double click on it (all sound off).
+    stop_click: Option<std::time::Instant>,
     pub hint: Cow<'static, str>,
     pub mouse: (f32, f32),
     pub drag: Option<Drag>,
@@ -2035,6 +2037,7 @@ impl App {
             rack_click: None,
             wheel_at: None,
             cpu_click: None,
+            stop_click: None,
             hint: Cow::Borrowed(""),
             mouse: (-1.0, -1.0),
             drag: None,
@@ -7540,7 +7543,12 @@ impl App {
                     self.damage_band(HINT_RECT);
                 }
                 Drag::Knob { id, y0, v0 } => {
-                    self.state.set_knob(id, v0 - (y - y0) * id.drag_rate());
+                    let mut v = v0 - (y - y0) * id.drag_rate();
+                    // Master pitch goes by whole semitones, freely with Shift (FL Studio's manual, "Master Pitch").
+                    if id == crate::knobs::KnobId::MasterPitch && !self.shift {
+                        v = (v * 24.0).round() / 24.0;
+                    }
+                    self.state.set_knob(id, v);
                     self.record_knob(id);
                     self.multilink_knob(id.target());
                     self.hint = Cow::Owned(self.state.knob_text(id));
@@ -8330,6 +8338,13 @@ impl App {
             }
             Some(Action::Metronome) => {
                 self.metronome_menu(x, y);
+                return self.invalidate();
+            }
+            // PAT shows the instrument rack, SONG the arranger; Stop has the start position's option (FL Studio's manual,
+            // "Transport & Recording Controls").
+            Some(Action::PatSong(song)) => return self.act(Action::ToggleWin(if *song { Win::Playlist } else { Win::ChannelRack })),
+            Some(Action::Stop) => {
+                self.stop_menu(x, y);
                 return self.invalidate();
             }
             Some(Action::Record) => {
@@ -10032,7 +10047,10 @@ impl App {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
-        if self.key_for(Cat::Playlist) && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+        // Behind the instrument rack or the mixer it gets none, so that Del there removes no clips.
+        let s = &self.state;
+        let behind = s.playlist.edit.is_none() && s.playlist.popup.is_none() && matches!(s.z.last(), Some(Win::ChannelRack | Win::Mixer));
+        if self.key_for(Cat::Playlist) && !behind && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
             return;
         }
         if !self.key_for(Cat::PianoRoll) && !self.key_for(Cat::Global) {
@@ -10065,7 +10083,7 @@ impl App {
                 return;
             }
         }
-        if self.key_for(Cat::PianoRoll) && s.shown(Win::PianoRoll) && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && crate::piano_tools::key(self, key, ctrl, alt) {
+        if self.key_for(Cat::PianoRoll) && self.piano_keys() && crate::piano_tools::key(self, key, ctrl, alt) {
             return;
         }
         match key {
@@ -10102,14 +10120,32 @@ impl App {
             Key::Named(NamedKey::Escape) if self.state.settings.open && self.state.settings.picker.is_some() => self.picker_close(),
             Key::Named(NamedKey::Escape) if self.state.settings.open => self.state.settings.open = false,
             Key::Named(NamedKey::Escape) => {
-                self.state.menu_open = None;
-                self.state.menu_sub = None;
-                self.state.playlist.popup = None;
-                self.state.piano.clear_selection();
+                // First what is open over the windows and the piano roll's selection, then the window in front.
+                let piano = self.piano_keys();
+                let s = &mut self.state;
+                let open = s.menu_open.is_some() || s.menu_sub.is_some() || s.playlist.popup.is_some();
+                let sel = piano && !s.piano.selection(s.pattern(), piano::channel(s)).is_empty();
+                s.menu_open = None;
+                s.menu_sub = None;
+                s.playlist.popup = None;
+                s.piano.clear_selection();
+                if !open && !sel && let Some(w) = self.front_window() {
+                    self.act(Action::CloseWin(w));
+                }
             }
+            // Window navigation (FL Studio's manual, "Keyboard & Mouse Shortcuts").
+            Key::Named(NamedKey::Enter) if !ctrl && !alt && !self.shift => self.playlist_max_key(),
+            Key::Named(NamedKey::Tab) if !ctrl && !alt && !self.shift => {
+                let s = &mut self.state;
+                if let Some(back) = s.z.iter().copied().find(|&w| !s.is_detached(w)) {
+                    s.raise(back);
+                }
+            }
+            Key::Named(NamedKey::F1) if !ctrl && !alt && !self.shift => self.act(Action::Util(Util::Help)),
+            Key::Named(NamedKey::Backspace) if !ctrl && !alt && !self.shift => self.act(Action::GlobalSnapToggle),
             // Piano roll editing keys (spec: ui/piano-roll.md §8).
             // Ctrl+A also makes the whole pattern the time selection, as FL does (spec: ui/piano-keys.md §4 rule 4).
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.piano_keys() => {
                 crate::piano_dlg::cancel_script_audition(&mut self.state);
                 crate::piano_tools::select_all(&mut self.state);
             }
@@ -10127,22 +10163,22 @@ impl App {
             // Piano-roll tools and selection editing (spec: ui/piano-roll.md §9). Letters switch tools; with Shift too,
             // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
             // rule 16).
-            Key::Character(c) if !ctrl && !alt && self.state.shown(Win::PianoRoll) && Tool::from_letter(c).is_some() => {
+            Key::Character(c) if !ctrl && !alt && self.piano_keys() && Tool::from_letter(c).is_some() => {
                 if let Some(t) = Tool::from_letter(c) {
                     self.act(Action::PianoTool(t));
                 }
             }
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") && self.piano_keys() => {
                 crate::piano_dlg::cancel_script_audition(&mut self.state);
                 let s = &mut self.state;
                 let sel = s.piano.selection(s.pattern(), piano::channel(s));
                 let notes = piano::notes(&s.session);
                 s.piano.clipboard = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
             }
-            Key::Character(c) if ctrl && self.shift && c.eq_ignore_ascii_case("v") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && self.shift && c.eq_ignore_ascii_case("v") && self.piano_keys() => {
                 self.paste_from_midi_clipboard();
             }
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.piano_keys() => {
                 crate::piano_dlg::cancel_script_audition(&mut self.state);
                 let clip = self.state.piano.clipboard.clone();
                 let at = piano::paste_tick(&self.state, &clip);
@@ -10150,14 +10186,14 @@ impl App {
                 self.state.session.dirty = true;
             }
             Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown))
-                if self.state.shown(Win::PianoRoll) =>
+                if self.piano_keys() =>
             {
                 crate::piano_dlg::cancel_script_audition(&mut self.state);
                 self.piano_arrow(*k, ctrl, alt);
             }
             // Delete: the selection, or with nothing selected every note of the channel (spec: ui/piano-keys.md §4
             // rule 3).
-            Key::Named(NamedKey::Delete) if self.state.shown(Win::PianoRoll) => {
+            Key::Named(NamedKey::Delete) if self.piano_keys() => {
                 crate::piano_dlg::cancel_script_audition(&mut self.state);
                 let s = &mut self.state;
                 let idx = piano::targets(s);
@@ -10217,6 +10253,25 @@ impl App {
         self.finish_surface_drag();
         self.state.session.transport.silence();
         self.state.message = Some("Sound stopped".into());
+    }
+
+    /// The window the keys go to: the one in front in the main window, or the detached one with the keyboard.
+    fn front_window(&self) -> Option<Win> {
+        let s = &self.state;
+        match s.surface {
+            Some(w) => s.shown(w).then_some(w),
+            None if s.no_focus => None,
+            None => s.z.iter().rev().copied().find(|&w| !s.is_detached(w)),
+        }
+    }
+
+    /// Enter: the arranger maximized and in front, or back to its own size.
+    fn playlist_max_key(&mut self) {
+        if self.state.is_max(Win::Playlist) && self.front_window() == Some(Win::Playlist) {
+            self.act(Action::MaxWin(Win::Playlist));
+        } else {
+            self.act(Action::ShowMax(Win::Playlist));
+        }
     }
 
     /// The number pad's keys (FL Studio's manual, "Keyboard & Mouse Shortcuts"): 1 to 9 pick a pattern, + and - the next
@@ -11091,7 +11146,14 @@ impl App {
             Action::PianoUndo | Action::Util(Util::Undo) => s.message = crate::history_ui::ctrl_z(s),
             Action::Typing => self.toggle_typing(),
             Action::Metronome => self.toggle_metronome(),
-            Action::Record => self.toggle_record(),
+            // Shift+click asks what to record, also when that is off.
+            Action::Record => {
+                if self.shift && !self.state.session.rec.armed {
+                    self.record_question();
+                    return self.invalidate();
+                }
+                self.toggle_record();
+            }
             Action::RecOpt(o) => self.toggle_record_option(o),
             Action::OneClick => self.one_click_button(),
             Action::AutoScroll => self.toggle_autoscroll(),
@@ -11152,6 +11214,10 @@ impl App {
                 }
             }
             Action::Stop => {
+                let now = std::time::Instant::now();
+                if self.stop_click.replace(now).is_some_and(|t| now.duration_since(t).as_millis() < 400) {
+                    self.stop_sound();
+                }
                 self.finish_surface_drag();
                 self.perf_transport();
                 let session = &mut self.state.session;
@@ -11174,6 +11240,14 @@ impl App {
                 } else if let Some((a, _)) = s.piano.range.filter(|_| s.shown(Win::PianoRoll)) {
                     // spec: ui/recording.md §5: the piano roll's time selection, as in SONG mode.
                     s.session.pat_pos = a;
+                }
+                // Without Remember seek time the next start is from the beginning.
+                if !s.session.settings.check(&crate::prefs::REMEMBER_SEEK) {
+                    if s.song_mode() && s.playlist.range.is_none() {
+                        s.session.song_pos = 0;
+                    } else if !s.song_mode() && s.piano.range.is_none() {
+                        s.session.pat_pos = 0;
+                    }
                 }
                 self.invalidate();
             }

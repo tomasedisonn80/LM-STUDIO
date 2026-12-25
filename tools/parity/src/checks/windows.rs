@@ -10,6 +10,7 @@ mod mixer;
 mod piano;
 mod playlist;
 mod rack;
+mod transport;
 
 use os_model::{Clip, ClipSource, MixerTrack, Note, Pattern, Project};
 
@@ -78,5 +79,6 @@ pub fn checks() -> Vec<Check> {
     checks.extend(playlist::checks());
     checks.extend(mixer::checks());
     checks.extend(browser::checks());
+    checks.extend(transport::checks());
     checks
 }

@@ -583,6 +583,18 @@ pub const REC_BLEND: Check = Check { key: "rec_blend", label: "Blend recorded no
 /// Recording ▸ Quantize: recorded note starts and ends snap to the main snap.
 pub const REC_QUANTIZE_START: Check = Check { key: "rec_q_start", label: "Note start time", default: true };
 pub const REC_QUANTIZE_END: Check = Check { key: "rec_q_end", label: "Note end time", default: true };
+/// Recording ▸ Recording filter: clips launched in performance mode are written to the arranger.
+pub const REC_CLIPS: Check = Check { key: "rec_clips", label: "Clips", default: true };
+/// Recording ▸ Options: Start and Stop recording markers switch recording.
+pub const REC_MARKERS: Check = Check { key: "rec_markers", label: "Enable recording markers", default: true };
+/// Recording ▸ Quantize: a note keeps the length it was played with; the end is not quantized then.
+pub const REC_KEEP_LENGTH: Check = Check { key: "rec_q_keep", label: "Leave note duration", default: false };
+/// Recording ▸ Quantize: notes are written as steps.
+pub const REC_STEPS: Check = Check { key: "rec_q_steps", label: "Record to step sequencer", default: false };
+/// Recording ▸ Quantize: recorded automation points go on the grid.
+pub const REC_QUANTIZE_AUTOMATION: Check = Check { key: "rec_q_auto", label: "Automation points", default: false };
+/// The Stop button's menu: the next start plays from the position chosen last, not from the beginning.
+pub static REMEMBER_SEEK: Check = Check { key: "remember_seek", label: "Remember seek time", default: true };
 /// Recording ▸ Start on input: the toolbar's Start on input and its right-click checks (spec: ui/recording.md §3).
 /// Turning it off ends a wait for input (`App::pref_toggle`).
 pub const REC_WAIT: Check = Check { key: "rec_wait", label: "Start on input", default: false };
@@ -701,6 +713,11 @@ pub const CHECKS: &[&Check] = &[
     &REC_BLEND,
     &REC_QUANTIZE_START,
     &REC_QUANTIZE_END,
+    &REC_CLIPS,
+    &REC_MARKERS,
+    &REC_KEEP_LENGTH,
+    &REC_STEPS,
+    &REC_QUANTIZE_AUTOMATION,
     &REC_WAIT,
     &REC_WAIT_FILTER,
     &REC_WAIT_ARMED,
