@@ -1,0 +1,48 @@
+# The full build and test run on an Intel Mac. CI's macOS job wants an Apple silicon machine, and GitHub often has none free: it
+# gives the job up after 15 minutes ("not acquired by Runner"), and macOS goes untested. Intel machines come at once. This is a
+# workflow of its own so that it does not wait for CI's slower Windows job either.
+name: macOS tests
+
+on:
+  push:
+    branches: [main, codex-dex]
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  # As in CI: a run finishes, and the newest push waits for it.
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  test:
+    name: macOS (Intel)
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build
+        run: cargo build --workspace --all-targets --locked
+
+      # The plugin bundles (VST3 + CLAP): the hosting tests load them, and skip without them.
+      - name: Bundle plugins
+        run: cargo run -p bundle-plugins --locked
+
+      - name: Bundle the app
+        run: cargo run -p bundle-app --locked
+
+      # Every platform's crates: the notices test lists them with an offline `cargo tree --target all`.
+      - name: Fetch
+        run: cargo fetch --locked
+
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
