@@ -33,3 +33,10 @@ sequencer.eighth-meter # 0.000, 0.500, 1.000 s
 sampler.declick-generic-in # half way after 0.0 ms, full after 0.0 ms
 sampler.declick-smooth-in # half way after 0.0 ms, full after 0.0 ms
 effects.reeverb2-decay # 1.48 s at 1 s, 4.32 s at 3 s
+cloud.online-storage # not there: needs hosted storage with user accounts
+cloud.sound-catalogue # not there: needs a hosted, licensed sound catalogue
+cloud.assistant-model # not there: needs a paid AI provider; the user's own AI app can connect instead (docs/assistant.md)
+cloud.distribution # not there: needs a contract with a music distributor
+platform.macos-10-15 # macOS 11.0 and later
+platform.plugin # runs by itself only
+platform.signed # not there: needs a Windows signing certificate and an Apple developer membership; the release workflow uses them once set

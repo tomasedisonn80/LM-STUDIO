@@ -158,7 +158,12 @@ pub fn checks() -> Vec<Check> {
             Ok(Outcome { pass: super::in_menu(os_app::license_sheet::LABEL), measured: format!("File > {}: a PDF of the project's sounds", os_app::license_sheet::LABEL) })
         }),
         behaves("cloud.assistant-commands", AREA, "gopher/gopher_control.htm", "the assistant changes tempo, channels, steps, mixer and playlist when asked in plain words", |_| {
-            let s = session();
+            // A channel beside the first, for solo to have something to silence.
+            let mut s = session();
+            for r in assistant::read(&s, "add a channel called Other", 0, 1, &mut Rng(1)) {
+                let Reply::Change(name, commands) = r else { return Err("adding a channel was not understood".into()) };
+                os_session::control::apply_in(&mut s, &os_session::control::By::User, Some(&name), commands)?;
+            }
             let asked = [
                 "set the tempo to 128", "add a channel called Perc", "rename channel 1 to Boom", "mute channel 1", "solo channel 1", "turn channel 1 volume to 50%", "pan channel 1 30% left", "color channel 1 red",
                 "put channel 1 on every beat", "rename track 2 to Drums", "mute track 2", "reset track 2", "route track 3 to track 2", "name playlist track 1 to Intro", "color playlist track 1 blue", "name the playlist tracks after the channels",

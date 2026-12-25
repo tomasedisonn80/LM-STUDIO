@@ -18,7 +18,7 @@ const NAME: &str = "Assistant";
 /// Lines of the talk shown.
 const LINES: usize = 14;
 /// Characters in a line.
-const WIDE: usize = 74;
+const WIDE: usize = 90;
 
 pub fn open(app: &mut App) {
     if app.state.assistant.is_empty() {

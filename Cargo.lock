@@ -4475,6 +4475,8 @@ dependencies = [
  "os-engine",
  "os-flp",
  "os-host",
+ "os-lang",
+ "os-library",
  "os-model",
  "os-script",
  "os-session",
