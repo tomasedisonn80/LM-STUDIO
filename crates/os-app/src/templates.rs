@@ -186,7 +186,15 @@ impl App {
             return;
         }
         if choice == 2 {
+            // Not the project the last run ended in without closing: opening it again could end this one too. Its
+            // autosave is offered next (`offer_crash_recovery`).
+            let crashed = |p: &PathBuf| crate::backup::recovery::pending().iter().any(|s| s.project() == Some(p.as_path()));
             if let Some(p) = last_project().filter(|p| p.is_file()) {
+                if crashed(&p) {
+                    self.new_from_template();
+                    self.state.message = Some("Lemon Studio did not close properly: the last project was not opened".into());
+                    return;
+                }
                 self.open(p.clone());
                 if self.state.session.path.as_deref() == Some(p.as_path()) {
                     return;

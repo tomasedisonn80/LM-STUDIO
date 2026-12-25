@@ -220,7 +220,7 @@ pub fn opt(s: &State, k: &str) -> bool {
 
 /// Whether `row` matches the search text `q` (lower case), spec §5.
 pub fn matches(s: &State, row: &Row, q: &str) -> bool {
-    !q.is_empty() && (opt(s, OPT_FOLDERS) || row.open.is_none()) && row.label.to_lowercase().contains(q)
+    !q.is_empty() && (opt(s, OPT_FOLDERS) || row.open.is_none()) && crate::browser_index::found(&row.label.to_lowercase(), q)
 }
 
 /// A node is open when the user opened it, or always while searching (search covers the whole tree).
@@ -485,7 +485,7 @@ fn search_opens(s: &State, path: &Path, label: &str) -> bool {
     }
     let q = s.browser_search.to_lowercase();
     let folders = opt(s, OPT_FOLDERS);
-    (opt(s, OPT_EXPAND) && folders && label.to_lowercase().contains(&q))
+    (opt(s, OPT_EXPAND) && folders && crate::browser_index::found(&label.to_lowercase(), &q))
         || (opt(s, OPT_INDEX) && s.browser_index.match_dirs(&q, folders).is_some_and(|d| d.contains(path)))
 }
 

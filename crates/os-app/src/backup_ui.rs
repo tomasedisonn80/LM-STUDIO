@@ -282,6 +282,11 @@ mod tests {
         recovery::simulate_interruption(&mut running.state.session);
         drop(running);
 
+        // Starting with the last used project leaves out the one the crash was in; its autosave is still offered.
+        crate::prefs::set_choice(&crate::prefs::STARTUP_PROJECT, 2);
+        crate::templates::remember(&project);
+        restarted.startup_project();
+        assert_eq!(restarted.state.session.path, None);
         assert!(restarted.offer_crash_recovery());
         assert!(restarted.modal_open());
         restarted.dialog_click(crate::dialog::DHit::Button(0));

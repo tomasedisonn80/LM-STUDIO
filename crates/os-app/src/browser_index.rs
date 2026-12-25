@@ -33,6 +33,14 @@ pub struct Built {
     pub cut: bool,
 }
 
+/// Whether `label` holds what `q` asks for, both in lower case: every word of it, in any order, and what is between
+/// double quotes as it is written.
+pub fn found(label: &str, q: &str) -> bool {
+    q.split('"').enumerate().all(|(i, part)| {
+        if i % 2 == 1 { label.contains(part) } else { part.split_whitespace().all(|w| label.contains(w)) }
+    })
+}
+
 /// The query and "Search for folders" a set of folders holding a match was found for (`Index::match_dirs`).
 type Found = (String, bool, Arc<HashSet<PathBuf>>);
 
@@ -119,7 +127,7 @@ impl Index {
             return Some(set.clone());
         }
         let mut set = HashSet::new();
-        for e in b.entries.iter().filter(|e| (folders || !e.dir) && e.label.contains(q)) {
+        for e in b.entries.iter().filter(|e| (folders || !e.dir) && found(&e.label, q)) {
             let root = &b.roots[e.root];
             let mut p = e.path.parent();
             while let Some(d) = p {

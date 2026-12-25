@@ -50,13 +50,66 @@ pub enum Formula {
     Inverted,
     Square,
     Root,
+    /// A formula from the menu or typed in (`Formula::custom`).
+    Custom(&'static Custom),
 }
+
+/// A written formula. One is made for each text and kept until the program ends, so that a link can be copied.
+#[derive(Debug)]
+pub struct Custom {
+    pub text: String,
+    parsed: os_engine::formula::Formula,
+}
+
+impl PartialEq for Custom {
+    fn eq(&self, o: &Custom) -> bool {
+        self.text == o.text
+    }
+}
+
+impl Eq for Custom {}
 
 impl Formula {
     pub const ALL: [Formula; 4] = [Formula::Input, Formula::Inverted, Formula::Square, Formula::Root];
 
+    /// The formula written as `text`, or what is wrong with it.
+    pub fn custom(text: &str) -> Result<Formula, String> {
+        static MADE: std::sync::Mutex<Vec<&'static Custom>> = std::sync::Mutex::new(Vec::new());
+        let text = text.trim();
+        if text.len() > 512 {
+            return Err("the formula is too long".into());
+        }
+        let parsed = os_engine::formula::Formula::compile(text).map_err(|e| e.to_string())?;
+        if parsed.is_identity() {
+            return Ok(Formula::Input);
+        }
+        let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(c) = made.iter().find(|c| c.text == text) {
+            return Ok(Formula::Custom(c));
+        }
+        let c: &'static Custom = Box::leak(Box::new(Custom { text: text.into(), parsed }));
+        made.push(c);
+        Ok(Formula::Custom(c))
+    }
+
+    /// The formula as its field in the settings: a number, or `=` and the text.
+    fn kept(self) -> String {
+        match self {
+            Formula::Custom(c) => format!("={}", c.text.replace('%', "%25").replace('|', "%7C").replace(';', "%3B")),
+            f => Formula::ALL.iter().position(|&x| x == f).unwrap_or(0).to_string(),
+        }
+    }
+
+    fn parse(s: &str) -> Option<Formula> {
+        match s.strip_prefix('=') {
+            Some(t) => Formula::custom(&t.replace("%3B", ";").replace("%7C", "|").replace("%25", "%")).ok(),
+            None => Formula::ALL.get(s.parse::<usize>().ok()?).copied(),
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
+            Formula::Custom(c) => &c.text,
             Formula::Input => "Input",
             Formula::Inverted => "1 - Input",
             Formula::Square => "Input ^ 2",
@@ -67,6 +120,7 @@ impl Formula {
     /// The note beside the combo.
     pub fn note(self) -> &'static str {
         match self {
+            Formula::Custom(_) => "(custom formula)",
             Formula::Input => "(default 1:1 mapping)",
             Formula::Inverted => "(inverted)",
             Formula::Square => "(slow start)",
@@ -77,12 +131,41 @@ impl Formula {
     pub fn map(self, x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
         match self {
+            Formula::Custom(c) => c.parsed.map(f64::from(x)) as f32,
             Formula::Input => x,
             Formula::Inverted => 1.0 - x,
             Formula::Square => x * x,
             Formula::Root => x.sqrt(),
         }
     }
+}
+
+/// The mapping formula menu's own entries: name and formula.
+pub const FORMULAS: [(&str, &str); 14] = [
+    ("Default", "Input"),
+    ("Inverted", "1-Input"),
+    ("Log scale", "Input^2"),
+    ("Inverted log scale", "Sqrt(Input)"),
+    ("Switch", "IfG(Input, 0.5)"),
+    ("Steppy", "Int(Input*9)/8"),
+    ("First half", "Input*0.5"),
+    ("Last half", "Input*0.5+0.5"),
+    ("Up and down", "1-Abs(Input*2-1)"),
+    ("Smooth start and end", "0.5-Cos(Input*Pi)*0.5"),
+    ("Half as far", "Input*0.5+0.25"),
+    ("Twice as fast", "Input*2"),
+    ("Only the lower half", "Min(Input, 0.5)"),
+    ("Only the upper half", "Max(Input, 0.5)"),
+];
+
+/// The formulas in the text of the user's file: a line each, `name:formula`. Lines that hold no formula are left out.
+pub fn formulas_of(text: &str) -> Vec<(String, String)> {
+    let lines = text.lines().filter(|l| !l.trim_start().starts_with('#'));
+    lines
+        .filter_map(|l| l.split_once(':'))
+        .map(|(n, f)| (n.trim().to_string(), f.trim().to_string()))
+        .filter(|(n, f)| !n.is_empty() && Formula::custom(f).is_ok())
+        .collect()
 }
 
 /// Smoothing time's range and default, in milliseconds (spec §3).
@@ -300,7 +383,7 @@ fn parse_target(s: &str) -> Option<Target> {
 /// `port|channel|controller|mode|formula|smoothing ms (0 = off)|omni|target`.
 fn link_text(l: &Link) -> String {
     let mode = Mode::ALL.iter().position(|&m| m == l.mode).unwrap_or(0);
-    let formula = Formula::ALL.iter().position(|&f| f == l.formula).unwrap_or(0);
+    let formula = l.formula.kept();
     let port = l.port.map_or_else(|| "---".into(), |p| p.to_string());
     format!("{port}|{}|{}|{mode}|{formula}|{}|{}|{}", l.ch, l.controller.text(), l.smooth.unwrap_or(0), u8::from(l.omni), target_text(l.target))
 }
@@ -316,7 +399,7 @@ fn parse_link(s: &str) -> Option<Link> {
         ch: f[1].parse::<u8>().ok()?.min(15),
         controller: Controller::parse(f[2])?,
         mode: *Mode::ALL.get(f[3].parse::<usize>().ok()?)?,
-        formula: *Formula::ALL.get(f[4].parse::<usize>().ok()?)?,
+        formula: Formula::parse(f[4])?,
         smooth: (smooth > 0).then(|| smooth.clamp(SMOOTH_MIN, SMOOTH_MAX)),
         omni: f[6] == "1",
         target: parse_target(f[7])?,
@@ -430,6 +513,8 @@ pub struct LinkBox {
     pub omni: bool,
     pub mode: Mode,
     pub formula: Formula,
+    /// A formula being typed, and what is wrong with it.
+    pub typing: Option<(String, Option<String>)>,
     pub smooth: bool,
     pub time: u16,
     pub conflicts: bool,
@@ -484,6 +569,7 @@ impl LinkBox {
             omni: false,
             mode: Mode::Default,
             formula: Formula::Input,
+            typing: None,
             smooth: false,
             time: SMOOTH_DEFAULT,
             conflicts: true,
@@ -787,6 +873,14 @@ mod tests {
         assert_eq!(Formula::Inverted.map(0.25), 0.75);
         assert_eq!(Formula::Square.map(0.5), 0.25);
         assert_eq!(Formula::Root.map(0.25), 0.5);
+        for (name, f) in FORMULAS {
+            assert!(Formula::custom(f).is_ok(), "{name}");
+        }
+        // A written one is kept with its link.
+        let odd = Formula::custom("Input*50% + 0.25").unwrap();
+        assert_eq!((odd.map(1.0), Formula::parse(&odd.kept())), (0.75, Some(odd)));
+        assert!(Formula::custom("Input*").is_err());
+        assert_eq!(formulas_of("# mine\nHump:Sin(Input*Pi)\nwrong:Input*\n"), [("Hump".to_string(), "Sin(Input*Pi)".to_string())]);
     }
 
     /// Link all parameters... (spec §6): one link per parameter, on the controller set and the ones after it, as far as

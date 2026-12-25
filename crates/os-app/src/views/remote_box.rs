@@ -122,9 +122,27 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         .collect();
     ui.c.polyline(&pts, 1.5, t.glyph);
     let fr = Rect::new(r.x + 90.0, gy + 24.0, 150.0, 21.0);
-    let hov = hit(ui, fr, RAct::Formula, "Mapping formula (click for the next)");
-    combo(ui, fr, b.formula.name(), hov);
-    ui.c.text(Font::new(12), fr.x, gy + 50.0, dim, os_lang::t(b.formula.note()));
+    let hov = hit(ui, fr, RAct::Formula, "Mapping formula (click for the menu)");
+    match &b.typing {
+        Some((text, wrong)) => {
+            kit::sunken(ui.c, t, fr, t.s(0x141516));
+            // The end of a long formula, where the typing goes on.
+            let mut shown = format!("{text}|");
+            while ui.c.text_width(f, &shown) > fr.w - 10.0 && shown.len() > 1 {
+                shown.remove(0);
+            }
+            ui.c.text_clip(f, fr.x + 5.0, fr.y + 3.0, fr.w - 8.0, t.text, &shown);
+            let (ink, note) = match wrong {
+                Some(e) => (t.h(0xff5a4a), e.as_str()),
+                None => (dim, os_lang::t("Enter applies, Esc cancels")),
+            };
+            ui.c.text_clip(Font::new(12), fr.x, gy + 50.0, 160.0, ink, note);
+        }
+        None => {
+            combo(ui, fr, b.formula.name(), hov);
+            ui.c.text(Font::new(12), fr.x, gy + 50.0, dim, os_lang::t(b.formula.note()));
+        }
+    }
 
     // Smoothing.
     let gy = r.y + 266.0;

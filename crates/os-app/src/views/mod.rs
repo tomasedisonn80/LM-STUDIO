@@ -720,14 +720,14 @@ pub(crate) fn paint_overlays(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let over_dialog = crate::timesig::form_open(s);
     // The popups and boxes opened from a detached window are in that window (`paint_detached`).
     let here = !s.overlay_on.is_some_and(|w| s.is_detached(w) && s.shown(w));
-    if !s.settings.open && !over_dialog && here {
+    if !s.settings.open && !over_dialog && here && s.link_box.is_none() {
         playlist::paint_overlays(ui, s);
     }
     rack::paint_fill(ui, s);
     patterns::paint(ui, s);
     if s.settings.open {
         settings::paint(ui, s);
-        if !over_dialog && here {
+        if !over_dialog && here && s.link_box.is_none() {
             playlist::paint_overlays(ui, s);
         }
     }
@@ -747,6 +747,10 @@ pub(crate) fn paint_overlays(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // The Remote control settings box (spec: ui/remote-control.md §2).
     if let Some(b) = &s.link_box {
         remote_box::paint(ui, s, b);
+        // Its mapping formula menu goes over it.
+        if here {
+            playlist::paint_overlays(ui, s);
+        }
     }
     // Message boxes and file dialogs go over everything (spec: ui/dialogs.md).
     dialog::paint(ui, s);

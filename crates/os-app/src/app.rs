@@ -8096,6 +8096,15 @@ impl App {
         }
         // So is the Remote control settings box; a press on one of its value boxes starts a vertical drag of it.
         if crate::remote_ui::is_open(&self.state) {
+            if self.state.playlist.popup.is_some() {
+                match action {
+                    Some(a @ (Action::PlPopup(_) | Action::PlPopupSub(_))) => {
+                        self.act(a);
+                    }
+                    _ => self.state.playlist.popup = None,
+                }
+                return self.invalidate();
+            }
             if let Some(Action::Remote(r)) = action {
                 if r.is_value() {
                     self.drag = Some(Drag::LinkBox { part: r, y0: self.mouse.1, steps: 0 });
@@ -10160,6 +10169,13 @@ impl App {
         }
         // The Remote control settings box takes Esc (drops it) and Enter (accepts).
         if crate::remote_ui::is_open(&self.state) {
+            if self.state.playlist.popup.is_some() && matches!(key, Key::Named(NamedKey::Escape)) {
+                self.state.playlist.popup = None;
+                return self.invalidate();
+            }
+            if self.formula_key(key) {
+                return;
+            }
             match key {
                 Key::Named(NamedKey::Escape) => self.state.link_box = None,
                 Key::Named(NamedKey::Enter) => self.link_accept(),

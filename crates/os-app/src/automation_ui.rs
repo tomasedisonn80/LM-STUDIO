@@ -23,6 +23,10 @@ pub enum CmdLink {
     Controller { target: u32, source: Option<ControllerSource> },
     SurfaceOutput { owner: u32, output: u16, target: u32, connect: bool },
     EditMapping(u32),
+    /// A formula from the mapping menu.
+    Mapping(u32, crate::remote::Formula),
+    /// The same for the link box, which is over everything; none: type one.
+    BoxMapping(Option<crate::remote::Formula>),
     EditTempoRange(u32),
     CopyState(u32),
     PasteState(u32),
@@ -110,6 +114,7 @@ pub fn controller_items(s: &State, target: u32) -> Vec<PItem> {
         let reset = if smooth || link.formula.is_some() { reset } else { reset.off() };
         items.splice(..0, [
             PItem::new("Edit mapping formula...", Cmd::Automation(CmdLink::EditMapping(target))),
+            PItem::sub("Mapping formula", crate::remote_ui::formula_items(None, |f| CmdLink::Mapping(target, f))),
             PItem::new("Smoothing", Cmd::Automation(CmdLink::Smoothing(target, !smooth))).mark(Mark::Check(smooth)),
             reset,
             PItem::sep(),
@@ -336,6 +341,15 @@ pub fn run(s: &mut State, cmd: CmdLink, at: (f32, f32)) -> Option<String> {
             crate::playlist::start_edit(s, EditTarget::InternalMapping(target), (x, y));
             if let Some(edit) = &mut s.playlist.edit {
                 edit.sel = true;
+            }
+            None
+        }
+        CmdLink::Mapping(target, f) => set_mapping(s, target, Some(f.name().to_string()), None),
+        CmdLink::BoxMapping(f) => {
+            let b = s.link_box.as_mut()?;
+            match f {
+                Some(f) => b.formula = f,
+                None => b.typing = Some((b.formula.name().to_string(), None)),
             }
             None
         }

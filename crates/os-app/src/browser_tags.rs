@@ -144,7 +144,7 @@ pub fn rows(s: &State) -> Option<Vec<Row>> {
         return None;
     }
     let q = s.browser_search.to_lowercase();
-    let found = |label: &str| q.is_empty() || label.to_lowercase().contains(&q);
+    let found = |label: &str| crate::browser_index::found(&label.to_lowercase(), &q);
     let mut out = Vec::new();
     if view::opt(s, view::OPT_TAGS) {
         for (list, effect) in [(&s.plugdb.lists.gens, false), (&s.plugdb.lists.fx, true)] {

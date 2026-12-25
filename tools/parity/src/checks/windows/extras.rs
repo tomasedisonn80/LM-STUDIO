@@ -6,6 +6,7 @@
 
 use os_app::app::{Action, Win};
 use os_app::ghosts;
+use os_app::remote::RAct;
 use os_app::views::toolbar;
 use os_model::{Clip, ClipSource};
 
@@ -63,6 +64,11 @@ fn chord_panel(d: &mut Desk) -> Result<(), String> {
     toolbar::chord_tick(&mut d.app.state, os_app::anim::now());
     d.settle();
     Ok(())
+}
+
+fn link_box(d: &mut Desk) {
+    d.app.state.link_box = Some(os_app::remote::LinkBox::for_link(os_app::typein::Target::Tempo, (300.0, 200.0), os_app::remote::Learn::Legacy, None));
+    d.settle();
 }
 
 pub fn checks() -> Vec<Check> {
@@ -132,11 +138,11 @@ pub fn checks() -> Vec<Check> {
         }),
         split("split-tracks", "splitting a pattern used in the playlist by channel can give each new pattern an instrument track", 0, false),
         split("split-grouped", "it can group the new tracks with the first pattern's", 1, true),
-        used("toolbar.chord-notes", "Transport and toolbar", "toolbar_panels.htm", "the chord panel names the chord of the notes selected in the piano roll", |d| {
+        used("toolbar.chord-notes", "Piano roll", "toolbar_panels.htm", "the chord panel names the chord of the notes selected in the piano roll", |d| {
             chord_panel(d)?;
             Ok(same(toolbar::chord_shown(&d.app.state).map(str::to_string), Some("C Major".into())))
         }),
-        used("toolbar.chord-time", "Transport and toolbar", "toolbar_panels.htm", "a right click on the chord panel sets how long a chord shows, from None to Forever", |d| {
+        used("toolbar.chord-time", "Piano roll", "toolbar_panels.htm", "a right click on the chord panel sets how long a chord shows, from None to Forever", |d| {
             chord_panel(d)?;
             d.click(Right, "", |a| *a == Action::ChordPanel)?;
             let menu = d.menu();
@@ -149,6 +155,33 @@ pub fn checks() -> Vec<Check> {
             toolbar::chord_tick(&mut d.app.state, os_app::anim::now());
             let gone = toolbar::chord_shown(&d.app.state).is_none();
             Ok(Outcome { pass: menu[0] == "None" && menu.last().is_some_and(|m| m == "Forever") && kept && gone, measured: menu.join(", ") })
+        }),
+        used("link.formula-menu", "Automation", "automation_linking.htm", "the mapping formula menu has ready formulas and the ones of the user's Formulas.txt", |d| {
+            let file = os_app::remote_ui::formulas_file().ok_or("no user folder")?;
+            std::fs::create_dir_all(file.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
+            std::fs::write(&file, "Up and down smooth:Sin(Input*Pi)\n").map_err(|e| e.to_string())?;
+            link_box(d);
+            d.click(Left, "", |a| *a == Action::Remote(RAct::Formula))?;
+            let all = ["Inverted", "Log scale", "Switch", "Steppy"].iter().all(|w| d.menu().iter().any(|m| m == w));
+            d.choose("Up and down smooth")?;
+            let f = d.app.state.link_box.as_ref().ok_or("the box is closed")?.formula;
+            Ok(same((all, f.map(0.0), f.map(0.5)), (true, 0.0, 1.0)))
+        }),
+        used("link.formula-typed", "Automation", "automation_linking.htm", "a formula can be typed; a wrong one is refused with the reason", |d| {
+            link_box(d);
+            d.click(Left, "", |a| *a == Action::Remote(RAct::Formula))?;
+            d.choose("Type a formula...")?;
+            d.app.state.link_box.as_mut().and_then(|b| b.typing.as_mut()).ok_or("nothing to type in")?.0 = "Input*".into();
+            d.key("Enter")?;
+            let wrong = d.app.state.link_box.as_ref().and_then(|b| b.typing.clone()).is_some_and(|t| t.1.is_some());
+            d.key("2")?;
+            d.key("Enter")?;
+            let f = d.app.state.link_box.as_ref().ok_or("the box is closed")?.formula;
+            Ok(same((wrong, f.map(0.25)), (true, 0.5)))
+        }),
+        used("browser.exact-phrase", "Browser, content and cloud", "browser.htm", "a search finds every word in any order, and text in double quotes exactly", |_| {
+            let found = os_app::browser_index::found;
+            Ok(same((found("deep kick 01", "kick deep"), found("deep kick 01", "\"kick deep\""), found("deep kick 01", "\"deep kick\" 01")), (true, false, true)))
         }),
     ]
 }

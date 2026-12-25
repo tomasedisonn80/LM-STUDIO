@@ -10,7 +10,9 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use crate::app::{App, State};
 use crate::knobs::KnobId;
-use crate::playlist::{Cmd, PItem};
+use crate::keys::{Key, NamedKey};
+use crate::automation_ui::CmdLink;
+use crate::playlist::{Cmd, Mark, PItem, Popup};
 use crate::typein::Target;
 #[allow(unused_imports)]
 use crate::remote::*;
@@ -493,8 +495,12 @@ impl App {
                 b.mode = Mode::ALL[(i + 1) % Mode::ALL.len()];
             }
             RAct::Formula => {
-                let i = Formula::ALL.iter().position(|&f| f == b.formula).unwrap_or(0);
-                b.formula = Formula::ALL[(i + 1) % Formula::ALL.len()];
+                b.typing = None;
+                let mut items = formula_items(Some(b.formula), |f| CmdLink::BoxMapping(Some(f)));
+                items.push(PItem::sep());
+                items.push(PItem::new("Type a formula...", Cmd::Automation(CmdLink::BoxMapping(None))));
+                let (x, y) = self.mouse;
+                self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
             }
         }
         self.invalidate();
@@ -561,6 +567,58 @@ pub fn group_name(s: &State, b: &LinkBox) -> String {
 }
 
 /// Whether the box is open (it is modal).
+/// The file of the user's own mapping formulas, a line each: `name:formula`.
+pub fn formulas_file() -> Option<std::path::PathBuf> {
+    os_paths::user_file("Mapping formulas/Formulas.txt")
+}
+
+/// The mapping formula menu: Lemon Studio's entries, then the user's. `on`: the one in use.
+pub fn formula_items(on: Option<Formula>, cmd: impl Fn(Formula) -> CmdLink) -> Vec<PItem> {
+    let item = |name: std::borrow::Cow<'static, str>, text: &str| {
+        let f = Formula::custom(text).ok()?;
+        let it = PItem::new(name, Cmd::Automation(cmd(f)));
+        Some(if on.is_some() { it.mark(Mark::Radio(on == Some(f))) } else { it })
+    };
+    let mut items: Vec<PItem> = crate::remote::FORMULAS.iter().filter_map(|&(n, f)| item(n.into(), f)).collect();
+    let own = formulas_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let own = crate::remote::formulas_of(&own);
+    if !own.is_empty() {
+        items.push(PItem::sep());
+        items.extend(own.into_iter().filter_map(|(n, f)| item(n.into(), &f)));
+    }
+    items
+}
+
+impl App {
+    /// A key while a mapping formula is typed in the link box. Enter takes the formula, or says what is wrong with it.
+    pub fn formula_key(&mut self, key: &Key) -> bool {
+        let Some(b) = self.state.link_box.as_mut() else { return false };
+        let Some((text, wrong)) = b.typing.as_mut() else { return false };
+        match key {
+            Key::Named(NamedKey::Escape) => b.typing = None,
+            Key::Named(NamedKey::Enter) => match Formula::custom(text) {
+                Ok(f) => {
+                    b.formula = f;
+                    b.typing = None;
+                }
+                Err(e) => *wrong = Some(e),
+            },
+            Key::Named(NamedKey::Backspace) => {
+                text.pop();
+                *wrong = None;
+            }
+            Key::Named(NamedKey::Space) => text.push(' '),
+            Key::Character(c) => {
+                text.push_str(c);
+                *wrong = None;
+            }
+            _ => {}
+        }
+        self.invalidate();
+        true
+    }
+}
+
 pub fn is_open(s: &State) -> bool {
     s.link_box.is_some()
 }
