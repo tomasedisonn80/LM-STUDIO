@@ -16,7 +16,7 @@ fn load(text: &str) -> Script {
 fn finish(s: &Script, mut answer: impl FnMut(&str, &[Value]) -> Result<Value, String>) -> (String, Out) {
     let mut printed = String::new();
     loop {
-        match s.wait(LONG).expect("the script answers") {
+        match s.wait(LONG).ok().flatten().expect("the script answers") {
             Out::Print(t) => printed.push_str(&t),
             Out::Request { name, args } => s.reply(answer(&name, &args)),
             end => return (printed, end),
@@ -108,4 +108,19 @@ fn a_typed_line_sees_the_script() {
     assert_eq!(finish(&s, none).1, Out::Done(Value::None));
     s.call("@eval", vec!["level".into()]);
     assert_eq!(finish(&s, none).1, Out::Done("9".into()));
+}
+
+/// A project that opens replaces a script right after it starts: stopping one while Python starts must not harm others.
+#[test]
+fn scripts_dropped_while_they_start_leave_the_others_alone() {
+    let source = || Source { file: "s".into(), text: "def f():\n    return 7\n".into(), modules: Vec::new() };
+    for pause in 0..40 {
+        let s = Script::start(source()).unwrap();
+        std::thread::sleep(Duration::from_millis(pause * 5 % 60));
+        drop(s);
+    }
+    let s = Script::start(source()).unwrap();
+    assert!(matches!(s.wait(Duration::from_secs(20)), Ok(Some(Out::Loaded(_)))));
+    s.call("f", Vec::new());
+    assert!(matches!(s.wait(Duration::from_secs(20)), Ok(Some(Out::Done(_)))));
 }

@@ -488,7 +488,7 @@ fn drive(app: &mut App, d: &mut Device, until: Instant) -> Result<(), String> {
             d.begin(job, api::pme_flags(app));
         }
         let left = until.saturating_duration_since(Instant::now());
-        let out = if left.is_zero() { None } else { d.script.wait(left) };
+        let out = if left.is_zero() { None } else { d.script.wait(left).ok().flatten() };
         let out = match out {
             Some(o) => Some(o),
             None => d.script.poll().map_err(|()| "The script's interpreter stopped".to_string())?,

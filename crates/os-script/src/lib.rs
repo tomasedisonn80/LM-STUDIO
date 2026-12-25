@@ -14,7 +14,7 @@
 mod host;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -160,16 +160,20 @@ impl Script {
         }
     }
 
-    /// Waits up to `wait` for the next thing out of the script.
-    pub fn wait(&self, wait: Duration) -> Option<Out> {
-        self.rx.recv_timeout(wait).ok()
+    /// Waits up to `wait` for the next thing out of the script. `Err` when its thread has ended.
+    pub fn wait(&self, wait: Duration) -> Result<Option<Out>, ()> {
+        match self.rx.recv_timeout(wait) {
+            Ok(o) => Ok(Some(o)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(()),
+        }
     }
 }
 
 impl Drop for Script {
     /// Ends the thread, also out of an endless loop; nobody waits for it.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::SeqCst);
         self.tx = None;
         let interrupt = self.interrupt.lock().map_or(None, |mut i| i.take());
         if let Some(interrupt) = interrupt {

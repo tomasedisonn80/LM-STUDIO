@@ -53,8 +53,47 @@ impl<const N: usize> Bank<N> {
         l: &mut [f32],
         r: &mut [f32],
     ) {
+        for (l, r) in l.chunks_mut(STEP).zip(r.chunks_mut(STEP)) {
+            #[cfg(target_arch = "x86_64")]
+            if std::arch::is_x86_feature_detected!("avx2") {
+                // SAFETY: the processor has AVX2.
+                unsafe { self.stretch_avx2(count, turn, left, right, l, r) };
+                continue;
+            }
+            self.stretch(count, turn, left, right, l, r);
+        }
+    }
+
+    /// [`Bank::stretch`] with eight waves in one register.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    fn stretch_avx2(
+        &mut self,
+        count: usize,
+        turn: &[f32; N],
+        left: &[f32; N],
+        right: &[f32; N],
+        l: &mut [f32],
+        r: &mut [f32],
+    ) {
+        self.stretch(count, turn, left, right, l, r);
+    }
+
+    /// [`Bank::run`] for up to [`STEP`] frames.
+    #[inline(always)]
+    fn stretch(
+        &mut self,
+        count: usize,
+        turn: &[f32; N],
+        left: &[f32; N],
+        right: &[f32; N],
+        l: &mut [f32],
+        r: &mut [f32],
+    ) {
         let n = l.len();
         let share = 1.0 / n as f32;
+        // Each lane adds up by itself until the end: adding across them for every eight waves takes longer than the waves.
+        let (mut sum_l, mut sum_r) = ([[0.0f32; LANES]; STEP], [[0.0f32; LANES]; STEP]);
         for at in (0..count.min(N)).step_by(LANES) {
             let end = (at + LANES).min(N);
             let (mut goal_l, mut goal_r) = ([0.0f32; LANES], [0.0f32; LANES]);
@@ -66,7 +105,7 @@ impl<const N: usize> Bank<N> {
                 heard |= goal_l[j].abs() + goal_r[j].abs() + self.left[k].abs() + self.right[k].abs() > 2e-6;
                 if turn[k] != self.turn[k] {
                     self.turn[k] = turn[k];
-                    (self.sin[k], self.cos[k]) = (TAU * turn[k].min(0.5)).sin_cos();
+                    (self.sin[k], self.cos[k]) = crate::parts::turned(turn[k].clamp(0.0, 0.5));
                 }
             }
             if !heard {
@@ -78,19 +117,16 @@ impl<const N: usize> Bank<N> {
             let (mut a, mut b) = (take(&self.left), take(&self.right));
             let up: [f32; LANES] = std::array::from_fn(|j| (goal_l[j] - a[j]) * share);
             let vp: [f32; LANES] = std::array::from_fn(|j| (goal_r[j] - b[j]) * share);
-            for i in 0..n {
-                let (mut x, mut y) = ([0.0f32; LANES], [0.0f32; LANES]);
+            for (x, y) in sum_l[..n].iter_mut().zip(&mut sum_r) {
                 for j in 0..LANES {
                     a[j] += up[j];
                     b[j] += vp[j];
-                    x[j] = im[j] * a[j];
-                    y[j] = im[j] * b[j];
+                    x[j] += im[j] * a[j];
+                    y[j] += im[j] * b[j];
                     let next = re[j] * cos[j] - im[j] * sin[j];
                     im[j] = re[j] * sin[j] + im[j] * cos[j];
                     re[j] = next;
                 }
-                l[i] += x.iter().sum::<f32>();
-                r[i] += y.iter().sum::<f32>();
             }
             for (j, k) in (at..end).enumerate() {
                 // Rounding would let the pointers grow or shrink over minutes.
@@ -98,6 +134,10 @@ impl<const N: usize> Bank<N> {
                 (self.re[k], self.im[k]) = (re[j] * fix, im[j] * fix);
                 (self.left[k], self.right[k]) = (goal_l[j], goal_r[j]);
             }
+        }
+        for i in 0..n {
+            l[i] += sum_l[i].iter().sum::<f32>();
+            r[i] += sum_r[i].iter().sum::<f32>();
         }
     }
 }

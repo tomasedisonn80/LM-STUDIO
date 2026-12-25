@@ -184,7 +184,7 @@ fn script_functions(names: &[&str]) -> Result<usize, String> {
     let script = Script::start(Source { file: "parity.py".into(), text, modules: Vec::new() }).map_err(|e| e.to_string())?;
     let mut printed = String::new();
     loop {
-        match script.wait(Duration::from_secs(30)).ok_or("the script did not finish")? {
+        match script.wait(Duration::from_secs(30)).ok().flatten().ok_or("the script did not finish")? {
             Out::Print(t) => printed.push_str(&t),
             Out::Request { name, .. } => return Err(format!("the script called {name}")),
             Out::Loaded(_) | Out::Done(_) => break,

@@ -7,6 +7,8 @@
 //!
 //! The method is the textbook one (McLeod's normalised square difference for the pitch, TD-PSOLA for the voices).
 
+use std::cmp::Ordering;
+
 use super::parts::{settle, Line, Pole};
 
 /// A voice to sing.
@@ -225,15 +227,17 @@ impl Shifter {
             let spacing = f64::from(here.period / s.ratio.clamp(0.1, 8.0));
             // The next pulse is set up as soon as its grain reaches the output.
             loop {
-                let voice = &self.voices[v];
+                let voice = &mut self.voices[v];
                 if voice.pulse < out - 4.0 * spacing {
-                    self.voices[v].pulse = here.at;
-                    continue;
+                    // In step with the mark, but no further back than a pulse: the mark itself can be too old still.
+                    voice.pulse = here.at + ((out - here.at) / spacing).floor().max(0.0) * spacing;
                 }
+                let voice = &self.voices[v];
                 let mark = self.nearest(voice.pulse);
                 // Lower formants need longer grains, as long as the sound to come is already here.
                 let half = (mark.period / s.formant).min(0.4 * self.window as f32).max(mark.period / s.formant.max(1.0));
-                if voice.pulse - f64::from(half) > out {
+                // Also when one of them is not a number.
+                if !matches!((voice.pulse - f64::from(half)).partial_cmp(&out), Some(Ordering::Less | Ordering::Equal)) {
                     break;
                 }
                 let gain = s.gain * (spacing as f32 / half).sqrt().clamp(0.35, 1.3);
@@ -252,9 +256,10 @@ impl Shifter {
                     *g = grain;
                 }
                 voice.pulse += spacing;
-                // Untouched, a voice falls in step with the sound itself.
+                // Untouched, a voice falls in step with the sound itself. Never by a whole step back: the last mark can be
+                // far behind when a low note follows a high one, and the voice would stand still for ever.
                 if (s.ratio - 1.0).abs() < 5e-4 {
-                    voice.pulse += 0.2 * (mark.at - grain.centre);
+                    voice.pulse += (0.2 * (mark.at - grain.centre)).max(-0.5 * spacing).min(0.5 * spacing);
                 }
             }
         }
@@ -331,6 +336,34 @@ mod tests {
             let hz = 220.0 * f64::from(ratio(st));
             let there = level(&y[24000..], hz) + level(&y[24000..], 2.0 * hz);
             assert!(there > 0.15 && level(&y[24000..], 330.0 * 1.06) < 0.02, "{st} {there}");
+        }
+    }
+
+    #[test]
+    fn the_highest_shifts_come_to_an_end() {
+        // A glide, with silence in it, sung as high as it goes: marks are far apart then, pulses close together.
+        let glide = [70.0, 95.0, 400.0, 61.0].into_iter().flat_map(|hz| sung(hz, 9600).into_iter().chain([0.0; 3000]));
+        for window in [1024, 2048] {
+            let mut s = Shifter::new(RATE, window, 1);
+            for (i, v) in glide.clone().enumerate() {
+                let r = if i % 5000 < 2500 { 9.0 } else { 7.9 };
+                let y = s.next([v, v], &[Sing { ratio: r, ..PLAIN }]).0;
+                assert!(y[0].is_finite());
+            }
+        }
+    }
+
+    #[test]
+    fn a_low_note_after_a_high_one_goes_on() {
+        // At its own pitch, with long grains, from every step to every other.
+        let notes = [1200.0, 47.0, 316.0, 48.0, 900.0, 60.0, 200.0, 47.5];
+        for window in [1024, 2048, 4096] {
+            let mut s = Shifter::new(RATE, window, 1);
+            for (k, v) in notes.into_iter().flat_map(|hz| sung(hz, 4000)).enumerate() {
+                let formant = if k % 9000 < 4500 { 0.65 } else { 0.25 };
+                let y = s.next([v, v], &[Sing { formant, ..PLAIN }]).0;
+                assert!(y[0].is_finite());
+            }
         }
     }
 

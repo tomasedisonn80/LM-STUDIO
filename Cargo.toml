@@ -45,6 +45,8 @@ strip = "symbols"
 opt-level = 3
 [profile.release.package.lemon-signature-fx]
 opt-level = 3
+[profile.release.package.lemon-small-fx]
+opt-level = 3
 [profile.release.package.os-dsp]
 opt-level = 3
 [profile.release.package.os-library]

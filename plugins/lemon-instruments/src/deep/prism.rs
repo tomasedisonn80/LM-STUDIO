@@ -21,7 +21,7 @@ use super::{
 };
 use crate::def::{line, made, sec, tab, Def, Page, Unit};
 use crate::instrument;
-use crate::parts::{drive, key_hz, Chorus, Env, Noise, Phase, Pole};
+use crate::parts::{cosine, drive, exp, exp2, wrap, key_hz, Chorus, Env, Noise, Phase, Pole};
 use crate::state;
 use crate::voices::{Ctx, Mode, Note, Sound, Strum, Way, STEP};
 use lemon_small_fx::Control;
@@ -712,11 +712,14 @@ fn pictured(path: &str) -> Option<Partials> {
 struct Timbres {
     levels: Vec<[f32; WIDE]>,
     octaves: [f32; WIDE],
+    /// 1, 2, 3 and so on.
+    numbers: [f32; WIDE],
 }
 
 static TIMBRES: LazyLock<Timbres> = LazyLock::new(|| Timbres {
     levels: (0..SHAPES.len()).map(super::waves::partials).collect(),
     octaves: std::array::from_fn(|k| ((k + 1) as f32).log2()),
+    numbers: std::array::from_fn(|k| (k + 1) as f32),
 });
 
 /// The voices of one part's unison, and the blurred levels.
@@ -782,22 +785,24 @@ pub struct Voice {
 }
 
 /// A filter's level `x` octaves above its frequency; `wide` octaves from full to nothing.
+#[inline(always)]
 fn passes(kind: i32, x: f32, wide: f32) -> f32 {
     // A slope that is straight in decibels past its knee: 1, then 24 dB for every width.
-    let fall = |x: f32| if x <= 0.0 { 1.0 } else { 10f32.powf(-1.2 * x / wide) };
+    let fall = |x: f32| if x <= 0.0 { 1.0 } else { exp2(-3.986_313_7 * x / wide) };
     match kind {
         1 => fall(x),
         2 => fall(x.abs() - wide * 0.5),
         3 => 1.0 - fall(x.abs() - wide * 0.5),
         4 => fall(-x),
-        5 => 0.5 + 0.5 * (std::f32::consts::PI * x / wide).cos(),
+        5 => 0.5 + 0.5 * cosine(0.5 * x / wide),
         _ => 1.0,
     }
 }
 
 /// What resonance adds or takes `x` octaves from its peak.
+#[inline(always)]
 fn peaks(kind: i32, x: f32, wide: f32, res: f32, chance: f32) -> f32 {
-    let bell = |x: f32| (-(x / wide) * (x / wide)).exp();
+    let bell = |x: f32| exp(-(x / wide) * (x / wide));
     match kind {
         0 => 1.0 + 9.0 * res * bell(x),
         1 => 1.0 + 5.0 * res * bell(x * 0.35),
@@ -809,14 +814,15 @@ fn peaks(kind: i32, x: f32, wide: f32, res: f32, chance: f32) -> f32 {
     }
 }
 
+#[inline(always)]
 fn phased(kind: i32, t: f32) -> f32 {
-    let u = t.rem_euclid(1.0);
+    let u = wrap(t);
     match kind {
-        0 => 0.5 + 0.5 * (std::f32::consts::TAU * u).cos(),
+        0 => 0.5 + 0.5 * cosine(u),
         1 => (2.0 * u - 1.0).abs(),
         2 => (1.0 - (2.0 * u - 1.0).powi(2)).sqrt(),
-        3 => (0.5 + 0.5 * (std::f32::consts::TAU * u).cos()).powi(5),
-        4 => ((std::f32::consts::TAU * u).cos() * (2.0 * std::f32::consts::TAU * u).cos()).abs(),
+        3 => (0.5 + 0.5 * cosine(u)).powi(5),
+        4 => (cosine(u) * cosine(2.0 * u)).abs(),
         _ => {
             if u < 0.5 {
                 1.0
@@ -825,6 +831,25 @@ fn phased(kind: i32, t: f32) -> f32 {
             }
         }
     }
+}
+
+/// Multiplies `row` by `f` of each partial's octave and number, from 1.
+#[inline(always)]
+fn times(row: &mut [f32], octaves: &[f32], f: impl Fn(f32, f32) -> f32) {
+    for ((g, o), m) in row.iter_mut().zip(octaves).zip(&TIMBRES.numbers) {
+        *g *= f(*o, *m);
+    }
+}
+
+/// Runs `$each` with `$kind` as a constant where it is one of those listed: a loop for each kind goes over many
+/// partials at once, one loop that asks for the kind each time can't.
+macro_rules! for_kind {
+    ($kind:expr, [$($n:literal)*], $k:ident => $each:expr) => {
+        match $kind {
+            $($n => { const $k: i32 = $n; $each })*
+            _ => { const $k: i32 = i32::MAX; $each }
+        }
+    };
 }
 
 /// Modulation X, Y and Z of a note, -1..1: the knobs, and what the note has of its own.
@@ -958,6 +983,7 @@ impl Synth {
         // What the filters, the pluck and the phaser are set to.
         let sway = 2.0 * q(L_FILTER) * lfo;
         let key = (pitch - 60.0) / 12.0;
+        #[derive(Clone, Copy)]
         struct Set {
             kind: i32,
             at: f32,
@@ -1050,74 +1076,92 @@ impl Synth {
                     }
                 }
                 3 => {
-                    for k in 0..most {
-                        let o = table.octaves[k];
-                        let through = |f: usize| {
-                            let s = &set[f];
-                            if s.kind == 0 {
-                                return 1.0;
-                            }
-                            let g = match shape(S_FILTER + f).filter(|_| s.kind == OWN) {
-                                Some(own) => own.at(0.5 + (o - s.at) / (4.0 * s.wide)).powi(2),
-                                None => passes(s.kind, o - s.at, s.wide),
-                            };
-                            let chance = ((chances[f] ^ (k as u32).wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b)
-                                >> 24) as f32
-                                / 100.0;
-                            if let Some(own) = shape(S_PEAK + f).filter(|_| s.shape == OWN) {
+                    let octaves = &table.octaves[..most];
+                    let mut rows = [[1.0f32; WIDE]; 2];
+                    for (f, row) in rows.iter_mut().enumerate() {
+                        let (s, row) = (set[f], &mut row[..most]);
+                        if s.kind == 0 {
+                            continue;
+                        }
+                        match shape(S_FILTER + f).filter(|_| s.kind == OWN) {
+                            Some(own) => times(row, octaves, |o, _| own.at(0.5 + (o - s.at) / (4.0 * s.wide)).powi(2)),
+                            None => for_kind!(s.kind, [1 2 3 4 5], K => times(row, octaves, move |o, _| passes(K, o - s.at, s.wide))),
+                        }
+                        if let Some(own) = shape(S_PEAK + f).filter(|_| s.shape == OWN) {
+                            times(row, octaves, |o, _| {
                                 let y = 2.0 * own.at(0.5 + (o - s.peak) / (4.0 * s.narrow)) - 1.0;
-                                return g * (1.0 + s.res * if y > 0.0 { 9.0 * y } else { y });
-                            }
-                            g * peaks(s.shape, o - s.peak, s.narrow, s.res, chance)
-                        };
-                        let (f1, f2) = (through(0), through(1));
-                        // To the left the two side by side, to the right the second one after the first.
-                        let m = blend.abs();
-                        let mut g = if blend == 0.0 && set[1].kind == 0 {
-                            f1
-                        } else if blend <= 0.0 {
-                            f1 * (1.0 - m) + f2 * m
-                        } else {
-                            f1 * (1.0 - m) + f1 * f2 * m
-                        };
-                        if dies > 0.0 {
-                            let own = shape(S_PLUCK).map_or(1.0, |t| 16f32.powf(2.0 * t.at(o / 9.0) - 1.0));
-                            g *= (-since * dies * own * (0.15 + 0.12 * (k as f32) * (hz / 220.0))).max(-40.0).exp();
-                        }
-                        if phaser > 0.0 {
-                            let x = match c.v[at + X_SCALE] {
-                                0 => (o + note) / wave,
-                                1 => (k + 1) as f32 * hz / (400.0 * wave),
-                                _ => (k + 1) as f32 * 0.125 * wave,
+                                1.0 + s.res * if y > 0.0 { 9.0 * y } else { y }
+                            });
+                        } else if s.res > 0.0 {
+                            let seed = chances[f];
+                            let chance = move |m: f32| {
+                                let bits = (seed ^ (m as u32 - 1).wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b);
+                                (bits >> 24) as f32 / 100.0
                             };
-                            let own = shape(S_PHASER).filter(|_| c.v[at + X_KIND] == OWN);
-                            let y = own.map_or_else(
-                                || phased(c.v[at + X_KIND], x - offset),
-                                |t| t.at((x - offset).rem_euclid(1.0)),
-                            );
-                            g *= 1.0 - phaser + phaser * y;
+                            for_kind!(s.shape, [0 1 2 3 4], K => times(row, octaves, move |o, m| {
+                                peaks(K, o - s.peak, s.narrow, s.res, if K == 4 { chance(m) } else { 0.0 })
+                            }));
                         }
-                        // The lowest partials can be kept from all of it.
-                        if kept > 0.0 && k < 4 {
-                            g = g.max(kept * (1.0 - 0.2 * k as f32));
-                        }
-                        level[k] *= g;
                     }
+                    let [row, second] = &mut rows;
+                    let row = &mut row[..most];
+                    // To the left the two side by side, to the right the second one after the first.
+                    let m = blend.abs();
+                    if blend == 0.0 && set[1].kind == 0 {
+                        // The first alone.
+                    } else if blend <= 0.0 {
+                        row.iter_mut().zip(&*second).for_each(|(a, b)| *a = *a * (1.0 - m) + b * m);
+                    } else {
+                        row.iter_mut().zip(&*second).for_each(|(a, b)| *a = *a * (1.0 - m) + *a * b * m);
+                    }
+                    if dies > 0.0 {
+                        let fall = move |m: f32| -since * dies * (0.15 + 0.12 * (m - 1.0) * (hz / 220.0));
+                        match shape(S_PLUCK) {
+                            Some(t) => times(row, octaves, |o, m| {
+                                exp((fall(m) * exp2(8.0 * t.at(o / 9.0) - 4.0)).max(-40.0))
+                            }),
+                            None => times(row, octaves, move |_, m| exp(fall(m).max(-40.0))),
+                        }
+                    }
+                    if phaser > 0.0 {
+                        let scale = c.v[at + X_SCALE];
+                        // Where a partial is on the wave: its octave, or its number, times this.
+                        let (by_octave, by_number) = match scale {
+                            0 => (1.0 / wave, 0.0),
+                            1 => (0.0, hz / (400.0 * wave)),
+                            _ => (0.0, 0.125 * wave),
+                        };
+                        let place = move |o: f32, m: f32| (o + note) * by_octave + m * by_number - offset;
+                        let kind = c.v[at + X_KIND];
+                        match shape(S_PHASER).filter(|_| kind == OWN) {
+                            Some(t) => times(row, octaves, |o, m| 1.0 - phaser + phaser * t.at(wrap(place(o, m)))),
+                            None => for_kind!(kind, [0 1 2 3 4], K => times(row, octaves, move |o, m| {
+                                1.0 - phaser + phaser * phased(K, place(o, m))
+                            })),
+                        }
+                    }
+                    // The lowest partials can be kept from all of it.
+                    if kept > 0.0 {
+                        for (k, g) in row.iter_mut().take(4).enumerate() {
+                            *g = g.max(kept * (1.0 - 0.2 * k as f32));
+                        }
+                    }
+                    level[..most].iter_mut().zip(row).for_each(|(x, g)| *x *= *g);
                 }
                 4 => {
-                    let tilt = [q(LOW), q(MIDDLE), q(HIGH)].map(|x| 10f32.powf(0.9 * x));
-                    let flat = tilt == [1.0; 3];
+                    let tilt = [q(LOW), q(MIDDLE), q(HIGH)].map(|x| 0.9 * std::f32::consts::LOG2_10 * x);
+                    let flat = tilt == [0.0; 3];
                     for k in 0..most {
                         let (o, mut g) = (table.octaves[k], 1.0);
                         if !flat {
                             let f = o + note;
                             let (low, high) =
                                 ((1.0 - (f - 7.3).max(0.0) / 1.5).clamp(0.0, 1.0), ((f - 10.8) / 1.5).clamp(0.0, 1.0));
-                            g *= tilt[0].powf(low) * tilt[2].powf(high) * tilt[1].powf(1.0 - low.max(high));
+                            g *= exp2(tilt[0] * low + tilt[2] * high + tilt[1] * (1.0 - low.max(high)));
                         }
                         // Ten octaves from 20 Hz, 18 dB up or down.
                         if let Some(eq) = shape(S_EQ) {
-                            g *= 10f32.powf(1.8 * eq.at((o + note - 4.32) / 10.0) - 0.9);
+                            g *= exp2(std::f32::consts::LOG2_10 * (1.8 * eq.at((o + note - 4.32) / 10.0) - 0.9));
                         }
                         level[k] *= g;
                     }

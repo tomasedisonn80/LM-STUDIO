@@ -213,6 +213,46 @@ impl Pole {
     }
 }
 
+/// 2 to the power `x`, within 0.001 %: for loops over hundreds of partials, where the exact one takes too long.
+#[inline]
+pub fn exp2(x: f32) -> f32 {
+    let x = x.clamp(-126.0, 126.0) + 127.0;
+    let whole = (x + 0.5) as i32;
+    let f = x - whole as f32;
+    let y = 1.0 + f * (0.693_147_2 + f * (0.240_226_5 + f * (0.055_504_1 + f * (0.009_618_1 + f * (0.001_333_4 + f * 0.000_154_0353)))));
+    f32::from_bits((whole << 23) as u32) * y
+}
+
+/// `e` to the power `x`, as [`exp2`].
+#[inline]
+pub fn exp(x: f32) -> f32 {
+    exp2(x * std::f32::consts::LOG2_E)
+}
+
+/// The sine and cosine of `t` cycles, 0..0.5, within 0.0000005.
+#[inline]
+pub fn turned(t: f32) -> (f32, f32) {
+    // About a quarter turn: the sine is even there, the cosine odd.
+    let x = TAU * (t - 0.25);
+    let y = x * x;
+    let even = 1.0 + y * (-0.5 + y * (1.0 / 24.0 + y * (-1.0 / 720.0 + y * (1.0 / 40320.0 - y / 3_628_800.0))));
+    let odd = x * (1.0 + y * (-1.0 / 6.0 + y * (1.0 / 120.0 + y * (-1.0 / 5040.0 + y * (1.0 / 362_880.0 - y / 39_916_800.0)))));
+    (even, -odd)
+}
+
+/// The part of `x` past its whole number, 0..1, also below 0; `x` within two billion.
+#[inline]
+pub fn wrap(x: f32) -> f32 {
+    let f = x - (x as i32) as f32;
+    if f < 0.0 { f + 1.0 } else { f }
+}
+
+/// The cosine of `t` cycles, as [`turned`].
+#[inline]
+pub fn cosine(t: f32) -> f32 {
+    -turned((wrap(t) - 0.5).abs()).1
+}
+
 pub fn semitones(x: f32) -> f32 {
     2f32.powf(x / 12.0)
 }
@@ -434,5 +474,25 @@ pub fn sway(shape: i32, t: f32, held: f32) -> f32 {
         2 => if t < 0.5 { 1.0 } else { -1.0 },
         3 => sine(t),
         _ => held,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fast_powers_and_turns_are_true() {
+        for i in -4000..4000 {
+            let x = i as f32 * 0.01;
+            assert!((exp2(x) / x.exp2() - 1.0).abs() < 1e-5, "2^{x}: {} for {}", exp2(x), x.exp2());
+        }
+        assert!((-900..900).all(|i| (cosine(i as f32 * 0.01) - (TAU * i as f32 * 0.01).cos()).abs() < 1e-4));
+        assert!(exp(-200.0) < 1e-37 && exp2(500.0).is_finite());
+        for i in 0..=5000 {
+            let t = i as f32 / 10000.0;
+            let ((a, b), (c, d)) = (turned(t), (f64::from(t) * std::f64::consts::TAU).sin_cos());
+            assert!((f64::from(a) - c).abs() < 1e-6 && (f64::from(b) - d).abs() < 1e-6, "{t}: {a} {b}");
+        }
     }
 }

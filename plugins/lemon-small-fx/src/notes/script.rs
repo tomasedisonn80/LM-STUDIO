@@ -309,7 +309,7 @@ mod python {
             while self.failed.is_none() && (self.waits || !self.ready) {
                 let left = until.saturating_duration_since(std::time::Instant::now());
                 match self.script.wait(left) {
-                    Some(Out::Request { name, args }) => {
+                    Ok(Some(Out::Request { name, args })) => {
                         self.script.reply(Ok(Value::None));
                         if name == "form" {
                             self.form(&args);
@@ -317,14 +317,13 @@ mod python {
                             answer = Some(read(&args));
                         }
                     }
-                    Some(Out::Done(_)) if !self.ready => self.ready = true,
-                    Some(Out::Done(_)) => self.waits = false,
-                    Some(Out::Print(text)) if self.log.len() < 1 << 16 => self.log += &text,
-                    Some(Out::Error(e)) => self.failed = Some(e),
-                    Some(_) => {}
-                    None if left.is_zero() => break,
-                    // The thread has ended.
-                    None => {}
+                    Ok(Some(Out::Done(_))) if !self.ready => self.ready = true,
+                    Ok(Some(Out::Done(_))) => self.waits = false,
+                    Ok(Some(Out::Print(text))) if self.log.len() < 1 << 16 => self.log += &text,
+                    Ok(Some(Out::Error(e))) => self.failed = Some(e),
+                    Ok(Some(_)) => {}
+                    Ok(None) => break,
+                    Err(()) => self.failed = Some("Python has stopped".into()),
                 }
             }
             answer
