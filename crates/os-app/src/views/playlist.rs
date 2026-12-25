@@ -161,10 +161,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let over = Rect::new(grid_x, client.y + 1.0, grid_w, hbar);
     let ruler = ruler_rect(s, grid);
     // Margin between picker and grid (one contiguous AVX2 fill is faster than 40 per-header corner strips).
-    let head_x = r.x + 162.0;
+    let head_x = r.x + picker_w(s);
     let head_w = 98.0;
     ui.c.set_cover(super::lemon(ui).then_some(Rect::new(head_x, grid_y, head_w, grid.h)));
-    ui.c.fill_rect(Rect::span(r.x + 160.0, grid_x, client.y, client.bottom()), t.window_title);
+    ui.c.fill_rect(Rect::span(r.x + picker_w(s) - 2.0, grid_x, client.y, client.bottom()), t.window_title);
     ui.c.set_cover(None);
     // 1 px top strip above overview/vcol, 3 px gap between overview and ruler, and gap between ruler/grid and vcol
     ui.c.fill_rect(Rect::span(grid_x, client.right(), client.y, client.y + 1.0), t.window_title);
@@ -179,10 +179,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // A part of its own: a repaint of the grid alone (a scroll) skips it.
     let pick = Rect::new(r.x, client.y, 160.0, client.h);
-    ui.part(Seg::PlPicker, pick, |ui| picker(ui, s, pick));
+    if picker_w(s) > 2.0 {
+        ui.part(Seg::PlPicker, pick, |ui| picker(ui, s, pick));
+    }
 
     // Track-header strip: add button and the NOTE / CHAN / PAT filters.
-    let strip = Rect::new(r.x + 162.0, client.y + 1.0, 108.0, 38.0);
+    let strip = Rect::new(head_x, client.y + 1.0, 108.0, 38.0);
     if ui.c.visible(strip) {
         if super::lemon(ui) {
             ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
@@ -563,9 +565,14 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
     }
 }
 
+/// The width the picker takes at the window's left, with the gap after it.
+fn picker_w(s: &State) -> f32 {
+    if s.session.settings.check(&pl::PICKER_PANEL) { 162.0 } else { 2.0 }
+}
+
 /// The arrangement grid in a window laid out at `r` with client rect `client` (see `super::frame_rects`).
 fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
-    let grid_x = r.x + 162.0 + 98.0 + 12.0;
+    let grid_x = r.x + picker_w(s) + 98.0 + 12.0;
     let grid_w = (r.right() - grid_x - 4.0 - bar_sizes().1).max(1.0);
     let grid_y = client.y + 42.0 + if pl::markers(&s.session).is_empty() { 0.0 } else { MARKER_H };
     Rect::new(grid_x, grid_y, grid_w, (r.bottom() - grid_y).max(0.0))

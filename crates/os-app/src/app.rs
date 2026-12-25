@@ -8104,7 +8104,7 @@ impl App {
     fn zoom_set(&mut self, t: Scroll, z: f32) {
         match t {
             Scroll::PianoX => self.state.piano.px_per_beat = z.clamp(6.0, 1600.0),
-            Scroll::PlaylistX => self.state.playlist_bar_w = z.clamp(4.0, 600.0),
+            Scroll::PlaylistX => self.state.playlist_bar_w = z.clamp(crate::playlist::BAR_W.0, crate::playlist::BAR_W.1),
             _ => {}
         }
     }
@@ -9752,6 +9752,14 @@ impl App {
         let mixer_max = self.bar(Scroll::MixerX).map_or(f32::MAX, |b| b.max);
         let s = &mut self.state;
         let (dx, dy) = if shift { (dy, dx) } else { (dx, dy) };
+        // Shift+Alt+wheel over a clip nudges it, or Shift+wheel with that option on.
+        if matches!(area, Some(Action::PlaylistArea)) && shift && !ctrl
+            && (alt || s.session.settings.check(&crate::playlist::WHEEL_NUDGE))
+            && crate::playlist::wheel_nudge(self, dy + dx)
+        {
+            return None;
+        }
+        let s = &mut self.state;
         // What the playlist and the mixer scroll by (`crate::scroll_speed`); zooms take the wheel's own steps.
         let (sx, sy) = if shift { (dx, dy) } else { crate::scroll_speed::scaled(dx, dy) };
         let row_h = s.playlist.row_h;
@@ -9782,7 +9790,7 @@ impl App {
             _ if pl_area && (ctrl || (!shift && matches!(area, Some(Action::PlRuler | Action::PlMarkers)))) => {
                 let gx = self.pl_grid.map_or(481.0, |g| g.x);
                 let bar = (s.playlist_scroll.0 + x - gx) / s.playlist_bar_w;
-                s.playlist_bar_w = (zoom_from * 1.25f32.powf(dy + dx)).clamp(4.0, 600.0);
+                s.playlist_bar_w = (zoom_from * 1.25f32.powf(dy + dx)).clamp(crate::playlist::BAR_W.0, crate::playlist::BAR_W.1);
                 s.playlist_scroll.0 = (bar * s.playlist_bar_w - (x - gx)).max(0.0);
                 Some(Win::Playlist)
             }
@@ -10820,7 +10828,10 @@ impl App {
         match *a {
             Action::PlaylistArea => {
                 if let Some(g) = grid {
-                    if right && self.ctrl {
+                    let clip = pl::clip_at(&self.state.session, &pl::PGeom::new(&self.state, g), self.mouse.0, self.mouse.1);
+                    if let Some(i) = clip.filter(|_| right && self.ctrl && self.shift) {
+                        pl::zoom_on(&mut self.state, (g.w, g.h), &[i]);
+                    } else if right && self.ctrl {
                         // Ctrl+right-drag zooms to a box (§3).
                         self.drag = Some(Drag::Pl(pl::PlDrag::ZoomBox { x0: self.mouse.0, y0: self.mouse.1 }));
                     } else {
@@ -10846,6 +10857,10 @@ impl App {
             Action::PlGroupArrow(t) => {
                 pl::toggle_collapse(&mut self.state.session, t);
                 self.invalidate();
+            }
+            Action::PlTool(pl::PlTool::Zoom) if right => {
+                let (x, y) = self.mouse;
+                self.state.playlist.popup = Some(pl::zoom_menu(&self.state, x, y));
             }
             Action::PlTool(t) if !right => {
                 self.state.playlist.tool = t;
@@ -29474,7 +29489,6 @@ mod tests {
             (KeyCode::KeyE, "E", PlTool::Select),
             (KeyCode::KeyB, "B", PlTool::Paint),
             (KeyCode::KeyS, "S", PlTool::Slip),
-            (KeyCode::KeyC, "C", PlTool::Slice),
             (KeyCode::KeyD, "D", PlTool::Delete),
             (KeyCode::KeyY, "Y", PlTool::Playback),
             (KeyCode::KeyP, "P", PlTool::Draw),
@@ -29482,6 +29496,8 @@ mod tests {
             press(&mut app, code, l, true);
             assert_eq!(app.state.playlist.tool, t, "typing keyboard on: Shift+{l}");
         }
+        press(&mut app, KeyCode::KeyC, "C", true);
+        assert_eq!(app.state.playlist.tool, PlTool::Draw, "Shift+C selects by source");
         assert_eq!(app.state.piano.tool, piano, "the piano roll's tool stays");
         press(&mut app, KeyCode::KeyZ, "Z", true);
         press(&mut app, KeyCode::KeyT, "T", true);
@@ -29805,7 +29821,7 @@ mod tests {
         // End zooms on the selection (all clips when none is selected).
         app.state.playlist.sel = vec![pl::clips(&app.state.session).iter().position(|c| c.track == 0 && c.position == 2 * bar).unwrap()];
         app.key(&Key::Named(NamedKey::End), false, false);
-        assert!((app.state.playlist_bar_w - 600.0f32.min(grid.w)).abs() < 0.01, "one bar fills the view: {}", app.state.playlist_bar_w);
+        assert!((app.state.playlist_bar_w - grid.w).abs() < 0.01, "one bar fills the view: {}", app.state.playlist_bar_w);
         assert!((app.state.playlist_scroll.0 - 2.0 * app.state.playlist_bar_w).abs() < 0.01);
         assert_eq!(app.state.playlist.row_h, pl::ROW_MAX, "one selected track fills the view's height (up to the maximum)");
         app.state.playlist.row_h = pl::ROW_H;
