@@ -192,9 +192,22 @@ impl SampleCopies {
 /// Moves an original name back without replacing an entry that arrived during the rename.
 fn restore_name(current: &Path, original: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(original) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => std::fs::rename(current, original),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => rename(current, original),
         Err(e) => Err(e),
         Ok(_) => Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", original.display()))),
+    }
+}
+
+/// Renames a file or folder. On Windows a virus scanner or indexer that reads a file just written there refuses this for
+/// a moment, so a refusal is tried again for up to half a second.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = if cfg!(windows) { 10 } else { 0 };
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries > 0 && e.kind() == std::io::ErrorKind::PermissionDenied => tries -= 1,
+            r => return r,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
@@ -378,11 +391,11 @@ impl App {
         let samples = folder_move.as_ref().map_or_else(SampleCopies::default, |(old, new)| SampleCopies::retarget_folder(&self.state, old, new));
         let moved_folder = folder_move.as_ref().map(|(_, new)| folder_text(new));
         if let Some((old, new)) = &folder_move {
-            if let Err(e) = std::fs::rename(old, new) {
+            if let Err(e) = rename(old, new) {
                 return self.rename_failed(old, &e);
             }
         }
-        let rename_error = if target != file_after { std::fs::rename(&file_after, &target).err() } else { None };
+        let rename_error = if target != file_after { rename(&file_after, &target).err() } else { None };
         let mut write_paths = |p: &mut Project| {
             if let (Some(folder), Some(data)) = (&moved_folder, &mut p.data_folder) {
                 data.folder.clone_from(folder);
@@ -822,7 +835,7 @@ mod tests {
         app.state.dialogs.clear();
         app.rename_project("Renamed", Some("After"));
         let renamed = dir.join("After/Renamed.lemon");
-        assert_eq!(app.state.session.path.as_deref(), Some(renamed.as_path()));
+        assert_eq!(app.state.session.path.as_deref(), Some(renamed.as_path()), "{:?}", top_msg(app));
         assert!(!app.unsaved());
         assert!(!dir.join("Before").exists());
         let settings = crate::settings_file::SettingsStore::memory();
