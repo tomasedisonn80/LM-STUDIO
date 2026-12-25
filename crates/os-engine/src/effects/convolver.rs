@@ -205,7 +205,10 @@ impl Recipe {
                 let (l, r): (Vec<f32>, Vec<f32>) = (0..s.frames()).map(|i| s.frame(i)).unzip();
                 let by = f64::from(self.rate) / f64::from(s.rate.max(1)) * ratio;
                 let most = (LONGEST * f64::from(self.rate)) as usize;
-                ([resampled(&l, by, most), resampled(&r, by, most)], (l.len() as f64 * by).ceil() as usize)
+                // More frames a second add up to more, so each counts for less.
+                let share = s.rate.max(1) as f32 / self.rate as f32;
+                let part = |x: &[f32]| resampled(x, by, most).into_iter().map(|v| v * share).collect::<Vec<f32>>();
+                ([part(&l), part(&r)], (l.len() as f64 * by).ceil() as usize)
             }
         }
     }

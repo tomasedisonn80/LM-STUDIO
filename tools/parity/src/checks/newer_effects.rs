@@ -7,6 +7,9 @@
 
 use std::f64::consts::{SQRT_2, TAU};
 
+use lemon_small_fx::{convolver, morph_eq};
+use os_engine::effects::{convolver as impulse, equo};
+
 use super::{Check, Outcome, all_near, behaves, near};
 use crate::compare::{Audio, brightness, db, fundamental, partial, peak, rms};
 use crate::lab::Lab;
@@ -59,6 +62,54 @@ fn gain(name: &str, settings: Settings, hz: f64, level: f64) -> Result<(f64, f64
 
 fn add(to: &mut Vec<Check>, id: &str, page: &str, expected: &str, measure: impl Fn(&Lab) -> Result<Outcome, String> + 'static) {
     to.push(behaves(&format!("effects.{id}"), "Effects", &format!("plugins/{}.htm", page.replace(' ', "%20")), expected, measure));
+}
+
+/// EQUO with the curves of its banks changed.
+fn equo(draw: impl FnOnce(&mut equo::Curves), settings: Settings) -> Result<Player, String> {
+    let mut curves = equo::Curves::default();
+    draw(&mut curves);
+    Player::effect_with(morph_eq::SPEC, &curves.written(&equo::default_state()))?.with(settings)
+}
+
+/// How much louder a tone leaves `player` than it came, in dB, left and right.
+fn level(player: &Player, hz: f64) -> Result<(f64, f64), String> {
+    let out = player.through(2.0, sine(hz, 0.1));
+    let of = |x: &[f32]| db(rms(x) * SQRT_2 / 0.1);
+    Ok((of(out.left_between(1.0, 1.9)), of(out.right_between(1.0, 1.9))))
+}
+
+/// An impulse of two clicks: 0.8 after 0.1 s, 0.4 after 0.3 s. It starts with a faint one, so that no silence is cut.
+fn two_echoes(lab: &Lab) -> Result<String, String> {
+    let rate = f64::from(crate::lab::RATE);
+    lab.sample("two-echoes", (rate * 0.5) as usize, move |t| {
+        let at = |s: f64| (t - s).abs() < 0.4 / rate;
+        let v = if at(0.1) { 0.8 } else if at(0.3) { 0.4 } else { 0.0 };
+        (v, v)
+    })
+}
+
+fn with_impulse(path: &str, settings: &[(usize, f64)]) -> Result<Player, String> {
+    let mut block = impulse::with_impulse(&impulse::default_state(), path);
+    // In the state from the start: a change made later fades in once its impulse is worked out.
+    let mut all = vec![(impulse::DRY, 0.0), (impulse::WET, 1.0), (impulse::NORMALIZE, 0.0)];
+    all.extend(settings);
+    for (k, place) in all {
+        let (low, high) = impulse::RANGES[k];
+        let v = low + (place * f64::from(high - low)).round() as i32;
+        block[4 * (1 + k)..4 * (2 + k)].copy_from_slice(&v.to_le_bytes());
+    }
+    Player::effect_with(convolver::SPEC, &block)
+}
+
+/// A single full click through Fruity Convolver with the impulse at `path`.
+fn convolved(path: &str, settings: &[(usize, f64)]) -> Result<Audio, String> {
+    Ok(with_impulse(path, settings)?.through(2.0, |t| if t == 0.0 { (1.0, 1.0) } else { (0.0, 0.0) }))
+}
+
+/// The sum of the sound within 5 ms of `t` seconds: a click's level whatever a resampler makes of its shape.
+fn peak_near(x: &[f32], t: f64) -> f32 {
+    let at = |s: f64| ((s * f64::from(crate::player::RATE)) as usize).min(x.len());
+    x[at(t - 0.005)..at(t + 0.005)].iter().sum()
 }
 
 pub fn checks() -> Vec<Check> {
@@ -249,6 +300,92 @@ pub fn checks() -> Vec<Check> {
     add(c, "send-dry", "Fruity Send", "Fruity Send lets nothing pass on its own track until Dry is turned up", |_| {
         let (none, full) = (gain("Lemon Send", &[], 440.0, 0.5)?.0, gain("Lemon Send", &[("Dry", At(1.0))], 440.0, 0.5)?.0);
         Ok(Outcome { pass: none < -90.0 && full.abs() < 0.1, measured: format!("{none:.0} dB, then {full:+.1} dB") })
+    });
+
+    // EQUO
+    const EQUO: &str = "EQUO";
+    add(c, "equo-flat", EQUO, "EQUO changes the sound no more than subtly while its bands are flat", |_| {
+        let g = [50.0, 500.0, 5000.0].into_iter().map(|hz| Ok(level(&equo(|_| {}, &[])?, hz)?.0)).collect::<Result<Vec<_>, String>>()?;
+        Ok(all_near(&g, &[0.0; 3], 0.5, "dB"))
+    });
+    add(c, "equo-add", EQUO, "EQUO's Add mode adds its sound to the original, which a band at the minimum lets through", |_| {
+        let silent = |c: &mut equo::Curves| c.0[1][equo::LEVEL] = [-1000; equo::BANDS];
+        let of = |mode| Ok::<_, String>(level(&equo(silent, &[("Mode", To(mode))])?, 632.5)?.0);
+        let (normal, add) = (of("Replace")?, of("Add")?);
+        Ok(Outcome { pass: normal < -30.0 && add.abs() < 0.5, measured: format!("{normal:.1} dB with every band down, {add:+.1} dB in Add mode") })
+    });
+    // Band 15 is at 632 Hz.
+    let hump = |bank: usize, to: i16| move |c: &mut equo::Curves| (13..18).for_each(|k| c.0[bank][equo::LEVEL][k] = to);
+    add(c, "equo-mix", EQUO, "EQUO's Mix goes from the whole curve through none of it to the curve inverted", move |_| {
+        let at = |mix| Ok::<_, String>(level(&equo(hump(1, 500), &[("Band mix", At(mix))])?, 632.5)?.0);
+        // The curve is turned over as drawn. It reaches further down than up, so the two differ in dB.
+        let (inverted, none, whole) = (at(0.0)?, at(0.5)?, at(1.0)?);
+        Ok(Outcome { pass: whole > 4.0 && none.abs() < 0.2 && inverted < -4.0, measured: format!("{inverted:+.1}, {none:+.1} and {whole:+.1} dB from left to right") })
+    });
+    add(c, "equo-morph", EQUO, "EQUO's Morph blends from bank 1 to bank 8", move |_| {
+        let at = |morph| Ok::<_, String>(level(&equo(hump(8, 1000), &[("Morph", At(morph))])?, 632.5)?.0);
+        let (first, last) = (at(0.0)?, at(1.0)?);
+        Ok(Outcome { pass: first.abs() < 0.2 && last > 8.0, measured: format!("{first:+.1} dB in bank 1, {last:+.1} dB in bank 8") })
+    });
+    add(c, "equo-shift", EQUO, "EQUO's Shift moves the curve to higher frequencies to the right and lower ones to the left", move |_| {
+        // A fifth of the way is six bands, two octaves.
+        let at = |shift, hz| Ok::<_, String>(level(&equo(hump(1, 1000), &[("Band shift", At(shift))])?, hz)?.0);
+        let (up, down) = (at(0.6, 2517.0)? - at(0.6, 632.5)?, at(0.4, 158.9)? - at(0.4, 632.5)?);
+        Ok(Outcome { pass: up > 8.0 && down > 8.0, measured: format!("the hump is {up:.1} dB over its old place moved up, {down:.1} dB moved down") })
+    });
+    add(c, "equo-pan", EQUO, "EQUO pans each band by itself", |_| {
+        let p = equo(|c| (20..26).for_each(|k| c.0[1][equo::PAN][k] = 1000), &[])?;
+        let (panned, other) = (level(&p, equo::band_hz(22.5).into())?, level(&p, 100.0)?);
+        Ok(Outcome { pass: panned.1 - panned.0 > 10.0 && (other.1 - other.0).abs() < 0.3, measured: format!("right over left {:.1} dB in the panned bands, {:.1} dB in another", panned.1 - panned.0, other.1 - other.0) })
+    });
+    add(c, "equo-master", EQUO, "EQUO's master bank acts on the output whatever the morph", move |_| {
+        let at = |morph| Ok::<_, String>(level(&equo(hump(0, 1000), &[("Morph", At(morph))])?, 632.5)?.0);
+        let (a, b) = (at(0.0)?, at(0.77)?);
+        Ok(Outcome { pass: a > 8.0 && (a - b).abs() < 0.1, measured: format!("{a:+.1} and {b:+.1} dB") })
+    });
+
+    // Fruity Convolver
+    const CONVOLVER: &str = "Fruity Convolver";
+    add(c, "convolver-click", CONVOLVER, "Fruity Convolver answers a single full click with the impulse itself", |lab| {
+        let x = convolved(&two_echoes(lab)?, &[])?;
+        let at = |t: f64| f64::from(peak_near(&x.left, t));
+        Ok(all_near(&[at(0.1), at(0.3)], &[0.8, 0.4], 0.02, "of the click"))
+    });
+    add(c, "convolver-delay", CONVOLVER, "Fruity Convolver's Delay puts off the first reflection", |lab| {
+        let echoes = two_echoes(lab)?;
+        let first = |delay| Ok::<_, String>(convolved(&echoes, &[(impulse::DELAY, delay)])?.onsets(0.05, 0.05).first().copied().unwrap_or(f64::NAN));
+        let (none, some) = (first(0.0)?, first(0.3)?);
+        Ok(Outcome { pass: some > none + 0.02, measured: format!("first echo after {none:.3} s, then {some:.3} s") })
+    });
+    add(c, "convolver-stretch", CONVOLVER, "Fruity Convolver's Stretch makes the impulse longer or shorter", |lab| {
+        let echoes = two_echoes(lab)?;
+        let apart = |stretch| {
+            let on = convolved(&echoes, &[(impulse::STRETCH, stretch)])?.onsets(0.05, 0.02);
+            if on.len() < 2 { Err(format!("echoes at {on:?}")) } else { Ok(on[1] - on[0]) }
+        };
+        let (short, plain, long) = (apart(0.25)?, apart(0.5)?, apart(0.75)?);
+        Ok(Outcome { pass: short < plain * 0.8 && long > plain * 1.2 && (plain - 0.2).abs() < 0.005, measured: format!("echoes {short:.3}, {plain:.3} and {long:.3} s apart from left to right") })
+    });
+    add(c, "convolver-self", CONVOLVER, "Fruity Convolver's Self-conv convolves the impulse with itself first", |lab| {
+        // 0.8 at 0.1 s and 0.4 at 0.3 s give 0.64 at 0.2 s, 0.64 at 0.4 s and 0.16 at 0.6 s.
+        let x = convolved(&two_echoes(lab)?, &[(impulse::SELF_CONVOLVE, 1.0)])?;
+        let at = |t: f64| f64::from(peak_near(&x.left, t));
+        let (a, b, c) = (at(0.2), at(0.4), at(0.6));
+        Ok(all_near(&[b / a, c / a], &[1.0, 0.25], 0.03, "of the first echo"))
+    });
+    add(c, "convolver-mono", CONVOLVER, "Fruity Convolver's input separation fully right makes the input mono", |lab| {
+        let p = with_impulse(&two_echoes(lab)?, &[(impulse::IN_SEPARATION, 1.0)])?;
+        let x = p.through(1.0, |t| if t == 0.0 { (1.0, 0.0) } else { (0.0, 0.0) });
+        let (l, r) = (peak(&x.left), peak(&x.right));
+        Ok(Outcome { pass: l > 0.05 && (l - r).abs() < 0.01, measured: format!("{l:.2} left, {r:.2} right of a click on the left") })
+    });
+    add(c, "convolver-eq", CONVOLVER, "Fruity Convolver's equalizer goes from +12 dB at the top through no change to silence", |_| {
+        let at = |v: i16| {
+            let block = impulse::with_curve(&impulse::with_impulse(&impulse::default_state(), impulse::EQUALIZER), &[v; impulse::POINTS]);
+            level(&Player::effect_with(convolver::SPEC, &block)?.with(&[("Dry", At(0.0)), ("Wet", At(1.0)), ("Normalize", At(0.0))])?, 1000.0).map(|g| g.0)
+        };
+        let (none, middle, top) = (at(0)?, at(500)?, at(1000)?);
+        Ok(Outcome { pass: none < -60.0 && middle.abs() < 0.3 && (top - 12.0).abs() < 0.3, measured: format!("{none:.0}, {middle:+.1} and {top:+.1} dB from bottom to top") })
     });
 
     // Hardcore

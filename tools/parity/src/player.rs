@@ -72,10 +72,19 @@ impl Player {
 
     /// The built-in effect `name`.
     pub fn effect(name: &str) -> Result<Player, String> {
+        Player::effect_from(name, None)
+    }
+
+    /// A built-in effect holding `block`, what it saves beside its settings (curves, the name of a file).
+    pub fn effect_with(spec: &lemon_small_fx::Spec, block: &[u8]) -> Result<Player, String> {
+        Player::effect_from(spec.name, Some(lemon_small_fx::params::plugin_state_from_fl(spec, block)))
+    }
+
+    fn effect_from(name: &str, state: Option<Vec<u8>>) -> Result<Player, String> {
         let mut plugins = Plugins::builtins();
         plugins.set_rate(RATE);
         let index = plugins.effect_index(name).ok_or_else(|| format!("no built-in effect {name}"))?;
-        plugins.create_effect(0, 0, index, None)?;
+        plugins.create_effect(0, 0, index, state.as_deref())?;
         let key = *plugins.hosted.keys().next().ok_or("the effect is not hosted")?;
         Player::hosted(plugins, key)
     }

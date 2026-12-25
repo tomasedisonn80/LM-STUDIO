@@ -4463,7 +4463,11 @@ name = "parity"
 version = "0.0.1"
 dependencies = [
  "citrus",
+ "lemon-drum-sampler",
  "lemon-instruments",
+ "lemon-slicer",
+ "lemon-small-fx",
+ "lemon-soundfont",
  "os-app",
  "os-dsp",
  "os-engine",
@@ -4472,6 +4476,7 @@ dependencies = [
  "os-model",
  "os-script",
  "os-session",
+ "smith",
 ]
 
 [[package]]

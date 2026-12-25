@@ -720,6 +720,115 @@ fn samples(c: &mut Vec<Check>) {
         Ok(all_near(&got, &[400.0, 600.0, 800.0, 1000.0], 5.0, "Hz"))
     });
 
+    // Fruity Slicer 2
+    const SLICER: &str = "Fruity Slicer 2";
+    fn cut(lab: &Lab, settings: Settings) -> Result<Player, String> {
+        // Four tones of half a second, a beat each at 120 BPM.
+        let beat = lab.sample("four-tones", 88200, |t| {
+            let v = ((400.0 + 200.0 * (t / 0.5).floor()) * t * std::f64::consts::TAU).sin() * 0.5;
+            (v as f32, v as f32)
+        })?;
+        Player::with_file(SLICER, &beat)?.with(&[("Slicing", To("Beat")), ("The loop's tempo (0: found)", To("120.0")), ("Time stretch", To("None"))])?.with(settings)
+    }
+    fn hz(a: &Audio, from: f64, to: f64) -> Result<f64, String> {
+        a.frequency(from, to).ok_or("no pitch heard".into())
+    }
+    add(c, "slicer2-slices", SLICER, "Fruity Slicer 2 maps the slices from first to last to keys from low to high", |lab| {
+        let p = cut(lab, &[])?;
+        let got = (0..4).map(|i| hz(&p.play(&[press(60 + i, 0.0, 0.45)], 0.5), 0.05, 0.4)).collect::<Result<Vec<_>, _>>()?;
+        Ok(all_near(&got, &[400.0, 600.0, 800.0, 1000.0], 5.0, "Hz"))
+    });
+    add(c, "slicer2-to-end", SLICER, "Fruity Slicer 2 plays the selected slice alone, or on to the end of the sample with Play to end", |lab| {
+        let of = |on| Ok::<_, String>(cut(lab, &[("Slice 1 play to end", At(on))])?.play(&[press(60, 0.0, 1.9)], 2.0));
+        let (alone, all) = (of(0.0)?, of(1.0)?);
+        let (after, next) = (level(&alone, 0.6, 0.9), hz(&all, 0.6, 0.9)?);
+        Ok(Outcome { pass: after < -60.0 && (next - 600.0).abs() < 5.0, measured: format!("{after:.0} dB after the slice; then the next slice, {next:.0} Hz") })
+    });
+    add(c, "slicer2-hold", SLICER, "Fruity Slicer 2's Hold plays the slice to its end after the note", |lab| {
+        let of = |on| Ok::<_, String>(level(&cut(lab, &[("Slice 1 hold", At(on)), ("Slice 1 release", At(0.0))])?.play(&[press(60, 0.0, 0.1)], 0.5), 0.2, 0.4));
+        Ok(over(of(1.0)?, of(0.0)?, 40.0, "dB after the note"))
+    });
+    add(c, "slicer2-reverse", SLICER, "Fruity Slicer 2's Reverse plays a slice from its end to its start", |lab| {
+        let of = |on| {
+            let a = cut(lab, &[("Slicing", To("None")), ("Slice 1 reverse", At(on))])?.play(&[press(60, 0.0, 1.9)], 2.0);
+            Ok::<_, String>([hz(&a, 0.1, 0.4)?, hz(&a, 1.6, 1.85)?])
+        };
+        Ok(all_near(&[of(0.0)?, of(1.0)?].concat(), &[400.0, 1000.0, 1000.0, 400.0], 5.0, "Hz"))
+    });
+    add(c, "slicer2-chromatic", SLICER, "Fruity Slicer 2's Chromatic plays the selected slice up the keys", |lab| {
+        let p = cut(lab, &[("One slice on all keys", At(1.0)), ("Time stretch", To("Resample"))])?;
+        let at = |key| hz(&p.play(&[press(key, 0.0, 0.2)], 0.25), 0.03, 0.18);
+        Ok(near(12.0 * (at(72)? / at(60)?).log2(), 12.0, 0.1, "semitones up an octave of keys"))
+    });
+    add(c, "slicer2-stretch", SLICER, "Fruity Slicer 2 transposes with Resample by changing the length, with Stretch by keeping it", |lab| {
+        let of = |how| {
+            let a = cut(lab, &[("Time stretch", To(how)), ("Slice 1 transpose", At(1.0)), ("Slice 1 release", At(0.0))])?.play(&[press(60, 0.0, 0.9)], 1.0);
+            let end = (0..100).rev().map(|i| f64::from(i) / 100.0).find(|&t| level(&a, t, t + 0.01) > -40.0).unwrap_or(0.0);
+            Ok::<_, String>((hz(&a, 0.02, 0.1)?, end))
+        };
+        let (resample, stretch) = (of("Resample")?, of("Stretch")?);
+        let pass = (resample.0 / 1600.0 - 1.0).abs() < 0.02 && (stretch.0 / 1600.0 - 1.0).abs() < 0.03 && resample.1 < 0.2 && (0.4..0.6).contains(&stretch.1);
+        Ok(Outcome { pass, measured: format!("400 Hz two octaves up: {:.0} Hz for {:.2} s, {:.0} Hz for {:.2} s", resample.0, resample.1, stretch.0, stretch.1) })
+    });
+    add(c, "slicer2-filter", SLICER, "Fruity Slicer 2's LP12 and HP12 filters fall 12 dB per octave", |lab| {
+        // Slices 1 and 3 are an octave apart. The cutoff is far from both.
+        let of = |kind, place| {
+            let set = |n: u32| [(format!("Slice {n} filter"), To(kind)), (format!("Slice {n} cutoff"), At(place)), (format!("Slice {n} resonance"), At(0.0))];
+            let all: Vec<_> = [set(1), set(3)].concat();
+            let p = cut(lab, &all.iter().map(|(n, v)| (n.as_str(), *v)).collect::<Vec<_>>())?;
+            let at = |key| level(&p.play(&[press(key, 0.0, 0.45)], 0.5), 0.2, 0.4);
+            Ok::<_, String>(at(62) - at(60))
+        };
+        Ok(all_near(&[of("LP12", 0.15)?, of("HP12", 0.85)?], &[-12.0, 12.0], 1.5, "dB from 400 to 800 Hz"))
+    });
+    add(c, "slicer2-mono", SLICER, "Fruity Slicer 2's Monophonic plays one note at a time", |lab| {
+        let of = |on| {
+            let a = cut(lab, &[("Monophonic", At(on))])?.play(&[press(60, 0.0, 0.45), press(61, 0.1, 0.45)], 0.5);
+            Ok::<_, String>(db(partial(a.left_between(0.2, 0.4), a.rate, 400.0) / partial(a.left_between(0.2, 0.4), a.rate, 600.0)))
+        };
+        Ok(over(of(0.0)?, of(1.0)?, 30.0, "dB of the first note beside the second"))
+    });
+
+    // Speech Synthesizer
+    const SPEECH: &str = "Speech Synth";
+    fn said(text: &str, settings: Settings) -> Result<Audio, String> {
+        Ok(Player::with_file("Speech Synthesizer", text)?.with(&[("Style", To("Sing"))])?.with(settings)?.play(&[press(48, 0.0, 2.9)], 3.0))
+    }
+    fn sung(text: &str, settings: Settings) -> Result<f64, String> {
+        let a = said(text, settings)?;
+        let start = a.onsets(0.02, 0.05).first().copied().ok_or("nothing said")?;
+        fundamental(a.left_between(start + 0.08, start + 0.25), a.rate).ok_or("no pitch heard".into())
+    }
+    add(c, "speech-word-pitch", SPEECH, "the Speech Synthesizer says a word higher or lower by the semitones after it", |_| {
+        let of = |text| sung(text, &[]);
+        let plain = of("la")?;
+        Ok(all_near(&[of("la(5)")?, of("la(-4)")?].map(|x| 12.0 * (x / plain).log2()), &[5.0, -4.0], 0.3, "semitones"))
+    });
+    add(c, "speech-sing", SPEECH, "the Speech Synthesizer's Monotone/Sing style keeps one pitch for all words, Natural does not", |_| {
+        let spread = |style| {
+            let a = said("la la la la", &[("Style", To(style))])?;
+            let heard: Vec<f64> = (0..90).map(|i| f64::from(i) * 0.03).filter(|&t| level(&a, t, t + 0.06) > -40.0).filter_map(|t| fundamental(a.left_between(t, t + 0.06), a.rate)).map(|x| 12.0 * x.log2()).collect();
+            if heard.len() < 4 {
+                return Err(format!("only {} pitches heard", heard.len()));
+            }
+            // Without the odd misheard octave.
+            let mut sorted = heard;
+            sorted.sort_by(f64::total_cmp);
+            Ok(sorted[sorted.len() * 4 / 5] - sorted[sorted.len() / 5])
+        };
+        let (sing, natural) = (spread("Sing")?, spread("Natural")?);
+        Ok(Outcome { pass: sing < 0.5 && natural > sing + 0.5, measured: format!("pitch within {sing:.2} semitones, then {natural:.2}") })
+    });
+    add(c, "speech-words", SPEECH, "the Speech Synthesizer's sentence is sliced into words, each on a key of its own", |_| {
+        let p = Player::with_file("Speech Synthesizer", "la la(7)")?.with(&[("Style", To("Sing")), ("Keys", To("A word each"))])?;
+        let of = |key| {
+            let a = p.play(&[press(key, 0.0, 0.9)], 1.0);
+            let start = a.onsets(0.02, 0.05).first().copied().ok_or("nothing said")?;
+            fundamental(a.left_between(start + 0.08, start + 0.25), a.rate).ok_or("no pitch heard".to_string())
+        };
+        Ok(near(12.0 * (of(61)? / of(60)?).log2(), 7.0, 0.3, "semitones between the words"))
+    });
+
     // FLEX
     add(c, "flex-pitch", "FLEX", "FLEX's pitch goes 24 semitones down and up", |_| {
         let at = |v| semitones(&held("FLEX", &[("Sound", At(0.0)), ("Pitch", At(v))])?);
