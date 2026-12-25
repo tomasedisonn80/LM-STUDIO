@@ -41,7 +41,17 @@ pub fn follow(app: &mut crate::app::App, row: usize) {
 pub fn menu(app: &crate::app::App, row: usize, m: M, x: f32, y: f32) -> crate::playlist::Popup {
     use crate::playlist::{Cmd, Mark, PItem, Popup};
     if mp::draggable(m) && !mp::list_on_right(m) {
-        return Popup { x, y, items: vec![PItem::new("Reset", Cmd::Misc(row, m, mp::default_of(m)))], sub: None, scroll: [0; 2] };
+        let cur = app.state.session.project.channels.get(row).map_or(mp::default_of(m), |ch| get(&ch.misc, m));
+        let mut items = vec![PItem::new("Reset", Cmd::Misc(row, m, mp::default_of(m)))];
+        let times = mp::time_choices(m);
+        if !times.is_empty() {
+            items.push(PItem::sub("Set", times.into_iter().map(|(l, v)| PItem::new(l, Cmd::Misc(row, m, v)).mark(Mark::Radio((v - cur).abs() < 1e-3))).collect()));
+        }
+        if m == M::TimeSwing {
+            let on = app.state.session.project.channels.get(row).is_some_and(|ch| ch.misc.truncate_swing);
+            items.push(PItem::new("Truncate swing notes", Cmd::Misc(row, M::TruncSwing, if on { 0.0 } else { 1.0 })).mark(Mark::Check(on)));
+        }
+        return Popup { x, y, items, sub: None, scroll: [0; 2] };
     }
     let cur = app.state.session.project.channels.get(row).map_or(mp::default_of(m), |ch| get(&ch.misc, m));
     let entries = mp::list_entries(m);
@@ -67,6 +77,23 @@ pub fn menu(app: &crate::app::App, row: usize, m: M, x: f32, y: f32) -> crate::p
         entries.into_iter().map(|(label, value)| item(label, value)).collect()
     };
     Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// The echo delay panel's presets.
+#[cfg(plugin_windows)]
+pub fn echo_menu(row: usize, x: f32, y: f32) -> crate::playlist::Popup {
+    use crate::playlist::{Cmd, PItem, Popup};
+    let items = mp::echo_presets().into_iter().enumerate().map(|(i, (name, _))| PItem::new(name, Cmd::EchoPreset(row, i))).collect();
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// Sets the echo delay of rack row `row` to preset `i`, one undo step.
+pub fn echo_preset(app: &mut crate::app::App, row: usize, i: usize) -> Option<String> {
+    let s = &mut app.state;
+    crate::mixer::track_ids(s);
+    let channel = s.session.project.channels.get(row)?.id.0;
+    let values = mp::echo_presets().into_iter().nth(i)?.1.into_iter().map(|(m, v)| (m.key(), v)).collect();
+    crate::control_ui::command(s, "Echo preset", None, vec![crate::control::command::Command::SetMisc { channel, values }]).err()
 }
 
 #[cfg(test)]

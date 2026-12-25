@@ -309,6 +309,9 @@ pub struct ChannelInfo {
     /// The channel's Misc tab values (`None`: no channel behind the window, e.g. mixer effects: no Misc tab, and the
     /// strip's ON / PAN / VOL do nothing).
     pub misc: Option<crate::misc_page::MiscVals>,
+    /// An effect slot's mix level (0..1): the strip's ON and MIX LEVEL act on the slot. `None` for channels and for a
+    /// container's effects.
+    pub mix: Option<f64>,
 }
 
 /// What the user did in the frame, for the app to apply to the channel.
@@ -325,6 +328,14 @@ pub enum FrameEvent {
     PitchRange(i32),
     /// The TRACK box: the channel's target mixer track (0 = master).
     Track(u16),
+    /// The TRACK label was clicked: the channel goes to the next free mixer track.
+    FreeTrack,
+    /// The ON light was right-clicked: the app opens its menu (Solo first) at this screen point.
+    OnMenu(i32, i32),
+    /// The title bar was right-clicked: the app opens the name box.
+    Rename,
+    /// The echo delay panel's arrow: the app opens its presets at this screen point.
+    EchoMenu(i32, i32),
     /// The TRACK box was double-clicked: the app shows the mixer at the channel's track.
     ShowTrack,
     /// The window was clicked: it comes to the front of the app's window stack (docked windows, Windows).
@@ -480,7 +491,7 @@ impl State {
         let i = &self.info;
         match k {
             Knob::Pan => (i.pan as f32 + 1.0) / 2.0,
-            Knob::Vol => i.volume as f32,
+            Knob::Vol => i.mix.unwrap_or(i.volume) as f32,
             Knob::Pitch => 0.5 + i.pitch_cents as f32 / (i.range.max(1) as f32 * 100.0) / 2.0,
             Knob::Range => i.range as f32,
             Knob::Track => f32::from(i.track),
@@ -497,6 +508,7 @@ impl State {
         };
         match e {
             FrameEvent::Pan(p) => self.info.pan = p,
+            FrameEvent::Volume(x) if self.info.mix.is_some() => self.info.mix = Some(x),
             FrameEvent::Volume(x) => self.info.volume = x,
             FrameEvent::PitchCents(c) => self.info.pitch_cents = c,
             FrameEvent::PitchRange(r) if r == self.info.range => return,
@@ -562,6 +574,8 @@ pub enum Part {
     /// The RANGE and TRACK value boxes.
     Range,
     Track,
+    /// The TRACK box's label: the next free mixer track.
+    TrackLabel,
     /// A strip control that is not available yet (drawn greyed out): its name for the hint.
     Off(&'static str),
     Caption,
@@ -573,6 +587,11 @@ impl State {
     /// The window belongs to a channel (not a mixer effect): ON, PAN and VOL act on it.
     pub fn channel(&self) -> bool {
         self.info.misc.is_some()
+    }
+    /// The window belongs to an effect slot: ON and MIX LEVEL (the VOL knob's place) act on the slot (FL Studio's
+    /// manual, "Main Plugin Wrapper Controls").
+    pub fn effect(&self) -> bool {
+        self.info.mix.is_some()
     }
 }
 
@@ -604,9 +623,11 @@ pub fn strip_off(st: &State, w: f32) -> Vec<(Rect, &'static str)> {
     let dx = w - STRIP_RIGHT;
     let mut v = Vec::new();
     if !st.channel() {
-        v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), "Effect on / off"));
+        if !st.effect() {
+            v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), "Effect on / off"));
+            v.push((Rect::new(417.0 + dx - 14.0, 33.0, 28.0, 28.0), "Volume"));
+        }
         v.push((Rect::new(383.0 + dx - 14.0, 33.0, 28.0, 28.0), "Panning"));
-        v.push((Rect::new(417.0 + dx - 14.0, 33.0, 28.0, 28.0), "Volume"));
         v.push((Rect::new(455.0 + dx - 14.0, 33.0, 28.0, 28.0), "Channel pitch"));
         v.push((range_rect(dx), "Pitch range"));
         v.push((track_rect(dx), "Mixer track number"));
@@ -652,6 +673,11 @@ pub fn parts(st: &State) -> Vec<(Rect, Part)> {
             }
             v.push((range_rect(dx), Part::Range));
             v.push((track_rect(dx), Part::Track));
+            let r = track_rect(dx);
+            v.push((Rect::new(r.x, r.bottom() + 1.0, r.w, TITLE_H + STRIP_H - r.bottom() - 2.0), Part::TrackLabel));
+        } else if st.effect() {
+            v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), Part::On));
+            v.push((Rect::new(417.0 + dx - 14.0, 33.0, 28.0, 28.0), Part::Knob(1)));
         }
     }
     v.push((Rect::new(0.0, 0.0, w, TITLE_H), Part::Caption));
@@ -827,7 +853,7 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     caption(c, lx, "ON");
     let at = |r: Rect| Rect::new(r.x, r.y - 35.0 + 32.0 + dy, r.w, r.h);
     value_box(c, at(range_box(dx)), &st.info.range.to_string());
-    for (k, x, cap) in [(Knob::Pan, 383.0, "PAN"), (Knob::Vol, 417.0, "VOL"), (Knob::Pitch, 455.0, "PITCH")] {
+    for (k, x, cap) in [(Knob::Pan, 383.0, "PAN"), (Knob::Vol, 417.0, if st.effect() { "MIX" } else { "VOL" }), (Knob::Pitch, 455.0, "PITCH")] {
         // Indicator dots: pan teal, volume green, pitch red.
         let dot = os_theme::current().a(match k { Knob::Pan => 0x43aebd, Knob::Vol => 0x47f49a, _ => 0xbb465f });
         knob(c, x + dx, 43.0 + dy, st.knob_value(k), k != Knob::Vol, dot);
@@ -840,7 +866,11 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     caption(c, if lemon { track_rect(dx).cx() } else { 537.0 + dx }, "TRACK");
     // Greyed out (`strip_off`): from ON on in an effect's window.
     if !st.channel() {
-        c.fill_rect(Rect::span(334.0 + dx, 561.0 + dx, TITLE_H + 2.0, TITLE_H + STRIP_H - 1.0), c_strip().with_alpha(crate::app::OFF_VEIL));
+        // An effect's ON and MIX LEVEL work.
+        let spans: &[(f32, f32)] = if st.effect() { &[(364.0, 400.0), (435.0, 561.0)] } else { &[(334.0, 561.0)] };
+        for &(x0, x1) in spans {
+            c.fill_rect(Rect::span(x0 + dx, x1 + dx, TITLE_H + 2.0, TITLE_H + STRIP_H - 1.0), c_strip().with_alpha(crate::app::OFF_VEIL));
+        }
     }
 }
 
@@ -1054,6 +1084,11 @@ impl State {
                 self.box_hint = Some(k);
                 Reply::Hold
             }
+            Some(Part::TrackLabel) => {
+                self.events.push(FrameEvent::FreeTrack);
+                os_clap::wake();
+                Reply::Repaint
+            }
             Some(Part::Off(name)) => {
                 self.events.push(FrameEvent::NotAvailable(name));
                 os_clap::wake();
@@ -1086,12 +1121,15 @@ impl State {
         if let Some(r) = self.misc_button(x, y, Btn::Right, screen) {
             return r;
         }
-        // No channel behind the window: the strip's knobs do nothing.
-        if let (Some(Part::Knob(i)), Some(_)) = (part_at(self, x, y), self.info.misc) {
-            let (sx, sy) = screen(x, y);
-            self.events.push(FrameEvent::KnobMenu(KNOBS[usize::from(i)], sx, sy));
-            os_clap::wake();
-        }
+        let (sx, sy) = screen(x, y);
+        self.events.push(match part_at(self, x, y) {
+            Some(Part::Knob(i)) => FrameEvent::KnobMenu(KNOBS[usize::from(i)], sx, sy),
+            Some(Part::On) => FrameEvent::OnMenu(sx, sy),
+            Some(Part::Presets | Part::PresetPrev | Part::PresetNext) => FrameEvent::Presets(sx, sy),
+            Some(Part::Caption) => FrameEvent::Rename,
+            _ => return Reply::None,
+        });
+        os_clap::wake();
         Reply::None
     }
 
@@ -1103,7 +1141,7 @@ impl State {
         match part_at(self, x, y) {
             Some(Part::Knob(i)) => {
                 let k = KNOBS[usize::from(i)];
-                let d = if k == Knob::Vol { 0.78125 } else { 0.5 };
+                let d = if k != Knob::Vol { 0.5 } else if self.effect() { 1.0 } else { 0.78125 };
                 self.set_knob(k, d);
                 Reply::Repaint
             }
@@ -1137,6 +1175,12 @@ impl State {
                 let moved = crate::misc_page::bar_drag_to(&mut self.misc_ui, x - BORDER);
                 return if moved { Reply::Repaint } else { Reply::None };
             }
+            if self.misc_ui.zone.is_some() {
+                if let Some(z) = crate::misc_page::zone_to(&self.misc_ui, x - BORDER) {
+                    misc_zone(self, z);
+                }
+                return Reply::Repaint;
+            }
             if self.misc_ui.drag.is_some() {
                 let ay = self.area_y();
                 if let Some((m, v)) = crate::misc_page::drag_value(&self.misc_ui, x - BORDER, y - ay, fine) {
@@ -1154,7 +1198,7 @@ impl State {
                     Some(crate::misc_page::Hit::Key(k)) if k != old => {
                         self.misc_ui.held = Some(k);
                         self.events.push(FrameEvent::Note(old, 0, false));
-                        self.events.push(FrameEvent::Note(k, 100, true));
+                        self.events.push(FrameEvent::Note(k, crate::misc_page::key_velocity(y - self.area_y()), true));
                         os_clap::wake();
                         return Reply::Repaint;
                     }
@@ -1172,7 +1216,7 @@ impl State {
         }
         if let Some((k, y0, v0)) = self.drag {
             // Value boxes: one step per BOX_DRAG px, up = higher.
-            let v = if k.stepped() { v0 + ((y0 - y) / BOX_DRAG).round() } else { v0 + (y0 - y) / 1024.0 };
+            let v = if k.stepped() { v0 + ((y0 - y) / BOX_DRAG).round() } else { v0 + (y0 - y) / if fine { 4096.0 } else { 1024.0 } };
             self.set_knob(k, v);
             return Reply::Repaint;
         }
@@ -1224,6 +1268,7 @@ impl State {
         self.moving = None;
         self.misc_ui.drag = None;
         self.misc_ui.bar_drag = None;
+        self.misc_ui.zone = None;
         if let Some(k) = self.misc_ui.held.take() {
             self.events.push(FrameEvent::Note(k, 0, false));
             os_clap::wake();
@@ -1321,6 +1366,18 @@ impl State {
             (Btn::Left, Hit::Reset) => {
                 misc_set(self, M::Root, 60.0);
                 misc_set(self, M::Fine, 0.0);
+                misc_set(self, M::ZoneLo, mp::default_of(M::ZoneLo));
+                misc_set(self, M::ZoneHi, mp::default_of(M::ZoneHi));
+            }
+            (Btn::Left, Hit::Touch) => self.misc_ui.flip_big(),
+            (Btn::Left | Btn::Right, Hit::EchoMenu) => {
+                let (sx, sy) = screen(x, y);
+                self.events.push(FrameEvent::EchoMenu(sx, sy));
+            }
+            (Btn::Left, Hit::Keyboard) => {
+                let z = mp::zone_press(&mut self.misc_ui, &vals, x - BORDER);
+                misc_zone(self, z);
+                reply = Reply::Capture;
             }
             (Btn::Left, Hit::ScrollBar) => {
                 mp::bar_press(&mut self.misc_ui, x - BORDER);
@@ -1328,7 +1385,7 @@ impl State {
             }
             (Btn::Left, Hit::Key(k)) => {
                 self.misc_ui.held = Some(k);
-                self.events.push(FrameEvent::Note(k, 100, true));
+                self.events.push(FrameEvent::Note(k, mp::key_velocity(y - self.area_y()), true));
                 reply = Reply::Capture;
             }
             _ => {}
@@ -1368,6 +1425,18 @@ pub fn misc_hit(st: &State, x: f32, y: f32) -> Option<crate::misc_page::Hit> {
     crate::misc_page::hit(&st.misc_ui, x - ax, y - ay)
 }
 
+/// Sets the key zone on the page and tells the app what changed.
+fn misc_zone(st: &mut State, (lo, hi): (i32, i32)) {
+    use crate::misc_page::M;
+    let Some(v) = st.info.misc else { return };
+    for (m, k) in [(M::ZoneLo, lo), (M::ZoneHi, hi)] {
+        if v.get(m) != k as f32 {
+            misc_set(st, m, k as f32);
+            os_clap::wake();
+        }
+    }
+}
+
 /// Sets a Misc value on the page at once and tells the app.
 pub fn misc_set(st: &mut State, m: crate::misc_page::M, v: f32) {
     if let Some(vals) = st.info.misc.as_mut() {
@@ -1388,7 +1457,10 @@ pub fn misc_hint(st: &mut State, h: Option<crate::misc_page::Hit>) {
         (Some(Hit::ArpDir(i)), _) => format!("Arpeggio direction: {}", value_text(M::ArpDir, f32::from(i))),
         (Some(Hit::Key(k)), _) => format!("{} (right click sets the root note)", note_name(i32::from(k))),
         (Some(Hit::CutSelf), _) => "Chokes itself: a new note stops the channel's playing notes".into(),
-        (Some(Hit::Reset), _) => "Reset the root note and fine tuning".into(),
+        (Some(Hit::Reset), _) => "Reset the root note, fine tuning and key zone".into(),
+        (Some(Hit::Keyboard), _) => "Drag to set the keys that play".into(),
+        (Some(Hit::Touch), _) => "Larger keys for touch screens".into(),
+        (Some(Hit::EchoMenu), _) => "Echo presets".into(),
         (Some(Hit::TrackTab(k)), _) => (if k { "Key tracking" } else { "Velocity tracking" }).into(),
         _ => String::new(),
     };
@@ -1399,7 +1471,7 @@ mod tests {
     use super::*;
 
     fn state(strip: bool, target: &str) -> State {
-        let info = ChannelInfo { name: "Keys".into(), target: target.into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: Some(Default::default()), icon: None };
+        let info = ChannelInfo { name: "Keys".into(), target: target.into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: Some(Default::default()), mix: None, icon: None };
         State { strip, ..State::new(info, (480.0, 270.0), false) }
     }
 

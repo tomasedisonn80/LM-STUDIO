@@ -162,7 +162,6 @@ pub fn off_name(t: &Target) -> Option<&'static str> {
         Target::Toggle(id) if matches!(id.as_str(), "resample" | "load_regions" | "load_slices") => {
             Some(hint_text(id).unwrap_or("This option"))
         }
-        Target::EnvMenu => Some("Channel envelope presets"),
         _ => None,
     }
 }

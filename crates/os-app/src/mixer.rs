@@ -207,6 +207,8 @@ pub enum MCmd {
     EditSurfaceLayout(u32, crate::edit::automation::SurfaceLayout),
     SurfacePreset(u32, crate::control_surface_ui::PresetAction),
     SlotDelete(u8),
+    /// Solo in the menu of an effect window's ON light: the track and the slot.
+    SlotSolo(u16, u8),
     SlotMove(u8, i8),
     /// The slot menu's Insert slot... (an empty slot above this one) and Delete slot... (the slot with its effect).
     SlotInsert(u8),
@@ -720,15 +722,10 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::SlotLed(i) if ctrl || app.alt => {
-            solo_slot(s, i);
+            solo_slot(s, s.selected_mixer, i);
             None
         }
-        MHit::SlotLed(i) => {
-            let t = s.selected_mixer;
-            track_ids(s);
-            let on = !track(&s.session, t)?.slot_on[usize::from(i)];
-            apply(s, SLOT, vec![Command::SetSlot { track: id_of(s, t)?, slot: i, enabled: Some(on), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }])
-        }
+        MHit::SlotLed(i) => toggle_slot(s, s.selected_mixer, i),
         // FL Studio's manual, "Mixer": Alt+click resets the mapping.
         MHit::Input | MHit::Output if app.alt => {
             reset_mapping(s, h == MHit::Input);
@@ -994,7 +991,7 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             }
         }
         MHit::SlotLed(i) => {
-            solo_slot(s, i);
+            solo_slot(s, s.selected_mixer, i);
         }
         MHit::Polarity(n) | MHit::Swap(n) => select(s, n, false),
         MHit::Latency(n) => {
@@ -1008,9 +1005,20 @@ pub fn right(app: &mut App, h: MHit) -> bool {
     true
 }
 
-/// Solos the slot: the current track's other slots are bypassed (§7); again: all on.
-fn solo_slot(s: &mut State, i: u8) {
-    let t = s.selected_mixer;
+/// The menu of an effect window's ON light: Solo, as Ctrl+click on the slot's light in the mixer.
+pub fn slot_led_menu(t: u16, i: u8, x: f32, y: f32) -> Popup {
+    Popup { x, y, items: vec![PItem::new("Solo", Cmd::Mixer(MCmd::SlotSolo(t, i)))], sub: None, scroll: [0; 2] }
+}
+
+/// Switches slot `i` of track `t` on or off.
+pub fn toggle_slot(s: &mut State, t: u16, i: u8) -> Option<String> {
+    track_ids(s);
+    let on = !track(&s.session, t)?.slot_on[usize::from(i)];
+    apply(s, SLOT, vec![Command::SetSlot { track: id_of(s, t)?, slot: i, enabled: Some(on), mix: None, name: None, color: None, sidechain: None, auto_bypass: None, threaded: None }])
+}
+
+/// Solos the slot: track `t`'s other slots are bypassed (§7); again: all on.
+pub fn solo_slot(s: &mut State, t: u16, i: u8) {
     track_ids(s);
     if let (Some(m), Some(id)) = (track(&s.session, t), id_of(s, t)) {
         let n = m.slots_shown();
@@ -2453,6 +2461,10 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         // A slot's sidechain input is the track's own (its slot's saved state).
+        MCmd::SlotSolo(t, i) => {
+            solo_slot(s, t, i);
+            None
+        }
         MCmd::SlotSidechain(slot, port) => {
             track_ids(s);
             let t = s.selected_mixer;
@@ -2849,6 +2861,7 @@ pub fn fx_info(p: &os_model::Project, key: usize) -> Option<crate::plugin_window
     let name = m.slot_names.get(usize::from(k)).cloned().flatten().or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
     Some(crate::plugin_window::ChannelInfo {
         misc: None,
+        mix: Some(m.slot_mix[usize::from(k)]),
         icon: None,
         name,
         target: m.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Bus {t}") }),

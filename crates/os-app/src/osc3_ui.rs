@@ -125,7 +125,7 @@ mod tests {
         for (i, row) in [first, second].into_iter().enumerate() {
             let info = ChannelInfo {
                 name: LEMON_TRIO.into(), icon: None, target: "Master".into(), enabled: true, volume: 0.8,
-                pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: None,
+                pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: None, mix: None,
             };
             let frame = record.open(1, info, (440.0, 310.0), 1.0, (190, 120), i == 1).unwrap();
             app.state.editor_host.editors.entry(row).or_default().window = Some(frame);

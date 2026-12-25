@@ -97,6 +97,9 @@ pub fn get(misc: &ChannelMisc, m: M) -> f32 {
         M::MainPitch => flag(misc.main_pitch),
         M::AddKey => flag(misc.add_key),
         M::Fine => misc.fine as f32,
+        M::ZoneLo => misc.key_range[0] as f32,
+        M::ZoneHi => misc.key_range[1] as f32,
+        M::TruncSwing => flag(misc.truncate_swing),
     }
 }
 
@@ -154,6 +157,9 @@ pub fn put(misc: &mut ChannelMisc, m: M, v: f32) {
         M::MainPitch => misc.main_pitch = on(v),
         M::AddKey => misc.add_key = on(v),
         M::Fine => misc.fine = v.round() as i32,
+        M::ZoneLo => misc.key_range[0] = v.round() as i32,
+        M::ZoneHi => misc.key_range[1] = v.round() as i32,
+        M::TruncSwing => misc.truncate_swing = on(v),
     }
 }
 
@@ -165,18 +171,14 @@ pub fn sampler_param(misc: &ChannelMisc, m: M) -> Option<(&'static str, f64)> {
         M::Fine => ("Fine tuning", f64::from(misc.fine)),
         M::MainPitch => ("Affected by the main pitch", f64::from(flag(misc.main_pitch))),
         M::AddKey => ("Add root note to key", f64::from(flag(misc.add_key))),
+        M::ZoneLo => ("Zone low key", f64::from(misc.key_range[0])),
+        M::ZoneHi => ("Zone high key", f64::from(misc.key_range[1])),
         _ => return None,
     })
 }
 
 /// `follow` in the session.
 pub fn follow_in(s: &mut crate::session::Session, row: usize) {
-    if let Some(ch) = s.project.channels.get(row).filter(|ch| ch.kind.is_sampler()) {
-        let names = ["Zone low key", "Zone high key"];
-        for (name, key) in names.into_iter().zip(ch.misc.key_range) {
-            s.plugins.set_param_named(row, name, f64::from(key));
-        }
-    }
     sync(s, row, &M::ALL);
     s.touched.repaint = true;
 }
@@ -240,6 +242,11 @@ pub enum M {
     MainPitch,
     AddKey,
     Fine,
+    /// The key zone: the lowest and highest key that play (0 and 256: every key).
+    ZoneLo,
+    ZoneHi,
+    /// Truncate swing notes.
+    TruncSwing,
 }
 
 impl M {
@@ -260,7 +267,7 @@ impl M {
         M::ALL.into_iter().find(|m| m.key() == key)
     }
 
-    pub const COUNT: usize = M::Fine as usize + 1;
+    pub const COUNT: usize = M::TruncSwing as usize + 1;
     pub const ALL: [M; M::COUNT] = [
         M::LevelPan,
         M::LevelVol,
@@ -304,6 +311,9 @@ impl M {
         M::MainPitch,
         M::AddKey,
         M::Fine,
+        M::ZoneLo,
+        M::ZoneHi,
+        M::TruncSwing,
     ];
 
     /// Hint label (Lemon Studio wording).
@@ -347,6 +357,9 @@ impl M {
             M::MainPitch => "Affected by the main pitch",
             M::AddKey => "Add root note to the key",
             M::Fine => "Fine tuning",
+            M::ZoneLo => "Lowest key",
+            M::ZoneHi => "Highest key",
+            M::TruncSwing => "Truncate swing notes",
         }
     }
 }
@@ -396,6 +409,7 @@ pub fn default_of(m: M) -> f32 {
         M::ArpChord => -1.0,
         M::Echoes => 4.0,
         M::VolMid => 100.0,
+        M::ZoneHi => 256.0,
         M::Root | M::KeyMid => 60.0,
         _ => 0.0,
     }
@@ -414,6 +428,7 @@ pub fn range_of(m: M) -> (f32, f32) {
         M::ArpChord => (-1.0, ARP_CHOICE_MAX as f32),
         M::Root | M::VolMid | M::KeyMid => (0.0, 131.0),
         M::Fine => (-100.0, 100.0),
+        M::ZoneLo | M::ZoneHi => (0.0, 256.0),
         _ => (0.0, 1.0),
     }
 }

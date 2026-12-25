@@ -89,7 +89,7 @@ fn plugin_editors_follow_the_scale() {
     let mut host = native_host();
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: LEMON_SAMPLER.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: LEMON_SAMPLER.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 200);
     let w = host.editors[&0].window.as_ref().unwrap();
@@ -122,7 +122,7 @@ fn plugin_window_shots() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let hwnd = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -152,7 +152,7 @@ fn eq_window_shots() {
     let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
     pl.create_effect(1, 0, index, None).unwrap();
     let key = fx_key(1, 0);
-    let info = ChannelInfo { name: LEMON_EQ.into(), target: "Bus 1".into(), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: LEMON_EQ.into(), target: "Bus 1".into(), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, key, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
@@ -180,7 +180,7 @@ fn osc3_window_redraws() {
     let mut host = native_host();
     let index = pl.index_of(os_app::osc3::LEMON_TRIO).expect("built-in Lemon Trio");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: os_app::osc3::LEMON_TRIO.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: os_app::osc3::LEMON_TRIO.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -234,7 +234,7 @@ fn citrus_window_edits() {
     let mut host = native_host();
     let index = pl.index_of(os_app::citrus::CITRUS).expect("built-in Citrus");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: os_app::citrus::CITRUS.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: os_app::citrus::CITRUS.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -276,7 +276,7 @@ fn smith_window_edits() {
     let mut host = native_host();
     let index = pl.index_of(os_app::smith::SMITH).expect("built-in Smith");
     pl.create_with(0, index, None).unwrap();
-    let info = ChannelInfo { name: os_app::smith::SMITH.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: os_app::smith::SMITH.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -318,7 +318,7 @@ fn plugin_editor_stress() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -410,7 +410,7 @@ fn plugin_knob_drag_holds_the_cursor() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -485,7 +485,7 @@ fn plugin_knob_edit_changes_the_sound() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     // A bright 2 s saw so a low-pass is audible.
@@ -569,7 +569,7 @@ fn app_hears_plugin_knob_edits() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     // A bright 2 s saw so a low-pass is audible.
@@ -656,7 +656,7 @@ fn keys_in_a_plugin_window_reach_the_app() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name, target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name, target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -713,7 +713,7 @@ fn vst2_editor_scales() {
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = monitor; p.set_rate(48000); p };
     let mut host = native_host();
     pl.create(0, 0).unwrap();
-    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 500);
     let size = |h: HWND| unsafe {
@@ -1281,7 +1281,7 @@ fn drop_on_plugin_window_loads_the_sample() {
     let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
     pl.create(0, pl.index_of(LEMON_SAMPLER).unwrap()).unwrap();
-    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: "Lemon Sampler".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 300);
     let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -1438,7 +1438,7 @@ fn vst3_window_shots() {
             pl.create(0, 0).unwrap();
             0
         };
-        let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
         host.open_window(&mut pl, key, info).unwrap();
         let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
         unsafe { SetWindowPos(frame as HWND, std::ptr::null_mut(), -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
@@ -1471,7 +1471,7 @@ fn native_window_shots() {
         let mut host = native_host();
         pl.create_effect(1, 0, 0, None).unwrap();
         let key = fx_key(1, 0);
-        let info = ChannelInfo { name: name.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+        let info = ChannelInfo { name: name.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
         for round in 0..2 {
             host.open_window(&mut pl, key, info.clone()).unwrap();
             let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
@@ -1539,7 +1539,7 @@ fn native_effect_lifecycle() {
         })
     };
     eprintln!("STEP window");
-    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     match host.open_window(&mut pl, key, info) {
         Ok(()) => {
             let frame = host.editors[&key].window.as_ref().unwrap().hwnd();
@@ -1738,7 +1738,7 @@ fn native_generator_lifecycle() {
         (held, tail, finite)
     });
     eprintln!("STEP window");
-    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+    let info = ChannelInfo { name: name.clone(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     match host.open_window(&mut pl, 0, info) {
         Ok(()) => {
             let frame = host.editors[&0].window.as_ref().unwrap().hwnd();
@@ -1976,7 +1976,7 @@ fn effect_churn() {
         for i in 0..pl.effects.len() {
             pl.create_effect(1, i as u8, i, None).unwrap();
             let name = pl.effects[i].desc.name.clone();
-            let info = ChannelInfo { name, target: "Bus 1".into(), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, icon: None };
+            let info = ChannelInfo { name, target: "Bus 1".into(), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
             host.open_window(&mut pl, fx_key(1, i as u8), info).unwrap();
             transport.set_effects(pl.effects());
             pump(&mut host, &mut pl, 400);
@@ -2038,7 +2038,7 @@ fn editor_limit_and_reopen_place() {
     let mut pl = { let mut p = Plugins::default(); p.effects = builtin_effects(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
     let index = pl.effect_index(LEMON_EQ).expect("built-in EQ");
-    let info = |t: u16| ChannelInfo { name: LEMON_EQ.into(), target: format!("Bus {t}"), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: t, max_track: 125, misc: None, icon: None };
+    let info = |t: u16| ChannelInfo { name: LEMON_EQ.into(), target: format!("Bus {t}"), enabled: true, volume: 0.8, pan: 0.0, pitch_cents: 0, range: 2, track: t, max_track: 125, misc: None, mix: None, icon: None };
     let keys: Vec<usize> = (0..26u16).map(|i| fx_key(1 + i / 8, (i % 8) as u8)).collect();
     for &k in &keys {
         let (t, s) = fx_of(k).unwrap();

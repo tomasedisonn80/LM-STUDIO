@@ -222,6 +222,13 @@ pub enum Request {
     PitchRange(usize, i32),
     Track(usize, u16),
     ShowTrack(usize),
+    /// The strip's TRACK label: the next free mixer track.
+    FreeTrack(usize),
+    /// The strip's ON light asks for its menu (Solo), the Misc page's echo delay for its presets, at a screen point.
+    OnMenu(usize, i32, i32),
+    EchoMenu(usize, i32, i32),
+    /// The title bar was right-clicked: the name box.
+    Rename(usize),
     /// A strip knob or box was let go, or the wheel over it paused: its run of changes ends (`FrameEvent::RunEnd`).
     RunEnd,
     /// A preview note from a Lemon plugin's own keyboard (host link): row, key, velocity, on.
@@ -266,6 +273,49 @@ pub enum Request {
     PluginMenu(usize, os_host::Menu, (i32, i32)),
     /// The instance stopped after a crash (its window is closed): what to tell the user.
     Stopped(usize, String),
+}
+
+/// What the app does for a frame's event `e` in window `row`; `None` for the ones the window host handles itself.
+#[cfg(plugin_windows)]
+pub(crate) fn request_of(row: usize, e: FrameEvent) -> Option<Request> {
+    Some(match e {
+        FrameEvent::Page(_) | FrameEvent::Resize(..) | FrameEvent::Dpi(_) => return None,
+        FrameEvent::Close => Request::Close(row),
+        FrameEvent::ToggleOn => Request::ToggleOn(row),
+        FrameEvent::Volume(v) => Request::Volume(row, v),
+        FrameEvent::Pan(v) => Request::Pan(row, v),
+        FrameEvent::PitchCents(c) => Request::PitchCents(row, c),
+        FrameEvent::PitchRange(r) => Request::PitchRange(row, r),
+        FrameEvent::Track(t) => Request::Track(row, t),
+        FrameEvent::ShowTrack => Request::ShowTrack(row),
+        FrameEvent::RunEnd => Request::RunEnd,
+        FrameEvent::Raise => Request::Raise(row),
+        FrameEvent::Menu(x, y) => Request::Menu(row, x, y),
+        FrameEvent::Presets(x, y) => Request::Presets(row, x, y),
+        FrameEvent::PresetStep(d) => Request::PresetStep(row, d),
+        FrameEvent::DropFile(p) => Request::DropFile(row, p),
+        FrameEvent::Misc(m, v) => Request::Misc(row, m, v),
+        FrameEvent::MiscMenu(m, x, y) => Request::MiscMenu(row, m, x, y),
+        FrameEvent::KnobMenu(k, x, y) => {
+            use crate::knobs::{Control, KnobId};
+            use crate::plugin_window::Knob;
+            let slot = crate::plugins::fx_of(row);
+            let c = match (k, slot) {
+                (Knob::Vol, Some((t, k))) => Control::Knob(KnobId::SlotMix(t, k)),
+                (Knob::Pan, None) => Control::Knob(KnobId::ChanPan(row)),
+                (Knob::Vol, None) => Control::Knob(KnobId::ChanVol(row)),
+                (Knob::Pitch, None) => Control::ChanPitch(row),
+                _ => return None,
+            };
+            Request::KnobMenu(row, c, x, y)
+        }
+        FrameEvent::FreeTrack => Request::FreeTrack(row),
+        FrameEvent::OnMenu(x, y) => Request::OnMenu(row, x, y),
+        FrameEvent::Rename => Request::Rename(row),
+        FrameEvent::EchoMenu(x, y) => Request::EchoMenu(row, x, y),
+        FrameEvent::Note(k, v, on) => Request::Note(row, k, v, on),
+        FrameEvent::NotAvailable(name) => Request::NotAvailable(name),
+    })
 }
 
 #[cfg(plugin_windows)]
@@ -923,49 +973,18 @@ impl EditorHost {
                         }
                         _ => {}
                     }
-                    out.push(match e {
-                        FrameEvent::Page(_) | FrameEvent::Resize(..) => continue,
-                        FrameEvent::Close => {
-                            close.push(row);
-                            Request::Close(row)
-                        }
-                        FrameEvent::ToggleOn => Request::ToggleOn(row),
-                        FrameEvent::Volume(v) => Request::Volume(row, v),
-                        FrameEvent::Pan(v) => Request::Pan(row, v),
-                        FrameEvent::PitchCents(c) => Request::PitchCents(row, c),
-                        FrameEvent::PitchRange(r) => Request::PitchRange(row, r),
-                        FrameEvent::Track(t) => Request::Track(row, t),
-                        FrameEvent::ShowTrack => Request::ShowTrack(row),
-                        FrameEvent::RunEnd => Request::RunEnd,
-                        FrameEvent::Raise => Request::Raise(row),
-                        FrameEvent::Menu(x, y) => Request::Menu(row, x, y),
-                        FrameEvent::Presets(x, y) => Request::Presets(row, x, y),
-                        FrameEvent::PresetStep(d) => Request::PresetStep(row, d),
-                        FrameEvent::DropFile(p) => Request::DropFile(row, p),
-                        FrameEvent::Misc(m, v) => Request::Misc(row, m, v),
-                        FrameEvent::MiscMenu(m, x, y) => Request::MiscMenu(row, m, x, y),
-                        FrameEvent::KnobMenu(k, x, y) => {
-                            use crate::knobs::{Control, KnobId};
-                            use crate::plugin_window::Knob;
-                            let c = match k {
-                                Knob::Pan => Control::Knob(KnobId::ChanPan(row)),
-                                Knob::Vol => Control::Knob(KnobId::ChanVol(row)),
-                                Knob::Pitch => Control::ChanPitch(row),
-                                Knob::Range | Knob::Track => continue,
-                            };
-                            Request::KnobMenu(row, c, x, y)
-                        }
-                        FrameEvent::Note(k, v, on) => Request::Note(row, k, v, on),
-                        FrameEvent::NotAvailable(name) => Request::NotAvailable(name),
-                        FrameEvent::Dpi(k) => {
-                            // A Main GUI scaling percentage replaces the monitor's scale (spec: ui/ui-scaling.md §1).
-                            #[cfg(any(windows, target_os = "macos"))]
-                            rescale.push((row, crate::gui_scale(f64::from(k)) as f32));
-                            #[cfg(not(any(windows, target_os = "macos")))]
-                            let _ = k;
-                            continue;
-                        }
-                    });
+                    if let FrameEvent::Dpi(k) = e {
+                        // A Main GUI scaling percentage replaces the monitor's scale (spec: ui/ui-scaling.md §1).
+                        #[cfg(any(windows, target_os = "macos"))]
+                        rescale.push((row, crate::gui_scale(f64::from(k)) as f32));
+                        #[cfg(not(any(windows, target_os = "macos")))]
+                        let _ = k;
+                        continue;
+                    }
+                    if e == FrameEvent::Close {
+                        close.push(row);
+                    }
+                    out.extend(request_of(row, e));
                 }
             }
             // After the window's events: the click in the editor that opened the menu raised the window, which closes
@@ -1160,7 +1179,7 @@ mod frame_tests {
     }
 
     fn info(name: &str) -> ChannelInfo {
-        ChannelInfo { name: name.into(), icon: None, target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None }
+        ChannelInfo { name: name.into(), icon: None, target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None }
     }
 
     /// The editor host opens a plugin's window through the frames it was given, puts the editor in it at the editor's

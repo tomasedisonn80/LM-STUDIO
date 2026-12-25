@@ -3386,194 +3386,246 @@ impl App {
         self.plugin_menu_tick();
         #[cfg(plugin_windows)]
         {
-            for r in requests {
-                use crate::editor_host::Request;
-                match r {
-                    Request::Close(_) => continue,
-                    Request::Raise(row) => {
-                        // A click in a plugin window closes an open app popup and the Song info box, as a click elsewhere
-                        // does.
-                        if self.state.playlist.popup.take().is_some() {
-                            self.invalidate();
-                        }
-                        self.close_song_info();
-                        self.state.raise(Win::Hosted(row));
-                        self.select_window_track(row);
-                        continue;
-                    }
-                    // A native Wayland main window (Linux): the popups cannot be lifted above a plugin window there.
-                    #[cfg(not(windows))]
-                    Request::Menu(..) | Request::Presets(..) | Request::MiscMenu(..) | Request::KnobMenu(..) if self.state.session.plugins.owner == 0 => {
-                        self.state.message = Some(off_text(PLUGIN_POPUPS));
-                        self.invalidate();
-                        continue;
-                    }
-                    #[cfg(not(windows))]
-                    Request::PluginMenu(row, m, _) if self.state.session.plugins.owner == 0 => {
-                        self.state.session.plugins.menu_done(row, m.id, None);
-                        self.state.message = Some(off_text(PLUGIN_POPUPS));
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::PluginMenu(row, m, (x, y)) => {
-                        // The plugin's own menu (VST 3 context menu) as the app's popup, over its window docked or
-                        // detached (spec: plugins/vst3-hosting.md §9).
-                        let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
-                        let at = self.screen_to_canvas(x, y);
-                        if self.show_plugin_menu(row, &m, at) {
-                            self.popup_lift = detached.then_some(row);
-                        }
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::Menu(row, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
-                        let (lx, ly) = self.screen_to_canvas(x, y);
-                        let mut menu = crate::playlist::plugin_window_menu(row, detached, lx, ly);
-                        // A container's member has its presets too (plugins/patcher/README.md §4.2).
-                        crate::presets_ui::fill_window_menu(self, row, &mut menu);
-                        crate::playlist::fill_plugin_window_menu(&self.state, row, &mut menu);
-                        // A channel's window: Replace ▸ lists the generators (an effect slot's stays greyed here; the
-                        // mixer's slot menu has its own Replace ▸).
-                        if row < self.state.session.project.channels.len() {
-                            if let Some(i) = menu.items.iter_mut().find(|i| i.label == "Replace") {
-                                *i = crate::playlist::PItem::sub("Replace", crate::plugin_menu::items(&self.state, crate::plugin_menu::Target::Replace(row), true));
-                            }
-                            // Outputs ▸: where a multi-output plugin's extra outputs play (spec: audio/multi-output.md).
-                            if let Some(outs) = crate::rack::outputs_menu(self, row) {
-                                menu.items.push(outs);
-                            }
-                        }
-                        self.state.playlist.popup = Some(menu);
-                        self.popup_lift = detached.then_some(row);
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::Presets(row, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
-                        let (lx, ly) = self.screen_to_canvas(x, y);
-                        self.state.playlist.popup = Some(crate::presets_ui::popup(self, row, lx, ly));
-                        self.popup_lift = detached.then_some(row);
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::PresetStep(row, d) => {
-                        self.state.message = crate::presets_ui::run(self, crate::presets::PCmd::Step(row, d));
-                        continue;
-                    }
-                    Request::DropFile(row, path) => {
-                        self.file_on_plugin_window(row, path);
-                        continue;
-                    }
-                    Request::Misc(row, m, v) => {
-                        crate::misc_ui::set(self, row, m, v);
-                        continue;
-                    }
-                    Request::MiscMenu(row, m, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
-                        let (lx, ly) = self.screen_to_canvas(x, y);
-                        self.state.playlist.popup = Some(crate::misc_ui::menu(self, row, m, lx, ly));
-                        self.popup_lift = detached.then_some(row);
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::KnobMenu(row, c, x, y) => {
-                        let Some((_, detached)) = self.state.editor_host.window_of(row) else { continue };
-                        let (lx, ly) = self.screen_to_canvas(x, y);
-                        self.state.playlist.popup = Some(match c {
-                            // The channel's volume and pan: the rack's knob menu (spec: ui/channel-rack.md §19).
-                            crate::knobs::Control::Knob(k) => crate::rack::knob_menu(&self.state, k, self.automation_target(&Action::Knob(k)), lx, ly),
-                            c => crate::knobs::reset_menu(c, lx, ly),
-                        });
-                        self.popup_lift = detached.then_some(row);
-                        self.invalidate();
-                        continue;
-                    }
-                    // The channel's controls in a plugin window's strip or card: undo steps, a drag or a run of wheel
-                    // notches of one knob one step (`control::run_edit`).
-                    Request::ToggleOn(row) => self.toggle_channel_mute(row),
-                    Request::Volume(row, v) => self.channel_control(row, ChannelControl::Volume, |c| c.volume = v),
-                    Request::Pan(row, v) => self.channel_control(row, ChannelControl::Pan, |c| c.pan = v),
-                    Request::PitchCents(row, v) => self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v),
-                    Request::PitchRange(row, r) => {
-                        crate::mixer::track_ids(&mut self.state);
-                        if let Some(id) = self.state.session.project.channels.get(row).map(|c| c.id.0) {
-                            let mut c = crate::control::command::Command::set_channel(id);
-                            if let crate::control::command::Command::SetChannel { pitch_range, .. } = &mut c {
-                                *pitch_range = Some(r.clamp(1, 48) as u8);
-                            }
-                            if let Err(e) = crate::control_ui::command(&mut self.state, "Channel pitch range", None, vec![c]) {
-                                self.state.message = Some(e);
-                            }
-                        }
-                    }
-                    Request::Track(row, t) => {
-                        let max = crate::mixer::max_insert(&self.state.session.project);
-                        self.channel_control(row, ChannelControl::Track, |c| c.mixer_track = t.min(max));
-                    }
-                    Request::RunEnd => self.state.session.history.end_gesture_run(),
-                    Request::ShowTrack(row) => {
-                        // As a double click on the channel rack's mixer box (spec: ui/channel-rack.md §12).
-                        if let Some(t) = self.state.session.project.channels.get(row).map(|c| c.mixer_track) {
-                            self.state.selected_mixer = t;
-                            self.state.raise(Win::Mixer);
-                        }
-                    }
-                    Request::Note(row, key, vel, on) => {
-                        // The plugin's own keyboard plays on the live stream, like the typing keyboard.
-                        if on {
-                            self.sync_live();
-                            self.state.session.live(crate::session::Live::NoteOn { row, key: u16::from(key), velocity: vel, midi: 0 });
-                        } else {
-                            self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
-                        }
-                        continue;
-                    }
-                    Request::Automate(row, index) => {
-                        self.state.message = self.params_automate(row, index);
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::Audio(path, to) => {
-                        self.sample_from_plugin(path, to);
-                        continue;
-                    }
-                    Request::AudioStems(paths) => {
-                        self.state.message = Some(match self.stems_from_plugin(paths) {
-                            Ok(()) => "Added four aligned stems to the Playlist".into(),
-                            Err(error) => error,
-                        });
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::Notes(row, batch) => {
-                        self.notes_from_plugin_batch(row, batch);
-                        continue;
-                    }
-                    Request::Edited(row) => {
-                        crate::presets_ui::window_edit(self, row);
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::NotAvailable(name) => {
-                        self.state.message = Some(off_text(name));
-                        self.invalidate();
-                        continue;
-                    }
-                    Request::Stopped(_, text) => {
-                        self.state.message = Some(text);
-                        self.invalidate();
-                        continue;
-                    }
-                }
-                self.state.session.dirty = true;
-                self.invalidate();
-            }
+            self.window_requests(requests);
             self.clip_docked();
             // What the linked editors' instances hold now, for their next edit's undo.
             #[cfg(plugin_windows)]
             self.state.editor_host.refresh_known(&self.state.session.plugins, self.state.session.history.changes());
         }
+    }
+
+    /// What the plugin windows' frames asked for, done in order.
+    #[cfg(plugin_windows)]
+    pub(crate) fn window_requests(&mut self, requests: Vec<crate::editor_host::Request>) {
+        use crate::editor_host::Request;
+        for r in requests {
+            match r {
+                Request::Close(_) => continue,
+                Request::Raise(row) => {
+                    // A click in a plugin window closes an open app popup and the Song info box, as a click elsewhere
+                    // does.
+                    if self.state.playlist.popup.take().is_some() {
+                        self.invalidate();
+                    }
+                    self.close_song_info();
+                    self.state.raise(Win::Hosted(row));
+                    self.select_window_track(row);
+                    continue;
+                }
+                // A native Wayland main window (Linux): the popups cannot be lifted above a plugin window there.
+                #[cfg(not(windows))]
+                Request::Menu(..) | Request::Presets(..) | Request::MiscMenu(..) | Request::KnobMenu(..) | Request::OnMenu(..) | Request::EchoMenu(..) if self.state.session.plugins.owner == 0 => {
+                    self.state.message = Some(off_text(PLUGIN_POPUPS));
+                    self.invalidate();
+                    continue;
+                }
+                #[cfg(not(windows))]
+                Request::PluginMenu(row, m, _) if self.state.session.plugins.owner == 0 => {
+                    self.state.session.plugins.menu_done(row, m.id, None);
+                    self.state.message = Some(off_text(PLUGIN_POPUPS));
+                    self.invalidate();
+                    continue;
+                }
+                Request::PluginMenu(row, m, (x, y)) => {
+                    // The plugin's own menu (VST 3 context menu) as the app's popup, over its window docked or
+                    // detached (spec: plugins/vst3-hosting.md §9).
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let at = self.screen_to_canvas(x, y);
+                    if self.show_plugin_menu(row, &m, at) {
+                        self.popup_lift = detached.then_some(row);
+                    }
+                    self.invalidate();
+                    continue;
+                }
+                Request::Menu(row, x, y) => {
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let (lx, ly) = self.screen_to_canvas(x, y);
+                    let mut menu = crate::playlist::plugin_window_menu(row, detached, lx, ly);
+                    // A container's member has its presets too (plugins/patcher/README.md §4.2).
+                    crate::presets_ui::fill_window_menu(self, row, &mut menu);
+                    crate::playlist::fill_plugin_window_menu(&self.state, row, &mut menu);
+                    // A channel's window: Replace ▸ lists the generators (an effect slot's stays greyed here; the
+                    // mixer's slot menu has its own Replace ▸).
+                    if row < self.state.session.project.channels.len() {
+                        if let Some(i) = menu.items.iter_mut().find(|i| i.label == "Replace") {
+                            *i = crate::playlist::PItem::sub("Replace", crate::plugin_menu::items(&self.state, crate::plugin_menu::Target::Replace(row), true));
+                        }
+                        // Outputs ▸: where a multi-output plugin's extra outputs play (spec: audio/multi-output.md).
+                        if let Some(outs) = crate::rack::outputs_menu(self, row) {
+                            menu.items.push(outs);
+                        }
+                    }
+                    self.state.playlist.popup = Some(menu);
+                    self.popup_lift = detached.then_some(row);
+                    self.invalidate();
+                    continue;
+                }
+                Request::Presets(row, x, y) => {
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let (lx, ly) = self.screen_to_canvas(x, y);
+                    self.state.playlist.popup = Some(crate::presets_ui::popup(self, row, lx, ly));
+                    self.popup_lift = detached.then_some(row);
+                    self.invalidate();
+                    continue;
+                }
+                Request::PresetStep(row, d) => {
+                    self.state.message = crate::presets_ui::run(self, crate::presets::PCmd::Step(row, d));
+                    continue;
+                }
+                Request::DropFile(row, path) => {
+                    self.file_on_plugin_window(row, path);
+                    continue;
+                }
+                Request::Misc(row, m, v) => {
+                    crate::misc_ui::set(self, row, m, v);
+                    continue;
+                }
+                Request::MiscMenu(row, m, x, y) => {
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let (lx, ly) = self.screen_to_canvas(x, y);
+                    self.state.playlist.popup = Some(crate::misc_ui::menu(self, row, m, lx, ly));
+                    self.popup_lift = detached.then_some(row);
+                    self.invalidate();
+                    continue;
+                }
+                Request::KnobMenu(row, c, x, y) => {
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let (lx, ly) = self.screen_to_canvas(x, y);
+                    self.state.playlist.popup = Some(match c {
+                        // The channel's volume and pan: the rack's knob menu (spec: ui/channel-rack.md §19).
+                        crate::knobs::Control::Knob(k) => crate::rack::knob_menu(&self.state, k, self.automation_target(&Action::Knob(k)), lx, ly),
+                        c => crate::knobs::reset_menu(c, lx, ly),
+                    });
+                    self.popup_lift = detached.then_some(row);
+                    self.invalidate();
+                    continue;
+                }
+                // The channel's controls in a plugin window's strip or card: undo steps, a drag or a run of wheel
+                // notches of one knob one step (`control::run_edit`).
+                Request::ToggleOn(row) => match crate::plugins::fx_of(row) {
+                    Some((t, k)) => self.state.message = crate::mixer::toggle_slot(&mut self.state, t, k),
+                    None => self.toggle_channel_mute(row),
+                },
+                Request::FreeTrack(row) => self.state.message = crate::rack::run(self, crate::rack::RCmd::AssignFree(row)),
+                Request::OnMenu(row, x, y) => {
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let (lx, ly) = self.screen_to_canvas(x, y);
+                    self.state.playlist.popup = Some(match crate::plugins::fx_of(row) {
+                        Some((t, k)) => crate::mixer::slot_led_menu(t, k, lx, ly),
+                        None => crate::rack::led_menu(&self.state, row, self.automation_target(&Action::ChannelEnable(row)), lx, ly),
+                    });
+                    self.popup_lift = detached.then_some(row);
+                    self.invalidate();
+                    continue;
+                }
+                Request::EchoMenu(row, x, y) => {
+                    let detached = self.state.editor_host.window_of(row).is_some_and(|(_, d)| d);
+                    let (lx, ly) = self.screen_to_canvas(x, y);
+                    self.state.playlist.popup = Some(crate::misc_ui::echo_menu(row, lx, ly));
+                    self.popup_lift = detached.then_some(row);
+                    self.invalidate();
+                    continue;
+                }
+                Request::Rename(row) => {
+                    let mut menu = crate::playlist::plugin_window_menu(row, false, 0.0, 0.0);
+                    crate::playlist::fill_plugin_window_menu(&self.state, row, &mut menu);
+                    if let Some(i) = menu.items.into_iter().find(|i| i.label == "Rename, color and icon..." && i.enabled) {
+                        crate::playlist::run(self, i.cmd);
+                    }
+                    self.invalidate();
+                    continue;
+                }
+                Request::Volume(row, v) if crate::plugins::fx_of(row).is_some() => {
+                    if let Some((t, k)) = crate::plugins::fx_of(row) {
+                        let id = crate::knobs::KnobId::SlotMix(t, k);
+                        crate::history::knob(&mut self.state.session, id, true);
+                        self.state.set_knob(id, v as f32);
+                        self.record_knob(id);
+                    }
+                }
+                Request::Volume(row, v) => self.channel_control(row, ChannelControl::Volume, |c| c.volume = v),
+                Request::Pan(row, v) => self.channel_control(row, ChannelControl::Pan, |c| c.pan = v),
+                Request::PitchCents(row, v) => self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v),
+                Request::PitchRange(row, r) => {
+                    crate::mixer::track_ids(&mut self.state);
+                    if let Some(id) = self.state.session.project.channels.get(row).map(|c| c.id.0) {
+                        let mut c = crate::control::command::Command::set_channel(id);
+                        if let crate::control::command::Command::SetChannel { pitch_range, .. } = &mut c {
+                            *pitch_range = Some(r.clamp(1, 48) as u8);
+                        }
+                        if let Err(e) = crate::control_ui::command(&mut self.state, "Channel pitch range", None, vec![c]) {
+                            self.state.message = Some(e);
+                        }
+                    }
+                }
+                Request::Track(row, t) => {
+                    let max = crate::mixer::max_insert(&self.state.session.project);
+                    self.channel_control(row, ChannelControl::Track, |c| c.mixer_track = t.min(max));
+                }
+                Request::RunEnd => self.state.session.history.end_gesture_run(),
+                Request::ShowTrack(row) => {
+                    // As a double click on the channel rack's mixer box (spec: ui/channel-rack.md §12).
+                    if let Some(t) = self.state.session.project.channels.get(row).map(|c| c.mixer_track) {
+                        self.state.selected_mixer = t;
+                        self.state.raise(Win::Mixer);
+                    }
+                }
+                Request::Note(row, key, vel, on) => {
+                    // The plugin's own keyboard plays on the live stream, like the typing keyboard.
+                    if on {
+                        self.sync_live();
+                        self.state.session.live(crate::session::Live::NoteOn { row, key: u16::from(key), velocity: vel, midi: 0 });
+                    } else {
+                        self.state.session.live(crate::session::Live::NoteOff { row, key: u16::from(key) });
+                    }
+                    continue;
+                }
+                Request::Automate(row, index) => {
+                    self.state.message = self.params_automate(row, index);
+                    self.invalidate();
+                    continue;
+                }
+                Request::Audio(path, to) => {
+                    self.sample_from_plugin(path, to);
+                    continue;
+                }
+                Request::AudioStems(paths) => {
+                    self.state.message = Some(match self.stems_from_plugin(paths) {
+                        Ok(()) => "Added four aligned stems to the Playlist".into(),
+                        Err(error) => error,
+                    });
+                    self.invalidate();
+                    continue;
+                }
+                Request::Notes(row, batch) => {
+                    self.notes_from_plugin_batch(row, batch);
+                    continue;
+                }
+                Request::Edited(row) => {
+                    crate::presets_ui::window_edit(self, row);
+                    self.invalidate();
+                    continue;
+                }
+                Request::NotAvailable(name) => {
+                    self.state.message = Some(off_text(name));
+                    self.invalidate();
+                    continue;
+                }
+                Request::Stopped(_, text) => {
+                    self.state.message = Some(text);
+                    self.invalidate();
+                    continue;
+                }
+            }
+            self.state.session.dirty = true;
+            self.invalidate();
+        }
+    }
+
+    /// Does what a plugin window's frame says happened in window `row`.
+    #[cfg(plugin_windows)]
+    pub fn frame_event(&mut self, row: usize, e: crate::plugin_window::FrameEvent) {
+        self.window_requests(crate::editor_host::request_of(row, e).into_iter().collect());
     }
 
     /// A wheel notch at `now`: after a pause (`history::WHEEL_PAUSE`) the run of notches before ends, so this one starts
@@ -12496,6 +12548,7 @@ pub fn channel_info(p: &Project, row: usize) -> Option<crate::plugin_window::Cha
         track: ch.mixer_track,
         max_track: crate::mixer::max_insert(p),
         misc: Some(crate::misc::vals_of(ch)),
+        mix: None,
         icon: None,
     })
 }

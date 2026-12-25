@@ -55,8 +55,7 @@ pub fn works(m: M, v: &MiscVals) -> bool {
 pub fn off_name(h: Hit, v: &MiscVals) -> Option<&'static str> {
     match h {
         Hit::Value(m) | Hit::Step(m, _) => (!works(m, v)).then(|| m.label()),
-        Hit::Touch => Some("Multi-touch keyboard"),
-        Hit::ArpDir(_) | Hit::TrackTab(_) | Hit::CutSelf | Hit::Reset | Hit::Key(_) | Hit::Keyboard | Hit::ScrollBar => None,
+        Hit::Touch | Hit::EchoMenu | Hit::ArpDir(_) | Hit::TrackTab(_) | Hit::CutSelf | Hit::Reset | Hit::Key(_) | Hit::Keyboard | Hit::ScrollBar => None,
     }
 }
 
@@ -78,7 +77,7 @@ pub fn value_text(m: M, v: f32) -> String {
             M::ArpDir => ARP_DIR_NAMES[v.round().clamp(0.0, 5.0) as usize].into(),
             M::Fine => format!("{:+.0} cents", v),
             M::VolMid => format!("{}", v.round() as i32),
-            M::Root | M::KeyMid => note_name(v.round() as i32),
+            M::Root | M::KeyMid | M::ZoneLo | M::ZoneHi => note_name(v.round() as i32),
             _ => format!("{v}"),
         },
     }
@@ -107,12 +106,12 @@ fn kind(m: M) -> Kind {
         M::PolySlide | M::TimeGate | M::TimeShift | M::TimeSwing | M::ArpTime | M::ArpGate | M::EchoFeed | M::EchoTime => {
             Kind::Knob { bipolar: false }
         }
-        M::Porta | M::Mono | M::FullPorta | M::ArpSlide | M::PingPong | M::FatMode | M::MainPitch | M::AddKey => Kind::Radio,
+        M::Porta | M::Mono | M::FullPorta | M::ArpSlide | M::PingPong | M::FatMode | M::MainPitch | M::AddKey | M::TruncSwing => Kind::Radio,
         M::PolyMax | M::Cut | M::CutBy | M::ArpRepeat => Kind::Spin { dash: true },
         M::ArpRange | M::Echoes => Kind::Spin { dash: false },
         M::ArpChord => Kind::List,
         M::VolMid | M::KeyMid | M::Fine => Kind::Slider,
-        M::ArpDir | M::Root => Kind::Other,
+        M::ArpDir | M::Root | M::ZoneLo | M::ZoneHi => Kind::Other,
     }
 }
 
@@ -254,6 +253,8 @@ pub enum Hit {
     TrackTab(bool),
     CutSelf,
     Reset,
+    /// The echo delay panel's arrow: its presets.
+    EchoMenu,
     /// The hand button (multi-touch keyboard).
     Touch,
     /// A keyboard key.
@@ -278,13 +279,17 @@ pub struct MiscUi {
     pub hover: Option<Hit>,
     /// Key held by a left press on the keyboard.
     pub held: Option<u8>,
+    /// A key zone being dragged on the ruler: its end that stays.
+    pub zone: Option<i32>,
+    /// The multi-touch keyboard: keys twice as wide.
+    pub big: bool,
     /// Hint line for the title bar (`Label: value` of the control under the mouse).
     pub hint: String,
 }
 
 impl Default for MiscUi {
     fn default() -> Self {
-        MiscUi { track_key: true, kb_scroll: 96.0 - 3.0 * OCTAVE, drag: None, bar_drag: None, hover: None, held: None, hint: String::new() }
+        MiscUi { track_key: true, kb_scroll: 96.0 - 3.0 * OCTAVE, drag: None, bar_drag: None, hover: None, held: None, zone: None, big: false, hint: String::new() }
     }
 }
 
@@ -340,6 +345,9 @@ pub fn hit(ui: &MiscUi, x: f32, y: f32) -> Option<Hit> {
     if fx >= fx0 && fx <= fx1 && (fy - fcy).abs() <= 9.0 {
         return Some(Hit::Value(M::Fine));
     }
+    if (325.0..=336.0).contains(&fx) && (188.0..=205.0).contains(&fy) {
+        return Some(Hit::EchoMenu);
+    }
     if (fx - TOUCH.0).abs() <= 10.0 && (fy - TOUCH.1).abs() <= 10.0 {
         return Some(Hit::Touch);
     }
@@ -356,7 +364,7 @@ pub fn hit(ui: &MiscUi, x: f32, y: f32) -> Option<Hit> {
 
 /// Keyboard key under FL point (fx, fy).
 fn key_at(ui: &MiscUi, fx: f32, fy: f32) -> Option<u8> {
-    let rel = fx - ui.kb_scroll;
+    let rel = (fx - ui.kb_scroll) / ui.key_scale();
     let oct = (rel / OCTAVE).floor();
     let inx = rel - oct * OCTAVE;
     if fy <= KB_BLACK {
@@ -371,6 +379,86 @@ fn key_at(ui: &MiscUi, fx: f32, fy: f32) -> Option<u8> {
     let w = ((inx / WHITE).floor() as usize).min(6);
     let k = oct as i32 * 12 + WHITE_N[w];
     (0..=131).contains(&k).then_some(k as u8)
+}
+
+impl MiscUi {
+    /// How much wider the multi-touch keyboard's keys are.
+    fn key_scale(&self) -> f32 {
+        if self.big { 2.0 } else { 1.0 }
+    }
+
+    /// Turns the multi-touch keyboard on or off; the key at the left end stays there.
+    pub fn flip_big(&mut self) {
+        let start = (KB_X0 - self.kb_scroll) / self.key_scale();
+        self.big = !self.big;
+        set_start(self, start * self.key_scale());
+    }
+}
+
+/// The key above the ruler at page x.
+pub fn ruler_key(ui: &MiscUi, x: f32) -> i32 {
+    key_at(ui, (x + OX).clamp(KB_X0, KB_X1), KB_KEYS + 1.0).map_or(131, i32::from)
+}
+
+/// A left press on the ruler at page x: near an end of the zone it takes that end, elsewhere it starts a new zone
+/// (FL Studio's manual, "Key Region"). Returns the zone.
+pub fn zone_press(ui: &mut MiscUi, v: &MiscVals, x: f32) -> (i32, i32) {
+    let k = ruler_key(ui, x);
+    let (lo, hi) = (v.get(M::ZoneLo) as i32, v.get(M::ZoneHi) as i32);
+    let has = lo > 0 || hi < 131;
+    ui.zone = Some(if has && (k - lo).abs() <= 1 && k < hi {
+        hi.min(131)
+    } else if has && (k - hi).abs() <= 1 {
+        lo
+    } else {
+        k
+    });
+    zone_to(ui, x).unwrap_or((k, k))
+}
+
+/// The zone with the dragged end at page x.
+pub fn zone_to(ui: &MiscUi, x: f32) -> Option<(i32, i32)> {
+    let k = ruler_key(ui, x);
+    ui.zone.map(|a| (a.min(k), a.max(k)))
+}
+
+/// The velocity a key plays at when clicked at page y: louder towards the bottom, as on Lemon Sampler's keyboard.
+pub fn key_velocity(y: f32) -> u8 {
+    let u = ((y + OY - KB_KEYS) / (KB_BOTTOM - KB_KEYS)).clamp(0.0, 1.0);
+    (1.0 + u * 126.0).round() as u8
+}
+
+/// The echo delay panel's presets (Lemon Studio's own): their names and what they set.
+pub fn echo_presets() -> Vec<(&'static str, Vec<(M, f32)>)> {
+    let all = |feed: f32, time: f32, n: f32, pan: f32, ping: f32, fat: f32, pitch: f32| {
+        vec![(M::EchoFeed, feed), (M::EchoTime, time / 8.0), (M::Echoes, n), (M::EchoPan, pan), (M::PingPong, ping), (M::FatMode, fat),
+            (M::EchoPitch, pitch), (M::EchoModX, 0.5), (M::EchoModY, 0.5)]
+    };
+    // Times in steps: the knob's whole range is eight steps.
+    vec![
+        ("No echo", all(0.0, 3.0, 4.0, 0.5, 0.0, 0.0, 0.5)),
+        ("Eighth notes", all(0.3, 2.0, 4.0, 0.5, 0.0, 0.0, 0.5)),
+        ("Dotted eighths", all(0.3, 3.0, 4.0, 0.5, 0.0, 0.0, 0.5)),
+        ("Quarter notes", all(0.3, 4.0, 4.0, 0.5, 0.0, 0.0, 0.5)),
+        ("Ping pong", all(0.35, 3.0, 6.0, 0.9, 1.0, 0.0, 0.5)),
+        ("Rising", all(0.4, 2.0, 6.0, 0.5, 0.0, 0.0, 0.54)),
+        ("Thicken", all(0.45, 0.25, 2.0, 0.6, 0.0, 1.0, 0.505)),
+    ]
+}
+
+/// The arpeggio time knob's place for `steps` steps (the time law, `os_engine::channel_notes::law_ticks`, turned round).
+fn arp_time_of(steps: f32) -> f32 {
+    ((steps * 26.0 + 1.0).ln() / 27f32.ln() * 1024.0 - 450.0) / 997.0
+}
+
+/// The times of a time knob's Set ▸ menu, in steps, with the knob's place; none for the other knobs.
+pub fn time_choices(m: M) -> Vec<(&'static str, f32)> {
+    let steps = [("1/2 step", 0.5), ("1 step", 1.0), ("2 steps", 2.0), ("3 steps", 3.0), ("1 beat", 4.0), ("6 steps", 6.0), ("2 beats", 8.0)];
+    match m {
+        M::EchoTime => steps.into_iter().map(|(l, s)| (l, s / 8.0)).collect(),
+        M::ArpTime => steps.into_iter().map(|(l, s)| (l, arp_time_of(s))).filter(|&(_, v)| (0.0..=1.0).contains(&v)).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Pixels of vertical drag for a knob's full range (spec: plugins/lemon-sampler.md §4), and per box step.
@@ -472,8 +560,7 @@ fn veil_off(c: &mut Canvas, t: &Palette, v: &MiscVals) {
         return;
     }
     let veil = t.s(0x222525).with_alpha(crate::app::OFF_VEIL);
-    // The multi-touch hand, and "Add to key" on a channel that is not a sampler.
-    c.fill_rect(rect(TOUCH.0 - 10.0, TOUCH.0 + 10.0, TOUCH.1 - 10.0, TOUCH.1 + 10.0), veil);
+    // "Add to key" on a channel that is not a sampler.
     if !v.sampler {
         c.fill_rect(rect(190.0, 270.0, 341.0, 359.0), veil);
     }
@@ -575,7 +662,9 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     let st = state_of(ui, v, Hit::Touch);
     // The Lemon design boxes the hand like Lemon Sampler's multi-touch button.
     let hand = if lemon {
-        lk::plug_button(c, rect(522.0, 555.0, 337.0, 362.0).inset(1.0), 6.0, st)
+        lk::plug_button(c, rect(522.0, 555.0, 337.0, 362.0).inset(1.0), 6.0, st.with_on(ui.big))
+    } else if ui.big {
+        t.a(0xffa830)
     } else if st.disabled {
         t.text_faint
     } else {
@@ -587,6 +676,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     } else {
         keyboard(c, t, root as u8, ui);
     }
+    zone_veil(c, v, ui);
     veil_off(c, t, v);
     c.pop_clip();
 }
@@ -740,6 +830,7 @@ fn slider_track(c: &mut Canvas, t: &Palette, x0: f32, x1: f32, cy: f32, value: f
 
 /// Root-note keyboard (spec: plugins/lemon-sampler.md §3.1, same look as Lemon Sampler's).
 fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
+    let (octave, white, black) = (OCTAVE * ui.key_scale(), WHITE * ui.key_scale(), BLACK_W * ui.key_scale());
     let area = rect(KB_X0, KB_X1, KB_RULER, KB_BAR);
     c.push_clip(area);
     c.fill_rect(area, t.s(0x1b1d1e));
@@ -748,8 +839,8 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
     const WHITE_N: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
     let held = ui.held;
     for oct in 0..11 {
-        let ox = ui.kb_scroll + oct as f32 * OCTAVE + dx();
-        if ox > area.right() || ox + OCTAVE < area.x {
+        let ox = ui.kb_scroll + oct as f32 * octave + dx();
+        if ox > area.right() || ox + octave < area.x {
             continue;
         }
         for (i, &n) in WHITE_N.iter().enumerate() {
@@ -757,8 +848,8 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             if k > 131 {
                 break;
             }
-            let x = ox + i as f32 * WHITE;
-            let kr = Rect::new(x + 1.0, KB_KEYS + dy(), WHITE - 1.0, KB_BOTTOM - KB_KEYS + 1.0);
+            let x = ox + i as f32 * white;
+            let kr = Rect::new(x + 1.0, KB_KEYS + dy(), white - 1.0, KB_BOTTOM - KB_KEYS + 1.0);
             let col = key_colour(t, k, root, held);
             if n == 0 && col.is_none() {
                 c.fill_rect(kr, t.tx(0xbabec5));
@@ -769,7 +860,7 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             }
             if k == i32::from(root) {
                 // The root's column runs through the ruler.
-                c.fill_rect(Rect::new(x + 1.0, KB_RULER + dy(), WHITE - 1.0, KB_KEYS - KB_RULER), t.a(0x77a9e6));
+                c.fill_rect(Rect::new(x + 1.0, KB_RULER + dy(), white - 1.0, KB_KEYS - KB_RULER), t.a(0x77a9e6));
             }
             if n == 0 {
                 let s = format!("C{oct}");
@@ -782,16 +873,16 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             if k > 131 {
                 break;
             }
-            let x = ox + off;
-            let kr = Rect::new(x, KB_KEYS + dy(), BLACK_W, KB_BLACK - KB_KEYS);
+            let x = ox + off * ui.key_scale();
+            let kr = Rect::new(x, KB_KEYS + dy(), black, KB_BLACK - KB_KEYS);
             match key_colour(t, k, root, held) {
                 Some(cc) => c.fill_rect(kr, cc),
                 None => c.fill_rect_gradient(kr, t.s(0x2a2c30), t.s(0x101114), 0.0),
             }
             if k == i32::from(root) {
-                c.fill_rect(Rect::new(x, KB_RULER + dy(), BLACK_W, KB_KEYS - KB_RULER), t.a(0x77a9e6));
+                c.fill_rect(Rect::new(x, KB_RULER + dy(), black, KB_KEYS - KB_RULER), t.a(0x77a9e6));
             }
-            c.fill_rect(Rect::new(x + 1.0, KB_BLACK + 1.0 + dy(), BLACK_W - 2.0, 1.0), t.tx(0xa2a5ab));
+            c.fill_rect(Rect::new(x + 1.0, KB_BLACK + 1.0 + dy(), black - 2.0, 1.0), t.tx(0xa2a5ab));
         }
     }
     // Scroll bar.
@@ -807,6 +898,7 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
 /// light ruler, C keys flat and the other white keys a gradient, the root key and its ruler column in the brand
 /// yellow with its octave label dark, a held key orange; the scroll bar a grey strip with a thin thumb.
 fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
+    let (octave, white, black) = (OCTAVE * ui.key_scale(), WHITE * ui.key_scale(), BLACK_W * ui.key_scale());
     let root = i32::from(root);
     let held = |k: i32| ui.held.is_some_and(|h| i32::from(h) == k);
     let (lt, kt, bb, kb) = (KB_RULER + dy(), KB_KEYS + dy(), KB_BLACK + 1.0 + dy(), KB_BOTTOM + 1.0 + dy());
@@ -819,8 +911,8 @@ fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
     let ly = (lt + (kt - lt) / 2.0 - c.line_height(f) / 2.0).round();
     const WHITE_N: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
     for oct in 0..11 {
-        let ox = ui.kb_scroll + oct as f32 * OCTAVE + dx();
-        if ox > area.right() || ox + OCTAVE < area.x {
+        let ox = ui.kb_scroll + oct as f32 * octave + dx();
+        if ox > area.right() || ox + octave < area.x {
             continue;
         }
         for (i, &n) in WHITE_N.iter().enumerate() {
@@ -828,8 +920,8 @@ fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             if k > 131 {
                 break;
             }
-            let x = (ox + i as f32 * WHITE).round();
-            let r = Rect::new(x, kt, (ox + (i + 1) as f32 * WHITE).round() - x, kb - kt);
+            let x = (ox + i as f32 * white).round();
+            let r = Rect::new(x, kt, (ox + (i + 1) as f32 * white).round() - x, kb - kt);
             let (a, b) = if k == root {
                 (hi(t, 0x77a9e6), hi(t, 0x77a9e6))
             } else if held(k) {
@@ -850,8 +942,8 @@ fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             if k > 131 {
                 break;
             }
-            let x = (ox + off).round();
-            c.fill_rect(Rect::new(x, kt, BLACK_W, bb - kt), if k == root { hi(t, 0x235fc3) } else { t.s(0x2f3031) });
+            let x = (ox + off * ui.key_scale()).round();
+            c.fill_rect(Rect::new(x, kt, black, bb - kt), if k == root { hi(t, 0x235fc3) } else { t.s(0x2f3031) });
             let (top, bot) = if k == root {
                 (hi(t, 0x5785d2), hi(t, 0x77a9e6))
             } else if held(k) {
@@ -859,10 +951,10 @@ fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
             } else {
                 (t.s(0x3a3b3c), t.s(0x555657))
             };
-            c.fill_rect_gradient(Rect::new(x + 1.0, kt + 1.0, BLACK_W - 3.0, 24.0), top, bot, 0.0);
+            c.fill_rect_gradient(Rect::new(x + 1.0, kt + 1.0, black - 3.0, 24.0), top, bot, 0.0);
             c.fill_rect(Rect::new(x + 1.0, kt + 1.0, 1.0, bb - kt - 4.0), t.s(0x404142));
-            c.fill_rect(Rect::new(x + 1.0, kt + 36.0, BLACK_W - 3.0, 1.0), t.s(0x575859));
-            c.fill_rect(Rect::new(x, bb, BLACK_W + 1.0, 1.0), t.tx(0xa2a5ab));
+            c.fill_rect(Rect::new(x + 1.0, kt + 36.0, black - 3.0, 1.0), t.s(0x575859));
+            c.fill_rect(Rect::new(x, bb, black + 1.0, 1.0), t.tx(0xa2a5ab));
         }
         let col = if oct * 12 == root { hi(t, 0x225cc3) } else { t.s(0x6a6e74) };
         c.text(f, ox.round() + 2.0, ly, col, &format!("C{oct}"));
@@ -876,6 +968,36 @@ fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
     c.pop_clip();
 }
 
+/// Dims the keys outside the key zone.
+fn zone_veil(c: &mut Canvas, v: &MiscVals, ui: &MiscUi) {
+    let (lo, hi) = (v.get(M::ZoneLo).round() as i32, v.get(M::ZoneHi).round() as i32);
+    let area = rect(KB_X0, KB_X1, KB_RULER, KB_BOTTOM);
+    c.push_clip(area);
+    let veil = Color::rgb(0x000000).with_alpha(120);
+    let (l, r) = (key_x(ui, lo) + dx(), key_x(ui, hi + 1) + dx());
+    if lo > 0 {
+        c.fill_rect(Rect::span(area.x, l.max(area.x), area.y, area.bottom()), veil);
+    }
+    if hi < 131 {
+        c.fill_rect(Rect::span(r.clamp(area.x, area.right()), area.right(), area.y, area.bottom()), veil);
+    }
+    c.pop_clip();
+}
+
+/// The left edge of key `k` (FL x).
+fn key_x(ui: &MiscUi, k: i32) -> f32 {
+    let (oct, n) = (k.div_euclid(12), k.rem_euclid(12));
+    let off = BLACK_OFF.iter().find(|b| b.0 == n).map_or_else(|| [0, 2, 4, 5, 7, 9, 11].iter().position(|&w| w == n).unwrap_or(0) as f32 * WHITE, |b| b.1);
+    ui.kb_scroll + (oct as f32 * OCTAVE + off) * ui.key_scale()
+}
+
+/// The page point (px) over key `k` on the keys (`down` 0 at their top, 1 at their bottom) or, with `down` below 0, on
+/// the ruler.
+pub fn key_point(ui: &MiscUi, k: i32, down: f32) -> (f32, f32) {
+    let y = if down < 0.0 { (KB_RULER + KB_KEYS) / 2.0 } else { KB_KEYS + 1.0 + down * (KB_BOTTOM - KB_KEYS - 2.0) };
+    (key_x(ui, k) + 3.0 - OX, y - OY)
+}
+
 fn key_colour(t: &Palette, k: i32, root: u8, held: Option<u8>) -> Option<Color> {
     if held.is_some_and(|h| i32::from(h) == k) {
         Some(t.h(0xf2ad52))
@@ -886,16 +1008,19 @@ fn key_colour(t: &Palette, k: i32, root: u8, held: Option<u8>) -> Option<Color> 
     }
 }
 
-/// How far the keyboard scrolls (FL px) and the scroll bar's width.
-const KB_TOTAL: f32 = 11.0 * OCTAVE;
+/// The keyboard's width and the scroll bar's.
 const KB_VIEW: f32 = KB_X1 - KB_X0;
 const BAR_W: f32 = KB_X1 - KB_X0 + 1.0;
 
+fn kb_total(ui: &MiscUi) -> f32 {
+    11.0 * OCTAVE * ui.key_scale()
+}
+
 /// The scroll bar thumb: its left edge (FL x) and width.
 fn thumb(ui: &MiscUi) -> (f32, f32) {
-    let start = (KB_X0 - ui.kb_scroll).clamp(0.0, KB_TOTAL - KB_VIEW);
-    let tw = BAR_W * KB_VIEW / KB_TOTAL;
-    (KB_X0 + (BAR_W - tw) * start / (KB_TOTAL - KB_VIEW), tw)
+    let start = (KB_X0 - ui.kb_scroll).clamp(0.0, kb_total(ui) - KB_VIEW);
+    let tw = BAR_W * KB_VIEW / kb_total(ui);
+    (KB_X0 + (BAR_W - tw) * start / (kb_total(ui) - KB_VIEW), tw)
 }
 
 /// A left press on the scroll bar at page x: a press beside the thumb first centres the thumb there (Lemon Studio
@@ -904,7 +1029,7 @@ pub fn bar_press(ui: &mut MiscUi, x: f32) {
     let fx = x + OX;
     let (tx, tw) = thumb(ui);
     if fx < tx || fx > tx + tw {
-        set_start(ui, (fx - tw / 2.0 - KB_X0) / (BAR_W - tw) * (KB_TOTAL - KB_VIEW));
+        set_start(ui, (fx - tw / 2.0 - KB_X0) / (BAR_W - tw) * (kb_total(ui) - KB_VIEW));
     }
     ui.bar_drag = Some((fx, KB_X0 - ui.kb_scroll));
 }
@@ -914,18 +1039,18 @@ pub fn bar_drag_to(ui: &mut MiscUi, x: f32) -> bool {
     let Some((fx0, start)) = ui.bar_drag else { return false };
     let tw = thumb(ui).1;
     let was = ui.kb_scroll;
-    set_start(ui, start + (x + OX - fx0) / (BAR_W - tw) * (KB_TOTAL - KB_VIEW));
+    set_start(ui, start + (x + OX - fx0) / (BAR_W - tw) * (kb_total(ui) - KB_VIEW));
     ui.kb_scroll != was
 }
 
 /// Scrolls so the keyboard shows from `start` FL px past C0, kept in range.
 fn set_start(ui: &mut MiscUi, start: f32) {
-    ui.kb_scroll = KB_X0 - start.clamp(0.0, KB_TOTAL - KB_VIEW);
+    ui.kb_scroll = KB_X0 - start.clamp(0.0, kb_total(ui) - KB_VIEW);
 }
 
 /// Keyboard scroll after `notches` of the wheel (34 px per notch), kept in range.
 pub fn scroll_keyboard(ui: &mut MiscUi, notches: f32) {
-    let total = 11.0 * OCTAVE;
+    let total = kb_total(ui);
     let view = KB_X1 - KB_X0;
     ui.kb_scroll = (ui.kb_scroll + notches * 34.0).clamp(KB_X0 - (total - view), KB_X0);
 }
@@ -951,7 +1076,7 @@ mod tests {
         assert!(ui.kb_scroll < s0, "dragging right shows higher keys");
         assert!((thumb(&ui).0 - (tx + 40.0)).abs() < 0.01, "the thumb follows the mouse");
         bar_drag_to(&mut ui, 10_000.0);
-        assert_eq!(ui.kb_scroll, KB_X0 - (KB_TOTAL - KB_VIEW), "kept in range");
+        assert_eq!(ui.kb_scroll, KB_X0 - (kb_total(&ui) - KB_VIEW), "kept in range");
         // A press at the bar's left end jumps there.
         let mut ui = MiscUi::default();
         bar_press(&mut ui, KB_X0 + 1.0 - OX);
@@ -998,7 +1123,7 @@ mod tests {
         assert_eq!(off_name(Hit::ArpDir(2), &v), None);
         assert_eq!(off_name(Hit::TrackTab(true), &v), None);
         assert_eq!(off_name(Hit::Value(M::KeyModX), &v), None);
-        assert_eq!(off_name(Hit::Touch, &v), Some("Multi-touch keyboard"));
+        assert_eq!(off_name(Hit::Touch, &v), None);
         // Not a sampler: root note and fine tuning still tune the channel; only "Add to key" does nothing.
         v.sampler = false;
         assert_eq!(off_name(Hit::Value(M::Fine), &v), None);

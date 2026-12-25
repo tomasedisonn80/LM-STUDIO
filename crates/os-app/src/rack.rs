@@ -1271,6 +1271,10 @@ pub enum LayerHit {
     ShowChildren,
     SplitChildren,
     ResetChildren,
+    /// A filter group of the children, named in its box.
+    GroupChildren,
+    /// The channels selected in the rack stop being children.
+    DeleteChildren,
     SplitRoot,
     Mode(u32),
     Fade,
@@ -1296,6 +1300,23 @@ pub fn layer_hit(s: &mut State, row: usize, hit: LayerHit, mouse: (f32, f32)) {
             }
             s.rack.sel = children;
             s.raise(Win::ChannelRack);
+        }
+        LayerHit::GroupChildren => {
+            let children: BTreeSet<_> = s.session.project.channels.iter().enumerate().filter(|(_, c)| layer.layer_children.contains(&c.index)).map(|(r, _)| r).collect();
+            if children.is_empty() {
+                s.message = Some("The layer has no children".into());
+                return;
+            }
+            s.rack.sel = children;
+            open_box(s, RBox::GroupSel, crate::patterns::box_at_mouse(mouse));
+        }
+        LayerHit::DeleteChildren => {
+            let gone: BTreeSet<u16> = s.rack.sel.iter().filter_map(|&r| s.session.project.channels.get(r)).map(|c| c.index).collect();
+            let children = layer.layer_children.iter().filter(|i| !gone.contains(i))
+                .filter_map(|&i| s.session.project.channels.iter().find(|c| c.index == i)).map(|c| c.id.0).collect();
+            if let Some(e) = apply(s, "Delete layer children", vec![Command::SetLayer { channel, children: Some(children), flags: None, crossfade: None }]) {
+                s.message = Some(e);
+            }
         }
         LayerHit::SplitChildren | LayerHit::ResetChildren => {
             let split = hit == LayerHit::SplitChildren;

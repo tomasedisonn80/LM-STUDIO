@@ -229,6 +229,35 @@ pub fn fine_factor(id: &str) -> f32 {
     }
 }
 
+/// An envelope preset's name in the type-in box.
+const ENV_NAME: &str = "#envelope preset";
+
+/// What an envelope preset holds: the ids of an envelope's settings without its target.
+const ENV_PARTS: [&str; 19] = ["on", "delay", "att", "hold", "dec", "sus", "rel", "att_t", "dec_t", "rel_t", "amt", "tempo", "lfo_shape", "lfo_delay",
+    "lfo_att", "lfo_amt", "lfo_speed", "lfo_tempo", "lfo_global"];
+
+/// The built-in envelope presets (Lemon Studio's own), settings as knob positions.
+const ENV_PRESETS: [(&str, &str); 6] = [
+    ("Default", ""),
+    ("Pluck", "on 1\natt 0\nhold 0\ndec 0.35\nsus 0\nrel 0.25"),
+    ("Pad", "on 1\natt 0.55\nhold 0.1\ndec 0.5\nsus 0.8\nrel 0.6"),
+    ("Organ", "on 1\natt 0\nhold 0\ndec 0\nsus 1\nrel 0.05"),
+    ("Swell", "on 1\natt 0.7\nhold 0\ndec 0.4\nsus 1\nrel 0.5"),
+    ("Tremolo", "lfo_amt 0.75\nlfo_speed 0.6"),
+];
+
+fn env_dir() -> Option<PathBuf> {
+    os_paths::user_file("Envelope presets")
+}
+
+/// The saved envelope presets, by name.
+fn env_files() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = env_dir().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten()
+        .map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "txt")).collect();
+    v.sort();
+    v
+}
+
 /// Envelope time knobs (the ones with the Set ▸ steps submenu).
 fn is_time_knob(id: &str) -> bool {
     id.starts_with("env") && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att"].iter().any(|s| id.ends_with(s))
@@ -318,6 +347,11 @@ pub enum Cmd {
     TypeIn,
     /// TIME knob value in 16ths of a beat (0 = none); -1 = autodetect / project tempo.
     Time(i32),
+    /// The sample lasts as long as at its own speed, in beats of the project's tempo.
+    ProjectTime,
+    /// An envelope preset: a built-in one by its place, a saved one by its file.
+    EnvPreset(usize),
+    EnvFile(PathBuf),
     /// Choice list entry.
     Choice(i32),
     Reload,
@@ -1072,7 +1106,19 @@ impl Logic {
             MenuReq::EnvPresets => {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head("Presets");
-                m.add(MenuItem::item("Save as...").enabled(false), Cmd::None);
+                for (i, (name, _)) in ENV_PRESETS.iter().enumerate() {
+                    m.add(MenuItem::item(name), Cmd::EnvPreset(i));
+                }
+                let own = env_files();
+                if !own.is_empty() {
+                    m.head("Saved");
+                    for f in own {
+                        let name = f.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                        m.add(MenuItem::item(&name), Cmd::EnvFile(f));
+                    }
+                }
+                m.sep();
+                m.add(MenuItem::item("Save as..."), Cmd::TypeIn);
                 m
             }
             MenuReq::History => {
@@ -1099,7 +1145,7 @@ impl Logic {
             m.add(MenuItem::item("(none)").mark(Mark::Radio(on(0))), Cmd::Time(0));
             let has = self.shared.has_sample();
             m.add(MenuItem::item("Autodetect...").enabled(has), Cmd::Time(-1));
-            m.add(MenuItem::item("Project tempo").enabled(has), Cmd::Time(-1));
+            m.add(MenuItem::item("Project tempo").enabled(has), Cmd::ProjectTime);
             m.sep();
             // In steps (a quarter beat; spec §2.2).
             for (l, s) in [("1 beat", 4), ("2 beats", 8), ("1 bar", 16), ("2 bars", 32), ("3 bars", 48), ("4 bars", 64)] {
@@ -1139,6 +1185,7 @@ impl Logic {
     pub fn pick(&mut self, req: &MenuReq, cmd: Cmd, x: f32, y: f32) -> Vec<Act> {
         let id = match req {
             MenuReq::Knob(id) | MenuReq::List(id) => id.clone(),
+            MenuReq::EnvPresets => ENV_NAME.into(),
             _ => String::new(),
         };
         match cmd {
@@ -1150,6 +1197,11 @@ impl Logic {
                 let secs = f64::from(n) * 60.0 / self.shared.tempo() / 4.0;
                 let falling = id.ends_with("_dec") || id.ends_with("_rel");
                 self.edit(&id, time_knob_norm(secs, falling));
+                // A length in steps keeps to the tempo (FL Studio's manual, "Tempo").
+                let part = if id.contains("_lfo_") { "lfo_tempo" } else { "tempo" };
+                if let Some((env, _)) = id.split_once('_') {
+                    self.edit(&format!("{env}_{part}"), 1.0);
+                }
                 self.hint_for(&id);
             }
             Cmd::CopyValue => self.copied = Some(self.vals.norm(&id)),
@@ -1166,6 +1218,20 @@ impl Logic {
                 self.edit("ts_time", params::time_norm(f64::from(steps)));
                 self.hint_for("ts_time");
             }
+            Cmd::ProjectTime => {
+                let steps = self.shared.secs().unwrap_or(0.0) * self.shared.tempo() / 60.0 * 4.0;
+                self.edit("ts_time", params::time_norm((steps * 48.0).round() / 48.0));
+                self.hint_for("ts_time");
+            }
+            Cmd::EnvPreset(i) => {
+                if let Some((_, text)) = ENV_PRESETS.get(i) {
+                    self.env_load(text);
+                }
+            }
+            Cmd::EnvFile(f) => match std::fs::read_to_string(&f) {
+                Ok(text) => self.env_load(&text),
+                Err(e) => self.hint = format!("The preset can't be read: {e}"),
+            },
             Cmd::Choice(i) => {
                 self.edit_plain(&id, i as f32);
                 if id == "ts_mode" && params::stretch_realtime(i) {
@@ -1196,6 +1262,34 @@ impl Logic {
         vec![Act::Repaint]
     }
 
+    /// Sets the page's envelope and LFO from a preset: a `name value` line per setting, the ones it does not name at
+    /// their defaults.
+    fn env_load(&mut self, text: &str) {
+        let env = view::ENV_PREFIX[self.view.sub.min(4) as usize];
+        let values: HashMap<&str, f32> = text.lines().filter_map(|l| l.split_once(' ')).filter_map(|(k, v)| Some((k, v.trim().parse().ok()?))).collect();
+        for part in ENV_PARTS {
+            let id = format!("{env}_{part}");
+            if self.vals.ptrs.contains_key(&id) {
+                let v = values.get(part).copied().filter(|v: &f32| v.is_finite()).unwrap_or_else(|| self.vals.default_norm(&id));
+                self.edit(&id, v);
+            }
+        }
+    }
+
+    /// Saves the page's envelope and LFO as preset `name`, for every sampler.
+    fn env_save(&mut self, name: &str) {
+        let name: String = name.chars().filter(|c| !c.is_control() && !r#"<>:"/\|?*"#.contains(*c)).collect();
+        let name = name.trim_matches(['.', ' ']);
+        let Some(dir) = env_dir().filter(|_| !name.is_empty()) else { return };
+        let env = view::ENV_PREFIX[self.view.sub.min(4) as usize];
+        let text: String = ENV_PARTS.iter().map(|part| (part, format!("{env}_{part}"))).filter(|(_, id)| self.vals.ptrs.contains_key(id))
+            .map(|(part, id)| format!("{part} {}\n", self.vals.norm(&id))).collect();
+        self.hint = match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(format!("{name}.txt")), text)) {
+            Ok(()) => format!("Envelope preset saved: {name}"),
+            Err(e) => format!("The preset can't be saved: {e}"),
+        };
+    }
+
     /// Whole beats the loaded sample lasts at the host tempo (at least 1).
     fn detect_beats(&self) -> i32 {
         let secs = self.shared.secs().unwrap_or(0.0);
@@ -1205,6 +1299,9 @@ impl Logic {
     /// A typed value for `id`. A box left as it opened changes nothing; a text several values show keeps the current
     /// value or the default when it shows it (`type_in_tie`).
     pub fn typed(&mut self, id: &str, text: &str) {
+        if id == ENV_NAME {
+            return self.env_save(text.trim());
+        }
         if text.trim() == self.value_text(id).trim() {
             return;
         }
@@ -3020,11 +3117,12 @@ mod tests {
         let (x, y) = centre(&l, &t);
         l.down(x, y, Btn::Left, Mods::default(), false);
         assert_eq!(l.vals.plain("keep_disk"), 1.0);
-        // The envelope presets menu has no presets yet.
+        // The envelope presets menu opens, and a preset sets the page's envelope.
         let mut l = logic(1);
         let (x, y) = centre(&l, &Target::EnvMenu);
-        assert!(!l.down(x, y, Btn::Left, Mods::default(), false).iter().any(|a| matches!(a, Act::Menu(..))));
-        assert_eq!(l.hint, "Channel envelope presets: not available yet");
+        assert!(l.down(x, y, Btn::Left, Mods::default(), false).iter().any(|a| matches!(a, Act::Menu(MenuReq::EnvPresets, ..))));
+        l.pick(&MenuReq::EnvPresets, Cmd::EnvPreset(1), 0.0, 0.0);
+        assert_eq!((l.vals.plain("envpitch_on"), l.vals.norm("envpitch_sus")), (1.0, 0.0));
     }
 
     #[test]

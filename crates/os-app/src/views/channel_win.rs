@@ -23,7 +23,8 @@ pub const CLIP_SIZE: (f32, f32) = (430.0, 236.0);
 
 pub fn rect(s: &State) -> Rect {
     let mo = s.session.project.channels.get(s.plugin_channel).is_some_and(crate::lemon_midi_out::is_midi_out);
-    let (w, h) = if s.is_clip_row(s.plugin_channel) || mo { CLIP_SIZE } else { SIZE };
+    let layer = s.session.project.channels.get(s.plugin_channel).is_some_and(|c| c.kind == ChannelKind::Layer);
+    let (w, h) = if s.is_clip_row(s.plugin_channel) || mo || layer { CLIP_SIZE } else { SIZE };
     // An automation clip's window adds its Target links (spec: ui/automation-targets.md §3).
     let auto = s.session.project.channels.get(s.plugin_channel).is_some_and(|c| c.kind == ChannelKind::Automation);
     let h = if auto { h + crate::auto_targets::LINKS_H + crate::auto_editor::HEIGHT } else { h };
@@ -134,6 +135,8 @@ fn paint_layer(ui: &mut Ui, s: &State, body: Rect, ch: &os_model::Channel) {
     }
     button(Rect::new(body.x + 12.0, body.y + 113.0, 96.0, 24.0), "Split children", "Assign each child a successive key from the split start", LayerHit::SplitChildren, false);
     button(Rect::new(body.x + 116.0, body.y + 113.0, 104.0, 24.0), "Reset children", "Give the children full key ranges and default roots", LayerHit::ResetChildren, false);
+    button(Rect::new(body.x + 12.0, body.y + 149.0, 96.0, 24.0), "Group children", "Put the children in a filter group of their own", LayerHit::GroupChildren, false);
+    button(Rect::new(body.x + 116.0, body.y + 149.0, 104.0, 24.0), "Delete children", "Take the selected channels out of the layer", LayerHit::DeleteChildren, false);
     let start = format!("Start {}", crate::rack::key_name(u16::from(ch.misc.root)));
     button(Rect::new(body.x + 228.0, body.y + 113.0, 96.0, 24.0), &start, "Enter the first MIDI key for Split children", LayerHit::SplitRoot, false);
     if flags & LayerSettings::CROSSFADE != 0 {

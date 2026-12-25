@@ -7,6 +7,7 @@
 
 mod automation;
 mod browser;
+mod channel;
 mod events;
 mod mixer;
 mod piano;
@@ -84,5 +85,6 @@ pub fn checks() -> Vec<Check> {
     checks.extend(transport::checks());
     checks.extend(events::checks());
     checks.extend(automation::checks());
+    checks.extend(channel::checks());
     checks
 }

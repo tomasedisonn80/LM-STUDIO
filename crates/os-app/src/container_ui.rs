@@ -875,7 +875,7 @@ impl App {
                 let Some(h) = self.state.session.plugins.hosted.get(key) else { continue };
                 let m = list.iter().find(|m| m.id == *id);
                 let name = m.map_or(h.name.as_str(), Member::shown);
-                v.insert(*key, crate::plugin_window::ChannelInfo { name: format!("{name} ({})", info.name), icon: m.and_then(|m| m.icon), ..info.clone() });
+                v.insert(*key, crate::plugin_window::ChannelInfo { name: format!("{name} ({})", info.name), icon: m.and_then(|m| m.icon), mix: None, ..info.clone() });
             }
         }
         v
