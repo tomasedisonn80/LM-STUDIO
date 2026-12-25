@@ -1118,9 +1118,9 @@ pub fn shift(s: &mut State, idx: &[usize], dt: i64, dk: i32) -> bool {
 }
 
 /// Cut this channel's notes that span `tick` in two (Slice tool, §9). Returns how many were cut.
-pub fn slice(s: &mut State, tick: u32) -> usize {
+pub fn slice(s: &mut State, tick: u32, trim: bool) -> usize {
     let cut = slice_positions(s, |_| Some(tick));
-    split_at(s, &cut)
+    split_at(s, &cut, trim)
 }
 
 pub(crate) fn slice_line_positions(s: &State, g: &Geom, line: SliceLine, alt: bool) -> Vec<(usize, u32)> {
@@ -1136,7 +1136,8 @@ fn slice_positions(s: &State, tick: impl Fn(&Note) -> Option<u32>) -> Vec<(usize
     }).collect()
 }
 
-pub(crate) fn split_at(s: &mut State, cut: &[(usize, u32)]) -> usize {
+/// Cuts notes in two at a tick each; `trim` keeps only the longer part.
+pub(crate) fn split_at(s: &mut State, cut: &[(usize, u32)], trim: bool) -> usize {
     if cut.is_empty() {
         return 0;
     }
@@ -1146,7 +1147,14 @@ pub(crate) fn split_at(s: &mut State, cut: &[(usize, u32)]) -> usize {
     for &(i, tick) in cut {
         let n = p.notes[i];
         let left = tick - n.position;
+        if trim && left < n.length - left {
+            p.notes[i] = Note { position: tick, length: n.length - left, ..n };
+            continue;
+        }
         p.notes[i].length = left;
+        if trim {
+            continue;
+        }
         p.notes.push(Note { position: tick, length: n.length - left, id: os_model::Id::NONE, ..n });
     }
     crate::control_ui::settle_ids(s);
@@ -1437,7 +1445,7 @@ mod tests {
         let s = &mut a.state;
         let i = add_note(s, 4, 0, 60);
         pattern_mut(&mut s.session).notes[i].length = 96;
-        assert_eq!(slice(s, 48), 1);
+        assert_eq!(slice(s, 48, false), 1);
         let ns: Vec<(u32, u32)> = notes(&s.session).iter().map(|n| (n.position, n.length)).collect();
         assert_eq!(ns, vec![(0, 48), (48, 48)]);
         assert!(shift(s, &[0, 1], 24, 12));

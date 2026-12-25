@@ -183,6 +183,9 @@ pub const PIANO_PREVIEW_DURING_PLAYBACK: Check = Check { key: "piano_preview_dur
 /// Piano Roll Options: the left edge changes the note's start while its end stays in place.
 pub const PIANO_RESIZE_FROM_LEFT: Check = Check { key: "piano_resize_from_left", label: "Allow resizing from left", default: false };
 
+/// Piano Roll Options: Shift and the wheel over a note move it in time (with it off: Shift+Alt and the wheel).
+pub const PIANO_WHEEL_NUDGE: Check = Check { key: "piano_wheel_nudge", label: "Nudge notes with mouse wheel", default: false };
+
 /// Project ▸ Playlist: a new project's "Automatic crossfades" (event 44) takes this value, whatever FL's template file
 /// holds (`app::default_project`); opening a file keeps the file's. A program setting, on by default. Spec:
 /// ui/settings-choices.md "Project" (the storage table).
@@ -629,6 +632,7 @@ pub const CHECKS: &[&Check] = &[
     &MONO_PAINTING,
     &PIANO_PREVIEW_DURING_PLAYBACK,
     &PIANO_RESIZE_FROM_LEFT,
+    &PIANO_WHEEL_NUDGE,
     &AUTO_CROSSFADES_NEW,
     &PLAY_TRUNCATED_ON_TRANSPORT,
     &RESET_PLUGINS_ON_TRANSPORT,

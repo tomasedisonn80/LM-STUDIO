@@ -210,6 +210,23 @@ pub fn choose(app: &mut App) {
     app.file_dialog(dialog);
 }
 
+/// The script run last, for "Run last script again".
+static LAST: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+pub(crate) fn has_last() -> bool {
+    LAST.lock().is_ok_and(|l| l.is_some())
+}
+
+/// Run the script last chosen on the notes as they are now.
+pub fn run_last(app: &mut App) {
+    let Some(path) = LAST.lock().ok().and_then(|l| l.clone()) else {
+        app.say(os_lang::t("No script has been run yet").into());
+        return;
+    };
+    let Some(target) = note_batch::prepare(app) else { return };
+    start(app, target, path);
+}
+
 fn snapshot(s: &State, target: Target) -> Vec<WireNote> {
     let picked: HashSet<_> = s.piano.selection(s.pattern(), Some(target.channel_index)).iter().copied().collect();
     crate::piano::notes(&s.session).iter().enumerate().filter(|(_, note)| note.channel == target.channel_index)
@@ -245,6 +262,9 @@ pub fn start(app: &mut App, target: Target, path: PathBuf) {
         return;
     }
     let original = WireScore { notes, markers: marker::Marker::snapshot(&markers) };
+    if let Ok(mut last) = LAST.lock() {
+        *last = Some(path.clone());
+    }
     let context = Arc::new(Context { target, original, markers, timebase: timebase(&app.state), path });
     launch(app, context, None, Operation::Inspect);
 }

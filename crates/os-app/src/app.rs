@@ -1128,7 +1128,7 @@ pub enum Drag {
     /// Select tool marquee from (x0, y0); `base` = selection kept (Ctrl adds).
     Marquee { x0: f32, y0: f32, base: Vec<usize> },
     /// Slice tool line, Zoom tool box, Playback scrub.
-    Slice { from: (f32, f32), pattern: u16, channel: u16 },
+    Slice { from: (f32, f32), pattern: u16, channel: u16, trim: bool },
     ZoomBox { x0: f32, y0: f32 },
     Scrub { tick: f32 },
     /// Ruler: move the play-start marker; right-drag a time selection from `t0`.
@@ -1728,6 +1728,10 @@ pub struct App {
     step_notch: (Option<Action>, f32),
     /// A Shift+press grabbed piano-roll notes: the drag's first move picks up copies of them (`App::pick_up_notes`).
     shift_clone: bool,
+    /// The last click on the piano roll's ruler, for a double click.
+    ruler_click: Option<(f32, std::time::Instant)>,
+    /// The selected note Shift was pressed on with the Select tool: let go without a drag, it leaves the selection.
+    shift_unselect: Option<usize>,
     /// Audio ▸ Auto close: whether the output is closed while another program is in front (`crate::auto_close`).
     pub auto_close: crate::auto_close::AutoClose,
     pub want_minimize: bool,
@@ -2031,6 +2035,8 @@ impl App {
             row_notch: 0.0,
             step_notch: (None, 0.0),
             shift_clone: false,
+            ruler_click: None,
+            shift_unselect: None,
             auto_close: Default::default(),
             want_minimize: false,
             want_maximize: false,
@@ -7257,7 +7263,7 @@ impl App {
                     }
                     self.damage_piano();
                 }
-                Drag::Slice { from, pattern, channel } => {
+                Drag::Slice { from, pattern, channel, .. } => {
                     if let Some(g) = self.piano_geom() {
                         self.state.piano.overlay = self.piano_slice_cut(&g, from, pattern, channel).map(Overlay::Slice);
                     }
@@ -8312,6 +8318,16 @@ impl App {
                 }
                 return self.invalidate();
             }
+            Some(Action::PianoTool(Tool::Zoom)) => {
+                self.state.playlist.popup = Some(crate::piano_tools::zoom_menu(&self.state, x, y));
+                return self.invalidate();
+            }
+            Some(Action::PianoToolsMenu) => {
+                if self.state.selected_channel < self.state.session.project.channels.len() {
+                    self.open_piano_tool(crate::piano_dlg::Tool::Chords);
+                }
+                return self.invalidate();
+            }
             Some(Action::PianoScaleSnap) => {
                 self.state.playlist.popup = Some(crate::piano_tools::scale_snap_menu(&self.state, x, y));
                 return self.invalidate();
@@ -8455,6 +8471,9 @@ impl App {
                 }
                 return;
             }
+            if self.rshift && piano::channel(&self.state).is_some() {
+                return self.start_slice(true);
+            }
             if a == Action::PianoGrid && self.ghost_double(x, y) {
                 return;
             }
@@ -8494,6 +8513,15 @@ impl App {
 
     pub fn mouse_up(&mut self) {
         self.hold = None;
+        if let Some(i) = self.shift_unselect.take().filter(|_| self.shift_clone) {
+            let pattern = self.state.pattern();
+            if let Some(ch) = piano::channel(&self.state) {
+                let mut sel = self.state.piano.selection(pattern, Some(ch));
+                sel.retain(|&j| j != i);
+                self.state.piano.select(pattern, ch, sel);
+                self.damage_piano();
+            }
+        }
         self.shift_clone = false;
         self.release();
         // An undo step whose press changed nothing goes (spec: ui/settings-choices.md "Undo history").
@@ -8580,13 +8608,13 @@ impl App {
         }
         let had_overlay = self.state.piano.overlay.take().is_some();
         match self.drag.clone() {
-            Some(Drag::Slice { from, pattern, channel }) => {
+            Some(Drag::Slice { from, pattern, channel, trim }) => {
                 if let Some(g) = self.piano_geom() {
                     match self.piano_slice_cut(&g, from, pattern, channel) {
-                        Some(piano::SliceCut::Full(tick)) => { piano::slice(&mut self.state, tick); }
+                        Some(piano::SliceCut::Full(tick)) => { piano::slice(&mut self.state, tick, trim); }
                         Some(piano::SliceCut::Line { line, alt }) => {
                             let cut = piano::slice_line_positions(&self.state, &g, line, alt);
-                            piano::split_at(&mut self.state, &cut);
+                            piano::split_at(&mut self.state, &cut, trim);
                         }
                         None => {}
                     }
@@ -8950,10 +8978,14 @@ impl App {
             return;
         }
         let s = &mut self.state;
-        let tick = crate::piano_snap::place(s, &g, g.tick_at(x), self.alt);
+        let step = crate::piano_snap::unit(s).unwrap_or(g.step).max(1);
+        // Alt paints at half the snap.
+        let step = if self.alt { (step / 2).max(1) } else { step };
+        let half = self.alt;
+        let place = |s: &State, at: f32| if half { at.max(0.0) as u32 / step * step } else { crate::piano_snap::place(s, &g, at, false) };
+        let tick = place(s, g.tick_at(x));
         let key = g.key_at(y).clamp(0, piano::TOP_KEY);
         let (start, initial_key) = last.unwrap_or((tick, key));
-        let step = crate::piano_snap::unit(s).unwrap_or(g.step).max(1);
         let length = step.min(g.step);
         let count = start.abs_diff(tick).div_ceil(step).max(initial_key.abs_diff(key)).max(1);
         let mut latest = None;
@@ -8961,7 +8993,7 @@ impl App {
             let fraction = f64::from(i) / f64::from(count);
             let position = f64::from(start) + (f64::from(tick) - f64::from(start)) * fraction;
             let pitch = f64::from(initial_key) + f64::from(key - initial_key) * fraction;
-            let at = if i == count { tick } else { crate::piano_snap::place(s, &g, position as f32, self.alt) };
+            let at = if i == count { tick } else { place(s, position as f32) };
             if let Some(note) = piano::add_drum_hit(s, ch, at, pitch.round() as i32, length) {
                 latest = Some(note);
             }
@@ -9486,7 +9518,7 @@ impl App {
             // spec: ui/piano-target-channel.md §3
             let n = self.notch(area.as_ref(), dy);
             if n != 0 {
-                crate::piano_tools::cycle_channel(self, -n, true);
+                crate::piano_tools::cycle_channel(self, -n, !ctrl);
             }
             return Some(Win::PianoRoll);
         }
@@ -9533,6 +9565,12 @@ impl App {
             let from = self.zoom_from(crate::smooth::TimeZoom::Piano);
             piano::zoom_time(&mut self.state, &g, x, from, dy + dx);
             return Some(Win::PianoRoll);
+        }
+        if matches!(area, Some(Action::PianoNote(_))) && shift && !ctrl && !self.alt
+            && self.state.session.settings.check(&crate::prefs::PIANO_WHEEL_NUDGE)
+        {
+            self.wheel_piano_note(dy + dx, PianoWheelEdit::Time);
+            return None;
         }
         if matches!(area, Some(Action::PianoNote(_))) && self.alt {
             if shift && !ctrl {
@@ -9944,7 +9982,7 @@ impl App {
         }
         // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
         let s = &self.state;
-        if self.key_for(Cat::PianoRoll) && self.shift && !ctrl && !alt && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f"))
+        if self.key_for(Cat::PianoRoll) && (self.shift || self.letters_free()) && !ctrl && !alt && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f"))
             && s.menu_open.is_none() && !s.settings.open && s.playlist.edit.is_none() && s.playlist.popup.is_none() {
             let focused = if s.is_detached(Win::PianoRoll) {
                 s.surface == Some(Win::PianoRoll) && s.shown(Win::PianoRoll)
@@ -10434,7 +10472,7 @@ impl App {
         }
         let to = g.slice_point(self.mouse.0, self.mouse.1);
         let place = || crate::piano_snap::place(&self.state, g, to.0, self.alt);
-        if self.shift || from == to {
+        if self.shift && !self.rshift || from == to {
             return Some(piano::SliceCut::Full(place()));
         }
         let mut line = piano::SliceLine { from, to }.visible(g)?;
@@ -10445,6 +10483,16 @@ impl App {
             line.to.0 = tick;
         }
         Some(piano::SliceCut::Line { line, alt: self.alt || vertical })
+    }
+
+    /// Starts a cut line at the mouse; `trim` deletes the smaller part of every note cut.
+    fn start_slice(&mut self, trim: bool) {
+        let (Some(g), Some(channel)) = (self.piano_geom(), piano::channel(&self.state)) else { return };
+        crate::piano_dlg::cancel_note_tool(&mut self.state);
+        let (from, pattern) = (g.slice_point(self.mouse.0, self.mouse.1), self.state.pattern());
+        self.drag = Some(Drag::Slice { from, pattern, channel, trim });
+        self.state.piano.overlay = self.piano_slice_cut(&g, from, pattern, channel).map(Overlay::Slice);
+        self.damage_piano();
     }
 
     fn start_ghost_drag(&mut self, x: f32, y: f32) {
@@ -10497,11 +10545,25 @@ impl App {
         } else {
             self.state.piano.clear_note_click();
         }
+        // The right Shift key slices in the Draw and Paint tools, except on the end of a selected note, where it stretches
+        // the selection as its handle does (FL's manual, "Stretch / compress scores").
+        if self.rshift && !self.ctrl && matches!(tool, Tool::Draw | Tool::Paint | Tool::Select) && matches!(a, Action::PianoGrid | Action::PianoNote(_)) {
+            let end = matches!(*a, Action::PianoNote(i) if self.state.piano.selection(self.state.pattern(), Some(ch)).contains(&i)
+                && piano::notes(&self.state.session).get(i).and_then(|n| g.note_rect(n)).and_then(|r| note_edge(&self.state, r, x)) == Some(NoteEdge::End));
+            return if end { self.start_note_stretch() } else { self.start_slice(false) };
+        }
         // Ctrl in the Draw and Paint tools selects without switching tools (issue #315): a Ctrl+drag draws the Select
         // tool's marquee, and a Ctrl+click on a note selects that note only (spec: ui/piano-keys.md "Selecting").
         if self.ctrl && matches!(tool, Tool::Draw | Tool::Paint | Tool::PaintDrum) && matches!(a, Action::PianoGrid | Action::PianoNote(_)) {
             let s = &mut self.state;
-            let base = if let Action::PianoNote(i) = *a { vec![i] } else { Vec::new() };
+            // Shift keeps the selection: a click then adds a note to it or takes it off.
+            let mut base = if self.shift { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
+            if let Action::PianoNote(i) = *a {
+                match base.iter().position(|&j| j == i) {
+                    Some(at) => { base.remove(at); }
+                    None => base.push(i),
+                }
+            }
             s.piano.select(s.pattern(), ch, base.clone());
             self.drag = Some(Drag::Marquee { x0: x, y0: y, base });
             self.damage_piano();
@@ -10545,6 +10607,15 @@ impl App {
                     self.damage_piano();
                     return;
                 }
+                // On a note the drum mode mutes and unmutes, as a step's light does.
+                Tool::PaintDrum if note.is_some() => {
+                    let i = note.unwrap_or(0);
+                    piano::snapshot(&mut s.session);
+                    let on = !piano::notes(&s.session)[i].muted();
+                    self.drag = Some(Drag::NoteMute { on });
+                    self.mute_at(x, y, on);
+                    return;
+                }
                 Tool::PaintDrum => {
                     piano::snapshot_as(&mut s.session, "Piano roll paint drum hits");
                     s.piano.clear_selection();
@@ -10552,12 +10623,7 @@ impl App {
                     return;
                 }
                 Tool::Slice => {
-                    crate::piano_dlg::cancel_note_tool(s);
-                    let (from, pattern) = (g.slice_point(x, y), s.pattern());
-                    self.drag = Some(Drag::Slice { from, pattern, channel: ch });
-                    self.state.piano.overlay = self.piano_slice_cut(&g, from, pattern, ch).map(Overlay::Slice);
-                    self.damage_piano();
-                    return;
+                    return self.start_slice(false);
                 }
                 Tool::Zoom => {
                     self.drag = Some(Drag::ZoomBox { x0: x, y0: y });
@@ -10572,7 +10638,7 @@ impl App {
                     return;
                 }
                 Tool::Select if note.is_none() => {
-                    let base = if self.ctrl { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
+                    let base = if self.ctrl || self.shift { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
                     s.piano.select(s.pattern(), ch, base.clone());
                     self.drag = Some(Drag::Marquee { x0: x, y0: y, base });
                     self.damage_piano();
@@ -10582,12 +10648,14 @@ impl App {
                     // Clicking an unselected note selects it (Ctrl adds), then drags as Draw does.
                     let i = note.unwrap_or(0);
                     let mut sel = s.piano.selection(s.pattern(), Some(ch));
+                    // Shift adds a note, or takes it off when let go without a drag (a drag copies the selection).
+                    self.shift_unselect = (self.shift && sel.contains(&i)).then_some(i);
                     if !sel.contains(&i) {
-                        if !self.ctrl {
+                        if !self.ctrl && !self.shift {
                             sel.clear();
                         }
                         // A grouped note is highlighted by the drag, not added to the selection.
-                        if self.ctrl || !crate::enable_groups::on() || piano::notes(&s.session)[i].unk14 == 0 {
+                        if self.ctrl || self.shift || !crate::enable_groups::on() || piano::notes(&s.session)[i].unk14 == 0 {
                             sel.push(i);
                         }
                         s.piano.select(s.pattern(), ch, sel);
@@ -10915,6 +10983,15 @@ impl App {
         if matches!(a, Action::PianoRuler | Action::PianoMarker { .. }) {
             if let Some(g) = self.piano_geom() {
                 let t = crate::piano_snap::place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
+                // Ctrl or a double click selects time, as the right button does.
+                let now = std::time::Instant::now();
+                let double = self.ruler_click.take().is_some_and(|(x, at)| (x - self.mouse.0).abs() <= crate::hold::SLOP && now.duration_since(at).as_millis() < 450);
+                if self.ctrl || double {
+                    self.state.piano.clear_selection();
+                    self.drag = Some(Drag::TimeSel { t0: t, marker: None });
+                    return self.damage_piano();
+                }
+                self.ruler_click = Some((self.mouse.0, now));
                 if self.state.song_mode() && self.piano_song_seek(t, true) {
                     self.drag = Some(Drag::SongRuler);
                 } else {
@@ -20370,7 +20447,10 @@ mod tests {
         frame(&mut app, &mut c, None);
         app.mouse_down();
         app.mouse_up();
-        assert_eq!(hits(&app).len(), 3);
+        assert_eq!(hits(&app).len(), 3, "a click on a note mutes it");
+        assert_eq!(piano::notes(&app.state.session).iter().filter(|n| n.muted()).count(), 1);
+        app.undo_key(false);
+        assert!(!piano::notes(&app.state.session).iter().any(|n| n.muted()));
         app.undo_key(false);
         assert!(hits(&app).is_empty());
     }
