@@ -42,6 +42,28 @@ pub(crate) const SHAPES: [&str; 25] = [
 /// The shape that is a file's ([`Waves::load`]); a sine without one.
 pub(crate) const CUSTOM: usize = 24;
 
+/// The cycle a whole audio file is.
+fn cycle(path: &str) -> Option<Vec<f32>> {
+    let path = path.trim();
+    let (x, _) = if path.is_empty() { None } else { super::audio(std::path::Path::new(path)) }?;
+    if x.len() < 2 || x.iter().all(|x| x.abs() < 1e-5) {
+        return None;
+    }
+    // Each point is the mean of the stretch it stands for, or lies between two samples of a short file.
+    let step = x.len() as f32 / LEN as f32;
+    let at = |t: f32| {
+        let i = t as usize;
+        let (a, b) = (x[i % x.len()], x[(i + 1) % x.len()]);
+        a + (b - a) * t.fract()
+    };
+    let parts = step.ceil().max(1.0) as usize;
+    Some(
+        (0..LEN)
+            .map(|i| (0..parts).map(|p| at((i as f32 + p as f32 / parts as f32) * step)).sum::<f32>() / parts as f32)
+            .collect(),
+    )
+}
+
 /// A wave's value at phase `t` as it is drawn.
 fn drawn(shape: usize, t: f32) -> f32 {
     let s = |n: f32| (TAU * n * t).sin();
@@ -114,8 +136,16 @@ fn drawn(shape: usize, t: f32) -> f32 {
 
 /// How loud each partial of a shape is, a whole one 1.
 pub(crate) fn partials(shape: usize) -> [f32; PARTIALS] {
+    levels(&(0..LEN).map(|i| drawn(shape, (i as f32 + 0.5) / LEN as f32)).collect::<Vec<_>>())
+}
+
+/// The same for the one cycle an audio file holds.
+pub(crate) fn file_partials(path: &str) -> Option<[f32; PARTIALS]> {
+    cycle(path).map(|x| levels(&x))
+}
+
+fn levels(x: &[f32]) -> [f32; PARTIALS] {
     let table: Vec<f32> = (0..LEN).map(|i| (TAU * i as f32 / LEN as f32).sin()).collect();
-    let x: Vec<f32> = (0..LEN).map(|i| drawn(shape, (i as f32 + 0.5) / LEN as f32)).collect();
     let mut all = std::array::from_fn(|k| {
         let (mut a, mut b) = (0.0f32, 0.0f32);
         for (i, x) in x.iter().enumerate() {
@@ -176,23 +206,7 @@ impl Waves {
 
     /// The one cycle an audio file holds, as shape 0.
     pub fn load(path: &str) -> Option<Waves> {
-        let path = path.trim();
-        let (x, _) = if path.is_empty() { None } else { super::audio(std::path::Path::new(path)) }?;
-        if x.len() < 2 || x.iter().all(|x| x.abs() < 1e-5) {
-            return None;
-        }
-        // Each point is the mean of the stretch it stands for, or lies between two samples of a short file.
-        let step = x.len() as f32 / LEN as f32;
-        let at = |t: f32| {
-            let i = t as usize;
-            let (a, b) = (x[i % x.len()], x[(i + 1) % x.len()]);
-            a + (b - a) * t.fract()
-        };
-        let parts = step.ceil().max(1.0) as usize;
-        let cycle = (0..LEN)
-            .map(|i| (0..parts).map(|p| at((i as f32 + p as f32 / parts as f32) * step)).sum::<f32>() / parts as f32)
-            .collect();
-        Some(Waves::of(std::iter::once(cycle)))
+        cycle(path).map(|x| Waves::of(std::iter::once(x)))
     }
 
     /// The version of a shape for a phase step.

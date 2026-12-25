@@ -1052,7 +1052,7 @@ instrument!(
     b"LemonStudioDrmHd",
     [Drum],
     &["Drumaxx"],
-    const WAS: Option<usize> = Some(PLAYS);,
+    const WAS: &'static [usize] = &[PLAYS];,
     const LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
         main_input_channels: None,
         main_output_channels: NonZeroU32::new(2),

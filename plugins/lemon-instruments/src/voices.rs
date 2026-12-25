@@ -12,7 +12,7 @@ use crate::Instrument;
 pub const STEP: usize = 32;
 
 /// A note as its voice hears it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Note {
     pub key: u8,
     pub velocity: f32,
@@ -20,6 +20,13 @@ pub struct Note {
     pub pitch: f32,
     /// Still held.
     pub on: bool,
+    /// How fast it was let go, 0..1; 0 while it is held.
+    pub release: f32,
+    /// How hard its key is pressed, 0..1, by itself or with the whole keyboard.
+    pub pressure: f32,
+    /// The note's own modulation X and Y, -1..1.
+    pub x: f32,
+    pub y: f32,
 }
 
 impl Note {
@@ -61,6 +68,38 @@ impl Ctx<'_> {
     pub fn now(&self) -> f64 {
         self.time as f64 / f64::from(self.rate)
     }
+}
+
+/// How the notes of a chord come one after another ([`Sound::strum`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Strum {
+    /// From the first to the last, seconds.
+    pub time: f32,
+    pub way: Way,
+    /// -1: quicker and quicker, 1: slower and slower.
+    pub tension: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Way {
+    Up,
+    Down,
+    /// Up, then down with the next chord.
+    Turns,
+    Random,
+}
+
+/// Notes within this many seconds are one chord.
+const CHORD: f32 = 0.03;
+
+/// A note of the chord that is strummed.
+struct Strummed {
+    key: u8,
+    id: Option<i32>,
+    velocity: f32,
+    /// Its place in a random order.
+    chance: u32,
+    played: bool,
 }
 
 /// How notes share voices.
@@ -120,6 +159,8 @@ struct Slot<V> {
     tuning: f32,
     pan: f32,
     age: u64,
+    /// Its own key's pressure.
+    pressure: f32,
 }
 
 pub struct Voices<I: Instrument> {
@@ -147,6 +188,12 @@ pub struct Voices<I: Instrument> {
     gate: Option<f64>,
     /// The keys the clock holds.
     own: Vec<u8>,
+    /// The whole keyboard's pressure, 0..1.
+    pub pressure: f32,
+    /// The chord being strummed, when it began, and how many there were.
+    strummed: Vec<Strummed>,
+    began: u64,
+    chords: u32,
 }
 
 /// The most voices an instrument plays.
@@ -213,6 +260,14 @@ pub trait Sound: Send + 'static {
     fn glide(&self, _c: &Ctx) -> f32 {
         0.0
     }
+    /// A key pressed on MIDI channel 13 (a note of colour 13): `true` when it is not a note but steers the instrument.
+    fn steer(&mut self, _key: u8, _c: &Ctx) -> bool {
+        false
+    }
+    /// How a chord is spread; `None`: its notes come together.
+    fn strum(&self, _c: &Ctx) -> Option<Strum> {
+        None
+    }
     fn start(&mut self, n: &Note, c: &Ctx) -> Self::Voice;
     /// A mono voice takes the next note; `legato`: its envelopes go on.
     fn follow(&mut self, _voice: &mut Self::Voice, _n: &Note, _c: &Ctx, _legato: bool) {}
@@ -251,6 +306,10 @@ impl<I: Instrument> Voices<I> {
             due: 0.0,
             gate: None,
             own: Vec::with_capacity(16),
+            pressure: 0.0,
+            strummed: Vec::with_capacity(128),
+            began: 0,
+            chords: 0,
         }
     }
 
@@ -261,12 +320,14 @@ impl<I: Instrument> Voices<I> {
         self.last = None;
         self.chord.clear();
         self.own.clear();
+        self.strummed.clear();
+        self.pressure = 0.0;
         (self.step, self.due, self.gate) = (0, 0.0, None);
         self.sound.reset();
     }
 
     pub fn has_voices(&self) -> bool {
-        !self.slots.is_empty() || !self.chord.is_empty()
+        !self.slots.is_empty() || !self.chord.is_empty() || self.strummed.iter().any(|s| !s.played)
     }
 
     pub fn sounding(&self) -> impl Iterator<Item = u8> + '_ {
@@ -285,6 +346,22 @@ impl<I: Instrument> Voices<I> {
 
     fn ctx<'a>(&self, v: &'a [i32]) -> Ctx<'a> {
         Ctx { v, rate: self.rate, tempo: self.tempo, time: self.time, wheel: self.wheel, pitch: self.bend }
+    }
+
+    /// As [`Voices::note_on`], for a note on MIDI channel `channel` (from 0).
+    pub fn note_from(&mut self, channel: u8, key: u8, velocity: f32, id: Option<i32>, v: &[i32]) {
+        if channel != 12 {
+            return self.note_on(key, velocity, id, v);
+        }
+        let c = Ctx { v, rate: self.rate, tempo: self.tempo, time: self.time, wheel: self.wheel, pitch: self.bend };
+        if self.sound.steer(key, &c) {
+            Self::end(&mut self.ended, key, id);
+        } else if self.sound.strum(&c).is_some() {
+            // A note of this colour is not part of the chord that is strummed.
+            self.start(key, velocity, id, v);
+        } else {
+            self.note_on(key, velocity, id, v);
+        }
     }
 
     pub fn note_on(&mut self, key: u8, velocity: f32, id: Option<i32>, v: &[i32]) {
@@ -310,7 +387,52 @@ impl<I: Instrument> Voices<I> {
             self.chord.push(Held { key, id, velocity, gone: false });
             return;
         }
+        if self.sound.strum(&self.ctx(v)).is_some() {
+            if self.strummed.is_empty() || self.time - self.began > (CHORD * self.rate) as u64 {
+                // What is left of the chord before is played now.
+                self.strike(v, |_, _| true);
+                self.strummed.clear();
+                (self.began, self.chords) = (self.time, self.chords.wrapping_add(1));
+            }
+            if self.strummed.len() < self.strummed.capacity() {
+                let chance = (u32::from(key) + 1).wrapping_mul(self.chords.wrapping_mul(0x9e37_79b9) | 1).rotate_left(13);
+                let chance = chance.wrapping_mul(0x85eb_ca6b);
+                self.strummed.push(Strummed { key, id, velocity, chance, played: false });
+                return;
+            }
+        }
         self.start(key, velocity, id, v);
+    }
+
+    /// Starts the notes of the chord whose turn it is, by their place in it and how many there are.
+    fn strike(&mut self, v: &[i32], due: impl Fn(usize, &[Strummed]) -> bool) {
+        for k in 0..self.strummed.len() {
+            if !self.strummed[k].played && due(k, &self.strummed) {
+                self.strummed[k].played = true;
+                let Strummed { key, id, velocity, .. } = self.strummed[k];
+                self.start(key, velocity, id, v);
+            }
+        }
+    }
+
+    /// Goes on with the chord that is strummed.
+    fn strum(&mut self, v: &[i32]) {
+        if self.strummed.iter().all(|s| s.played) {
+            return;
+        }
+        let Some(how) = self.sound.strum(&self.ctx(v)) else { return self.strike(v, |_, _| true) };
+        let since = (self.time - self.began) as f32 / self.rate;
+        let down = how.way == Way::Down || how.way == Way::Turns && self.chords % 2 == 0;
+        self.strike(v, |k, all| {
+            let place = |s: &Strummed| match how.way {
+                Way::Random => s.chance,
+                _ if down => 127 - u32::from(s.key.min(127)),
+                _ => u32::from(s.key),
+            };
+            let before = all.iter().filter(|s| place(s) < place(&all[k])).count();
+            let x = before as f32 / (all.len() - 1).max(1) as f32;
+            since >= how.time * x.powf(4f32.powf(-how.tension))
+        });
     }
 
     fn start(&mut self, key: u8, velocity: f32, id: Option<i32>, v: &[i32]) {
@@ -319,7 +441,7 @@ impl<I: Instrument> Voices<I> {
         let mode = self.sound.mode(&c);
         let slide = self.sound.glide(&c) > 0.0;
         self.count += 1;
-        let note = Note { key, velocity, pitch: f32::from(key) + bend, on: true };
+        let note = Note { key, velocity, pitch: f32::from(key) + bend, on: true, pressure: self.pressure, ..Note::default() };
         let tied = self.slots.iter().any(|s| s.note.on);
         let slide = slide && (tied || !self.sound.slides_tied_only(&c));
         let from = if slide { self.last.unwrap_or(f32::from(key)) } else { f32::from(key) };
@@ -351,13 +473,13 @@ impl<I: Instrument> Voices<I> {
                 if !slide || !s.note.on {
                     s.glide = if slide { from } else { f32::from(key) };
                 }
-                (s.note, s.id, s.tuning, s.pan) = (note, id, 0.0, 0.0);
+                (s.note, s.id, s.tuning, s.pan, s.pressure) = (note, id, 0.0, 0.0, 0.0);
                 self.sound.follow(&mut s.voice, &note, &c, legato);
                 return;
             }
         }
         let voice = self.sound.start(&note, &c);
-        self.slots.push(Slot { voice, note, id, glide: from, tuning: 0.0, pan: 0.0, age: self.count });
+        self.slots.push(Slot { voice, note, id, glide: from, tuning: 0.0, pan: 0.0, age: self.count, pressure: 0.0 });
     }
 
     fn matches(key: u8, id: Option<i32>, k: u8, i: Option<i32>) -> bool {
@@ -367,7 +489,21 @@ impl<I: Instrument> Voices<I> {
         }
     }
 
+    /// As [`Voices::note_off`], let go as fast as `release` (0..1).
+    pub fn note_up(&mut self, key: u8, id: Option<i32>, release: f32, v: &[i32]) {
+        for s in self.slots.iter_mut().filter(|s| s.note.on && Self::matches(key, id, s.note.key, s.id)) {
+            s.note.release = release;
+        }
+        self.note_off(key, id, v);
+    }
+
     pub fn note_off(&mut self, key: u8, id: Option<i32>, v: &[i32]) {
+        // A note let go before its turn in the chord is not heard.
+        if let Some(at) = self.strummed.iter().position(|s| !s.played && Self::matches(key, id, s.key, s.id)) {
+            let s = self.strummed.remove(at);
+            Self::end(&mut self.ended, s.key, s.id);
+            return;
+        }
         if let Some(at) = self.chord.iter().rposition(|h| !h.gone && Self::matches(key, id, h.key, h.id)) {
             Self::end(&mut self.ended, self.chord[at].key, self.chord[at].id);
             if self.sound.holds(&self.ctx(v)) {
@@ -460,7 +596,7 @@ impl<I: Instrument> Voices<I> {
                 (true, Some(h)) => {
                     if let Some(s) = self.slots.first_mut() {
                         Self::end(&mut self.ended, gone.key, gone.id);
-                        s.note = Note { key: h.key, velocity: h.velocity, pitch: f32::from(h.key), on: true };
+                        s.note = Note { key: h.key, velocity: h.velocity, pitch: f32::from(h.key), on: true, release: 0.0, ..s.note };
                         s.id = h.id;
                         self.last = Some(f32::from(h.key));
                         if self.sound.glide(&c) <= 0.0 {
@@ -485,6 +621,12 @@ impl<I: Instrument> Voices<I> {
     pub fn choke(&mut self, key: u8) {
         self.held.retain(|h| h.key != key);
         let ended = &mut self.ended;
+        self.strummed.retain(|s| {
+            if s.key == key && !s.played {
+                Self::end(ended, s.key, s.id);
+            }
+            s.key != key
+        });
         self.chord.retain(|h| {
             if h.key == key && !h.gone {
                 Self::end(ended, h.key, h.id);
@@ -504,6 +646,9 @@ impl<I: Instrument> Voices<I> {
         for h in self.chord.drain(..).filter(|h| !h.gone) {
             Self::end(&mut self.ended, h.key, h.id);
         }
+        for s in self.strummed.drain(..).filter(|s| !s.played) {
+            Self::end(&mut self.ended, s.key, s.id);
+        }
         self.own.clear();
         self.gate = None;
         for h in self.held.drain(..) {
@@ -521,6 +666,20 @@ impl<I: Instrument> Voices<I> {
     pub fn tune(&mut self, key: u8, id: Option<i32>, semitones: f32) {
         for s in self.slots.iter_mut().filter(|s| Self::matches(key, id, s.note.key, s.id)) {
             s.tuning = semitones;
+        }
+    }
+
+    /// How hard one key is pressed.
+    pub fn press(&mut self, key: u8, id: Option<i32>, pressure: f32) {
+        for s in self.slots.iter_mut().filter(|s| Self::matches(key, id, s.note.key, s.id)) {
+            s.pressure = pressure;
+        }
+    }
+
+    /// A note's own modulation X (0) or Y (1), -1..1.
+    pub fn modulate(&mut self, key: u8, id: Option<i32>, which: usize, value: f32) {
+        for s in self.slots.iter_mut().filter(|s| Self::matches(key, id, s.note.key, s.id)) {
+            *[&mut s.note.x, &mut s.note.y][which] = value.clamp(-1.0, 1.0);
         }
     }
 
@@ -544,6 +703,7 @@ impl<I: Instrument> Voices<I> {
     pub fn render_ports(&mut self, l: &mut [f32], r: &mut [f32], v: &[i32], port: &mut dyn FnMut(usize, usize, &[f32], &[f32]) -> bool) {
         let mut at = 0;
         while at < l.len() {
+            self.strum(v);
             let n = self.tick(v).min(l.len() - at);
             let c = self.ctx(v);
             let bend = self.bend * self.sound.bend(&c);
@@ -558,6 +718,7 @@ impl<I: Instrument> Voices<I> {
                 let way = f32::from(s.note.key) - s.glide;
                 s.glide += if even > 0.0 { way.clamp(-even, even) } else { way * near };
                 s.note.pitch = s.glide + s.tuning + bend;
+                s.note.pressure = s.pressure.max(self.pressure);
                 let (mut x, mut y) = ([0.0f32; STEP], [0.0f32; STEP]);
                 let alive = self.sound.render(&mut s.voice, &s.note, &c, &mut x[..n], &mut y[..n]);
                 let (gl, gr) = ((1.0 - s.pan).min(1.0), (1.0 + s.pan).min(1.0));

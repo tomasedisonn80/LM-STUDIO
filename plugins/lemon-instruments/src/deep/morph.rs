@@ -6,8 +6,8 @@
 //! over a square; a noise generator, four envelopes with a modulation matrix, and effects.
 //!
 //! It plays the channels of FL's Morphine, whose manual page its controls follow. A generator picks one of Lemon
-//! Studio's spectra or the partials found in one audio file, named in the text line; drawing snapshots by hand, key
-//! zones and noise samples are not here. The saved state's layout is not public: a file's bytes are kept, and only the
+//! Studio's spectra or the partials found in one audio file, named in the text line, or snapshots drawn by hand in key
+//! zones. The saved state's layout is not public: a file's bytes are kept, and only the
 //! kind of patch is guessed from its name.
 
 use std::sync::{Arc, LazyLock};
@@ -83,14 +83,20 @@ const E_POINT: usize = E_GEN + 2;
 const E_KIND: usize = E_GEN + 3;
 const E_TOOL: usize = E_GEN + 4;
 const E_MODEL: usize = E_GEN + 5;
-const COUNT: usize = E_GEN + 6;
+const N_RATIO: usize = E_GEN + 6;
+const N_LOOP: usize = N_RATIO + 1;
+const N_MONO: usize = N_RATIO + 2;
+const COUNT: usize = N_RATIO + 3;
 
 /// The most zones of a generator, and the most breakpoints of a zone.
 const ZONES: usize = 16;
 const POINTS: usize = 32;
-const KINDS: [&str; 3] = ["Level", "Detune", "Pan"];
+/// What is drawn of the partials: the first three for each breakpoint, the others for the whole zone.
+const KINDS: [&str; 5] = ["Level", "Detune", "Pan", "Velocity", "Window"];
 /// Which partials a stroke draws beside the one under the pointer.
-const TOOLS: [&str; 7] = ["One", "Odd", "Even", "3rds", "4ths", "5ths", "All"];
+const TOOLS: [&str; 11] = ["One", "Odd", "Even", "3rds", "4ths", "5ths", "All", "Narrow", "Medium", "Wide", "Widest"];
+/// How many partials the last four tools lift around the one that is drawn.
+const REACH: [f32; 4] = [2.0, 5.0, 12.0, 28.0];
 
 const SPECTRA: [&str; 22] = [
     "Sine",
@@ -267,6 +273,9 @@ static TABLE: LazyLock<Vec<Def>> = LazyLock::new(|| {
     add(s("draw_kind"), s("What is drawn"), "", list(&KINDS, 0));
     add(s("draw_tool"), s("Partials drawn together"), "", list(&TOOLS, 0));
     add(s("draw_model"), s("Spectrum to start from"), "", list(&MODELS, 5));
+    add(s("noise_ratio"), s("Noise sample's speed"), "RATIO", (Unit::Percent(1000), (250, 4000), 1000));
+    add(s("noise_loop"), s("Noise sample's loop"), "", list(&LOOPS, 0));
+    add(s("noise_mono"), s("Noise sample in mono"), "MONO", on(0));
     assert_eq!(t.len(), COUNT);
     t
 });
@@ -288,7 +297,9 @@ const PAGE: Page = Page {
         tab("MORPH", "PATH", 1, 8),
         line("PATH TIME", 1, 8),
         line("NOISE", 1, 9),
-        tab("MODULATION", "ENVELOPE 1", 1, 4),
+        sec("NOISE SAMPLE", 1, 3).at(N_RATIO),
+        line("SAMPLE IN PLACE OF THE NOISE", 1, 0).panel(WIDTH, &HISSED),
+        tab("MODULATION", "ENVELOPE 1", 1, 4).at(EGS),
         sec("ENVELOPE 2", 1, 4),
         line("ENVELOPE 3", 1, 4),
         sec("ENVELOPE 4", 1, 4),
@@ -301,7 +312,9 @@ const PAGE: Page = Page {
         tab("MATRIX", "1-4", 1, 12),
         line("5-8", 1, 12),
         line("9-12", 1, 12),
-        tab("DRAWN", "ZONES, BREAKPOINTS AND PARTIALS OF A GENERATOR SET TO DRAWN", 6, 6).panel(WIDTH, &DRAWING),
+        tab("DRAWN", "ZONES, BREAKPOINTS AND PARTIALS OF A GENERATOR SET TO DRAWN", 6, 6)
+            .at(E_GEN)
+            .panel(WIDTH, &DRAWING),
     ],
     picture: None,
     text: Some(crate::def::Line {
@@ -344,7 +357,7 @@ struct Point {
     t: f32,
     /// Its own volume, 0..1.
     volume: f32,
-    /// By [`KINDS`].
+    /// By the first three of [`KINDS`].
     rows: [[u8; WIDE]; 3],
 }
 
@@ -356,6 +369,9 @@ struct Zone {
     /// The points the loop runs between.
     around: (usize, usize),
     points: Vec<Point>,
+    /// How much each partial answers to velocity, and how much of it is left.
+    velocity: [u8; WIDE],
+    window: [u8; WIDE],
 }
 
 impl Point {
@@ -395,7 +411,8 @@ impl Zone {
             })
             .collect();
         let place = |t: f32| points.iter().position(|p| p.t >= t).unwrap_or(points.len() - 1);
-        Zone { from, volume, around: (place(s.around.0), place(s.around.1)), points }
+        let around = (place(s.around.0), place(s.around.1));
+        Zone { from, volume, around, points, velocity: [0; WIDE], window: [drawn::TOP; WIDE] }
     }
 
     fn read(line: &str) -> Option<Zone> {
@@ -403,6 +420,9 @@ impl Zone {
         let mut head = parts.next()?.split_whitespace();
         let mut next = || head.next()?.parse::<f32>().ok().filter(|x| x.is_finite());
         let (from, volume, a, b) = (next()?, next()?, next()?, next()?);
+        let mut whole = head.next().unwrap_or("").split('/');
+        let velocity = drawn::row(whole.next().unwrap_or(""), Self::REST[3]);
+        let window = drawn::row(whole.next().unwrap_or(""), Self::REST[4]);
         let mut points: Vec<Point> = parts
             .take(POINTS)
             .map(|p| {
@@ -425,12 +445,27 @@ impl Zone {
             volume: volume.clamp(0.0, 1.0),
             around: (a.min(b), a.max(b)),
             points,
+            velocity,
+            window,
         })
     }
-    const REST: [u8; 3] = Point::RESTS;
+    /// What a right click gives back, by [`KINDS`].
+    const REST: [u8; 5] = [0, drawn::MIDDLE, drawn::MIDDLE, 0, drawn::TOP];
+
+    fn row(&mut self, point: usize, kind: usize) -> &mut [u8; WIDE] {
+        match kind {
+            3 => &mut self.velocity,
+            4 => &mut self.window,
+            k => &mut self.points[point].rows[k],
+        }
+    }
 
     fn write(&self) -> String {
         let mut out = format!("{} {:.3} {} {}", self.from, self.volume, self.around.0, self.around.1);
+        let whole = [drawn::letters(&self.velocity, Self::REST[3]), drawn::letters(&self.window, Self::REST[4])];
+        if whole.iter().any(|w| !w.is_empty()) {
+            out.push_str(&format!(" {}", whole.join("/")));
+        }
         for p in &self.points {
             let rows: Vec<String> = (0..3).map(|r| drawn::letters(&p.rows[r], Self::REST[r])).collect();
             out.push_str(&format!("|{:.3} {:.3} {}", p.t, p.volume, rows.join("/")));
@@ -443,8 +478,11 @@ impl Zone {
             self.points.iter().map(|p| std::array::from_fn(|k| drawn::level(p.rows[0][k]) * p.volume)).collect();
         // Many loud partials together are not louder than a whole spectrum.
         let most = levels.iter().map(|l| l.iter().map(|x| x * x).sum::<f32>().sqrt()).fold(1.0, f32::max);
-        levels.iter_mut().flatten().for_each(|x| *x *= self.volume / most);
+        for row in &mut levels {
+            row.iter_mut().zip(&self.window).for_each(|(x, w)| *x *= self.volume / most * drawn::level(*w));
+        }
         Spectrum {
+            velocity: self.velocity.map(|x| f32::from(x) / f32::from(drawn::TOP)),
             times: self.points.iter().map(|p| p.t).collect(),
             levels,
             detune: self
@@ -508,6 +546,25 @@ fn chosen(raw: &[u8], zone: usize, point: usize) -> Option<Vec<u8>> {
 
 const WIDTH: f32 = 700.0;
 
+const HISS_FILE: &str = "noise";
+const HISSED: [Control; 1] = [Control::File {
+    id: HISS_FILE,
+    x0: 0.0,
+    y0: 8.0,
+    x1: WIDTH,
+    y1: 28.0,
+    show: |b| {
+        let path = state::piece(state::text(b, COUNT), HISS_FILE);
+        let status = match path {
+            "" => "An audio file each note starts, at its own pitch on every key; without one the noise is white",
+            p if std::path::Path::new(p).is_file() => "Played at the start of each note",
+            _ => "There is no such file",
+        };
+        (path.into(), status.into())
+    },
+    edit: |b, t| state::with_piece(b, COUNT, HISS_FILE, t),
+}];
+
 macro_rules! button {
     ($at:literal, $id:literal, $caption:literal, $help:literal, $act:expr) => {
         Control::Button {
@@ -557,7 +614,7 @@ const DRAWING: [Control; 16] = [
     Control::Graph {
         id: "partials",
         rect: Rect::new(0.0, 180.0, WIDTH, 188.0),
-        help: "The breakpoint's 128 partials: draw their levels, detuning or panning; right-click resets",
+        help: "The breakpoint's 128 partials: draw their levels, detuning or panning, or how the zone's answer to velocity and are filtered; right-click resets",
         draw: draw_partials,
         edit: edit_partials,
     },
@@ -737,7 +794,8 @@ fn draw_partials(c: &mut Canvas, r: Rect, raw: &[u8], v: &[i32], mouse: Option<(
     let (lemon, white) = (os_theme::design::lemon::MAIN, os_theme::Color::rgb(0xffffff));
     let (_, all, z, p) = shown(raw, v);
     let kind = v[E_KIND] as usize;
-    let row = &all[z].points[p].rows[kind];
+    let mut zone = all[z].clone();
+    let row = zone.row(p, kind);
     let w = r.w / WIDE as f32;
     let over = mouse.map(|m| (m.0 * WIDE as f32) as usize);
     let height = |x: u8| r.y + r.h * (1.0 - f32::from(x) / f32::from(drawn::TOP));
@@ -758,13 +816,21 @@ fn edit_partials(raw: &[u8], v: &[i32], s: &mut Stroke) -> Option<Vec<u8>> {
     let (g, mut all, z, p) = shown(raw, v);
     let (kind, tool) = (v[E_KIND] as usize, v[E_TOOL]);
     let place = |x: f32| ((x * WIDE as f32).max(0.0) as usize).min(WIDE - 1);
-    let row = &mut all[z].points[p].rows[kind];
+    let row = all[z].row(p, kind);
     let step = |y: f32| (y.clamp(0.0, 1.0) * f32::from(drawn::TOP)).round() as u8;
     let (a, b) = (place(s.from.0), place(s.to.0));
     // Every partial the pointer passed, on the line it passed along.
     for k in a.min(b)..=a.max(b) {
         let f = if a == b { 1.0 } else { (k as f32 - a as f32) / (b as f32 - a as f32) };
         let x = if s.right { Zone::REST[kind] } else { step(s.from.1 + (s.to.1 - s.from.1) * f) };
+        if let Some(reach) = (tool as usize).checked_sub(7).map(|t| REACH[t]) {
+            // A bell around it goes up or down as far as it does.
+            let by = f32::from(x) - f32::from(row[k]);
+            for (m, y) in row.iter_mut().enumerate() {
+                let away = (m as f32 - k as f32) / reach;
+                *y = (f32::from(*y) + by * (-away * away).exp()).round().clamp(0.0, f32::from(drawn::TOP)) as u8;
+            }
+        }
         row[k] = x;
         let every = |of: usize| (k + 1) % of == 0;
         let near = |m: usize| match tool {
@@ -783,6 +849,8 @@ fn edit_partials(raw: &[u8], v: &[i32], s: &mut Stroke) -> Option<Vec<u8>> {
 struct Spectrum {
     /// Seconds from the start, rising.
     times: Vec<f32>,
+    /// How much velocity takes from each partial.
+    velocity: [f32; WIDE],
     levels: Vec<[f32; WIDE]>,
     /// Semitones, and -1..1; one row for all the snapshots, or one for each.
     detune: Vec<[f32; WIDE]>,
@@ -937,7 +1005,14 @@ fn built(which: usize) -> Spectrum {
     } else {
         0.0
     };
-    Spectrum { around: (from.min(end), end), times, levels, detune: vec![detune], pan: vec![pan] }
+    Spectrum {
+        around: (from.min(end), end),
+        times,
+        levels,
+        detune: vec![detune],
+        pan: vec![pan],
+        velocity: [0.0; WIDE],
+    }
 }
 
 static BUILT: LazyLock<Vec<Spectrum>> = LazyLock::new(|| (0..SPECTRA.len()).map(built).collect());
@@ -981,6 +1056,8 @@ type Banks = [Bank<WIDE>; GENS];
 pub struct Loaded {
     file: Option<Partials>,
     zones: [Vec<(u8, Spectrum)>; GENS],
+    /// What sounds in place of the noise, and its rate.
+    hiss: Option<(Vec<f32>, Vec<f32>, f32)>,
 }
 
 pub struct Synth {
@@ -1001,7 +1078,9 @@ pub struct Voice {
     at: [f32; GENS],
     path: f32,
     t: f32,
-    filter: Ladder,
+    filter: [Ladder; 2],
+    /// Where the noise's sample is, frames.
+    hiss: f64,
     pwm: [f32; GENS],
 }
 
@@ -1027,7 +1106,15 @@ impl Sound for Synth {
 
     fn load(text: &str) -> Option<Loaded> {
         let spectra = |g: usize| zones(text, g).iter().map(|z| (z.from, z.spectrum())).collect();
-        Some(Loaded { file: Partials::load(state::piece(text, ""), WIDE), zones: std::array::from_fn(spectra) })
+        let hiss = Some(state::piece(text, HISS_FILE))
+            .filter(|p| !p.is_empty())
+            .and_then(|p| os_engine::sample::load_shared(std::path::Path::new(p)).ok())
+            .map(|s| {
+                let (l, r) = s.to_stereo_f32();
+                (l.to_vec(), r.to_vec(), s.rate as f32)
+            })
+            .filter(|h| h.0.len() > 1);
+        Some(Loaded { file: Partials::load(state::piece(text, ""), WIDE), zones: std::array::from_fn(spectra), hiss })
     }
     fn take(&mut self, bank: Option<Arc<Loaded>>) -> Option<Arc<Loaded>> {
         std::mem::replace(&mut self.bank, bank)
@@ -1069,7 +1156,8 @@ impl Sound for Synth {
             at: [0.0; GENS],
             path: 0.0,
             t: 0.0,
-            filter: Ladder::default(),
+            filter: Default::default(),
+            hiss: 0.0,
             pwm: std::array::from_fn(|g| {
                 let at = g * GEN;
                 if c.on(at + PWM_FREE) { (c.now() * super::lfo_hz(c.v[at + PWM_RATE])).fract() as f32 } else { 0.0 }
@@ -1080,7 +1168,7 @@ impl Sound for Synth {
     fn follow(&mut self, v: &mut Voice, _n: &Note, _c: &Ctx, legato: bool) {
         if !legato {
             v.env.iter_mut().chain([&mut v.amp]).for_each(Env::retrigger);
-            (v.at, v.path, v.t) = ([0.0; GENS], 0.0, 0.0);
+            (v.at, v.path, v.t, v.hiss) = ([0.0; GENS], 0.0, 0.0, 0.0);
         }
     }
 
@@ -1168,6 +1256,7 @@ impl Sound for Synth {
                 bend = f.at(t, &mut level);
                 level.iter_mut().for_each(|x| *x *= 0.7);
             }
+            level.iter_mut().zip(&spectrum.velocity).for_each(|(x, s)| *x *= 1.0 - s * (1.0 - n.velocity));
             // Two voices a moment apart cancel some partials and not others.
             let mode = c.v[at + PWM];
             if mode > 0 {
@@ -1205,15 +1294,31 @@ impl Sound for Synth {
             let feel = 1.0 - c.n(H_VEL) * (1.0 - n.velocity);
             let fall = c.secs(H_DECAY).max(1e-3);
             let (pl, pr) = sides(c.n(H_PAN));
+            let sample = self.bank.as_deref().and_then(|b| b.hiss.as_ref());
             for i in 0..len {
                 let e = c.n(H_LEVEL) + (1.0 - c.n(H_LEVEL)) * (-3.0 * (v.t + i as f32 * dt) / fall).exp();
-                let mut z = self.noise.next() * 0.5;
+                let mut z = match sample {
+                    Some((l, r, rate)) => {
+                        let end = l.len() as f32 - 1.0;
+                        let at = round(v.hiss as f32, c.v[N_LOOP], (0.0, end));
+                        v.hiss += f64::from(rate * dt) * f64::from(c.n(N_RATIO));
+                        let read = |x: &[f32]| {
+                            let i = at.max(0.0) as usize;
+                            let (a, b) = (x.get(i).copied().unwrap_or(0.0), x.get(i + 1).copied().unwrap_or(0.0));
+                            a + (b - a) * at.max(0.0).fract()
+                        };
+                        let z = [read(l), read(r)];
+                        if c.on(N_MONO) { [0.5 * (z[0] + z[1]); 2] } else { z }
+                    }
+                    None => [self.noise.next() * 0.5; 2],
+                };
                 if let Some(p) = pass {
-                    z = v.filter.step(z, &rung, p);
+                    for (z, f) in z.iter_mut().zip(&mut v.filter) {
+                        *z = f.step(*z, &rung, p);
+                    }
                 }
-                z *= e * mix * feel;
-                a[i] += z * pl;
-                b[i] += z * pr;
+                a[i] += z[0] * e * mix * feel * pl;
+                b[i] += z[1] * e * mix * feel * pr;
             }
         }
         v.t += past;
@@ -1297,7 +1402,7 @@ instrument!(
     b"LemonStudioMorph",
     [Synthesizer],
     &["Morphine", "Morphine_x64"],
-    const WAS: Option<usize> = Some(E_GEN);,
+    const WAS: &'static [usize] = &[N_RATIO, E_GEN];,
     fn guess(words: &[String], v: &mut [i32], _text: &mut String) {
         let kind = patch_of(words);
         suit(kind, v, M_ATT);
@@ -1402,6 +1507,10 @@ mod tests {
             "draw_kind",
             "draw_tool",
             "draw_model",
+            // Heard with a sample only.
+            "noise_ratio",
+            "noise_loop",
+            "noise_mono",
         ];
         check::every_setting_counts::<Morph>(&on, &silent, 1.0);
     }
@@ -1482,6 +1591,70 @@ mod tests {
         let raw = stroke(&raw, &mut v, edit_partials, false, &[(3.5 / 128.0, 0.0)]);
         let row = zones(state::text(&raw, COUNT), 0)[0].points[0].rows[0];
         assert!(row.iter().skip(1).step_by(2).all(|x| *x == 0) && row[0] > 0 && row[2] > 0);
+    }
+
+    #[test]
+    fn partials_answer_to_velocity_and_the_window() {
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        (v[E_KIND], v[E_TOOL]) = (3, 0);
+        let block = state::Block::read(&state::blank::<Morph>(), COUNT).unwrap();
+        let raw = state::Block { values: v.clone(), ..block }.to_bytes();
+        // Velocity takes from the third partial, and the window shuts the fifth.
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(2.5 / 128.0, 1.0)]);
+        v[E_KIND] = 4;
+        let raw = drawn::with_values(&raw, COUNT, &[(E_KIND, 4)]).unwrap();
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(4.5 / 128.0, 0.0)]);
+        let text = state::text(&raw, COUNT);
+        let zone = &zones(text, 0)[0];
+        assert_eq!((zone.velocity[2], zone.window[4], zone.window[5]), (drawn::TOP, 0, drawn::TOP));
+        assert_eq!(Zone::read(&zone.write()).unwrap(), *zone);
+        let set = [("a_spectrum", DRAWN as i32), ("b_mute", 1), ("c_mute", 1), ("d_mute", 1), ("path1_time", 1000)];
+        let third = |velocity| {
+            let h = check::play::<Morph>(&set, text, &[(57, velocity, 0.0, 0.6)], 0.6, 0.0);
+            let [one, three, five] = [220.0, 660.0, 1100.0].map(|hz| h.tone(hz, 0.1, 0.5));
+            assert!(five < 0.05 * one, "{five} {one}");
+            three / one
+        };
+        let (soft, loud) = (third(0.25), third(1.0));
+        assert!(soft < 0.4 * loud, "{soft} {loud}");
+    }
+
+    #[test]
+    fn a_wide_tool_lifts_the_partials_around() {
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        v[E_TOOL] = 8;
+        let block = state::Block::read(&state::blank::<Morph>(), COUNT).unwrap();
+        let raw = state::Block { values: v.clone(), ..block }.to_bytes();
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(60.5 / 128.0, 1.0)]);
+        let row = zones(state::text(&raw, COUNT), 0)[0].points[0].rows[0];
+        assert!(row[60] == drawn::TOP && row[57] > row[52] && row[52] > row[30] && row[63] > row[70], "{row:?}");
+    }
+
+    #[test]
+    fn a_sample_takes_the_noises_place() {
+        let tone = |hz: f32| (0..8820).map(move |i| 0.8 * (std::f32::consts::TAU * hz * i as f32 / 44100.0).sin());
+        let file = check::wav(&tone(1000.0).collect::<Vec<_>>());
+        let text = state::put_piece("", HISS_FILE, file.path().to_str().unwrap());
+        let set = [
+            ("a_mute", 1),
+            ("b_mute", 1),
+            ("c_mute", 1),
+            ("d_mute", 1),
+            ("noise_mix", 1000),
+            ("noise_level", 1000),
+            ("noise_filter", 0),
+            ("reverb_on", 0),
+        ];
+        let play = |more: &[(&str, i32)], key| {
+            check::play::<Morph>(&[&set[..], more].concat(), &text, &[(key, 1.0, 0.0, 0.9)], 0.9, 0.0)
+        };
+        // The same pitch on every key, once through; a loop goes on, and the ratio moves it.
+        for key in [40, 70] {
+            let h = play(&[], key);
+            assert!(h.tone(1000.0, 0.02, 0.18) > 0.05 && h.rms(0.3, 0.8) < 1e-3);
+        }
+        let h = play(&[("noise_loop", 1), ("noise_ratio", 2000)], 60);
+        assert!(h.tone(2000.0, 0.3, 0.8) > 0.05);
     }
 
     #[test]

@@ -76,8 +76,9 @@ pub trait Instrument: 'static + Send + Sync + Sized {
     /// The outputs; another than [`STEREO`] has stereo ones beside the main one, for [`Sound::outputs`].
     const LAYOUTS: &'static [AudioIOLayout] = STEREO;
 
-    /// How many settings it had before the newest ones were added at the end: states saved then are read too.
-    const WAS: Option<usize> = None;
+    /// How many settings it had before newer ones were added at the end, the latest count first: states saved then are
+    /// read too.
+    const WAS: &'static [usize] = &[];
     /// The block of now for one of an earlier layout; `None` for one of now.
     fn older(raw: &[u8]) -> Option<Vec<u8>> {
         state::older::<Self>(raw)
@@ -312,8 +313,12 @@ impl<I: Instrument> Plugin for Player<I> {
                 at = t;
             }
             match ev {
-                NoteEvent::NoteOn { note, velocity, voice_id, .. } => voices.note_on(note, velocity, voice_id, v),
-                NoteEvent::NoteOff { note, voice_id, .. } => voices.note_off(note, voice_id, v),
+                NoteEvent::NoteOn { note, velocity, voice_id, channel, .. } => voices.note_from(channel, note, velocity, voice_id, v),
+                NoteEvent::NoteOff { note, voice_id, velocity, .. } => voices.note_up(note, voice_id, velocity, v),
+                NoteEvent::PolyPressure { note, voice_id, pressure, .. } => voices.press(note, voice_id, pressure),
+                NoteEvent::MidiChannelPressure { pressure, .. } => voices.pressure = pressure,
+                NoteEvent::PolyExpression { note, voice_id, expression, .. } => voices.modulate(note, voice_id, 0, expression * 2.0 - 1.0),
+                NoteEvent::PolyBrightness { note, voice_id, brightness, .. } => voices.modulate(note, voice_id, 1, brightness * 2.0 - 1.0),
                 NoteEvent::Choke { note, .. } => voices.choke(note),
                 NoteEvent::PolyTuning { note, voice_id, tuning, .. } => voices.tune(note, voice_id, tuning),
                 NoteEvent::PolyPan { note, voice_id, pan, .. } => voices.pan(note, voice_id, pan),

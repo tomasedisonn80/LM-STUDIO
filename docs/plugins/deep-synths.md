@@ -55,14 +55,19 @@ Five of the instruments have a line of text at the bottom of the window. Click i
   it. The timbres, filters, resonances and phaser play their drawn shape when set to **Custom** or **Drawn**. A PNG,
   JPEG or BMP plays as sound: time runs across it, partials go up, and light is loud.
 
+- **Lemon Prism**, page **PLAY & ORDER**: strum chords up, down, in turns or at random; notes of colour 13 are left out.
+  Modulation X, Y and Z move what you route them to, and a note's own modulation X and Y are added to them. Click a unit
+  or an effect in the lists to move it down, right-click to move it up. A file can be a timbre set to **Custom**. **LINE
+  TYPE** on the drawing page goes through ten kinds of line: curves, sines, hold, stairs, pulse, wave and triangle.
+- **Lemon Morph**: **Velocity** on the **DRAWN** page draws how much each partial answers to velocity, and **Window** how
+  much of it is left, for the whole zone. The tools **Narrow** to **Widest** lift the partials around the one you
+  draw. Page **MORPH** takes a sample in place of the noise.
+- **Lemon Acid**: with **SEQ** on, notes of colour 13 (MIDI channel 13) move the sequence up or down from C5.
+
 ## What is missing
 
-| Instrument | Missing |
-|---|---|
-| Lemon Prism | Strumming, changing the order of the units, the curve types beside a bent line, modulation X, Y and Z, and files dropped on the timbres |
-| Lemon String | Aftertouch and release velocity in the modulation matrix |
-| Lemon Morph | Noise samples, velocity curves for single partials, and the filter tools of the partial editor |
-| Lemon Acid | Moving the sequence with notes on MIDI channel 13 |
+Lemon Prism has no unit order inside its filter, pluck and phaser, which give the same sound in any order. Files dropped
+on its window go to the sound file or the picture; click a timbre's field to choose its file.
 
 ## Where this comes from
 

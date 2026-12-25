@@ -5,8 +5,7 @@
 //! Lemon String: a click or a noise sets two strings going (delay lines with losses at both ends), each heard by a
 //! second pickup, and they ring in a body of eight resonances; then delay, chorus and reverb.
 //!
-//! It plays the channels of FL's Sakura, whose manual page its controls follow. Scales are Lemon Studio's; aftertouch
-//! and release velocity are not modulation sources here. The saved state's layout is not public: a file's bytes are
+//! It plays the channels of FL's Sakura, whose manual page its controls follow. Scales are Lemon Studio's. The saved state's layout is not public: a file's bytes are
 //! kept, and only the kind of patch is guessed from its name.
 
 use super::{
@@ -21,7 +20,8 @@ use crate::voices::{Ctx, Mode, Note, Sound, STEP};
 const RATIOS: [&str; 13] = ["1/2", "2/3", "3/4", "1/1", "6/5", "5/4", "4/3", "3/2", "5/3", "2/1", "5/2", "3/1", "4/1"];
 const RATIO: [f32; 13] = [0.5, 2.0 / 3.0, 0.75, 1.0, 1.2, 1.25, 4.0 / 3.0, 1.5, 5.0 / 3.0, 2.0, 2.5, 3.0, 4.0];
 
-const SOURCES: [&str; 7] = ["---", "Envelope", "LFO", "Mod wheel", "Pitch wheel", "Velocity", "Key"];
+const SOURCES: [&str; 9] =
+    ["---", "Envelope", "LFO", "Mod wheel", "Pitch wheel", "Velocity", "Key", "Aftertouch", "Release"];
 const TARGETS: [&str; 16] = [
     "---",
     "LFO amount",
@@ -371,7 +371,8 @@ impl Sound for Model {
             v.env.step(&env, dt);
         }
         let lfo = v.lfo.step(3, super::lfo_hz(c.v[LFO]) as f32 * dt * len as f32);
-        let sources = [0.0, v.env.level(), lfo, c.wheel, c.pitch, n.velocity, (n.pitch - 60.0) / 60.0];
+        let sources =
+            [0.0, v.env.level(), lfo, c.wheel, c.pitch, n.velocity, (n.pitch - 60.0) / 60.0, n.pressure, n.release];
         let mut add = [0.0f32; TARGETS.len()];
         let routes = || (M1_FROM..TRANSPOSE).step_by(3);
         // Routes to the LFO's own amount first.
@@ -540,6 +541,34 @@ instrument!(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pressure_and_release_speed_are_sources() {
+        let at = check::place::<Strings>;
+        let mut v: Vec<i32> = DEFS.iter().map(|d| d.start).collect();
+        for (id, x) in [("matrix3_source", 7), ("matrix3_amount", -1000), ("matrix3_dest", 2), ("reverb_on", 0)] {
+            v[at(id)] = x;
+        }
+        for (id, x) in [("matrix4_source", 8), ("matrix4_amount", 1000), ("matrix4_dest", 2), ("amp_release", 700)] {
+            v[at(id)] = x;
+        }
+        let play = |pressure: f32, release: f32| {
+            let mut voices = crate::voices::Voices::<Strings>::new(44100.0);
+            let mut run = |voices: &mut crate::voices::Voices<Strings>| {
+                let (mut l, mut r) = (vec![0.0; 8820], vec![0.0; 8820]);
+                voices.render(&mut l, &mut r, &v);
+                check::Heard { l, r, rings: true }.rms(0.05, 0.2)
+            };
+            voices.note_on(60, 0.8, None, &v);
+            voices.press(60, None, pressure);
+            let held = run(&mut voices);
+            voices.press(60, None, 0.0);
+            voices.note_up(60, None, release, &v);
+            [held, run(&mut voices)]
+        };
+        let (plain, pressed, fast) = (play(0.0, 0.0), play(1.0, 0.0), play(0.0, 1.0));
+        assert!(pressed[0] < 0.6 * plain[0] && fast[1] > 1.4 * plain[1], "{plain:?} {pressed:?} {fast:?}");
+    }
+
     use super::super::check;
     use super::*;
 

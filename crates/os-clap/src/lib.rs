@@ -689,7 +689,8 @@ const NAMED_VOICES: usize = 512;
 #[derive(Clone, Copy, Default)]
 struct NoteParams {
     mods: [Option<(u32, f64)>; 2],
-    /// The mods go as the expression and brightness note expressions, -1 to 1 over 0 to 1.
+    /// The mods go as the expression and brightness note expressions, -1 to 1 over 0 to 1: to a plugin that passes
+    /// notes on, and to one without the parameters.
     expresses: bool,
 }
 
@@ -1667,6 +1668,7 @@ impl Plugin {
                 }
             }
         }
+        np.expresses |= np.mods == [None, None];
         self.note_levels = Some(np);
         true
     }
