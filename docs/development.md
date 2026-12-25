@@ -74,7 +74,8 @@ fx_null`); a new file goes there, not beside it. The crates have no doc tests (`
 
 Files from strangers: `cargo run -p os-app --example strangers -- KIND SECONDS SEED FILE...` damages whole files at
 random and opens them (projects, samples, instruments, plugin states, small files), and names every place that panics,
-hangs or runs out of memory. Run it after changing or adding a reader.
+hangs or runs out of memory. Run it after changing or adding a reader. With `xvfb-run` in front, the kind `window` opens
+the built-in plugins' windows on damaged states and clicks in them (Linux).
 
 A path in a project that leads to a server on the internet (`\\files.example.com\...`) is never opened on Windows,
 unless the user opened the project from that server or has a folder of it in the browser (`os_paths::stranger`).

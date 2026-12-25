@@ -295,7 +295,7 @@ impl Logic {
             stroke.from = stroke.to;
         }
         let raw = self.params.raw_copy();
-        let values = self.params.settings(&raw);
+        let values = self.params.shown_settings(&raw);
         if let Some(edited) = edit.and_then(|(f, _)| f(&raw, &values[..self.spec.settings.len()], &mut stroke)) {
             self.settle(&raw, edited);
         }
@@ -322,7 +322,7 @@ impl Logic {
             _ => None,
         });
         let raw = self.params.raw_copy();
-        let values = self.params.settings(&raw);
+        let values = self.params.shown_settings(&raw);
         match act.filter(|_| heard.looks > 0).and_then(|f| f(&raw, &values[..self.spec.settings.len()], heard)) {
             Some(edited) => self.raw().set_raw(edited),
             None => self.hint = "Nothing was heard: hold the button while the sound plays".into(),
@@ -343,7 +343,7 @@ impl Logic {
             _ => None,
         });
         let raw = self.params.raw_copy();
-        let values = self.params.settings(&raw);
+        let values = self.params.shown_settings(&raw);
         let tempo = f64::from(self.shared.tempo.load(Ordering::Relaxed)) / 100.0;
         match pick.map(|f| f(&raw, &values[..self.spec.settings.len()], line, tempo)) {
             Some(crate::Picked::Notes(notes)) if self.hosted => return vec![Act::Notes { notes, automatic: false }],
@@ -374,7 +374,7 @@ impl Logic {
         if self.loading {
             let auto = self.spec.controls.iter().find_map(|c| if let crate::Control::Menu { auto, .. } = *c { auto } else { None });
             let raw = self.params.raw_copy();
-            let values = self.params.settings(&raw);
+            let values = self.params.shown_settings(&raw);
             let picked = auto.map(|f| f(&raw, &values[..self.spec.settings.len()]));
             self.loading = picked == Some(crate::Picked::Wait);
             if let (Some(crate::Picked::Notes(notes)), true) = (picked, self.hosted) {
@@ -414,7 +414,7 @@ impl Logic {
             _ => None,
         });
         let raw = self.params.fl_state();
-        let values = self.params.settings(&raw);
+        let values = self.params.shown_settings(&raw);
         if let Some(edited) = act.and_then(|f| f(&raw, &values[..self.spec.settings.len()])) {
             self.settle(&raw, edited);
         }
@@ -1022,6 +1022,11 @@ mod win32 {
     }
 
     unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        // SAFETY: the system's own arguments, passed on.
+        unsafe { os_plugkit::win::contained(hwnd, msg, wp, lp, on_message) }
+    }
+
+    unsafe fn on_message(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         unsafe {
             if msg == WM_NCCREATE {
                 let cs = lp as *const CREATESTRUCTW;

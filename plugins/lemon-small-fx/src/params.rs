@@ -74,6 +74,15 @@ impl FxParams {
         out
     }
 
+    /// The settings as the controls show them, inside their ranges: what a click edits by. Some choose a row of a table.
+    pub fn shown_settings(&self, raw: &[u8]) -> Vec<i32> {
+        let mut v = self.settings(raw);
+        for (v, s) in v.iter_mut().zip(self.spec.settings) {
+            *v = (*v).clamp(s.range.0, s.range.1);
+        }
+        v
+    }
+
     /// [`Self::settings`] into a list that already has its size on the audio thread, so that nothing is allocated.
     pub fn settings_into(&self, raw: &[u8], out: &mut Vec<i32>) {
         out.resize(self.p.len(), 0);
@@ -512,6 +521,22 @@ pub fn fl_from_plugin_state(spec: &Spec, blob: &[u8]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::{balance, chorus, fast_distortion, flanger, phaser, soft_clipper, stereo_enhancer, stereo_shaper, transient_processor};
+
+    /// A click edits by values inside the ranges, whatever the state holds (a switch of Morph EQ's took the process down).
+    #[test]
+    fn clicks_edit_by_values_inside_the_ranges() {
+        for spec in crate::tests::SPECS {
+            for out in [-1, 1] {
+                let wild: Vec<i32> = spec.settings.iter().map(|s| if out < 0 { s.range.0.saturating_sub(1) } else { s.range.1.saturating_add(1) }).collect();
+                let raw = to_fl(spec, &wild, &default_state(spec));
+                let p = FxParams::new(spec);
+                p.set_raw(raw.clone());
+                for (v, s) in p.shown_settings(&raw).iter().zip(spec.settings) {
+                    assert!((s.range.0..=s.range.1).contains(v), "{} {}", spec.name, s.id);
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_new_instance_starts_on_the_originals_default_and_its_state_reads_back() {
