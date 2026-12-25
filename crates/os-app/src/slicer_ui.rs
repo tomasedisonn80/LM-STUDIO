@@ -373,6 +373,7 @@ mod tests {
         a.save_to(native.clone());
         let mut reopened = App::new(None);
         reopened.state.session.plugins.available = crate::plugins::builtin();
+        reopened.state.session.plugins.set_rate(48_000);
         reopened.open(native.clone());
         reopened.sync_slicer();
         assert_eq!(reopened.state.session.plugins.slicer_file_state(row), Some(loop_state.to_bytes()));

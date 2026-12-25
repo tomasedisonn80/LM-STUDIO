@@ -6360,6 +6360,8 @@ pub enum Render {
         before: Box<os_model::Project>,
         path: Option<PathBuf>,
         stems: crate::export::PlaylistStems,
+        /// Every file's sample rate: the device may change between two of them.
+        rate: u32,
         cancelled: bool,
     },
     /// Disk recording ▸ Render armed tracks: the files go on the playlist at `at` (`crate::disk_rec_menu::place`).
@@ -6425,7 +6427,7 @@ pub fn export_tracks(app: &mut App) -> String {
     };
     let before = Box::new((*s.session.project).clone());
     let path = s.session.path.clone();
-    app.playlist_render = Some(Render::Tracks { todo, project: Box::new(project), before, path, stems, cancelled: false });
+    app.playlist_render = Some(Render::Tracks { todo, project: Box::new(project), before, path, stems, rate: stems_rate(), cancelled: false });
     next_track(app)
 }
 
@@ -6451,14 +6453,19 @@ pub fn start_parts(app: &mut App, mut todo: Vec<Part>, audible: Vec<Clip>, dir: 
     todo.reverse();
     app.playlist_render = Some(Render::Tracks {
         todo, project: Box::new(project), before: Box::new((*s.session.project).clone()),
-        path: s.session.path.clone(), stems, cancelled: false,
+        path: s.session.path.clone(), stems, rate: stems_rate(), cancelled: false,
     });
     next_track(app)
 }
 
+/// The rate a batch of tracks starts at, as an export at the device's rate does.
+fn stems_rate() -> u32 {
+    crate::transport::Transport::device_rate().unwrap_or(44_100)
+}
+
 /// Starts the next track. Automation lanes control the whole mix, including individual stems.
 fn next_track(app: &mut App) -> String {
-    let Some(Render::Tracks { todo, project, before, path, stems, .. }) = &mut app.playlist_render else {
+    let Some(Render::Tracks { todo, project, before, path, stems, rate, .. }) = &mut app.playlist_render else {
         return String::new();
     };
     // The engine uses the session's loaded instruments and effects. If the project changed between files, those
@@ -6478,7 +6485,8 @@ fn next_track(app: &mut App) -> String {
     render_context::isolate(&mut p, |c| part.tracks.contains(&c.track));
     let dir = stems.staging_dir();
     let stem = crate::pattern_render::file_stem(dir, &part.name);
-    let job = render_job(&app.state, dir, &stem, 0, part.end, true, part.ring);
+    let mut job = render_job(&app.state, dir, &stem, 0, part.end, true, part.ring);
+    job.options.rate = *rate;
     app.start_export_of(job, p, true);
     format!("Exporting {}...", part.name)
 }
@@ -6707,10 +6715,10 @@ impl App {
                 Some(f) => format!("Project changed during consolidation. Kept the render at {}", f.display()),
                 None => "Consolidate: no file was written".into(),
             },
-            (Render::Tracks { todo, project, before, path, mut stems, cancelled }, Ok((_, files))) => {
+            (Render::Tracks { todo, project, before, path, mut stems, rate, cancelled }, Ok((_, files))) => {
                 match stems.track_done(files) {
                     Ok(()) => {
-                        self.playlist_render = Some(Render::Tracks { todo, project, before, path, stems, cancelled });
+                        self.playlist_render = Some(Render::Tracks { todo, project, before, path, stems, rate, cancelled });
                         next_track(self)
                     }
                     Err(e) => format!("Export tracks: {e}"),
@@ -9958,6 +9966,7 @@ mod tests {
             before: p,
             path,
             stems,
+            rate: 44_100,
             cancelled: false,
         };
 
