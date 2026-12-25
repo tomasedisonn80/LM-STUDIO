@@ -6,13 +6,14 @@
 
 use os_app::app::{Action, Win};
 use os_app::ghosts;
+use os_app::views::toolbar;
 use os_model::{Clip, ClipSource};
 
 use super::piano::{click, empty, mine, tune};
 use super::{both, same, used};
 use crate::checks::{Check, Outcome};
 use crate::desk::{Button::{Left, Right}, Desk};
-use crate::lab::BEAT;
+use crate::lab::{BEAT, note};
 
 const PIANO: &str = "pianoroll.htm";
 
@@ -33,6 +34,35 @@ fn stamp(d: &mut Desk, entry: &str) -> Result<(), String> {
 /// Whether every key is a white one.
 fn white(keys: &[u16]) -> bool {
     keys.iter().all(|k| [0, 2, 4, 5, 7, 9, 11].contains(&(k % 12)))
+}
+
+/// Splits pattern 1 (channels 1 and 2) and answers with button `answer`.
+fn split(id: &str, expected: &str, answer: usize, grouped: bool) -> Check {
+    used(&format!("patterns.{id}"), "Playlist", "playlist_patterns.htm", expected, move |d| {
+        d.app.pattern_cmd(os_app::patterns::Cmd::SplitByChannel);
+        d.settle();
+        d.app.dialog_click(os_app::dialog::DHit::Button(answer));
+        d.settle();
+        let mut clips: Vec<_> = d.clips().iter().map(|c| (c.source, c.track + 1)).collect();
+        clips.sort_by_key(|c| c.1);
+        clips.dedup();
+        let t = &d.project().arrangements[0].tracks[1];
+        let p = ClipSource::Pattern;
+        Ok(same((clips, t.link.instrument_channel(), t.grouped), (vec![(p(1), 1), (p(2), 2), (p(3), 3)], Some(1), grouped)))
+    })
+}
+
+/// The chord panel on, with a C major chord on channel 3 selected.
+fn chord_panel(d: &mut Desk) -> Result<(), String> {
+    d.app.toolbar_switch(toolbar::Switch::Chords);
+    d.app.state.selected_channel = 2;
+    d.app.state.session.project.get_mut().patterns[1].notes.push(note(2, 0, 2 * BEAT, 67));
+    d.app.state.set_pattern(2);
+    d.focus(Win::PianoRoll);
+    d.key("Ctrl+A")?;
+    toolbar::chord_tick(&mut d.app.state, os_app::anim::now());
+    d.settle();
+    Ok(())
 }
 
 pub fn checks() -> Vec<Check> {
@@ -99,6 +129,26 @@ pub fn checks() -> Vec<Check> {
             d.click(Left, "", |a| *a == Action::PianoTarget)?;
             d.choose("Only show channels of the same type")?;
             Ok(same((before > 0, count(d)), (true, 0)))
+        }),
+        split("split-tracks", "splitting a pattern used in the playlist by channel can give each new pattern an instrument track", 0, false),
+        split("split-grouped", "it can group the new tracks with the first pattern's", 1, true),
+        used("toolbar.chord-notes", "Transport and toolbar", "toolbar_panels.htm", "the chord panel names the chord of the notes selected in the piano roll", |d| {
+            chord_panel(d)?;
+            Ok(same(toolbar::chord_shown(&d.app.state).map(str::to_string), Some("C Major".into())))
+        }),
+        used("toolbar.chord-time", "Transport and toolbar", "toolbar_panels.htm", "a right click on the chord panel sets how long a chord shows, from None to Forever", |d| {
+            chord_panel(d)?;
+            d.click(Right, "", |a| *a == Action::ChordPanel)?;
+            let menu = d.menu();
+            d.choose("Forever")?;
+            d.app.state.piano.clear_selection();
+            toolbar::chord_tick(&mut d.app.state, os_app::anim::now());
+            let kept = toolbar::chord_shown(&d.app.state).is_some();
+            d.click(Right, "", |a| *a == Action::ChordPanel)?;
+            d.choose("None")?;
+            toolbar::chord_tick(&mut d.app.state, os_app::anim::now());
+            let gone = toolbar::chord_shown(&d.app.state).is_none();
+            Ok(Outcome { pass: menu[0] == "None" && menu.last().is_some_and(|m| m == "Forever") && kept && gone, measured: menu.join(", ") })
         }),
     ]
 }

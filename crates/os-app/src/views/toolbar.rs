@@ -48,11 +48,13 @@ pub struct Opts {
     /// Show detected MIDI chords near the status bar (§1): the chord of the keys held on a MIDI device, the typing
     /// keyboard or the touch keyboard, named in the status panel and the hint bar.
     pub chords: bool,
+    /// How long a chord stays named once its keys are up or its notes no longer selected, in seconds.
+    pub chord_time: u32,
 }
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false }
+        Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false, chord_time: 0 }
     }
 }
 
@@ -68,6 +70,7 @@ impl Opts {
             hint_bar: flag("toolbar_hint_bar", d.hint_bar),
             hidden: false,
             chords: flag("toolbar_midi_chords", d.chords),
+            chord_time: crate::settings_file::get("toolbar_chord_time").and_then(|v| v.trim().parse().ok()).unwrap_or(d.chord_time),
         }
     }
 
@@ -78,6 +81,7 @@ impl Opts {
         set_flag("toolbar_flat_buttons", self.flat);
         set_flag("toolbar_hint_bar", self.hint_bar);
         set_flag("toolbar_midi_chords", self.chords);
+        crate::settings_file::write("toolbar_chord_time", &self.chord_time.to_string());
     }
 }
 
@@ -92,7 +96,16 @@ pub enum Switch {
     Hide,
     /// Show detected MIDI chords near the status bar.
     Chords,
+    /// How long a detected chord shows, in seconds.
+    ChordTime(u32),
 }
+
+/// The display time that never ends.
+pub const FOREVER: u32 = u32::MAX;
+
+/// The display times to choose from.
+pub const CHORD_TIMES: [(&str, u32); 7] =
+    [("None", 0), ("1 second", 1), ("2 seconds", 2), ("5 seconds", 5), ("10 seconds", 10), ("30 seconds", 30), ("Forever", FOREVER)];
 
 /// The toolbar's rows, the bottom edge excepted, in a band `width` px wide: one band, repainted whole while the
 /// separators are off (their contents are moved by a pixel after painting, `paint`).
@@ -105,9 +118,40 @@ pub fn hint_bar_rect(s: &State) -> Rect {
     Rect::new(0.0, s.screen.1 - 84.0, 400.0, 82.0)
 }
 
-/// The chord to name beside the hint: the keys held now, while Show detected MIDI chords near the status bar is on.
-fn chord_shown(s: &State) -> Option<&str> {
-    s.toolbar.chords.then_some(s.chord_held.as_deref()).flatten()
+/// The chord to name beside the hint, while Show detected MIDI chords near the status bar is on: the keys held now,
+/// the piano roll's selected notes, or the last chord during its display time (`chord_tick`).
+pub fn chord_shown(s: &State) -> Option<&str> {
+    let last = || s.chord_last.as_ref().map(|c| c.0.as_str());
+    s.toolbar.chords.then(|| s.chord_held.as_deref().or_else(last)).flatten()
+}
+
+/// The chord of the notes selected in the piano roll, when all of them sound together.
+fn chord_selected(s: &State) -> Option<String> {
+    let sel = s.piano.selection(s.pattern(), crate::piano::channel(s));
+    if sel.len() < 2 || !s.shown(crate::app::Win::PianoRoll) {
+        return None;
+    }
+    let notes = crate::piano::notes(&s.session);
+    let picked: Vec<os_model::Note> = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
+    let last = picked.iter().map(|n| n.position).max()?;
+    let first_end = picked.iter().map(|n| n.position + crate::piano::shown_len(&s.session, n)).min()?;
+    (last < first_end).then(|| crate::chord_stamp::name_of(&picked)).flatten()
+}
+
+/// Follows the chord to show and its display time. Returns whether what shows changed.
+pub fn chord_tick(s: &mut State, now: std::time::Instant) -> bool {
+    if !s.toolbar.chords {
+        return false;
+    }
+    let before = chord_shown(s).map(str::to_string);
+    if let Some(c) = s.chord_held.clone().or_else(|| chord_selected(s)) {
+        s.chord_last = Some((c, now));
+    } else if s.toolbar.chord_time != FOREVER
+        && s.chord_last.as_ref().is_some_and(|c| now.duration_since(c.1).as_secs_f32() >= s.toolbar.chord_time as f32)
+    {
+        s.chord_last = None;
+    }
+    chord_shown(s) != before.as_deref()
 }
 
 /// The floating hint bar (§4): a near-black panel with the hint at its top left and a round grip at its right, over
@@ -360,6 +404,10 @@ fn hint_panel(ui: &mut Ui, c: &Ctx) {
     let cw = chord.map_or(0.0, |c| ui.c.text_width(Font::new(14), c) + 8.0);
     if let Some(c) = chord {
         ui.c.text_right(Font::new(14), a.x(356.0), a.y(19.0), t.accent, c);
+    }
+    if s.toolbar.chords {
+        let b = Rect::new(a.x(356.0) - cw.max(60.0), a.y(17.0), cw.max(60.0), 16.0);
+        ui.hit(b, Action::ChordPanel, "Detected chord (right-click: display time)");
     }
     ui.c.text_clip(Font::new(14), a.x(77.0), a.y(19.0), 280.0 - cw, t.text, hint);
     icons::draw(ui.c, Icon::MidiControl, a.span(360.0, 374.0, 17.0, 32.0), ui.t.s(0x515457));

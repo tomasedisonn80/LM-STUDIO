@@ -1308,6 +1308,13 @@ pub fn hint_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
     crate::playlist::Popup { x, y, items: toolbar_items(s), sub: None, scroll: [0; 2] }
 }
 
+/// How long a detected chord stays named.
+pub fn chord_times(s: &State) -> Vec<crate::playlist::PItem> {
+    use super::toolbar::{Switch, CHORD_TIMES};
+    use crate::playlist::{Cmd, Mark, PItem};
+    CHORD_TIMES.iter().map(|&(label, n)| PItem::new(label, Cmd::Toolbar(Switch::ChordTime(n))).mark(Mark::Radio(s.toolbar.chord_time == n))).collect()
+}
+
 /// The Toolbars menu's entries, also VIEW > Toolbars ▸ (spec: ui/toolbar-menu.md §1, §8): Edit (the toolbar editor),
 /// Separators, Flat buttons, Hint bar and Hide; the presets, the factory ones then the user's, the current layout's
 /// checked.
@@ -1322,6 +1329,7 @@ pub fn toolbar_items(s: &State) -> Vec<crate::playlist::PItem> {
         switch("Separators", Switch::Separators, o.separators),
         switch("Flat buttons", Switch::Flat, o.flat),
         switch("Show detected MIDI chords near the status bar", Switch::Chords, o.chords),
+        PItem::sub("Chord display time", chord_times(s)),
         PItem::sep(),
         switch("Status bar", Switch::HintBar, o.hint_bar),
         // A command: always the dim mark (§1).

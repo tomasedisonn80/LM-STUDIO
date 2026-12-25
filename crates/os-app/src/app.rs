@@ -339,6 +339,8 @@ pub enum Action {
     PianoStampMenu,
     /// Toolbar Ghost notes: the channel list; right-click: its menu.
     PianoGhosts,
+    /// The detected chord in the status panel; right-click: its display time.
+    ChordPanel,
     /// A channel of the ghost notes' list in the grid's corner.
     PianoGhostChannel(u16),
     /// Toolbar magnet: the Snap menu; right-click: Stock note lengths (spec: ui/piano-snap.md §1).
@@ -1312,6 +1314,8 @@ pub struct State {
     /// The chord the keys held on the MIDI devices and the typing and touch keyboards make, if they make one
     /// (`App::typing_lit_changed`; shown by Show detected MIDI chords near the status bar).
     pub chord_held: Option<String>,
+    /// The chord named last, and when it was last there (`views::toolbar::chord_tick`).
+    pub chord_last: Option<(String, std::time::Instant)>,
     /// Browser options > Auto-hide put the browser away (spec: ui/browser.md §4): it comes back at the window's left
     /// edge (`crate::browser::autohide_move`).
     pub browser_tucked: bool,
@@ -1941,6 +1945,7 @@ impl App {
                 no_focus: false,
                 show_browser: true,
                 chord_held: None,
+                chord_last: None,
                 browser_tucked: false,
                 rack_pos: crate::arrange::RACK_POS,
                 rack_size: views::rack::DEFAULT_SIZE,
@@ -2859,6 +2864,12 @@ impl App {
                 if reply == Reply::Button(Answer::Yes) {
                     crate::mixer::external_only(&mut self.state, t);
                 }
+            }
+            Then::SplitPattern => {
+                if let Some(m) = crate::patterns::split_chosen(&mut self.state, &reply) {
+                    self.state.message = Some(m);
+                }
+                self.invalidate();
             }
             Then::MergeAutomation(idx) => {
                 if let Some(m) = crate::playlist_merge::links_chosen(&mut self.state, &idx, &reply) {
@@ -5372,6 +5383,9 @@ impl App {
             self.finish_rack_graph();
         }
         if crate::piano_tools::locate_tick(&mut self.state) || focus_scrolled || filter_changed {
+            self.invalidate();
+        }
+        if views::toolbar::chord_tick(&mut self.state, crate::anim::now()) {
             self.invalidate();
         }
         self.record_tick();
@@ -8544,6 +8558,11 @@ impl App {
                 if self.state.selected_channel < self.state.session.project.channels.len() {
                     self.open_piano_tool(crate::piano_dlg::Tool::Chords);
                 }
+                return self.invalidate();
+            }
+            Some(Action::ChordPanel) => {
+                let items = views::menus::chord_times(&self.state);
+                self.state.playlist.popup = Some(crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2] });
                 return self.invalidate();
             }
             Some(Action::PianoGhosts | Action::PianoGhostChannel(_)) => {
@@ -11723,6 +11742,7 @@ impl App {
                 self.state.message = crate::piano_tools::run(self, crate::piano_tools::NCmd::ScaleSnapNotes);
                 self.invalidate();
             }
+            Action::ChordPanel => {}
             Action::PianoGhosts => crate::ghosts::run(self, crate::ghosts::GCmd::Panel),
             Action::PianoGhostChannel(ch) => crate::ghosts::run(self, crate::ghosts::GCmd::Channel(ch)),
             Action::PianoStampMenu => {
@@ -12252,6 +12272,7 @@ impl App {
                 self.ask_time_signature();
                 None
             }
+            crate::patterns::Cmd::SplitByChannel if crate::patterns::ask_split(self) => None,
             crate::patterns::Cmd::OpenInBrowser => {
                 self.browser_jump(crate::browser::Jump::Patterns);
                 None
@@ -12465,6 +12486,7 @@ impl App {
             Switch::Flat => s.toolbar.flat = !s.toolbar.flat,
             Switch::HintBar => s.toolbar.hint_bar = !s.toolbar.hint_bar,
             Switch::Chords => s.toolbar.chords = !s.toolbar.chords,
+            Switch::ChordTime(n) => s.toolbar.chord_time = n,
             Switch::Hide => {
                 s.toolbar.hidden = !s.toolbar.hidden;
                 s.bar.editing = false;
@@ -31077,7 +31099,7 @@ mod tests {
         }
         app.act(Action::Clock);
         let next = App::new(None);
-        assert_eq!(next.state.toolbar, Opts { separators: false, flat: true, hint_bar: true, hidden: false, chords: false });
+        assert_eq!(next.state.toolbar, Opts { separators: false, flat: true, hint_bar: true, hidden: false, chords: false, chord_time: 0 });
         assert_eq!(next.state.clock.mode, crate::clock::Mode::Msc);
     }
 
@@ -31339,7 +31361,7 @@ mod tests {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         frame(&mut app, &mut c, None);
-        assert_eq!(app.state.toolbar, Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false });
+        assert_eq!(app.state.toolbar, Opts { separators: true, flat: false, hint_bar: false, hidden: false, chords: false, chord_time: 0 });
         // The menu, from the hint panel and from bare background.
         let open = |app: &mut App, c: &mut Canvas, (x, y): (f32, f32)| {
             app.mouse_move(x, y);
@@ -32506,6 +32528,8 @@ mod tests {
         let it = popup.items.iter().find(|i| i.label == "Split by instrument").unwrap();
         assert!(it.enabled && it.cmd == Cmd::Pattern(PCmd::SplitByChannel), "also in the pattern menu");
         app.menu_item(PATTERNS, entry);
+        // The pattern has clips: it asks how to arrange them.
+        app.dialog_reply(crate::dialog::Answer::No);
         let s = &app.state;
         let pat = |n: u16| s.session.project.pattern(n).unwrap();
         let summary = |n: u16| (pat(n).name.clone().unwrap_or_default(), pat(n).notes.iter().map(|x| (x.channel, x.position)).collect::<Vec<_>>());

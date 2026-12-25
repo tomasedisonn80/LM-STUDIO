@@ -489,7 +489,15 @@ pub enum Command {
     },
     /// The pattern keeps the first channel's notes (in rack order) and takes its name; each other channel with notes
     /// gets a pattern of its own right after it, and the original's clips get one clip per new pattern under them.
-    SplitPattern { pattern: u32 },
+    /// With `own_tracks` each new pattern's clips go to a playlist track of their own, inserted below the original's
+    /// and linked to the channel; with `grouped` those tracks are grouped with it.
+    SplitPattern {
+        pattern: u32,
+        #[serde(default)]
+        own_tracks: bool,
+        #[serde(default)]
+        grouped: bool,
+    },
     /// The time signature at the pattern's start (`numerator` / `denominator`), or none (`numerator` 0); its clips
     /// that kept their natural length follow.
     SetPatternSignature { pattern: u32, numerator: u8, denominator: u8 },
@@ -3195,9 +3203,10 @@ impl Command {
                 crate::edit::patterns::transpose(s, n, semitones, &only);
                 none
             }
-            Command::SplitPattern { pattern } => {
+            Command::SplitPattern { pattern, own_tracks, grouped } => {
                 let n = s.project.patterns[pattern_place(&s.project, pattern)?].number;
-                crate::edit::patterns::split_by_channel(s, n);
+                let tracks = own_tracks.then_some(if grouped { crate::edit::patterns::SplitTracks::Grouped } else { crate::edit::patterns::SplitTracks::Apart });
+                crate::edit::patterns::split_by_channel(s, n, tracks);
                 none
             }
             Command::SetPatternSignature { pattern, numerator, denominator } => {

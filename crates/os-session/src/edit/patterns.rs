@@ -100,12 +100,59 @@ pub fn transpose(s: &mut crate::session::Session, n: u16, semis: i32, only: &[u1
     }
 }
 
+/// Where Split by channel puts the new patterns' clips, when not under the original's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SplitTracks {
+    /// An instrument track for each pattern, below the original's track.
+    Apart,
+    /// The same, grouped with the original's track.
+    Grouped,
+}
+
+/// The playlist track of the first clip of pattern `cur` in the shown arrangement.
+pub fn first_track(s: &crate::session::Session, cur: u16) -> Option<u16> {
+    crate::edit::playlist::clips(s).iter().filter(|c| c.source == ClipSource::Pattern(cur)).map(|c| c.track).min()
+}
+
+/// Puts the clips of the patterns after `cur` that Split by channel made on tracks of their own (`SplitTracks`).
+/// `chans`: the channels of `cur` and of them.
+fn split_tracks(s: &mut crate::session::Session, cur: u16, chans: &[(u16, String)], tracks: SplitTracks) {
+    use crate::edit::playlist as pl;
+    let Some(top) = first_track(s, cur) else { return };
+    let k = chans.len() as u16 - 1;
+    if top + k >= pl::TRACKS {
+        return;
+    }
+    for _ in 0..k {
+        pl::insert_track(s, top + 1);
+    }
+    for c in &mut pl::arr_mut(s).clips {
+        if let ClipSource::Pattern(n) = c.source && (cur + 1..=cur + k).contains(&n) {
+            c.track = top + n - cur;
+        }
+    }
+    let only = pl::clips(s).iter().all(|c| c.track != top || c.source == ClipSource::Pattern(cur));
+    for (j, (ch, name)) in (0..).zip(chans) {
+        let color = s.project.channels.iter().find(|c| c.index == *ch).and_then(|c| c.color);
+        let Some(t) = pl::arr_mut(s).tracks.get_mut(usize::from(top + j)) else { continue };
+        // The original's track stays as it is when it holds something else, or is already somebody's.
+        if j > 0 || only && t.link.is_none() && t.name.as_deref().is_none_or(str::is_empty) {
+            t.link = os_model::TrackLink::instrument(*ch);
+            t.name = Some(name.clone());
+            t.color = color;
+        }
+        if j > 0 {
+            t.grouped = tracks == SplitTracks::Grouped;
+        }
+    }
+}
+
 /// PATTERNS > Split by channel (spec: ui/split-by-channel.md §2) on pattern `cur`. Channels with notes in it, in rack
 /// order: the pattern keeps the first one's notes and takes its name; each further one gets a pattern of its own
 /// named after it, right after it in channel order (later patterns move up with their clips, as Insert one), with the
 /// original's colour, markers and other settings but only that channel's notes. Every playlist clip of the original
 /// gets one clip per new pattern at the same place, under it. No notes, or no room: nothing happens.
-pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
+pub fn split_by_channel(s: &mut crate::session::Session, cur: u16, tracks: Option<SplitTracks>) {
     let Some(orig) = s.project.pattern(cur).cloned() else { return };
     let chans: Vec<(u16, String)> = s
         .project
@@ -146,6 +193,9 @@ pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
             clips.push(c);
         }
         a.clips = clips;
+    }
+    if let Some(t) = tracks {
+        split_tracks(s, cur, &chans, t);
     }
 }
 

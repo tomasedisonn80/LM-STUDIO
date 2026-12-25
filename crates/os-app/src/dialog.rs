@@ -149,6 +149,8 @@ pub enum Then {
     /// The time signature conflict question for this pattern: Yes removes its start marker and opens the dialog
     /// (spec: ui/pattern-time-signature.md §3).
     ReplaceSignature(u16),
+    /// Split by instrument: where the new patterns' clips go (`crate::patterns::ask_split`).
+    SplitPattern,
     /// The time signature dialog: Accept (Ok) puts numerator / denominator at the start of this pattern (§2).
     Signature(u16, u8, u8),
     /// The same dialog for a point or range on the Piano Roll ruler.

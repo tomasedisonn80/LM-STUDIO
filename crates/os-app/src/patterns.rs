@@ -371,7 +371,7 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
         Cmd::MoveUp if cur > 1 => return move_pattern(s, cur, cur - 1),
         Cmd::MoveDown if cur < MAX => return move_pattern(s, cur, cur + 1),
         Cmd::MoveUp | Cmd::MoveDown => {}
-        Cmd::SplitByChannel => return split_by_channel(s),
+        Cmd::SplitByChannel => return split_by_channel(s, false, false),
         // Dialogs, the browser and the renders: `App::pattern_cmd` runs them.
         Cmd::TimeSignature | Cmd::OpenInBrowser | Cmd::QuickRender | Cmd::RenderReplace | Cmd::RenderAsClip => {}
     }
@@ -399,10 +399,39 @@ fn confirming(s: &State) -> &'static crate::messages::Message {
 /// after it, right after the current one in channel order (later patterns move up with their clips, as Insert one),
 /// with the original's colour, markers and other settings but only that channel's notes. Every playlist clip of the
 /// original gets one clip per new pattern at the same place, under it. No notes: nothing happens. One undo step.
-pub fn split_by_channel(s: &mut State) -> Option<String> {
+pub fn split_by_channel(s: &mut State, own_tracks: bool, grouped: bool) -> Option<String> {
     pattern_ids(s);
     let pattern = pat_id(s, s.pattern().max(1))?;
-    apply(s, "Split by instrument", vec![Command::SplitPattern { pattern }])
+    apply(s, "Split by instrument", vec![Command::SplitPattern { pattern, own_tracks, grouped }])
+}
+
+/// Asks where the new patterns' clips go, when the pattern has clips and more than one channel's notes. Returns
+/// whether it asked.
+pub fn ask_split(app: &mut crate::app::App) -> bool {
+    use crate::dialog::{spans, Answer, Kind, Msg, Then};
+    let s = &app.state;
+    let cur = s.pattern().max(1);
+    let notes = crate::piano::notes(&s.session);
+    let used = s.session.project.channels.iter().filter(|c| notes.iter().any(|n| n.channel == c.index)).count();
+    if used < 2 || crate::edit::patterns::first_track(&s.session, cur).is_none() {
+        return false;
+    }
+    let text = "The pattern is used in the arranger. How should the clips of the new patterns be arranged?";
+    let m = Msg::new(Kind::Question, "Split by instrument", spans(&[text]), &[Answer::Yes, Answer::Ok, Answer::No, Answer::Cancel], Then::SplitPattern)
+        .labelled(&["A track each", "A track each, grouped", "On the same track", "Cancel"]);
+    app.show_msg(m);
+    true
+}
+
+/// The question's answer.
+pub fn split_chosen(s: &mut State, reply: &crate::dialog::Reply) -> Option<String> {
+    use crate::dialog::{Answer, Reply};
+    match reply {
+        Reply::Button(Answer::Yes) => split_by_channel(s, true, false),
+        Reply::Button(Answer::Ok) => split_by_channel(s, true, true),
+        Reply::Button(Answer::No) => split_by_channel(s, false, false),
+        _ => None,
+    }
 }
 
 /// Ok in the delete confirmation (channels waiting in the rack go to the app, which removes them). With Remember my
