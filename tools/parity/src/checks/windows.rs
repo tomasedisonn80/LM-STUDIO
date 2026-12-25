@@ -6,6 +6,7 @@
 //! what changed.
 
 mod piano;
+mod playlist;
 mod rack;
 
 use os_model::{Clip, ClipSource, MixerTrack, Note, Pattern, Project};
@@ -72,5 +73,6 @@ pub fn checks() -> Vec<Check> {
     let mut checks = Vec::new();
     checks.extend(rack::checks());
     checks.extend(piano::checks());
+    checks.extend(playlist::checks());
     checks
 }

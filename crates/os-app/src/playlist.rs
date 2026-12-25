@@ -412,6 +412,20 @@ pub enum Mark {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cmd {
     Nothing,
+    /// This many bars across the window, from the left edge of the view.
+    QuickZoom(u16),
+    /// The song position in the middle of the view.
+    ZoomCentre,
+    ZoomPerformance,
+    /// Cut the clip under the mouse there.
+    SliceAtMouse,
+    ConsolidateFromStart,
+    /// The next kind of clip in the picker: patterns, audio, automation.
+    CycleFocus,
+    /// Playlist options kept as program settings.
+    Option(&'static crate::prefs::Check),
+    /// The track above (-1) or below (1) joins the selected ones.
+    ExtendTracks(i32),
     RecoverSlicex(u32),
     /// The tempo display menu's own part (spec: ui/tempo-menu.md).
     Tempo(crate::tempo_menu::TCmd),
@@ -1002,6 +1016,8 @@ pub struct PlaylistState {
     pub solo: Option<(u16, Vec<bool>)>,
     /// Zoom tool: the view before "zoom out" (bar width, scroll x, scroll y).
     pub zoom_back: Option<(f32, f32, f32)>,
+    /// The view "Zoom out far" left: bar width, scroll, track height.
+    pub before_zoom_all: Option<(f32, (f32, f32), f32)>,
     /// Automation or audio clip under the mouse (its points / handles are drawn).
     pub hover_clip: Option<usize>,
     /// The audio clip handle under the mouse (drawn highlighted).
@@ -1103,6 +1119,7 @@ impl Default for PlaylistState {
             sel: Vec::new(),
             track: 0,
             picked: None,
+            before_zoom_all: None,
             jump_quantize: 0,
             key_root: 0,
             key_scale: -2,
@@ -1662,7 +1679,7 @@ pub fn load_view(s: &mut State) {
     s.playlist.row_h = (v.row_px() as f32).clamp(ROW_MIN, ROW_MAX);
     let tpp = v.ticks_per_px();
     if tpp.is_finite() && tpp > 0.0 {
-        s.playlist_bar_w = (f64::from(ref_bar(&s.session)) / tpp).clamp(4.0, 600.0) as f32;
+        s.playlist_bar_w = (f64::from(ref_bar(&s.session)) / tpp).clamp(f64::from(BAR_W.0), f64::from(BAR_W.1)) as f32;
         let left = v.left();
         let tpp = f64::from(ref_bar(&s.session)) / f64::from(s.playlist_bar_w);
         s.playlist_scroll.0 = if left.is_finite() { (left / tpp).max(0.0) as f32 } else { 0.0 };
@@ -2649,7 +2666,9 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Shift right", Cmd::ShiftTime(1)).key("Shift+Right"),
                 PItem::new("Shift up", Cmd::ShiftTracks(-1)).key("Shift+Up"),
                 PItem::new("Shift down", Cmd::ShiftTracks(1)).key("Shift+Down"),
-                PItem::new("Make unique", Cmd::MakeUnique).key("Shift+Ctrl+C"),
+                PItem::new("Make unique", Cmd::MakeUnique).key("Shift+Ctrl+V"),
+                PItem::new(RESIZE_FROM_LEFT.label, Cmd::Option(&RESIZE_FROM_LEFT)).key("Ctrl+Alt+Home").mark(Mark::Check(s.session.settings.check(&RESIZE_FROM_LEFT))),
+                PItem::new(WHEEL_NUDGE.label, Cmd::Option(&WHEEL_NUDGE)).mark(Mark::Check(s.session.settings.check(&WHEEL_NUDGE))),
                 PItem::sep(),
                 PItem::new("Mute", Cmd::Mute(true)).key("Alt+M"),
                 PItem::new("Unmute", Cmd::Mute(false)).key("Shift+Alt+M"),
@@ -2672,10 +2691,11 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
             "Tools",
             vec![
                 PItem::new("Consolidate arranger selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
+                PItem::new("Consolidate from song start", Cmd::ConsolidateFromStart).key("Shift+Ctrl+Alt+C"),
                 PItem::new("Export all arranger tracks", Cmd::ExportTracks),
                 PItem::new("Chop selected clips at grid", Cmd::ChopClips(None)),
                 PItem::new("Merge selected clips", Cmd::MergeSelectedClips),
-                PItem::new("Quick quantize start times", Cmd::QuantizeStarts),
+                PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
                 PItem::new("Clone selected playlist track(s)", Cmd::CloneTracks).key("Shift+Ctrl+B"),
             ],
         ),
@@ -2686,7 +2706,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
             vec![
                 PItem::new("Deselect", Cmd::Deselect).key("Ctrl+D"),
                 PItem::new("Select all", Cmd::SelectAll).key("Ctrl+A"),
-                PItem::new("Select by selected source", Cmd::SelectSource),
+                PItem::new("Select by selected source", Cmd::SelectSource).key("Shift+C"),
                 PItem::new("Select muted", Cmd::SelectMuted),
                 PItem::new("Select overlapping clips", Cmd::SelectOverlapping(false)),
                 PItem::new("Select stacked clips", Cmd::SelectOverlapping(true)),
@@ -2705,13 +2725,9 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         ),
         PItem::sub(
             "Zoom",
-            vec![
-                PItem::new("Zoom in", Cmd::ZoomIn).key("PgUp"),
-                PItem::new("Zoom out", Cmd::ZoomOut).key("PgDn"),
-                PItem::new("Zoom out far", Cmd::ZoomAll).key("Shift+4"),
-                PItem::new("Zoom on selection", Cmd::ZoomSelection).key("Shift+5"),
-            ],
+            zoom_items(s),
         ),
+        PItem::new(PICKER_PANEL.label, Cmd::Option(&PICKER_PANEL)).key("Alt+P").mark(Mark::Check(s.session.settings.check(&PICKER_PANEL))),
         PItem::sub("Audio clips", audio_items(s)),
         PItem::sub("Time markers", time_marker_items(s)),
         PItem::sub("Quantize song jumps", jump_items(s)),
@@ -2729,6 +2745,39 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
+
+fn zoom_items(s: &State) -> Vec<PItem> {
+    let performance = PItem::new("Zoom on performance clips", Cmd::ZoomPerformance).key("Shift+6");
+    vec![
+        PItem::new("Zoom in", Cmd::ZoomIn).key("PgUp"),
+        PItem::new("Zoom out", Cmd::ZoomOut).key("PgDn"),
+        PItem::new("Quick zoom 1", Cmd::QuickZoom(QUICK_BARS[0])).key("Shift+1"),
+        PItem::new("Quick zoom 2", Cmd::QuickZoom(QUICK_BARS[1])).key("Shift+2"),
+        PItem::new("Quick zoom 3", Cmd::QuickZoom(QUICK_BARS[2])).key("Shift+3"),
+        PItem::new("Zoom out far", Cmd::ZoomAll).key("Shift+4"),
+        PItem::new("Zoom on selection", Cmd::ZoomSelection).key("Shift+5"),
+        if crate::perform_ui::zone(s).is_some() { performance } else { performance.off() },
+        PItem::new("Center on the playhead", Cmd::ZoomCentre).key("Shift+0"),
+    ]
+}
+
+/// The Zoom tool's right-click menu.
+pub fn zoom_menu(s: &State, x: f32, y: f32) -> Popup {
+    Popup { x, y, items: zoom_items(s), sub: None, scroll: [0; 2] }
+}
+
+/// Pixels a bar, from zoomed out to zoomed in as far as the piano roll.
+pub const BAR_W: (f32, f32) = (4.0, 6400.0);
+
+/// The bars across the window at the three quick zoom levels.
+const QUICK_BARS: [u16; 3] = [32, 16, 4];
+
+/// The left edge of a clip changes its start while its end stays in place.
+pub static RESIZE_FROM_LEFT: crate::prefs::Check = crate::prefs::Check { key: "playlist_resize_from_left", label: "Allow resizing from the left", default: true };
+/// Shift and the wheel over a clip move it in time (with it off: Shift+Alt and the wheel).
+pub static WHEEL_NUDGE: crate::prefs::Check = crate::prefs::Check { key: "playlist_wheel_nudge", label: "Nudge clips with mouse wheel", default: false };
+/// The list of patterns, audio clips and automation clips at the window's left.
+pub static PICKER_PANEL: crate::prefs::Check = crate::prefs::Check { key: "playlist_picker_panel", label: "Picker panel", default: true };
 
 /// Slices and trims of audio clips go to the nearest zero crossing.
 pub static ZERO_CROSSING: crate::prefs::Check = crate::prefs::Check { key: "playlist_zero_crossing", label: "Zero-crossing edits", default: false };
@@ -3074,7 +3123,8 @@ pub enum PlDrag {
     /// A box from (x0, y0): the clips it touches join `base`, or with `toggle` (Shift, the Select tool) change from how
     /// they are in `base`.
     Marquee { x0: f32, y0: f32, base: Vec<usize>, toggle: bool },
-    Slice { y0: f32 },
+    /// `trim` deletes the smaller part of every clip cut.
+    Slice { y0: f32, trim: bool },
     /// Right button held on empty grid: a horizontal drag turns into a slice (§3).
     RightPending { x0: f32, y0: f32 },
     ZoomBox { x0: f32, y0: f32 },
@@ -3512,6 +3562,13 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
     let s = &mut app.state;
     if right {
         match tool {
+            // The right Shift key: a slice line whose smaller parts go.
+            _ if app.rshift && !matches!(tool, PlTool::Select | PlTool::Zoom) => {
+                app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y, trim: true }));
+                let t = snap_round(s, &g, tick, alt);
+                s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: track, t1: track });
+                return;
+            }
             // Alt+right plays the clip as its menu's Preview does, in any tool that deletes with this button.
             _ if alt && hit.is_some() && !matches!(tool, PlTool::Select | PlTool::Zoom) => {
                 if let Some(c) = hit.and_then(|ci| clips(&s.session).get(ci).copied()) {
@@ -3559,7 +3616,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             app.drag = Some(Drag::Pl(PlDrag::Slip { x0: x, i, orig }));
         }
         PlTool::Slice => {
-            app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y }));
+            app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y, trim: false }));
             let t = snap_round(s, &g, tick, alt);
             s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: track, t1: track });
         }
@@ -3589,9 +3646,9 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             app.drag = Some(Drag::Pl(PlDrag::Marquee { x0: x, y0: y, base, toggle }));
         }
         PlTool::Draw | PlTool::Paint => match hit {
-            // Right-Shift+drag on empty grid with Draw / Paint: a quick slice line, as the Slice tool (§3).
-            None if app.rshift => {
-                app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y }));
+            // Right-Shift+drag with Draw / Paint: a quick slice line, as the Slice tool (§3).
+            _ if app.rshift => {
+                app.drag = Some(Drag::Pl(PlDrag::Slice { y0: y, trim: false }));
                 let t = snap_round(s, &g, tick, alt);
                 s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: track, t1: track });
             }
@@ -3606,7 +3663,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 let start = snap_place(s, &g, tick, alt);
                 let i = place(s, track, start);
                 let c = clips(&s.session)[i];
-                if tool == PlTool::Paint {
+                // Shift paints with the Draw tool.
+                if tool == PlTool::Paint || app.shift {
                     app.drag = Some(Drag::Pl(PlDrag::Paint { track, start, len: c.length.max(1) }));
                 } else {
                     app.drag = Some(Drag::Pl(PlDrag::Move { x0: x, y0: y, orig: vec![(i, c)], fresh: true }));
@@ -3639,7 +3697,10 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 group.retain(|&j| j != i);
                 group.insert(0, i);
                 let r = g.clip_rect(&c);
-                let e = edge(r, x);
+                let e = match edge(r, x) {
+                    -1 if !s.session.settings.check(&RESIZE_FROM_LEFT) => 0,
+                    e => e,
+                };
                 if app.shift && e == 0 {
                     // Shift+drag copies: the copies move, the originals stay.
                     let arr = arr_mut(&mut s.session);
@@ -3694,6 +3755,48 @@ fn snap_round(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
     }
     let u = snap_unit(s, g.bar_w) as f32;
     ((tick / u).round() * u).max(0.0) as u32
+}
+
+/// The clips a gesture on clip `i` moves: the selection when it is in it, else it and its group.
+fn gesture_clips(s: &State, i: usize) -> Vec<usize> {
+    with_groups(&s.session, if s.playlist.sel.contains(&i) { s.playlist.sel.clone() } else { vec![i] })
+}
+
+/// Insert: the clip under the mouse is cut there.
+fn slice_at_mouse(app: &mut App) {
+    let Some(grid) = app.pl_grid.filter(|g| g.contains(app.mouse.0, app.mouse.1)) else { return };
+    let s = &mut app.state;
+    let g = PGeom::new(s, grid);
+    let Some(track) = clip_at(&s.session, &g, app.mouse.0, app.mouse.1).and_then(|i| clips(&s.session).get(i)).map(|c| c.track) else { return };
+    let tick = snap_round(s, &g, g.tick_at(app.mouse.0), app.alt);
+    if arr_edit(s, ARRANGER_EDIT, |s| slice(&mut s.session, tick, track, track)) == 0 {
+        crate::history::unrecord(&mut s.session);
+    }
+    app.invalidate();
+}
+
+/// The wheel over a clip moves it (and the selection it is in) in time, a pixel a notch; whether there was a clip.
+pub fn wheel_nudge(app: &mut App, notches: f32) -> bool {
+    let Some(grid) = app.pl_grid else { return false };
+    let s = &mut app.state;
+    let g = PGeom::new(s, grid);
+    let Some(i) = clip_at(&s.session, &g, app.mouse.0, app.mouse.1) else { return false };
+    let moved = gesture_clips(s, i);
+    let first = moved.iter().filter_map(|&i| clips(&s.session).get(i)).map(|c| i64::from(c.position)).min().unwrap_or(0);
+    let step = (f64::from(notches.abs().max(1.0)) / f64::from(g.ppt)).round().max(1.0) as i64;
+    let dt = if notches > 0.0 { step } else { -step }.max(-first);
+    if dt != 0 {
+        arr_edit(s, ARRANGER_EDIT, |s| {
+            let arr = arr_mut(&mut s.session);
+            for &i in &moved {
+                if let Some(c) = arr.clips.get_mut(i) {
+                    c.position = (i64::from(c.position) + dt) as u32;
+                }
+            }
+        });
+        app.invalidate();
+    }
+    true
 }
 
 fn erase_at(app: &mut App, grid: Rect) {
@@ -3871,7 +3974,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             }
             s.playlist.sel = sel;
         }
-        PlDrag::Slice { y0 } => {
+        PlDrag::Slice { y0, .. } => {
             let t = snap_round(s, &g, g.tick_at(x), alt);
             let (a, b) = (g.track_at(y0.min(y)), g.track_at(y0.max(y)));
             s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: a, t1: b });
@@ -3882,7 +3985,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                 let t = snap_round(s, &g, g.tick_at(x), alt);
                 let (a, b) = (g.track_at(y0.min(y)), g.track_at(y0.max(y)));
                 s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: a, t1: b });
-                app.drag = Some(Drag::Pl(PlDrag::Slice { y0 }));
+                app.drag = Some(Drag::Pl(PlDrag::Slice { y0, trim: false }));
             }
         }
         PlDrag::ZoomBox { x0, y0 } => {
@@ -4106,10 +4209,10 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
             let now = app.state.session.transport.playing().then(|| app.state.session.transport.tick().max(0.0) as u32);
             crate::perform_ui::release(&mut app.state, now);
         }
-        PlDrag::Slice { .. } => {
+        PlDrag::Slice { trim, .. } => {
             // Nothing sliced: no step.
             if let Some(Overlay::Slice { tick, t0, t1 }) = overlay {
-                let cut = if s.session.settings.check(&ZERO_CROSSING) { slice_at_zero } else { slice };
+                let cut = if trim { crate::edit::playlist::slice_trim } else if s.session.settings.check(&ZERO_CROSSING) { slice_at_zero } else { slice };
                 if arr_edit(s, ARRANGER_EDIT, |s| cut(&mut s.session, tick, t0, t1)) == 0 {
                     crate::history::unrecord(&mut s.session);
                 }
@@ -4162,11 +4265,11 @@ fn zoom_to(app: &mut App, grid: Rect, x0: f32, y0: f32) {
     let bar = (g.ppq * 4) as f32;
     if (x1 - x0).abs() < 4.0 {
         let t = g.tick_at(x1);
-        s.playlist_bar_w = (s.playlist_bar_w * 2.0).min(600.0);
+        s.playlist_bar_w = (s.playlist_bar_w * 2.0).min(BAR_W.1);
         s.playlist_scroll.0 = (t / bar * s.playlist_bar_w - (x1 - grid.x)).max(0.0);
     } else {
         let (t0, t1) = (g.tick_at(x0.min(x1)).max(0.0), g.tick_at(x0.max(x1)).max(0.0));
-        s.playlist_bar_w = (grid.w / ((t1 - t0).max(1.0) / bar)).clamp(4.0, 600.0);
+        s.playlist_bar_w = (grid.w / ((t1 - t0).max(1.0) / bar)).clamp(BAR_W.0, BAR_W.1);
         s.playlist_scroll.0 = t0 / bar * s.playlist_bar_w;
         s.playlist_scroll.1 = (s.playlist_scroll.1 + y0.min(y1) - grid.y).max(0.0);
     }
@@ -4194,7 +4297,7 @@ pub fn zoom_on(s: &mut State, grid: (f32, f32), idx: &[usize]) {
     let (Some(a), Some(b)) = (cs.iter().map(|c| c.position).min(), cs.iter().map(|c| c.end()).max()) else { return };
     let bar = ref_bar(&s.session) as f32;
     let span = ((b - a) as f32 / bar).max(1.0);
-    s.playlist_bar_w = (grid.0 / span).clamp(4.0, 600.0);
+    s.playlist_bar_w = (grid.0 / span).clamp(BAR_W.0, BAR_W.1);
     s.playlist_scroll.0 = a as f32 / bar * s.playlist_bar_w;
     let top = cs.iter().map(|c| c.track).min().unwrap_or(0);
     // The selected tracks fill the view's height, on FL's 2 px height steps (§5; FL measured only at the maximum).
@@ -4202,6 +4305,13 @@ pub fn zoom_on(s: &mut State, grid: (f32, f32), idx: &[usize]) {
     let fit = ROW_MIN + ((grid.1 / n - ROW_MIN) / 2.0).floor() * 2.0;
     s.playlist.row_h = fit.clamp(ROW_MIN, ROW_MAX);
     s.playlist_scroll.1 = Rows::new(s).top(top);
+}
+
+/// Fills the view's width with the time from `a` to `b`; the tracks stay.
+fn zoom_time(s: &mut State, width: f32, a: u32, b: u32) {
+    let bar = ref_bar(&s.session) as f32;
+    s.playlist_bar_w = (width * bar / b.saturating_sub(a).max(1) as f32).clamp(BAR_W.0, BAR_W.1);
+    s.playlist_scroll.0 = a as f32 / bar * s.playlist_bar_w;
 }
 
 fn cmd_is_clone(c: &Cmd) -> bool {
@@ -4254,7 +4364,7 @@ pub fn press_ruler(app: &mut App, grid: Rect, right: bool) {
     s.playlist.popup = None;
     let g = PGeom::new(s, grid);
     let t = snap_round(s, &g, g.tick_at(x), alt);
-    if right {
+    if right || app.ctrl {
         s.playlist.range = None;
         s.playlist.last_ruler = None;
         app.drag = Some(Drag::Pl(PlDrag::TimeSel { t0: t }));
@@ -4363,6 +4473,11 @@ pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
 
 /// Track LED: click mutes, Ctrl+click or right-click solos (§6).
 pub fn press_led(app: &mut App, t: u16, right: bool) {
+    // Shift: the state is locked, or let go again.
+    if app.shift && !right && !app.ctrl && !app.alt {
+        run(app, Cmd::TrackMuteLock(t));
+        return app.invalidate();
+    }
     // Alt: the whole group the track is in (its group track and the tracks grouped under it).
     let group = if app.alt { group_span(&app.state, t) } else { None };
     match group {
@@ -5003,8 +5118,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             }
             return None;
         }
-        Cmd::Consolidate => {
-            let m = consolidate(app);
+        Cmd::SliceAtMouse => {
+            slice_at_mouse(app);
+            return None;
+        }
+        Cmd::Consolidate | Cmd::ConsolidateFromStart => {
+            let m = consolidate(app, cmd == Cmd::ConsolidateFromStart);
             app.invalidate();
             return Some(m);
         }
@@ -5153,7 +5272,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(os_lang::tr!("Snap: {}", os_lang::t(s.playlist.snap.label())))
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             Some(if s.playlist.stretch { "Stretch mode on: resizing an audio clip stretches it".into() } else { "Stretch mode off".into() })
@@ -5212,13 +5331,64 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::ZoomIn | Cmd::ZoomOut => {
             let k = if cmd == Cmd::ZoomIn { 1.25 } else { 0.8 };
             let center = (s.playlist_scroll.0 + grid_w / 2.0) / s.playlist_bar_w;
-            s.playlist_bar_w = (s.playlist_bar_w * k).clamp(4.0, 600.0);
+            s.playlist_bar_w = (s.playlist_bar_w * k).clamp(BAR_W.0, BAR_W.1);
             s.playlist_scroll.0 = (center * s.playlist_bar_w - grid_w / 2.0).max(0.0);
             None
         }
+        // Again: back to the view before.
         Cmd::ZoomAll => {
             let idx: Vec<usize> = (0..clips(&s.session).len()).collect();
+            let was = (s.playlist_bar_w, s.playlist_scroll, s.playlist.row_h);
             zoom_on(s, grid_wh, &idx);
+            if was == (s.playlist_bar_w, s.playlist_scroll, s.playlist.row_h) {
+                if let Some((bar_w, scroll, row_h)) = s.playlist.before_zoom_all.take() {
+                    (s.playlist_bar_w, s.playlist_scroll, s.playlist.row_h) = (bar_w, scroll, row_h);
+                }
+            } else {
+                s.playlist.before_zoom_all = Some(was);
+            }
+            None
+        }
+        Cmd::QuickZoom(bars) => {
+            let left = s.playlist_scroll.0 / s.playlist_bar_w;
+            s.playlist_bar_w = (grid_w / f32::from(bars)).clamp(BAR_W.0, BAR_W.1);
+            s.playlist_scroll.0 = left * s.playlist_bar_w;
+            None
+        }
+        Cmd::ZoomCentre => {
+            let transport = &s.session.transport;
+            let at = if transport.playing() && transport.song() { transport.tick().max(0.0) as f32 } else { s.session.song_pos as f32 };
+            s.playlist_scroll.0 = (at / ref_bar(&s.session) as f32 * s.playlist_bar_w - grid_w / 2.0).max(0.0);
+            None
+        }
+        Cmd::ZoomPerformance => {
+            let end = crate::perform_ui::zone(s)?;
+            zoom_time(s, grid_w, 0, end);
+            None
+        }
+        Cmd::CycleFocus => {
+            s.playlist.picker = match s.playlist.picker {
+                PickKind::Pattern => PickKind::Audio,
+                PickKind::Audio => PickKind::Automation,
+                PickKind::Automation => PickKind::Pattern,
+            };
+            None
+        }
+        Cmd::Option(check) => {
+            s.session.settings.toggle(check);
+            None
+        }
+        Cmd::ExtendTracks(d) => {
+            let mut all = tracks_selected(s);
+            let (first, last) = (*all.first()?, *all.last()?);
+            all.insert(if d < 0 { first.saturating_sub(1) } else { (last + 1).min(TRACKS - 1) });
+            s.playlist.picked = Some((s.playlist.track, all));
+            None
+        }
+        // The time selection when there is one.
+        Cmd::ZoomSelection if s.playlist.range.is_some_and(|(a, b)| a < b) => {
+            let (a, b) = s.playlist.range?;
+            zoom_time(s, grid_w, a, b);
             None
         }
         Cmd::ZoomSelection => {
@@ -5865,7 +6035,7 @@ fn merge_clips(app: &mut App) -> String {
     let kind = source_kind(&s.session, first.source);
     if !contiguous && kind == PickKind::Audio && parts.iter().all(|c| source_kind(&s.session, c.source) == kind) {
         let range = app.state.playlist.range.take();
-        let message = consolidate(app);
+        let message = consolidate(app, false);
         app.state.playlist.range = range;
         return message;
     }
@@ -6215,7 +6385,7 @@ fn unavailable_source<'a>(s: &State, project: &os_model::Project, selected: impl
 
 /// Tools > Consolidate. A time selection chooses overlapping clips; render them in full so replacing them preserves
 /// their sound on either side of the selection.
-pub fn consolidate(app: &mut App) -> String {
+pub fn consolidate(app: &mut App, from_start: bool) -> String {
     if app.state.session.export.is_some() {
         return "Consolidate: another render is running".into();
     }
@@ -6240,6 +6410,9 @@ pub fn consolidate(app: &mut App) -> String {
     }
     if used.is_empty() {
         return "Consolidate: no audible clips in the selection".into();
+    }
+    if from_start {
+        a = 0;
     }
     if consolidate_track(s, a, b).is_none() {
         return "Consolidate: no available playlist track".into();
@@ -6427,10 +6600,34 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     let shift_only = shift && !ctrl && !alt;
     let cmd = match key {
         // Shift+4 and Shift+5 by the key, whatever the layout types with it (a Turkish Shift+4 is "+").
+        _ if shift_only && app.shift_digit(key, 0) => Cmd::ZoomCentre,
+        _ if shift_only && app.shift_digit(key, 1) => Cmd::QuickZoom(QUICK_BARS[0]),
+        _ if shift_only && app.shift_digit(key, 2) => Cmd::QuickZoom(QUICK_BARS[1]),
+        _ if shift_only && app.shift_digit(key, 3) => Cmd::QuickZoom(QUICK_BARS[2]),
+        _ if shift_only && app.shift_digit(key, 6) => Cmd::ZoomPerformance,
+        Key::Character(_) if !ctrl && !alt && !shift && app.letters_free() && app.digit_key(key, 5) => Cmd::ZoomSelection,
+        Key::Character(_) if !ctrl && !alt && !shift && app.letters_free() && app.digit_key(key, 6) => Cmd::ZoomPerformance,
         _ if shift && !ctrl && !alt && app.shift_digit(key, 4) => Cmd::ZoomAll,
         _ if shift && !ctrl && !alt && app.shift_digit(key, 5) => Cmd::ZoomSelection,
         Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("c") => Cmd::Consolidate,
-        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("c") => Cmd::MakeUnique,
+        Key::Character(c) if ctrl && alt && shift && c.eq_ignore_ascii_case("c") => Cmd::ConsolidateFromStart,
+        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("v") => Cmd::MakeUnique,
+        Key::Character(c) if shift_only && c.eq_ignore_ascii_case("c") => Cmd::SelectSource,
+        Key::Character(c) if shift_only && c.eq_ignore_ascii_case("q") => Cmd::QuantizeStarts,
+        Key::Character(c) if alt && !ctrl && !shift && c.eq_ignore_ascii_case("p") => Cmd::Option(&PICKER_PANEL),
+        Key::Character(c) if !ctrl && !alt && !shift && app.letters_free() && c.eq_ignore_ascii_case("m") => Cmd::CycleFocus,
+        Key::Named(NamedKey::Home) if ctrl && alt && !shift => Cmd::Option(&RESIZE_FROM_LEFT),
+        Key::Named(NamedKey::Home) if !ctrl && !alt && !shift => {
+            app.state.session.song_pos = 0;
+            if app.state.session.transport.playing() && app.state.session.transport.song() {
+                app.play_song_from(0);
+            }
+            app.invalidate();
+            return true;
+        }
+        Key::Named(NamedKey::Insert) if !ctrl && !alt && !shift => Cmd::SliceAtMouse,
+        Key::Named(NamedKey::ArrowUp) if ctrl && alt && !shift => Cmd::ExtendTracks(-1),
+        Key::Named(NamedKey::ArrowDown) if ctrl && alt && !shift => Cmd::ExtendTracks(1),
         // Performance mode, also with Shift (spec: ui/playlist.md, ui/performance-mode.md §1).
         Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") => Cmd::SelectAll,
@@ -7932,7 +8129,7 @@ mod tests {
         for named in [NamedKey::Insert, NamedKey::Delete, NamedKey::ArrowUp, NamedKey::ArrowDown] {
             assert!(!key(&mut app, &Key::Named(named), true, false), "Ctrl+Shift+{named:?}");
         }
-        assert!(!key(&mut app, &Key::Character("c".into()), true, true));
+        assert!(!key(&mut app, &Key::Character("c".into()), true, false), "Ctrl+Shift+C clones the pattern");
         app.key_on(None, &Key::Named(NamedKey::Insert), true, false);
         let after = clips(&app.state.session)[0];
         assert_eq!((after.position, after.track, after.source), (768, 3, ClipSource::Pattern(2)));
@@ -9357,7 +9554,7 @@ mod tests {
         app.state.z = vec![Win::Playlist];
         app.shift = true;
         let steps = app.state.session.history.at();
-        app.key_on(None, &Key::Character("c".into()), true, false);
+        app.key_on(None, &Key::Character("v".into()), true, false);
 
         assert_eq!(app.state.session.history.at(), steps + 1);
         assert_eq!(app.state.playlist.sel, selected);
@@ -9550,7 +9747,7 @@ mod tests {
         a.tracks[5].locked = true;
         s.playlist.range = Some((60, 70));
 
-        assert_eq!(consolidate(&mut app), "Consolidating...");
+        assert_eq!(consolidate(&mut app, false), "Consolidating...");
         let start = std::time::Instant::now();
         while app.state.session.export.is_some() {
             assert!(start.elapsed() < std::time::Duration::from_secs(20), "consolidation did not finish");
@@ -9660,7 +9857,7 @@ mod tests {
         arr_mut(&mut s.session).clips = vec![Clip::new(0, 96, 0, ClipSource::Pattern(1))];
         s.playlist.sel = vec![0];
 
-        assert!(consolidate(&mut app).contains("unavailable"));
+        assert!(consolidate(&mut app, false).contains("unavailable"));
         assert!(export_tracks(&mut app).contains("unavailable"));
         assert!(app.state.session.export.is_none());
         assert!(!clips(&app.state.session)[0].muted);

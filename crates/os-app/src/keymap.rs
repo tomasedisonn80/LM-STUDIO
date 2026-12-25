@@ -382,7 +382,23 @@ pub const ACTIONS: &[Act] = &[
     a(Cat::Playlist, "Delete clips", "Del"),
     a(Cat::Playlist, "Duplicate", "Ctrl+B"),
     a(Cat::Playlist, "Clone tracks", "Shift+Ctrl+B"),
-    a(Cat::Playlist, "Make unique", "Shift+Ctrl+C"),
+    a(Cat::Playlist, "Make unique", "Shift+Ctrl+V"),
+    a(Cat::Playlist, "Consolidate from song start", "Shift+Ctrl+Alt+C"),
+    a(Cat::Playlist, "Select by selected source", "Shift+C"),
+    a(Cat::Playlist, "Quick quantize start times", "Shift+Q"),
+    a(Cat::Playlist, "Picker panel", "Alt+P"),
+    a(Cat::Playlist, "Next kind of clip", "M"),
+    a(Cat::Playlist, "Allow resizing from the left", "Ctrl+Alt+Home"),
+    a(Cat::Playlist, "Playhead to the start", "Home"),
+    a(Cat::Playlist, "Slice clip at the mouse", "Ins"),
+    a(Cat::Playlist, "Extend track selection up", "Ctrl+Alt+Up"),
+    a(Cat::Playlist, "Extend track selection down", "Ctrl+Alt+Down"),
+    a(Cat::Playlist, "Center on the playhead", "Shift+0"),
+    a(Cat::Playlist, "Quick zoom 1", "Shift+1"),
+    a(Cat::Playlist, "Quick zoom 2", "Shift+2"),
+    a(Cat::Playlist, "Quick zoom 3", "Shift+3"),
+    a(Cat::Playlist, "Zoom on performance clips", "Shift+6"),
+    a(Cat::Playlist, "Zoom on selection", "5"),
     a(Cat::Playlist, "Consolidate", "Ctrl+Alt+C"),
     a(Cat::Playlist, "Merge clips", "Ctrl+G"),
     a(Cat::Playlist, "Merge clips, all tracks", "Shift+Ctrl+G"),
@@ -793,10 +809,10 @@ mod tests {
         let all = [Cat::Playlist, Cat::Global];
         assert_eq!(fate(&m, &all, &combo("Ctrl+P")), Fate::Pass(None));
         // The arranger gives Ctrl+P up: the global count-in gets it there.
-        m.set(act(Cat::Playlist, "Performance mode"), Some(combo("Alt+P")));
-        assert_eq!(fate(&m, &all, &combo("Alt+P")), Fate::Act(act(Cat::Playlist, "Performance mode")));
+        m.set(act(Cat::Playlist, "Performance mode"), Some(combo("Ctrl+Alt+P")));
+        assert_eq!(fate(&m, &all, &combo("Ctrl+Alt+P")), Fate::Act(act(Cat::Playlist, "Performance mode")));
         assert_eq!(fate(&m, &all, &combo("Ctrl+P")), Fate::Pass(Some(Cat::Global)));
-        assert_eq!(fate(&m, &[Cat::Global], &combo("Alt+P")), Fate::Pass(None), "not the arranger's elsewhere");
+        assert_eq!(fate(&m, &[Cat::Global], &combo("Ctrl+Alt+P")), Fate::Pass(None), "not the arranger's elsewhere");
         m.set(act(Cat::Global, "Save"), None);
         assert_eq!(fate(&m, &all, &combo("Ctrl+S")), Fate::Nothing);
         // One Shift key only.

@@ -766,6 +766,21 @@ pub fn slice(s: &mut crate::session::Session, tick: u32, t0: u16, t1: u16) -> us
     hit.iter().filter(|&&i| split(s, i, tick).is_some()).count()
 }
 
+/// [`slice`], and the smaller part of every clip cut goes (the left one of two equal parts).
+pub fn slice_trim(s: &mut crate::session::Session, tick: u32, t0: u16, t1: u16) -> usize {
+    let hit: Vec<usize> = clips(s).iter().enumerate().filter(|(_, c)| c.track >= t0 && c.track <= t1 && c.position < tick && c.end() > tick).map(|(i, _)| i).collect();
+    let mut gone: Vec<usize> = hit.iter().filter_map(|&i| {
+        let right = split(s, i, tick)?;
+        Some(if clips(s)[i].length > clips(s)[right].length { right } else { i })
+    }).collect();
+    let n = gone.len();
+    gone.sort_unstable();
+    for i in gone.into_iter().rev() {
+        arr_mut(s).clips.remove(i);
+    }
+    n
+}
+
 /// How much of its source clip `c` goes through per tick (`to_src` of one tick, times an audio clip's own pitch speed,
 /// `clip_pitch_speed`) and whether it plays its window backwards (a reversed audio clip, spec:
 /// ui/audio-clip-pitch-reverse.md "How it plays"). Splits, trims and slips keep the content in place with these.
