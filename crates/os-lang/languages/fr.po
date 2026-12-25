@@ -14098,6 +14098,174 @@ msgstr "granulaire nappes texture"
 msgid "voice vocal speech robot text"
 msgstr "voix vocal parole robot texte"
 
+msgid "All voices"
+msgstr "Toutes les voix"
+
+msgid "Write the start of each note and audio clip as a marker into WAV files"
+msgstr "Écrire le début de chaque note et clip audio comme marqueur dans les fichiers WAV"
+
+msgid "Channels ignore their polyphony limit (one set to mono stays mono)"
+msgstr "Les canaux ignorent leur limite de polyphonie (un canal réglé sur mono reste mono)"
+
+msgid "Launch"
+msgstr "Lancer"
+
+msgid "Launch with file"
+msgstr "Lancer avec le fichier"
+
+msgid "Launch with path"
+msgstr "Lancer avec le chemin"
+
+msgid "Launch at startup"
+msgstr "Lancer au démarrage"
+
+msgid "Add tool..."
+msgstr "Ajouter un outil..."
+
+msgid "Choose a program"
+msgstr "Choisir un programme"
+
+msgid "Programs"
+msgstr "Programmes"
+
+msgid "{} is in Tools > External tools"
+msgstr "{} se trouve dans Outils > Outils externes"
+
+msgid "Launched {}"
+msgstr "{} lancé"
+
+msgid "{} could not be launched: {}"
+msgstr "Impossible de lancer {} : {}"
+
+msgid "Opening the manual: {}"
+msgstr "Ouverture du manuel : {}"
+
+msgid "The manual could not be written: {}"
+msgstr "Impossible d'écrire le manuel : {}"
+
+msgid "Your first song"
+msgstr "Votre premier morceau"
+
+msgid "From song start"
+msgstr "Depuis le début du morceau"
+
+msgid "From track start"
+msgstr "Depuis le début de la piste"
+
+msgid "Time selection"
+msgstr "Sélection temporelle"
+
+msgid "Export tracks: select a time range on the arranger's ruler first"
+msgstr "Exporter les pistes : sélectionnez d'abord une plage sur la règle de l'arrangeur"
+
+msgid "Export tracks: no clips play in the selected time"
+msgstr "Exporter les pistes : aucun clip ne joue dans la plage sélectionnée"
+
+msgid "Export all arranger tracks"
+msgstr "Exporter toutes les pistes de l'arrangeur"
+
+msgid "Preset map"
+msgstr "Carte des préréglages"
+
+msgid "Open in new channel"
+msgstr "Ouvrir dans un nouveau canal"
+
+msgid "Leads"
+msgstr "Leads"
+
+msgid "Synths"
+msgstr "Synthés"
+
+msgid "Organs"
+msgstr "Orgues"
+
+msgid "Brass and winds"
+msgstr "Cuivres et vents"
+
+msgid "All plugins"
+msgstr "Tous les plugins"
+
+msgid "All genres"
+msgstr "Tous les genres"
+
+msgid "Remix a song"
+msgstr "Remixer un morceau"
+
+msgid "Remix a song..."
+msgstr "Remixer un morceau..."
+
+msgid "The file could not be read as audio"
+msgstr "Impossible de lire le fichier comme audio"
+
+msgid "Pin"
+msgstr "Épingler"
+
+msgid "Keep the map open after a preset is loaded"
+msgstr "Garder la carte ouverte après le chargement d'un préréglage"
+
+msgid "Show the presets of one plugin"
+msgstr "Afficher les préréglages d'un plugin"
+
+msgid "Show the presets of one genre"
+msgstr "Afficher les préréglages d'un genre"
+
+msgid "Proximal to {}"
+msgstr "Proches de {}"
+
+msgid "Click to hear it, drag it into the project, right click for its menu"
+msgstr "Cliquez pour l'écouter, glissez-le dans le projet, clic droit pour son menu"
+
+msgid "Click a dot to hear a preset."
+msgstr "Cliquez sur un point pour l'écouter."
+
+msgid "Drag it into the project,"
+msgstr "Glissez-le dans le projet"
+
+msgid "or right click to load it."
+msgstr "ou clic droit pour le charger."
+
+msgid "Volume: {}%"
+msgstr "Volume : {} %"
+
+msgid "How loud the presets are heard here"
+msgstr "Volume d'écoute des préréglages ici"
+
+msgid "Hear the presets by moving over them (as holding Shift)"
+msgstr "Écouter les préréglages en les survolant (comme en maintenant Maj)"
+
+msgid "Add the presets clicked to the selection (as holding Ctrl)"
+msgstr "Ajouter à la sélection les préréglages cliqués (comme en maintenant Ctrl)"
+
+msgid "Magnify the map around the mouse (as holding Alt)"
+msgstr "Agrandir la carte autour de la souris (comme en maintenant Alt)"
+
+msgid "Click a dot to hear its preset, drag it into the project, right click to load it; the wheel zooms"
+msgstr "Cliquez sur un point pour écouter son préréglage, glissez-le dans le projet, clic droit pour le charger ; la molette zoome"
+
+msgid "Search by preset, plugin or genre (Esc clears)"
+msgstr "Rechercher par préréglage, plugin ou genre (Échap efface)"
+
+msgid "Search presets"
+msgstr "Rechercher des préréglages"
+
+msgid "The whole map: click to go there"
+msgstr "La carte entière : cliquez pour y aller"
+
+msgid "{} does not take the preset"
+msgstr "{} n'accepte pas le préréglage"
+
+msgctxt "key"
+msgid "Shift"
+msgstr "Maj"
+
+msgctxt "genre"
+msgid "Voices"
+msgstr "Voix"
+
+msgctxt "genre"
+msgid "Keys"
+msgstr "Claviers"
+
 msgid "Save and back up"
 msgstr "Enregistrer et sauvegarder"
 

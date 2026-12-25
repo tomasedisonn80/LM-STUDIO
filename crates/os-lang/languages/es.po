@@ -14108,6 +14108,174 @@ msgstr "granular pads textura"
 msgid "voice vocal speech robot text"
 msgstr "voz vocal habla robot texto"
 
+msgid "All voices"
+msgstr "Todas las voces"
+
+msgid "Write the start of each note and audio clip as a marker into WAV files"
+msgstr "Escribir el inicio de cada nota y clip de audio como marcador en los archivos WAV"
+
+msgid "Channels ignore their polyphony limit (one set to mono stays mono)"
+msgstr "Los canales ignoran su límite de polifonía (los configurados en mono siguen en mono)"
+
+msgid "Launch"
+msgstr "Iniciar"
+
+msgid "Launch with file"
+msgstr "Iniciar con archivo"
+
+msgid "Launch with path"
+msgstr "Iniciar con ruta"
+
+msgid "Launch at startup"
+msgstr "Iniciar al arrancar"
+
+msgid "Add tool..."
+msgstr "Añadir herramienta..."
+
+msgid "Choose a program"
+msgstr "Elige un programa"
+
+msgid "Programs"
+msgstr "Programas"
+
+msgid "{} is in Tools > External tools"
+msgstr "{} está en Herramientas > Herramientas externas"
+
+msgid "Launched {}"
+msgstr "{} iniciado"
+
+msgid "{} could not be launched: {}"
+msgstr "No se pudo iniciar {}: {}"
+
+msgid "Opening the manual: {}"
+msgstr "Abriendo el manual: {}"
+
+msgid "The manual could not be written: {}"
+msgstr "No se pudo escribir el manual: {}"
+
+msgid "Your first song"
+msgstr "Tu primera canción"
+
+msgid "From song start"
+msgstr "Desde el inicio de la canción"
+
+msgid "From track start"
+msgstr "Desde el inicio de la pista"
+
+msgid "Time selection"
+msgstr "Selección de tiempo"
+
+msgid "Export tracks: select a time range on the arranger's ruler first"
+msgstr "Exportar pistas: primero selecciona un intervalo en la regla del organizador"
+
+msgid "Export tracks: no clips play in the selected time"
+msgstr "Exportar pistas: ningún clip suena en el tiempo seleccionado"
+
+msgid "Export all arranger tracks"
+msgstr "Exportar todas las pistas del organizador"
+
+msgid "Preset map"
+msgstr "Mapa de preajustes"
+
+msgid "Open in new channel"
+msgstr "Abrir en un canal nuevo"
+
+msgid "Leads"
+msgstr "Leads"
+
+msgid "Synths"
+msgstr "Sintetizadores"
+
+msgid "Organs"
+msgstr "Órganos"
+
+msgid "Brass and winds"
+msgstr "Metales y vientos"
+
+msgid "All plugins"
+msgstr "Todos los plugins"
+
+msgid "All genres"
+msgstr "Todos los géneros"
+
+msgid "Remix a song"
+msgstr "Remezclar una canción"
+
+msgid "Remix a song..."
+msgstr "Remezclar una canción..."
+
+msgid "The file could not be read as audio"
+msgstr "No se pudo leer el archivo como audio"
+
+msgid "Pin"
+msgstr "Fijar"
+
+msgid "Keep the map open after a preset is loaded"
+msgstr "Mantener el mapa abierto después de cargar un preajuste"
+
+msgid "Show the presets of one plugin"
+msgstr "Mostrar los preajustes de un plugin"
+
+msgid "Show the presets of one genre"
+msgstr "Mostrar los preajustes de un género"
+
+msgid "Proximal to {}"
+msgstr "Cerca de {}"
+
+msgid "Click to hear it, drag it into the project, right click for its menu"
+msgstr "Clic para oírlo, arrástralo al proyecto, clic derecho para su menú"
+
+msgid "Click a dot to hear a preset."
+msgstr "Haz clic en un punto para oírlo."
+
+msgid "Drag it into the project,"
+msgstr "Arrástralo al proyecto"
+
+msgid "or right click to load it."
+msgstr "o clic derecho para cargarlo."
+
+msgid "Volume: {}%"
+msgstr "Volumen: {} %"
+
+msgid "How loud the presets are heard here"
+msgstr "Volumen con el que se oyen aquí los preajustes"
+
+msgid "Hear the presets by moving over them (as holding Shift)"
+msgstr "Oír los preajustes al pasar por encima (como al mantener Shift)"
+
+msgid "Add the presets clicked to the selection (as holding Ctrl)"
+msgstr "Añadir a la selección los preajustes pulsados (como al mantener Ctrl)"
+
+msgid "Magnify the map around the mouse (as holding Alt)"
+msgstr "Ampliar el mapa alrededor del ratón (como al mantener Alt)"
+
+msgid "Click a dot to hear its preset, drag it into the project, right click to load it; the wheel zooms"
+msgstr "Clic en un punto para oír su preajuste, arrástralo al proyecto, clic derecho para cargarlo; la rueda amplía"
+
+msgid "Search by preset, plugin or genre (Esc clears)"
+msgstr "Buscar por preajuste, plugin o género (Esc borra)"
+
+msgid "Search presets"
+msgstr "Buscar preajustes"
+
+msgid "The whole map: click to go there"
+msgstr "El mapa completo: haz clic para ir allí"
+
+msgid "{} does not take the preset"
+msgstr "{} no acepta el preajuste"
+
+msgctxt "key"
+msgid "Shift"
+msgstr "Shift"
+
+msgctxt "genre"
+msgid "Voices"
+msgstr "Voces"
+
+msgctxt "genre"
+msgid "Keys"
+msgstr "Teclados"
+
 msgid "Save and back up"
 msgstr "Guardar y hacer copia de seguridad"
 

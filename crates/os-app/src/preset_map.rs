@@ -211,7 +211,9 @@ impl Default for MapUi {
 impl MapUi {
     /// Whether the filters and the search show a preset.
     pub fn shows(&self, d: &Dot) -> bool {
-        let text = || format!("{} {} {} {} {}", d.name, d.plugin, d.category, GENRES[d.genre.0].0, d.genre.1.map_or("", |g| GENRES[g].0)).to_lowercase();
+        // A genre is found by its English name and by the one on screen.
+        let genre = |g: usize| format!("{} {}", GENRES[g].0, os_lang::t_in("genre", GENRES[g].0));
+        let text = || format!("{} {} {} {} {}", d.name, d.plugin, d.category, genre(d.genre.0), d.genre.1.map_or_else(String::new, genre)).to_lowercase();
         self.plugin.is_none_or(|p| p == d.plugin)
             && self.genre.is_none_or(|g| d.genre.0 == g || d.genre.1 == Some(g))
             && (self.query.trim().is_empty() || { let t = text(); self.query.to_lowercase().split_whitespace().all(|w| t.contains(w)) })
@@ -336,8 +338,8 @@ impl App {
             }
             MapAct::Genres => {
                 let now = m.genre;
-                let row = |label: &'static str, g: Option<usize>| PItem::new(label, Cmd::PresetMap(MCmd::Genre(g))).mark(Mark::Radio(now == g));
-                let items = std::iter::once(row("All genres", None)).chain(GENRES.iter().enumerate().map(|(i, g)| row(g.0, Some(i)))).collect();
+                let row = |label: &str, g: Option<usize>| PItem::new(label.to_string(), Cmd::PresetMap(MCmd::Genre(g))).mark(Mark::Radio(now == g));
+                let items = std::iter::once(row("All genres", None)).chain(GENRES.iter().enumerate().map(|(i, g)| row(os_lang::t_in("genre", g.0), Some(i)))).collect();
                 self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
             }
             MapAct::Overview | MapAct::Volume => {
@@ -563,5 +565,19 @@ mod tests {
             let known = genres(d.category) != genres("") || matches!(d.category, "Drawn" | "Programs" | "" | "Synths");
             assert!(known, "{} / {}", d.plugin, d.category);
         }
+    }
+
+    /// The search knows a genre by its English name and by the interface's.
+    #[test]
+    fn genres_are_found_in_the_language() {
+        let found = |query: &str| {
+            let m = MapUi { query: query.into(), ..Default::default() };
+            dots().iter().filter(|d| m.shows(d)).count()
+        };
+        os_lang::set_for_this_thread(os_lang::find("de"));
+        let (german, english) = (found("Streicher"), found("strings"));
+        os_lang::set_for_this_thread(None);
+        assert!(german > 0 && english > 0, "{german} {english}");
+        assert_eq!(found("Streicher"), 0);
     }
 }

@@ -14098,6 +14098,174 @@ msgstr "granular flächen flaechen textur"
 msgid "voice vocal speech robot text"
 msgstr "stimme gesang sprache roboter text"
 
+msgid "All voices"
+msgstr "Alle Stimmen"
+
+msgid "Write the start of each note and audio clip as a marker into WAV files"
+msgstr "Den Anfang jeder Note und jedes Audioclips als Marker in WAV-Dateien schreiben"
+
+msgid "Channels ignore their polyphony limit (one set to mono stays mono)"
+msgstr "Kanäle ignorieren ihre Polyphoniegrenze (auf Mono gestellte bleiben mono)"
+
+msgid "Launch"
+msgstr "Starten"
+
+msgid "Launch with file"
+msgstr "Mit Datei starten"
+
+msgid "Launch with path"
+msgstr "Mit Pfad starten"
+
+msgid "Launch at startup"
+msgstr "Beim Programmstart starten"
+
+msgid "Add tool..."
+msgstr "Werkzeug hinzufügen..."
+
+msgid "Choose a program"
+msgstr "Programm auswählen"
+
+msgid "Programs"
+msgstr "Programme"
+
+msgid "{} is in Tools > External tools"
+msgstr "{} ist unter Werkzeuge > Externe Werkzeuge"
+
+msgid "Launched {}"
+msgstr "{} gestartet"
+
+msgid "{} could not be launched: {}"
+msgstr "{} konnte nicht gestartet werden: {}"
+
+msgid "Opening the manual: {}"
+msgstr "Handbuch wird geöffnet: {}"
+
+msgid "The manual could not be written: {}"
+msgstr "Das Handbuch konnte nicht geschrieben werden: {}"
+
+msgid "Your first song"
+msgstr "Dein erster Song"
+
+msgid "From song start"
+msgstr "Ab Songanfang"
+
+msgid "From track start"
+msgstr "Ab Spuranfang"
+
+msgid "Time selection"
+msgstr "Zeitauswahl"
+
+msgid "Export tracks: select a time range on the arranger's ruler first"
+msgstr "Spuren exportieren: Wähle zuerst einen Zeitbereich im Lineal des Arrangers"
+
+msgid "Export tracks: no clips play in the selected time"
+msgstr "Spuren exportieren: Im gewählten Zeitbereich spielt kein Clip"
+
+msgid "Export all arranger tracks"
+msgstr "Alle Arranger-Spuren exportieren"
+
+msgid "Preset map"
+msgstr "Preset-Karte"
+
+msgid "Open in new channel"
+msgstr "In neuem Kanal öffnen"
+
+msgid "Leads"
+msgstr "Leads"
+
+msgid "Synths"
+msgstr "Synths"
+
+msgid "Organs"
+msgstr "Orgeln"
+
+msgid "Brass and winds"
+msgstr "Blechbläser und Holzbläser"
+
+msgid "All plugins"
+msgstr "Alle Plugins"
+
+msgid "All genres"
+msgstr "Alle Genres"
+
+msgid "Remix a song"
+msgstr "Einen Song remixen"
+
+msgid "Remix a song..."
+msgstr "Einen Song remixen..."
+
+msgid "The file could not be read as audio"
+msgstr "Die Datei konnte nicht als Audio gelesen werden"
+
+msgid "Pin"
+msgstr "Anheften"
+
+msgid "Keep the map open after a preset is loaded"
+msgstr "Karte nach dem Laden eines Presets offen lassen"
+
+msgid "Show the presets of one plugin"
+msgstr "Presets eines Plugins anzeigen"
+
+msgid "Show the presets of one genre"
+msgstr "Presets eines Genres anzeigen"
+
+msgid "Proximal to {}"
+msgstr "Ähnlich wie {}"
+
+msgid "Click to hear it, drag it into the project, right click for its menu"
+msgstr "Klicken zum Anhören, ins Projekt ziehen, Rechtsklick für das Menü"
+
+msgid "Click a dot to hear a preset."
+msgstr "Punkt anklicken zum Anhören."
+
+msgid "Drag it into the project,"
+msgstr "Ins Projekt ziehen"
+
+msgid "or right click to load it."
+msgstr "oder per Rechtsklick laden."
+
+msgid "Volume: {}%"
+msgstr "Lautstärke: {} %"
+
+msgid "How loud the presets are heard here"
+msgstr "Wie laut die Presets hier zu hören sind"
+
+msgid "Hear the presets by moving over them (as holding Shift)"
+msgstr "Presets beim Darüberfahren hören (wie bei gehaltener Umschalttaste)"
+
+msgid "Add the presets clicked to the selection (as holding Ctrl)"
+msgstr "Angeklickte Presets zur Auswahl hinzufügen (wie bei gehaltener Strg-Taste)"
+
+msgid "Magnify the map around the mouse (as holding Alt)"
+msgstr "Karte um die Maus vergrößern (wie bei gehaltener Alt-Taste)"
+
+msgid "Click a dot to hear its preset, drag it into the project, right click to load it; the wheel zooms"
+msgstr "Punkt anklicken zum Anhören, ins Projekt ziehen, Rechtsklick lädt das Preset; das Mausrad zoomt"
+
+msgid "Search by preset, plugin or genre (Esc clears)"
+msgstr "Nach Preset, Plugin oder Genre suchen (Esc löscht)"
+
+msgid "Search presets"
+msgstr "Presets suchen"
+
+msgid "The whole map: click to go there"
+msgstr "Die ganze Karte: klicken, um dorthin zu gehen"
+
+msgid "{} does not take the preset"
+msgstr "{} nimmt das Preset nicht an"
+
+msgctxt "key"
+msgid "Shift"
+msgstr "Umschalt"
+
+msgctxt "genre"
+msgid "Voices"
+msgstr "Stimmen"
+
+msgctxt "genre"
+msgid "Keys"
+msgstr "Tasten"
+
 msgid "Save and back up"
 msgstr "Speichern und sichern"
 

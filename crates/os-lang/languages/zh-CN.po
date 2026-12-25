@@ -14098,6 +14098,174 @@ msgstr "颗粒 铺底 质感"
 msgid "voice vocal speech robot text"
 msgstr "人声 语音 说话 机器人 文本"
 
+msgid "All voices"
+msgstr "所有复音"
+
+msgid "Write the start of each note and audio clip as a marker into WAV files"
+msgstr "将每个音符和音频剪辑的起点作为标记写入 WAV 文件"
+
+msgid "Channels ignore their polyphony limit (one set to mono stays mono)"
+msgstr "通道忽略其复音数限制（设为单音的保持单音）"
+
+msgid "Launch"
+msgstr "启动"
+
+msgid "Launch with file"
+msgstr "带文件启动"
+
+msgid "Launch with path"
+msgstr "带路径启动"
+
+msgid "Launch at startup"
+msgstr "随程序启动"
+
+msgid "Add tool..."
+msgstr "添加工具..."
+
+msgid "Choose a program"
+msgstr "选择程序"
+
+msgid "Programs"
+msgstr "程序"
+
+msgid "{} is in Tools > External tools"
+msgstr "{} 已添加到“工具 > 外部工具”"
+
+msgid "Launched {}"
+msgstr "已启动 {}"
+
+msgid "{} could not be launched: {}"
+msgstr "无法启动 {}：{}"
+
+msgid "Opening the manual: {}"
+msgstr "正在打开手册：{}"
+
+msgid "The manual could not be written: {}"
+msgstr "无法写入手册：{}"
+
+msgid "Your first song"
+msgstr "您的第一首歌曲"
+
+msgid "From song start"
+msgstr "从歌曲开头"
+
+msgid "From track start"
+msgstr "从轨道开头"
+
+msgid "Time selection"
+msgstr "时间选区"
+
+msgid "Export tracks: select a time range on the arranger's ruler first"
+msgstr "导出轨道：请先在编曲窗标尺上选择时间范围"
+
+msgid "Export tracks: no clips play in the selected time"
+msgstr "导出轨道：所选时间内没有播放的剪辑"
+
+msgid "Export all arranger tracks"
+msgstr "导出所有编曲窗轨道"
+
+msgid "Preset map"
+msgstr "预设地图"
+
+msgid "Open in new channel"
+msgstr "在新通道中打开"
+
+msgid "Leads"
+msgstr "主音"
+
+msgid "Synths"
+msgstr "合成器"
+
+msgid "Organs"
+msgstr "风琴"
+
+msgid "Brass and winds"
+msgstr "铜管和木管"
+
+msgid "All plugins"
+msgstr "所有插件"
+
+msgid "All genres"
+msgstr "所有类型"
+
+msgid "Remix a song"
+msgstr "混音歌曲"
+
+msgid "Remix a song..."
+msgstr "混音歌曲..."
+
+msgid "The file could not be read as audio"
+msgstr "无法将该文件作为音频读取"
+
+msgid "Pin"
+msgstr "固定"
+
+msgid "Keep the map open after a preset is loaded"
+msgstr "加载预设后保持地图打开"
+
+msgid "Show the presets of one plugin"
+msgstr "显示单个插件的预设"
+
+msgid "Show the presets of one genre"
+msgstr "显示单个类型的预设"
+
+msgid "Proximal to {}"
+msgstr "与 {} 相近"
+
+msgid "Click to hear it, drag it into the project, right click for its menu"
+msgstr "单击试听，拖入工程，右键打开菜单"
+
+msgid "Click a dot to hear a preset."
+msgstr "单击圆点试听预设。"
+
+msgid "Drag it into the project,"
+msgstr "将其拖入工程，"
+
+msgid "or right click to load it."
+msgstr "或右键加载。"
+
+msgid "Volume: {}%"
+msgstr "音量：{}%"
+
+msgid "How loud the presets are heard here"
+msgstr "此处试听预设的音量"
+
+msgid "Hear the presets by moving over them (as holding Shift)"
+msgstr "鼠标移过时试听预设（同按住 Shift）"
+
+msgid "Add the presets clicked to the selection (as holding Ctrl)"
+msgstr "将单击的预设加入选择（同按住 Ctrl）"
+
+msgid "Magnify the map around the mouse (as holding Alt)"
+msgstr "放大鼠标周围的地图（同按住 Alt）"
+
+msgid "Click a dot to hear its preset, drag it into the project, right click to load it; the wheel zooms"
+msgstr "单击圆点试听预设，拖入工程，右键加载；滚轮缩放"
+
+msgid "Search by preset, plugin or genre (Esc clears)"
+msgstr "按预设、插件或类型搜索（Esc 清除）"
+
+msgid "Search presets"
+msgstr "搜索预设"
+
+msgid "The whole map: click to go there"
+msgstr "整张地图：单击跳转到该处"
+
+msgid "{} does not take the preset"
+msgstr "{} 不接受该预设"
+
+msgctxt "key"
+msgid "Shift"
+msgstr "Shift"
+
+msgctxt "genre"
+msgid "Voices"
+msgstr "人声"
+
+msgctxt "genre"
+msgid "Keys"
+msgstr "键盘"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 

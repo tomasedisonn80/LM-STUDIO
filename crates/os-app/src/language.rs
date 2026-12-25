@@ -217,6 +217,7 @@ mod tests {
             ),
             ("shortcuts", false, Box::new(App::open_keymap)),
             ("tapper", false, Box::new(|app| app.act(Action::ToggleWin(Win::Tapper)))),
+            ("preset-map", false, Box::new(|app| app.act(Action::ToggleWin(Win::PresetMap)))),
             ("touch", false, Box::new(|app| app.act(Action::ToggleWin(Win::Touch)))),
             ("perf", false, Box::new(|app| app.act(Action::ToggleWin(Win::Perf)))),
             ("strum", true, Box::new(App::open_strum)),

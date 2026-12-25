@@ -466,7 +466,7 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
             let b = Rect::new(p.x + 10.0, p.y + 30.0 + k as f32 * SC_ROW, SC_BOX.0, SC_BOX.1);
             let open = f.open == Some(row);
             let hov = hit(ui, b, DHit::Shortcut(row), ROWS[row].label);
-            kit::combo(ui.c, t, b, os_lang::t(f.text(row)), font, kit::State::new(hov, open, false));
+            kit::combo(ui.c, t, b, os_lang::t_in("key", f.text(row)), font, kit::State::new(hov, open, false));
             ui.c.text(font, b.right() + 10.0, (b.cy() - lh / 2.0).round(), t.text, os_lang::t(ROWS[row].label));
             if open {
                 open_box = Some((row, b));
@@ -522,7 +522,7 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
             }
         }
         let col = if i == f.vals[row] { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
-        ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, os_lang::t(ch));
+        ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, os_lang::t_in("key", ch));
     }
 }
 

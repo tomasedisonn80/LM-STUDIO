@@ -141,7 +141,7 @@ fn side(ui: &mut Ui, s: &State, win: Rect) {
     let mut y = win.y + TITLE_H + 2.0;
     pill(ui, Rect::new(x, y, w, 22.0), m.plugin.unwrap_or("All plugins"), m.plugin.is_some(), MapAct::Plugins, "Show the presets of one plugin");
     y += 26.0;
-    pill(ui, Rect::new(x, y, w, 22.0), m.genre.map_or("All genres", |g| GENRES[g].0), m.genre.is_some(), MapAct::Genres, "Show the presets of one genre");
+    pill(ui, Rect::new(x, y, w, 22.0), m.genre.map_or("All genres", |g| os_lang::t_in("genre", GENRES[g].0)), m.genre.is_some(), MapAct::Genres, "Show the presets of one genre");
     y += 34.0;
     if let Some(d) = m.anchor.and_then(|a| dots().get(a)) {
         ui.c.text_clip(f, x, y, w, t.text_dim, &os_lang::tr!("Proximal to {}", d.name));
@@ -170,7 +170,7 @@ fn side(ui: &mut Ui, s: &State, win: Rect) {
             break;
         }
         ui.c.fill_circle(x + 7.0, y + 8.0, DOT, Color::rgb(c));
-        ui.c.text_clip(Font::new(12), x + 17.0, y, w - 18.0, t.text_dim, os_lang::t(name));
+        ui.c.text_clip(Font::new(12), x + 17.0, y, w - 18.0, t.text_dim, os_lang::t_in("genre", name));
         y += 16.0;
     }
     let v = volume(s);
@@ -181,7 +181,7 @@ fn side(ui: &mut Ui, s: &State, win: Rect) {
     ui.c.fill_circle(v.x + v.w * m.volume, v.cy(), 6.0, t.text);
     let bw = (w - 8.0) / 3.0;
     let latches = [
-        ("Shift", m.shift, MapAct::Shift, "Hear the presets by moving over them (as holding Shift)"),
+        (os_lang::t_in("key", "Shift"), m.shift, MapAct::Shift, "Hear the presets by moving over them (as holding Shift)"),
         ("Ctrl", m.ctrl, MapAct::Ctrl, "Add the presets clicked to the selection (as holding Ctrl)"),
         ("Alt", m.alt, MapAct::Alt, "Magnify the map around the mouse (as holding Alt)"),
     ];
