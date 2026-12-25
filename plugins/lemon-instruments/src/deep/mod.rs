@@ -13,7 +13,7 @@
 pub mod acid;
 #[cfg(test)]
 pub(crate) mod check;
-mod drawn;
+pub(crate) mod drawn;
 pub mod drumhead;
 pub mod duo;
 pub mod matrix;
@@ -22,7 +22,7 @@ mod partials;
 pub mod prism;
 pub mod saw;
 pub mod six;
-mod waves;
+pub(crate) mod waves;
 pub mod strings;
 
 use std::f32::consts::{PI, TAU};

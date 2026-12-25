@@ -150,7 +150,7 @@ fn split(b: &[u8]) -> (&[u8], Option<(Vec<i32>, String)>) {
         let from = end.len().checked_sub(4)?.checked_sub(len)?;
         let body = end[from..end.len() - 4].strip_prefix(MARK)?;
         let n = int(body, 0)? as usize;
-        if n > 4096 {
+        if n > 16384 {
             return None;
         }
         let values = (0..n).map(|k| int(body, 4 + 4 * k)).collect::<Option<Vec<_>>>()?;

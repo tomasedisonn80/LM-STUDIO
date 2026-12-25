@@ -5,16 +5,22 @@
 //! Lemon Drum Synth: 120 computed drums, one to a key from C0 to B9. Each has a swept tone or a band of noise, a second band of
 //! noise, ring modulation, repeated triggers, a tone filter and a click.
 //!
-//! It stands in for FL's DrumSynth Live and follows its manual page. Its samples, its morphing between drums and its
-//! sends to effect tracks are not here. The saved state of the original has no public layout: a
+//! It stands in for FL's DrumSynth Live and follows its manual page. The original's samples are
+//! Image-Line's; those here are the starter library's, or a file. The saved state of the original has no public layout: a
 //! project's channel plays this instrument's own kit, and the file's bytes are kept. All laws behind the knobs are
 //! Lemon Studio's own.
 
-use crate::def::{def, hertz, line, made, mid, names, pct, sec, switch, tab, time, Def, Page, Sec, Unit};
+use std::num::NonZeroU32;
+use std::sync::{Arc, LazyLock};
+
+use nih_plug::prelude::{new_nonzero_u32, AudioIOLayout};
+
+use crate::def::{def, hertz, line, made, mid, names, pct, sec, semis, switch, tab, time, Def, Line, Page, Sec, Unit};
 use crate::drum_kit::{Drum, KIT};
 use crate::instrument;
 use crate::parts::{drive, semitones, sine, smooth, Noise, Phase, Pole, Svf, Tuned};
-use crate::voices::{Ctx, Mode, Note, Sound, MOST};
+use crate::state;
+use crate::voices::{Ctx, Mode, Note, Sound, MOST, STEP};
 
 pub const PADS: usize = 120;
 
@@ -60,6 +66,38 @@ const VOLUME: usize = 27;
 /// The settings of a drum.
 const EACH: usize = 28;
 
+/// The settings added later, after all the drums' first ones: the recording mixed into the noise, the drum to morph to
+/// and the send.
+const MORE: usize = 7;
+const LATER: usize = PADS * EACH;
+const WAVE: usize = 0;
+const TUNE: usize = 1;
+const MIX: usize = 2;
+const TO: usize = 3;
+const MORPH: usize = 4;
+const SEND: usize = 5;
+const SEND_LEVEL: usize = 6;
+/// The outputs beside the main one.
+const OUTPUTS: usize = 10;
+
+/// The starter library's recordings to choose from; the last is the file named under the page.
+const WAVES: [&str; 25] = [
+    "Kick Punch", "Kick Acoustic", "Kick Studio", "Kick Hard", "Snare Crisp", "Snare Fat", "Snare Studio", "Snare Brush", "Rim Shot", "Clap Classic",
+    "Finger Snap", "Hat Closed", "Hat Metal", "Hat Pedal", "Crash Bright", "Ride", "Tom Low", "Tom High", "Conga High", "Djembe Tone", "Wood Block Low",
+    "Cowbell", "Shaker", "Tambourine", "File",
+];
+const FILE: usize = WAVES.len() - 1;
+
+const LATER_DRUM: [Def; MORE] = [
+    def("wave", "sample", "", Unit::Named(&WAVES), (0, FILE as i32), 0),
+    semis("tune", "sample tuning", "TUNE", 36, 0),
+    pct("mix", "sample mix", "MIX", 0),
+    def("morph_to", "morph target", "", Unit::Named(&KEYS), (0, PADS as i32 - 1), 0),
+    pct("morph", "morph amount", "MORPH", 0),
+    def("send", "send output", "TO", Unit::Count, (0, OUTPUTS as i32), 0),
+    pct("send_level", "send level", "SEND", 700),
+];
+
 /// 1 to 100 ms between triggers.
 fn trigger_time(v: i32) -> f64 {
     0.001 * 100f64.powf(f64::from(v) / 1000.0)
@@ -104,10 +142,13 @@ fn defs() -> Vec<Def> {
             out.push(def(made(format!("{}_{}", n + 1, d.id)), made(format!("{name} {}", d.name)), d.cap, d.unit, d.range, start));
         }
     }
+    for (n, Drum { name, .. }) in KIT.iter().enumerate() {
+        out.extend(LATER_DRUM.iter().map(|d| def(made(format!("{}_{}", n + 1, d.id)), made(format!("{name} {}", d.name)), d.cap, d.unit, d.range, d.start)));
+    }
     out
 }
 
-const CARDS: usize = 6;
+const CARDS: usize = 9;
 
 macro_rules! octaves {
     ($($o:literal)*) => {
@@ -133,6 +174,9 @@ static SECS: [Sec; PADS * CARDS] = {
         out[at + 3] = sec("SHAPE", 1, 3);
         out[at + 4] = line("VELOCITY", 1, 3);
         out[at + 5] = sec("OUT", 1, 2);
+        out[at + 6] = line("SAMPLE IN THE NOISE", 1, 3).at(LATER + n * MORE);
+        out[at + 7] = sec("MORPH TO", 1, 2);
+        out[at + 8] = sec("SEND", 1, 2);
         key += 1;
     }
     out
@@ -144,17 +188,58 @@ static PAGE: Page = Page {
     about: "Lemon Studio's synthesized drum kit",
     secs: &SECS,
     picture: None,
-    text: None,
+    text: Some(Line {
+        id: crate::def::FILE,
+        heading: "SAMPLE FILE",
+        show: |raw| {
+            let text = state::text(raw, COUNTED);
+            let status = if text.is_empty() {
+                "An audio file for the drums whose sample is File"
+            } else if std::path::Path::new(text).is_file() {
+                "Heard in the drums whose sample is File, by their MIX"
+            } else {
+                "There is no such file"
+            };
+            (text.into(), status.into())
+        },
+        edit: |raw, text| state::with_text(raw, COUNTED, text),
+    }),
 };
+
+/// All the settings.
+const COUNTED: usize = PADS * (EACH + MORE);
+
+/// A recording, one channel, and its rate.
+type Wave = (Vec<f32>, f32);
+
+/// What the drums mix into their noise.
+pub struct Waves {
+    made: Arc<Vec<Wave>>,
+    file: Option<Wave>,
+}
+
+/// The starter library's recordings, made once.
+static MADE: LazyLock<Arc<Vec<Wave>>> = LazyLock::new(|| {
+    let make = |name: &&str| {
+        let audio = os_library::drums::render(os_library::drums::shot(name).expect("a shot of the library"));
+        (audio.l.iter().zip(&audio.r).map(|(a, b)| 0.5 * (a + b)).collect(), 48000.0)
+    };
+    Arc::new(WAVES[..FILE].iter().map(make).collect())
+});
 
 pub struct Kit {
     noise: Noise,
     /// How many notes each drum and each group has had: an older voice of a mono drum or a group is cut.
     drums: [u32; PADS],
     groups: [u32; 4],
+    waves: Option<Arc<Waves>>,
+    /// What the drums send to the outputs beside the main one, and which of them have something.
+    ports: [[[f32; STEP]; 2]; OUTPUTS],
+    used: [bool; OUTPUTS],
 }
 
 pub struct Hit {
+    later: [i32; MORE],
     /// The settings when it was struck.
     v: [i32; EACH],
     pad: usize,
@@ -184,8 +269,7 @@ impl Band {
         // Narrower noise is quieter; its level is made up.
         Band { tuned: Tuned::new(hz, res, rate), gain: 0.35 + 2.4 * res, wide: width.powi(4), step: hz / rate }
     }
-    fn run(&self, svf: &mut Svf, phase: &mut Phase, noise: &mut Noise, sharp: f32) -> f32 {
-        let x = noise.next();
+    fn run(&self, svf: &mut Svf, phase: &mut Phase, x: f32, sharp: f32) -> f32 {
         let y = svf.step(x, &self.tuned).1 * self.gain * (2.0 * (1.0 - 0.985 * sharp)).sqrt();
         let pure = (1.0 - (1.0 - sharp) * 12.0).max(0.0);
         let y = y + (x * 0.7 - y) * self.wide;
@@ -202,12 +286,53 @@ impl Hit {
     }
 }
 
+/// A drum's settings, on the way to those of the drum it morphs to. Its voices, pan, volume and send stay its own;
+/// switches and the sample change halfway.
+fn morphed(all: &[i32], pad_: usize) -> ([i32; EACH], [i32; MORE]) {
+    let of = |n: usize| -> ([i32; EACH], [i32; MORE]) {
+        (std::array::from_fn(|k| all[n * EACH + k]), std::array::from_fn(|k| all.get(LATER + n * MORE + k).copied().unwrap_or(LATER_DRUM[k].start)))
+    };
+    let (mut v, mut later) = of(pad_);
+    let share = later[MORPH] as f32 / 1000.0;
+    if share > 0.0
+        && let Some(to) = pad(later[TO].max(0) as usize)
+    {
+        let (w, other) = of(to);
+        let step = |a: i32, b: i32| if share >= 0.5 { b } else { a };
+        let slide = |a: i32, b: i32| (a as f32 + (b - a) as f32 * share).round() as i32;
+        for k in (0..EACH).filter(|k| ![GROUP, PAN, VOLUME].contains(k)) {
+            v[k] = if matches!(DRUM[k].unit, Unit::Switch) { step(v[k], w[k]) } else { slide(v[k], w[k]) };
+        }
+        later[WAVE] = step(later[WAVE], other[WAVE]);
+        later[TUNE] = slide(later[TUNE], other[TUNE]);
+        later[MIX] = slide(later[MIX], other[MIX]);
+    }
+    (v, later)
+}
+
 impl Sound for Kit {
     type Voice = Hit;
-    type Bank = ();
+    type Bank = Waves;
+    const PLAYS_ON: bool = true;
 
     fn new(_rate: f32) -> Kit {
-        Kit { noise: Noise::new(5), drums: [0; PADS], groups: [0; 4] }
+        Kit {
+            noise: Noise::new(5),
+            drums: [0; PADS],
+            groups: [0; 4],
+            waves: None,
+            ports: [[[0.0; STEP]; 2]; OUTPUTS],
+            used: [false; OUTPUTS],
+        }
+    }
+
+    fn load(text: &str) -> Option<Waves> {
+        let file = if text.is_empty() { None } else { crate::deep::audio(std::path::Path::new(text)) };
+        Some(Waves { made: MADE.clone(), file: file.filter(|f| !f.0.is_empty()) })
+    }
+
+    fn take(&mut self, bank: Option<Arc<Waves>>) -> Option<Arc<Waves>> {
+        std::mem::replace(&mut self.waves, bank)
     }
 
     fn mode(&self, _c: &Ctx) -> Mode {
@@ -217,7 +342,7 @@ impl Sound for Kit {
     fn start(&mut self, n: &Note, c: &Ctx) -> Hit {
         let found = pad(usize::from(n.key));
         let pad = found.unwrap_or(0);
-        let mut v: [i32; EACH] = std::array::from_fn(|k| c.v[pad * EACH + k]);
+        let (mut v, later) = morphed(c.v, pad);
         if found.is_none() {
             // Silent, and in nobody's way.
             (v[LEVEL], v[LEVEL_2], v[ATTACK_2], v[COUNT], v[GROUP]) = (0, 0, 0, 1, 1);
@@ -233,6 +358,7 @@ impl Sound for Kit {
         // The right end starts anywhere in the cycle.
         let from = if v[CLICK] >= 1000 { self.noise.unit() } else { 0.25 * click };
         Hit {
+            later,
             v,
             pad,
             turn: (self.drums[pad], if v[GROUP] >= 2 { self.groups[v[GROUP] as usize - 2] } else { 0 }),
@@ -279,8 +405,15 @@ impl Sound for Kit {
         let release = (h.v[RELEASE] < 1000).then(|| 6.9 / h.secs(RELEASE).max(4e-3));
         let sign = if h.v[INVERT] != 0 { -1.0 } else { 1.0 };
         let harm = h.n(HARM);
+        let mix = h.later[MIX] as f32 / 1000.0;
+        let waves = self.waves.as_deref().filter(|_| mix > 0.0);
+        let wave = waves.and_then(|w| w.made.get(h.later[WAVE] as usize).or(w.file.as_ref()));
+        let speed = wave.map_or(0.0, |w| w.1 * semitones(h.later[TUNE] as f32) * bend);
+        let send = usize::try_from(h.later[SEND] - 1).ok().filter(|k| *k < OUTPUTS && h.later[SEND_LEVEL] > 0);
+        let send_level = h.later[SEND_LEVEL] as f32 / 1000.0;
+        let mut sent = [[0.0f32; STEP]; 2];
         let mut loud = 0.0f32;
-        for (a, b) in l.iter_mut().zip(r) {
+        for (i, (a, b)) in l.iter_mut().zip(r).enumerate() {
             // The time since the trigger that sounds.
             let now = if h.t < last { h.t % rate } else { h.t - last };
             let again = if h.t < last { (-now * dt_).exp() } else { 1.0 };
@@ -289,8 +422,20 @@ impl Sound for Kit {
             let e2 = (-now * d2).exp();
             let rise = if attack > 5e-4 { (now / attack).min(1.0) } else { 1.0 };
             let e2 = (e2 + (line - e2) * h.n(SHAPE_2)) * again * rise;
+            // The recording takes the noise's place, from its start with every trigger.
+            let recorded = wave.map_or(0.0, |(x, _)| {
+                let p = now * speed;
+                let k = p as usize;
+                let at = |k: usize| x.get(k).copied().unwrap_or(0.0);
+                2.0 * (at(k) + (at(k + 1) - at(k)) * p.fract())
+            });
+            let share = if wave.is_some() { mix } else { 0.0 };
+            let hiss = |noise: &mut Noise| {
+                let x = noise.next();
+                x + (recorded - x) * share
+            };
             let mut x = if h.v[NOISE] != 0 {
-                bands.0.run(&mut h.svf[0], &mut h.phase, &mut h.noise, sharp(one))
+                bands.0.run(&mut h.svf[0], &mut h.phase, hiss(&mut h.noise), sharp(one))
             } else {
                 let sweep = h.n(SWEEP) * 5.0 * (-now * 5.0 / h.secs(SWEEP_TIME).max(1e-3)).exp();
                 sine(h.phase.step((bands.0.step * 2f32.powf(sweep)).min(0.45)))
@@ -301,7 +446,7 @@ impl Sound for Kit {
             } else if harm > 0.0 {
                 x = x * (1.0 - harm) + harm * (2.0 * x.abs() - 1.0 + 0.3 * x);
             }
-            let y = bands.1.run(&mut h.svf[1], &mut h.ring, &mut h.noise, sharp(two));
+            let y = bands.1.run(&mut h.svf[1], &mut h.ring, hiss(&mut h.noise), sharp(two));
             let y = if h.v[RING] != 0 { y * x * 1.6 } else { y };
             // Loud levels clip.
             let x = (x * e1 * sign * h.n(LEVEL) * 1.4).clamp(-1.0, 1.0) + (y * e2 * h.n(LEVEL_2) * 1.4).clamp(-1.0, 1.0);
@@ -324,18 +469,42 @@ impl Sound for Kit {
             // A fast start, without a jump.
             let start = (h.t * 4000.0).min(1.0);
             let g = gain * let_go * h.cut * start;
-            *a += x * g * (1.0 - pan).min(1.0);
-            *b += x * g * (1.0 + pan).min(1.0);
+            let (x, y) = (x * g * (1.0 - pan).min(1.0), x * g * (1.0 + pan).min(1.0));
+            *a += x;
+            *b += y;
+            (sent[0][i], sent[1][i]) = (x * send_level, y * send_level);
             loud = loud.max(e1 * h.n(LEVEL)).max(if rise < 1.0 { 1.0 } else { e2 * h.n(LEVEL_2) }) * let_go * h.cut;
             h.t += dt;
         }
+        if let Some(k) = send {
+            self.used[k] = true;
+            for (to, from) in self.ports[k].iter_mut().zip(&sent) {
+                for (o, x) in to.iter_mut().zip(from) {
+                    *o += x;
+                }
+            }
+        }
         h.t < last || loud > 1e-4
+    }
+
+    fn outputs(&mut self, n: usize, to: &mut dyn FnMut(usize, &[f32], &[f32])) {
+        for (k, used) in self.used.iter_mut().enumerate().filter(|(_, u)| **u) {
+            to(k, &self.ports[k][0][..n], &self.ports[k][1][..n]);
+            self.ports[k] = [[0.0; STEP]; 2];
+            *used = false;
+        }
     }
 }
 
 instrument!(Drums, Kit, PAGE, defs(), "lemon-drum-synth", b"LemonStudioDrumS", [Drum, Synthesizer], &["DrumSynth Live", "Fruity DrumSynth Live"],
-    // It had 16 drums, now its first 16.
-    const WAS: &'static [usize] = &[16 * EACH];);
+    // It had no samples, morphing and sends, and before that 16 drums, now its first 16.
+    const WAS: &'static [usize] = &[LATER, 16 * EACH];,
+    const LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        aux_output_ports: &[new_nonzero_u32(2); OUTPUTS],
+        ..AudioIOLayout::const_default()
+    }];);
 
 #[cfg(test)]
 mod tests {
@@ -347,7 +516,7 @@ mod tests {
     #[test]
     fn every_key_has_its_own_drum() {
         let v: Vec<i32> = Drums::defs().iter().map(|d| d.start).collect();
-        let patches: std::collections::HashSet<&[i32]> = v.chunks(EACH).collect();
+        let patches: std::collections::HashSet<&[i32]> = v[..LATER].chunks(EACH).collect();
         assert_eq!(patches.len(), PADS);
         let names: std::collections::HashSet<_> = KIT.iter().map(|d| d.name).collect();
         assert_eq!(names.len(), PADS);
@@ -376,5 +545,62 @@ mod tests {
         assert_eq!((Drums::defs()[0].id, Drums::defs()[15 * EACH].name), ("1_hz", "Ride frequency"));
         let all: std::collections::BTreeSet<_> = (0..PADS).filter_map(pad).collect();
         assert_eq!(all.len(), PADS);
+    }
+
+    fn starts() -> Vec<i32> {
+        Drums::defs().iter().map(|d| d.start).collect()
+    }
+
+    /// Plays C3's drum; what comes out of the main output and of the third beside it.
+    fn hit(v: &[i32]) -> (Vec<f32>, Vec<f32>) {
+        let mut p = Voices::<Drums>::new(48000.0);
+        p.sound.take(Kit::load("").map(Arc::new));
+        let (mut l, mut r, mut out) = (vec![0.0f32; 12000], vec![0.0f32; 12000], vec![0.0f32; 12000]);
+        p.note_on(36, 1.0, None, v);
+        p.render_ports(&mut l, &mut r, v, &mut |k, at, x, _| {
+            assert_eq!(k, 2);
+            out[at..at + x.len()].copy_from_slice(x);
+            true
+        });
+        (l, out)
+    }
+
+    #[test]
+    fn a_drum_all_the_way_to_another_is_that_drum() {
+        let mut v = starts();
+        // To D3's snare, from a kick that has its voices and level.
+        (v[LATER + TO], v[LATER + MORPH]) = (38, 1000);
+        let (a, _) = morphed(&v, 0);
+        let snare = 2 * EACH;
+        assert!((0..EACH).filter(|k| ![GROUP, PAN, VOLUME].contains(k)).all(|k| a[k] == v[snare + k]));
+        assert_eq!(a[GROUP], v[GROUP]);
+        v[LATER + MORPH] = 500;
+        assert_eq!(morphed(&v, 0).0[HZ], (v[HZ] + v[snare + HZ] + 1) / 2);
+        assert_ne!(hit(&v).0, hit(&starts()).0);
+    }
+
+    #[test]
+    fn a_sample_takes_the_place_of_the_noise() {
+        let mut v = starts();
+        // Only the second oscillator, all of its band.
+        (v[LEVEL], v[LEVEL_2], v[BAND_2], v[DECAY_2], v[SHAPE_2], v[ATTACK_2]) = (0, 700, 1000, 1000, 1000, 0);
+        (v[LATER + WAVE], v[LATER + MIX]) = (21, 1000);
+        let (cowbell, _) = hit(&v);
+        assert_eq!(cowbell, hit(&v).0);
+        let (made, _) = &MADE[21];
+        // It follows the recording.
+        let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+        let (a, b) = (&cowbell[100..4000], &made[100..4000]);
+        let like = dot(a, b) / (dot(a, a) * dot(b, b)).sqrt();
+        assert!(like > 0.9, "{like}");
+    }
+
+    #[test]
+    fn a_send_is_a_share_of_the_drum_on_another_output() {
+        let mut v = starts();
+        assert!(hit(&v).1.iter().all(|x| *x == 0.0));
+        (v[LATER + SEND], v[LATER + SEND_LEVEL]) = (3, 500);
+        let (main, sent) = hit(&v);
+        assert!(main.iter().zip(&sent).all(|(a, b)| (0.5 * a - b).abs() < 1e-6) && sent.iter().any(|x| x.abs() > 0.05));
     }
 }

@@ -219,6 +219,7 @@ fn a_block_from_before_reads() {
     check::<deep::drumhead::Drumhead>();
     check::<deep::morph::Morph>();
     check::<deep::prism::Prism>();
+    check::<flow::Flow>();
 }
 
 #[test]

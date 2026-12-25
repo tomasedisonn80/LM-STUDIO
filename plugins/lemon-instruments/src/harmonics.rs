@@ -12,13 +12,17 @@
 //! starting sound, and the file's bytes are kept. All laws behind the knobs are Lemon Studio's own.
 
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
-use crate::def::{def, line, names, sec, switch, tab, time, Def, Page, Unit};
+use crate::def::{def, line, names, sec, switch, tab, time, Def, Line, Page, Unit};
 use crate::instrument;
+use crate::state;
 use crate::parts::{drive, sine, triangle, Adsr, Chorus, Echo, Env, Noise, Phase, Room};
 use crate::voices::{Ctx, Mode, Note, Sound};
 
-const TIMBRES: [&str; 12] = ["Saw", "Soft saw", "Bright saw", "Square", "Triangle", "Hollow", "Organ", "Bell", "Vowel A", "Vowel O", "Glass", "Reed"];
+const TIMBRES: [&str; 13] = ["Saw", "Soft saw", "Bright saw", "Square", "Triangle", "Hollow", "Organ", "Bell", "Vowel A", "Vowel O", "Glass", "Reed", "Custom"];
+/// The timbre an audio file gives; a saw without one.
+const CUSTOM: i32 = 12;
 const FILTERS: [&str; 16] = [
     "Low, gentle", "Low", "Low, steep", "Low, sheer", "Band, gentle", "Band", "Band, steep", "Band, sheer",
     "Stop, gentle", "Stop", "Stop, steep", "Stop, sheer", "High, gentle", "High", "High, sheer", "Comb",
@@ -247,7 +251,27 @@ const PAGE: Page = Page {
         sec("COMPRESSION TYPE", 1, 1).at(104),
     ],
     picture: None,
-    text: None,
+    text: Some(Line {
+        id: crate::def::FILE,
+        heading: "CUSTOM TIMBRE",
+        show: |raw| {
+            let text = state::text(raw, DEFS.len());
+            let status = if text.is_empty() {
+                "An audio file whose whole length is one cycle: the timbre Custom plays its harmonics"
+            } else if std::path::Path::new(text).is_file() {
+                "Played by the timbre Custom"
+            } else {
+                "There is no such file: the timbre Custom plays a saw"
+            };
+            (text.into(), status.into())
+        },
+        edit: |raw, text| {
+            let raw = state::with_text(raw, DEFS.len(), text);
+            // A file chosen is one to be heard.
+            let timbre = if state::text(&raw, DEFS.len()).is_empty() { return raw } else { CUSTOM };
+            crate::deep::drawn::with_values(&raw, DEFS.len(), &[(TIMBRE, timbre)]).unwrap_or(raw)
+        },
+    }),
 };
 
 /// The most harmonics of a voice, and the longest cycle made of them.
@@ -327,6 +351,8 @@ pub struct Voice {
 }
 
 pub struct Synth {
+    /// The custom timbre's harmonics.
+    own: Option<Arc<[f32; MOST]>>,
     turn: Vec<(f32, f32)>,
     work: Vec<(f32, f32)>,
     noise: Noise,
@@ -354,7 +380,7 @@ fn timbre(kind: i32, h: usize) -> f32 {
     let x = h as f32;
     let hump = |at: f32, wide: f32| (-((x / at).log2() / wide).powi(2)).exp();
     match kind {
-        0 => 1.0 / x,
+        0 | CUSTOM => 1.0 / x,
         1 => 1.3 / x.powf(1.4),
         2 => 0.55 / x.powf(0.7),
         3 => if h % 2 == 1 { 1.27 / x } else { 0.0 },
@@ -404,7 +430,8 @@ impl Voice {
     }
 
     /// Makes the next cycle from the harmonics as they are now.
-    fn build(&mut self, turn: &[(f32, f32)], work: &mut [(f32, f32)], c: &Ctx, n: &Note, hz: f32, lfo: f32, dt: f32) {
+    #[allow(clippy::too_many_arguments)]
+    fn build(&mut self, own: Option<&[f32; MOST]>, turn: &[(f32, f32)], work: &mut [(f32, f32)], c: &Ctx, n: &Note, hz: f32, lfo: f32, dt: f32) {
         let count = ((0.45 * c.rate / hz) as usize).clamp(1, MOST);
         let mut a = [0.0f32; MOST];
         let octave = |h: usize| (h as f32).log2();
@@ -542,7 +569,8 @@ impl Voice {
         for h in 1..=count {
             let open = if mixed >= 0.0 { mask(h) } else { 1.0 - mask(h) };
             let open = (1.0 - mixed.abs() * (1.0 - open)).max(guard(h));
-            a[h - 1] = timbre(c.v[TIMBRE], h) * 10f32.powf(eq(h) * 0.9) * open;
+            let level = own.filter(|_| c.v[TIMBRE] == CUSTOM).map_or_else(|| timbre(c.v[TIMBRE], h), |own| own[h - 1]);
+            a[h - 1] = level * 10f32.powf(eq(h) * 0.9) * open;
         }
         if place == 0 {
             harmonize(&mut a);
@@ -615,11 +643,13 @@ impl Synth {
 
 impl Sound for Synth {
     type Voice = Voice;
-    type Bank = ();
+    type Bank = [f32; MOST];
+    const PLAYS_ON: bool = true;
 
     fn new(rate: f32) -> Synth {
         let turn = (0..CYCLE).map(|k| (TAU * k as f32 / CYCLE as f32).sin_cos()).map(|(s, c)| (c, s)).collect();
         Synth {
+            own: None,
             turn,
             work: vec![(0.0, 0.0); CYCLE],
             noise: Noise::new(77),
@@ -632,6 +662,15 @@ impl Sound for Synth {
             room: Room::new(rate),
             level: 0.0,
         }
+    }
+
+    fn load(text: &str) -> Option<[f32; MOST]> {
+        // As loud as the saw.
+        crate::deep::waves::file_partials(text).map(|a| a.map(|x| 1.28 * x))
+    }
+
+    fn take(&mut self, bank: Option<Arc<[f32; MOST]>>) -> Option<Arc<[f32; MOST]>> {
+        std::mem::replace(&mut self.own, bank)
     }
 
     fn mode(&self, c: &Ctx) -> Mode {
@@ -674,7 +713,7 @@ impl Sound for Synth {
             noise: Noise::new(noise.bits()),
         };
         let hz = Self::hz(c, &v, n, 0.0);
-        v.build(&self.turn, &mut self.work, c, n, hz, 0.0, 1e-3);
+        v.build(self.own.as_deref(), &self.turn, &mut self.work, c, n, hz, 0.0, 1e-3);
         v.cycles[0] = v.cycles[1];
         v
     }
@@ -706,7 +745,7 @@ impl Sound for Synth {
         let hz = Self::hz(c, v, n, lfo);
         v.since += 1;
         if v.since >= EVERY {
-            v.build(&self.turn, &mut self.work, c, n, hz, lfo, EVERY as f32 * crate::voices::STEP as f32 * dt);
+            v.build(self.own.as_deref(), &self.turn, &mut self.work, c, n, hz, lfo, EVERY as f32 * crate::voices::STEP as f32 * dt);
         }
         let order = c.v[UNISON].clamp(1, 9) as usize;
         let thick = c.v[UNISON + 2] as f32 / 256.0 * if c.on(UNISON_VEL) { v.velocity } else { 1.0 };
@@ -736,7 +775,8 @@ impl Sound for Synth {
             decay: c.secs(ATTACK + 1),
             // At the end of its range the decay is none.
             sustain: if c.v[ATTACK + 1] >= 1000 { 1.0 } else { 0.0 },
-            release: c.secs(ATTACK + 2),
+            // A key let go fast ends its note sooner.
+            release: c.secs(ATTACK + 2) * if c.on(ATTACK + 4) { 1.0 - 0.9 * n.release } else { 1.0 },
         };
         let gain = 0.3 * if c.on(VOLUME_VEL) { 0.2 + 0.8 * v.velocity } else { 0.8 };
         let trem = c.n(TREMOLO) * sine((v.t * 5.0).fract());
@@ -844,6 +884,7 @@ instrument!(Harmonics, Synth, PAGE, DEFS, "lemon-harmonics", b"LemonStudioHarmS"
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::voices::Voices;
 
     #[test]
     fn a_cycle_is_the_sum_of_its_harmonics() {
@@ -856,5 +897,49 @@ mod tests {
             let t = TAU * i as f32 / 64.0;
             assert!((v.0 - t.sin() - 0.5 * (3.0 * t).cos()).abs() < 1e-5, "{i}");
         }
+    }
+
+    /// A file with only the second harmonic plays an octave up.
+    #[test]
+    fn a_file_is_the_custom_timbre() {
+        let file = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+        let x: Vec<f32> = (0..600).flat_map(|i| [0.5 * sine((i as f32 / 300.0).fract()); 2]).collect();
+        let mut wav = Vec::new();
+        os_engine::wav::write_f32_stereo(&mut wav, 48000, &x).unwrap();
+        std::fs::write(file.path(), wav).unwrap();
+        let own = Synth::load(file.path().to_str().unwrap()).unwrap();
+        assert!(own[1] > 1.2 && own[0] < 0.05 && own[2] < 0.05, "{:?}", &own[..4]);
+        let raw = (PAGE.text.as_ref().unwrap().edit)(&state::blank::<Harmonics>(), file.path().to_str().unwrap());
+        let mut v = state::Block::read(&raw, DEFS.len()).unwrap().values;
+        assert_eq!(v[TIMBRE], CUSTOM);
+        // The filter out of the way.
+        (v[CUTOFF], v[F_AMOUNT], v[PROTECT]) = (8192, 0, 0);
+        let mut p = Voices::<Harmonics>::new(48000.0);
+        p.sound.take(Some(Arc::new(own)));
+        let (mut l, mut r) = (vec![0.0; 24000], vec![0.0; 24000]);
+        p.note_on(57, 1.0, None, &v);
+        p.render(&mut l, &mut r, &v);
+        let ups = l[4800..].windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() as f32 / 0.4;
+        assert!((ups - 440.0).abs() < 6.0, "{ups}");
+    }
+
+    #[test]
+    fn a_key_let_go_fast_ends_sooner() {
+        let mut v: Vec<i32> = DEFS.iter().map(|d| d.start).collect();
+        v[ATTACK + 2] = 500;
+        let after = |on: i32, speed: f32| {
+            let mut v = v.clone();
+            v[ATTACK + 4] = on;
+            let mut p = Voices::<Harmonics>::new(48000.0);
+            let (mut l, mut r) = (vec![0.0; 9600], vec![0.0; 9600]);
+            p.note_on(60, 1.0, None, &v);
+            p.render(&mut l, &mut r, &v);
+            p.note_up(60, None, speed, &v);
+            (l, r) = (vec![0.0; 48000], vec![0.0; 48000]);
+            p.render(&mut l, &mut r, &v);
+            l.iter().map(|x| x * x).sum::<f32>()
+        };
+        assert_eq!(after(0, 0.0), after(0, 1.0));
+        assert!(after(1, 1.0) < 0.7 * after(1, 0.0), "{} {}", after(1, 1.0), after(1, 0.0));
     }
 }

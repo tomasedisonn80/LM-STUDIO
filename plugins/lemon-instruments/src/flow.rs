@@ -13,10 +13,12 @@
 use std::sync::Arc;
 
 use crate::bank::{Bank, Play, Way, LAYERS};
-use crate::def::{def, hertz, length, line, mid, names, pct, sec, semis, synced, tab, time, Def, Page, Unit};
+use crate::def::{def, hertz, length, line, mid, names, pct, sec, semis, synced, tab, time, Def, Line, Page, Unit};
+use crate::deep::{arpeggio, Run};
 use crate::instrument;
-use crate::parts::{drive, pulse, saw, semitones, sine, smooth, triangle, Adsr, Chorus, Echo, Env, Line, Noise, Phase, Phaser, Pole, Room, Svf, Tuned};
-use crate::voices::{Ctx, Mode, Note, Sound, STEP};
+use crate::parts::{drive, pulse, saw, semitones, sine, smooth, triangle, Adsr, Chorus, Echo, Env, Line as Delay, Noise, Phase, Phaser, Pole, Room, Svf, Tuned};
+use crate::state;
+use crate::voices::{Beat, Ctx, Mode, Note, Sound, STEP};
 
 const PRESET: usize = 0;
 const MACRO: usize = 1;
@@ -34,6 +36,7 @@ const DELAY: usize = 27;
 const REVERB: usize = 33;
 const LIMIT: usize = 37;
 const VOLUME: usize = 40;
+const ARP: usize = 41;
 
 /// The macros, the same for every sound.
 const TONE: usize = MACRO;
@@ -171,7 +174,7 @@ const FILTERS: [&str; 16] = [
     "Off", "Low 6", "Low 12", "Low 24", "High 6", "High 12", "High 24", "Band", "Low shelf", "High shelf", "Notch", "Peak", "Phaser", "Vowel", "Comb +", "Comb -",
 ];
 
-const DEFS: [Def; 41] = [
+const DEFS: [Def; 45] = [
     def("preset", "Sound", "", Unit::Listed(&NAMES), (0, 39), 0),
     mid("tone", "Macro 1: tone", "TONE", 0),
     pct("motion", "Macro 2: motion", "MOTION", 0),
@@ -213,6 +216,10 @@ const DEFS: [Def; 41] = [
     def("limiter_pre", "Limiter gain", "PRE", Unit::Percent(1000), (0, 4000), 1000),
     pct("limiter_mix", "Limiter mix", "MIX", 1000),
     pct("volume", "Master level", "LEVEL", 700),
+    names("arpeggio", "Arpeggio", &["Off", "Up", "Down", "Both", "Random"], 0),
+    synced("arpeggio_rate", "Arpeggio step", 2),
+    def("arpeggio_octaves", "Arpeggio octaves", "OCTAVES", Unit::Count, (1, 4), 1),
+    pct("arpeggio_gate", "Arpeggio note length", "GATE", 750),
 ];
 
 const PAGE: Page = Page {
@@ -223,6 +230,7 @@ const PAGE: Page = Page {
         tab("PLAY", "SOUND", 2, 1),
         line("MACROS", 1, 8),
         sec("LEVEL", 1, 1).at(VOLUME),
+        line("ARPEGGIO", 1, 4),
         tab("EDIT", "PITCH", 1, 2).at(PITCH),
         sec("FILTER", 1, 3),
         line("FILTER ENVELOPE", 1, 5),
@@ -233,8 +241,54 @@ const PAGE: Page = Page {
         sec("LIMITER", 1, 3),
     ],
     picture: None,
-    text: None,
+    text: Some(Line {
+        id: "search",
+        heading: "SEARCH",
+        show: |raw| {
+            let text = state::text(raw, DEFS.len());
+            let all = found(text);
+            let status = if text.is_empty() {
+                "A sound's name or its kind: bass, keys, pad, lead, soft, bright, plucked, sampled".into()
+            } else if all.is_empty() {
+                "No sound fits all of these words".into()
+            } else {
+                format!("Found: {}", all.iter().map(|k| NAMES[*k]).collect::<Vec<_>>().join(", "))
+            };
+            (text.into(), status)
+        },
+        edit: |raw, text| {
+            let raw = state::with_text(raw, DEFS.len(), text);
+            let all = found(state::text(&raw, DEFS.len()));
+            let now = state::int(&raw, 4 * PRESET).unwrap_or(0);
+            match all.first() {
+                // The first sound found plays, unless the one that does is among them.
+                Some(&first) if !all.contains(&(now.max(0) as usize)) => crate::deep::drawn::with_values(&raw, DEFS.len(), &[(PRESET, first as i32)]).unwrap_or(raw),
+                _ => raw,
+            }
+        },
+    }),
 };
+
+/// Words that find each sound beside its name.
+const TAGS: [&str; 40] = [
+    "keys sampled acoustic plucked", "keys sampled acoustic soft", "keys sampled electric soft rhodes", "keys sampled electric wurlitzer", "keys bright digital", "organ keys sampled held",
+    "organ keys held", "mallet bell sampled soft", "bass sampled electric", "bass sampled electric bright", "bass sampled acoustic", "bass sampled synth",
+    "bass synth soft dark", "bass synth wide dark", "bass synth plucked short", "bass synth trap long dark", "lead synth bright", "lead synth bright",
+    "lead synth soft flute", "lead synth bright wide supersaw", "brass synth soft", "brass synth bright", "plucked synth bright short", "plucked synth bright short wide",
+    "guitar plucked sampled acoustic soft", "guitar plucked sampled acoustic bright", "mallet sampled acoustic short", "bell sampled bright", "bell synth dark long", "strings sampled acoustic orchestra held",
+    "voice sampled held soft", "strings pad synth held wide", "pad synth soft held", "pad synth bright held", "pad synth soft held", "pad synth dark held",
+    "lead synth bright wide", "lead synth bright retro game", "effect fx riser", "effect fx hit cinematic dark",
+];
+
+/// The sounds that have every word of a search in their names or tags.
+fn found(text: &str) -> Vec<usize> {
+    let text = text.to_lowercase();
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let has = |k: usize, w: &str| NAMES[k].to_lowercase().contains(w) || TAGS[k].split(' ').any(|t| t.starts_with(w));
+    (0..NAMES.len()).filter(|&k| text.split_whitespace().all(|w| has(k, w))).collect()
+}
 
 /// The sound that suits a name.
 fn suited(name: &str) -> Option<usize> {
@@ -270,7 +324,7 @@ pub struct Synth {
     room: Room,
     master: [[Svf; 2]; 2],
     poles: [Pole; 2],
-    comb: [Line; 2],
+    comb: [Delay; 2],
     phaser: Phaser,
     level: f32,
 }
@@ -378,7 +432,7 @@ impl Sound for Synth {
             room: Room::new(rate),
             master: Default::default(),
             poles: Default::default(),
-            comb: std::array::from_fn(|_| Line::new((rate / 19.0) as usize)),
+            comb: std::array::from_fn(|_| Delay::new((rate / 19.0) as usize)),
             phaser: Phaser::default(),
             level: 0.0,
         }
@@ -391,6 +445,16 @@ impl Sound for Synth {
 
     fn take(&mut self, bank: Option<Arc<Arc<Bank>>>) -> Option<Arc<Arc<Bank>>> {
         std::mem::replace(&mut self.bank, bank)
+    }
+
+    fn clock(&self, c: &Ctx, _index: u32) -> f32 {
+        if c.v[ARP] > 0 { length(c.v[ARP + 1], c.tempo) } else { 0.0 }
+    }
+
+    fn beat(&mut self, c: &Ctx, held: &[(u8, f32)], index: u32) -> Beat {
+        let run = [Run::Up, Run::Down, Run::Both, Run::Random][(c.v[ARP] - 1).clamp(0, 3) as usize];
+        let (key, velocity) = arpeggio(held, run, c.v[ARP + 2].max(1) as usize, index, &mut self.noise);
+        Beat::one(key, velocity, c.n(ARP + 3).max(0.05))
     }
 
     fn mode(&self, c: &Ctx) -> Mode {
@@ -581,7 +645,7 @@ impl Sound for Synth {
         self.chorus.clear();
         self.echo.clear();
         self.room.clear();
-        self.comb.iter_mut().for_each(Line::clear);
+        self.comb.iter_mut().for_each(Delay::clear);
         self.master = Default::default();
         self.phaser = Phaser::default();
         self.level = 0.0;
@@ -589,6 +653,7 @@ impl Sound for Synth {
 }
 
 instrument!(Flow, Synth, PAGE, DEFS, "lemon-flow", b"LemonStudioFlowS", [Synthesizer], &["FLEX"],
+    const WAS: &'static [usize] = &[ARP];,
     fn guess(words: &[String], v: &mut [i32], _text: &mut String) {
         // The first name that says something; long runs are not names.
         if let Some(p) = words.iter().filter(|w| w.len() < 80).find_map(|w| suited(w)) {
@@ -635,5 +700,38 @@ mod tests {
         assert_eq!(find("Dreamy Pads"), Some("Warm Pad"));
         assert_eq!(find("Padding"), None);
         assert_eq!(find("Essential Pianos"), Some("Studio Piano"));
+    }
+
+    #[test]
+    fn a_search_plays_the_first_sound_it_finds() {
+        let search = |raw: &[u8], text| (PAGE.text.as_ref().unwrap().edit)(raw, text);
+        let playing = |raw: &[u8]| NAMES[state::int(raw, 0).unwrap() as usize];
+        let raw = search(&state::blank::<Flow>(), "Pad dark");
+        assert_eq!(playing(&raw), "Dark Drone");
+        // One of those found goes on playing.
+        assert_eq!(playing(&search(&raw, "pad")), "Dark Drone");
+        assert_eq!(playing(&search(&raw, "nothing like it")), "Dark Drone");
+        assert_eq!(found("bass").len(), 8);
+        assert!((0..40).all(|k| found(NAMES[k]).contains(&k)));
+    }
+
+    #[test]
+    fn an_arpeggio_runs_over_a_held_chord() {
+        let mut v: Vec<i32> = Flow::defs().iter().map(|d| d.start).collect();
+        (v[PRESET], v[ARP], v[ARP + 2]) = (37, 1, 2);
+        let mut s = Voices::<Flow>::new(48000.0);
+        s.tempo = 120.0;
+        for key in [60, 64] {
+            s.note_on(key, 0.8, None, &v);
+        }
+        let mut keys = Vec::new();
+        // Sixteenths: 6000 frames.
+        for _ in 0..4 {
+            let (mut l, mut r) = (vec![0.0; 6000], vec![0.0; 6000]);
+            s.render(&mut l[..1000], &mut r[..1000], &v);
+            keys.extend(s.sounding().max());
+            s.render(&mut l[1000..], &mut r[1000..], &v);
+        }
+        assert_eq!(keys, [60, 64, 72, 76]);
     }
 }
