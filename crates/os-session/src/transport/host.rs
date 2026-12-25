@@ -194,9 +194,37 @@ pub struct HostPlayer {
     mine: Option<u64>,
     /// `Host::clock` when a playback astray was last put back.
     put_back: u64,
+    /// When the last block was asked for, its length, and how far the blocks are ahead of real time, in seconds.
+    asked: Instant,
+    length: f64,
+    rush: f64,
 }
 
+/// How long a program that hurries is kept waiting.
+const HURRIED: Duration = Duration::from_millis(400);
+
 impl HostPlayer {
+    /// How long a start may hold up a block of `length` seconds. Not every program says that it exports (Ardour): one
+    /// that asks for blocks faster than they play does, and hears no gap from waiting.
+    fn patience(&mut self, length: f64, offline: bool) -> Duration {
+        self.rush = (self.rush + self.length - self.asked.elapsed().as_secs_f64()).clamp(0.0, 1.0);
+        (self.asked, self.length) = (Instant::now(), length);
+        if offline {
+            Duration::from_secs(30)
+        } else if self.rush > 2.0 * length + 0.01 {
+            HURRIED
+        } else {
+            Duration::from_secs_f64((length * 0.5).min(0.02))
+        }
+    }
+
+    /// Waits until the playback it started is there.
+    fn wait(&self, limit: Duration) {
+        let Some(mine) = self.mine else { return };
+        let ready = self.host.ready.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = self.host.told.wait_timeout_while(ready, limit, |r| *r < mine);
+    }
+
     /// Fills `out` (`frames` frames, `width` channels, interleaved) with what plays from `time` on. `notes`: messages at
     /// frames of the block, in order; those that no route takes are handed to `other`.
     pub fn block(&mut self, time: HostTime, notes: &[(u32, [u8; 3])], out: &mut [f32], width: usize, mut other: impl FnMut([u8; 3])) {
@@ -215,6 +243,7 @@ impl HostPlayer {
         let ahead = f64::from_bits(host.ahead.load(Ordering::Relaxed));
         let tick = |beats: f64| (beats + ahead) * ppq;
         let frames = out.len() / width.max(1);
+        let patience = self.patience(frames as f64 / rate, time.offline);
 
         let mut start = None;
         if !time.playing {
@@ -249,10 +278,12 @@ impl HostPlayer {
                 if follow {
                     host.tempo.set(Some(time.tempo), 1.0);
                 }
-                self.go(tick, played_at, rate, time.offline, frames);
+                self.go(tick, played_at, rate, patience);
+            } else if time.playing && patience >= HURRIED {
+                self.wait(patience);
             }
             if follow {
-                let pull = if time.playing { self.pull(tick(time.beats + at as f64 * beats_per_frame), ppq, time.tempo, rate, time.offline, frames) } else { 1.0 };
+                let pull = if time.playing { self.pull(tick(time.beats + at as f64 * beats_per_frame), ppq, time.tempo, rate, patience) } else { 1.0 };
                 host.tempo.set(Some(time.tempo), pull);
             }
             let mut end = (at + PIECE).min(frames);
@@ -283,7 +314,7 @@ impl HostPlayer {
     }
 
     /// The playback goes on from `tick` at this frame.
-    fn go(&mut self, tick: f64, tempo: f64, rate: f64, offline: bool, frames: usize) {
+    fn go(&mut self, tick: f64, tempo: f64, rate: f64, patience: Duration) {
         let h = self.host.clone();
         let ppq = f64::from(h.ppq.load(Ordering::Relaxed).max(1));
         let whole = tick.floor();
@@ -318,13 +349,11 @@ impl HostPlayer {
         }
         self.mine = Some(generation);
         let _ = self.tx.send(Cmd::HostPlay(whole as u64, generation));
-        let limit = if offline { Duration::from_secs(30) } else { Duration::from_secs_f64((frames as f64 / rate * 0.5).min(0.02)) };
-        let ready = h.ready.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = h.told.wait_timeout_while(ready, limit, |r| *r < generation);
+        self.wait(patience);
     }
 
     /// How much faster (above 1) the ticks run until the playback is where the other program is (`expected`).
-    fn pull(&mut self, expected: f64, ppq: f64, tempo: f64, rate: f64, offline: bool, frames: usize) -> f64 {
+    fn pull(&mut self, expected: f64, ppq: f64, tempo: f64, rate: f64, patience: Duration) -> f64 {
         let h = &self.host;
         let now = self.shared.generation.load(Ordering::Acquire);
         let clock = h.clock.load(Ordering::Relaxed);
@@ -346,7 +375,7 @@ impl HostPlayer {
         }
         if off.abs() / ppq * 60.0 / tempo > ASTRAY && clock.saturating_sub(self.put_back) > rate as u64 {
             self.put_back = clock;
-            self.go(expected.max(0.0), tempo, rate, offline, frames);
+            self.go(expected.max(0.0), tempo, rate, patience);
             return 1.0;
         }
         if off.abs() < 1.5 * frame { 1.0 } else { 1.0 + (off / (ppq * 0.5)).clamp(-0.02, 0.02) }
@@ -418,7 +447,7 @@ impl Transport {
     pub fn join_host(&self) -> HostPlayer {
         let host = self.shared.host.get_or_init(|| Arc::new(Host { ppq: AtomicU16::new(96), ..Host::default() })).clone();
         self.ensure_started();
-        HostPlayer { shared: self.shared.clone(), host, tx: self.tx.clone(), was: false, next: 0.0, waits: false, mine: None, put_back: 0 }
+        HostPlayer { shared: self.shared.clone(), host, tx: self.tx.clone(), was: false, next: 0.0, waits: false, mine: None, put_back: 0, asked: Instant::now(), length: 0.0, rush: 0.0 }
     }
 
     /// Keeps what the other program's next start goes by up to date.

@@ -66,6 +66,8 @@ struct Daw {
     beats: f64,
     playing: bool,
     offline: bool,
+    /// It exports without saying so.
+    hurries: bool,
     block: usize,
     others: Vec<[u8; 3]>,
 }
@@ -78,7 +80,7 @@ impl Daw {
         transport.update(project);
         let follow = Follow { mode: PlayMode::Song, ppq: PPQ, slave_tempo: true, ahead: 0.0, routes: [Route::Row(0); 16] };
         transport.host_follow(&follow);
-        Daw { player, transport, follow, tempo: 120.0, beats: 0.0, playing: false, offline: true, block: 256, others: Vec::new() }
+        Daw { player, transport, follow, tempo: 120.0, beats: 0.0, playing: false, offline: true, hurries: false, block: 256, others: Vec::new() }
     }
 
     fn follow(&mut self, change: impl FnOnce(&mut Follow)) {
@@ -100,7 +102,7 @@ impl Daw {
                 self.beats += n as f64 * self.tempo / 60.0 / f64::from(RATE);
             }
             at += n;
-            if !self.offline {
+            if !self.offline && !self.hurries {
                 std::thread::sleep(Duration::from_secs_f64(n as f64 / f64::from(RATE)));
             }
         }
@@ -132,6 +134,17 @@ fn the_other_program_leads() {
         assert_eq!(daw.hear(30_000, &[]), [], "stopped");
     }
     daw.block = 256;
+
+    // An export the other program doesn't tell of.
+    (daw.offline, daw.hurries) = (false, true);
+    for _ in 0..20 {
+        daw.hear(4096, &[]);
+        (daw.playing, daw.beats) = (true, 0.0);
+        near(&daw.hear(50_000, &[]), &[0, 24000, 48000], 1);
+        daw.playing = false;
+    }
+    daw.hear(30_000, &[]);
+    (daw.offline, daw.hurries) = (true, false);
 
     // Started in the middle, off the beat.
     (daw.playing, daw.beats) = (true, 6.5);
