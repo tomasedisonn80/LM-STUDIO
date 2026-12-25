@@ -148,6 +148,18 @@ pub fn open(app: &mut App, clip: usize) {
     app.show_form(Body::Project(project_forms::Form::Stems(form)));
 }
 
+/// TOOLS > Remix a song...: `song` goes on the arranger's first empty track, and its stems are asked for.
+pub fn remix(app: &mut App, song: &Path) {
+    let s = &mut app.state;
+    let track = (0..).find(|t| !pl::clips(&s.session).iter().any(|c| c.track == *t)).unwrap_or(0);
+    let Some(clip) = crate::playlist::add_audio_clip(s, &song.to_string_lossy(), track, 0) else {
+        return app.tell(Kind::Warning, "Remix a song", spans(&["The file could not be read as audio"]));
+    };
+    s.set_song_mode(true);
+    s.raise(crate::app::Win::Playlist);
+    open(app, clip);
+}
+
 pub(crate) fn start(app: &mut App, form: Form) {
     let Some((_, _, sample)) = sample_of(app, form.clip) else {
         app.tell(Kind::Warning, TITLE, spans(&["The clip was removed"]));

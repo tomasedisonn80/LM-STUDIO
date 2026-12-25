@@ -96,6 +96,11 @@ impl Marks {
         self.has(next, TimeMarker::PAUSE).then_some(next)
     }
 
+    /// Where a rendered song ends whose last clip ends at `end`: at a marker after it, if there is one.
+    pub(super) fn render_end(&self, end: u64) -> u64 {
+        self.list.last().map_or(end, |m| end.max(m.0))
+    }
+
     /// The spans of ticks a render plays, in order, from `start` (the Start marker, or 0) in a song ending at `end`: a
     /// skip ends a span and the next one begins at the marker after it; a skip whose goal is at or past the song's
     /// end ends the song there. Lemon Studio jumps forward only: a skip with its goal before it (the first marker,

@@ -49,7 +49,7 @@ pub fn parts(s: &State, audible: &[Clip]) -> Vec<Part> {
             .find(|n| !taken.contains(&n.to_lowercase()))
             .unwrap_or(base);
         taken.insert(name.to_lowercase());
-        out.push(Part { tracks: g, name, end, ring: true });
+        out.push(Part { tracks: g, name, start: 0, end, ring: true });
     }
     out
 }

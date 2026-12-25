@@ -604,6 +604,9 @@ pub enum Cmd {
     ArrMerge(u16),
     /// Tools (§10): render every track to its own file; move clip starts onto the snap grid.
     ExportTracks,
+    ExportTracksOver(TrackSpan),
+    /// TOOLS ▸ External tools (`crate::external_tools`).
+    ExternalTool(crate::external_tools::TCmd),
     QuantizeStarts,
     /// Shift+M: resizing audio clips stretches them (§9b).
     StretchMode,
@@ -2701,7 +2704,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
             vec![
                 PItem::new("Consolidate arranger selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
                 PItem::new("Consolidate from song start", Cmd::ConsolidateFromStart).key("Shift+Ctrl+Alt+C"),
-                PItem::new("Export all arranger tracks", Cmd::ExportTracks),
+                PItem::sub("Export all arranger tracks", export_track_items()),
                 PItem::new("Chop selected clips at grid", Cmd::ChopClips(None)),
                 PItem::new("Merge selected clips", Cmd::MergeSelectedClips),
                 PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
@@ -5302,10 +5305,16 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return Some(m);
         }
-        Cmd::ExportTracks => {
-            let m = export_tracks(app);
+        Cmd::ExportTracks | Cmd::ExportTracksOver(_) => {
+            let span = if let Cmd::ExportTracksOver(span) = cmd { span } else { TrackSpan::Song };
+            let m = export_tracks(app, span);
             app.invalidate();
             return Some(m);
+        }
+        Cmd::ExternalTool(c) => {
+            let m = crate::external_tools::run(app, c);
+            app.invalidate();
+            return m;
         }
         Cmd::QuantizeStarts => {
             let m = quantize_starts(&mut app.state);
@@ -5447,7 +5456,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(os_lang::tr!("Snap: {}", os_lang::t(s.playlist.snap.label())))
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
-        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
+        Cmd::AutoTool(..) | Cmd::ChopClips(_) | Cmd::MergeSelectedClips | Cmd::ClipProperties(_) | Cmd::ClipStems(_) | Cmd::ClipAudio(..) | Cmd::Consolidate | Cmd::ConsolidateFromStart | Cmd::SliceAtMouse | Cmd::ExportTracks | Cmd::ExportTracksOver(_) | Cmd::ExternalTool(_) | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) | Cmd::MidiScript(_) => None,
         Cmd::AutoStep => {
             s.auto_editor.step = !s.auto_editor.step;
             None
@@ -6375,12 +6384,13 @@ pub enum Render {
     Master(Box<crate::master_ui::Pending>),
 }
 
-/// One file of a track export: the clips of `tracks`, ticks `0..end` (and what rings on past it with `ring`),
+/// One file of a track export: the clips of `tracks`, ticks `start..end` (and what rings on past it with `ring`),
 /// written as `name`.wav.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub tracks: Vec<u16>,
     pub name: String,
+    pub start: u32,
     pub end: u32,
     pub ring: bool,
 }
@@ -6409,8 +6419,28 @@ fn automation_source(project: &os_model::Project, source: ClipSource) -> bool {
     matches!(source, ClipSource::Channel(ch) if project.automation(ch).is_some())
 }
 
+/// FILE and the playlist menu's Export all arranger tracks ▸.
+pub fn export_track_items() -> Vec<PItem> {
+    vec![
+        PItem::new("From song start", Cmd::ExportTracks),
+        PItem::new("From track start", Cmd::ExportTracksOver(TrackSpan::Track)),
+        PItem::new("Time selection", Cmd::ExportTracksOver(TrackSpan::Selection)),
+    ]
+}
+
+/// Where the files of Export all playlist tracks begin and end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackSpan {
+    /// Every file from the song's start to the song's end.
+    Song,
+    /// Each from its track's first clip to its last clip's end, so the files differ in length.
+    Track,
+    /// Every file over the time selection.
+    Selection,
+}
+
 /// Tools > Export all playlist tracks. Keep the arrangement and track names from the start of the batch.
-pub fn export_tracks(app: &mut App) -> String {
+pub fn export_tracks(app: &mut App, span: TrackSpan) -> String {
     if app.state.session.export.is_some() {
         return "Export tracks: another render is running".into();
     }
@@ -6421,10 +6451,33 @@ pub fn export_tracks(app: &mut App) -> String {
     let Some(end) = arr.clips.iter().map(Clip::end).max().filter(|&end| end > 0) else {
         return "Export tracks: the arranger has no clips to play".into();
     };
-    let mut tracks: Vec<u16> = arr.clips.iter().map(|c| c.track).collect();
+    let selection = match span {
+        TrackSpan::Selection => match s.playlist.range.filter(|r| r.1 > r.0) {
+            Some(r) => Some(r),
+            None => return "Export tracks: select a time range on the arranger's ruler first".into(),
+        },
+        _ => None,
+    };
+    let heard = |c: &&Clip| selection.is_none_or(|(a, b)| c.position < b && c.end() > a);
+    let mut tracks: Vec<u16> = arr.clips.iter().filter(heard).map(|c| c.track).collect();
     tracks.sort_unstable();
     tracks.dedup();
-    let todo = tracks.into_iter().rev().map(|t| Part { tracks: vec![t], name: format!("{:02} {}", t + 1, track_name(&s.session, t)), end, ring: false }).collect();
+    if tracks.is_empty() {
+        return "Export tracks: no clips play in the selected time".into();
+    }
+    let todo = tracks
+        .into_iter()
+        .rev()
+        .map(|t| {
+            let own = || arr.clips.iter().filter(|c| c.track == t);
+            let (start, end) = match span {
+                TrackSpan::Song => (0, end),
+                TrackSpan::Track => (own().map(|c| c.position).min().unwrap_or(0), own().map(Clip::end).max().unwrap_or(end)),
+                TrackSpan::Selection => selection.unwrap_or((0, end)),
+            };
+            Part { tracks: vec![t], name: format!("{:02} {}", t + 1, track_name(&s.session, t)), start, end, ring: false }
+        })
+        .collect();
     if let Some(problem) = unavailable_source(s, &project, project.arrangement().into_iter().flat_map(|a| &a.clips)) {
         return format!("Export tracks: {problem}");
     }
@@ -6493,7 +6546,7 @@ fn next_track(app: &mut App) -> String {
     render_context::isolate(&mut p, |c| part.tracks.contains(&c.track));
     let dir = stems.staging_dir();
     let stem = crate::pattern_render::file_stem(dir, &part.name);
-    let mut job = render_job(&app.state, dir, &stem, 0, part.end, true, part.ring);
+    let mut job = render_job(&app.state, dir, &stem, part.start, part.end, true, part.ring);
     job.options.rate = *rate;
     app.start_export_of(job, p, true);
     format!("Exporting {}...", part.name)
@@ -9969,7 +10022,7 @@ mod tests {
         let finished = stems.staging_dir().join("01 Track 1.wav");
         std::fs::write(&finished, b"rendered before the project changed").unwrap();
         let pending = Render::Tracks {
-            todo: vec![Part { tracks: vec![1], name: "02 Track 2".into(), end: 96, ring: false }],
+            todo: vec![Part { tracks: vec![1], name: "02 Track 2".into(), start: 0, end: 96, ring: false }],
             project: p.clone(),
             before: p,
             path,
@@ -10056,7 +10109,7 @@ mod tests {
         s.playlist.sel = vec![0];
 
         assert!(consolidate(&mut app, false).contains("unavailable"));
-        assert!(export_tracks(&mut app).contains("unavailable"));
+        assert!(export_tracks(&mut app, TrackSpan::Song).contains("unavailable"));
         assert!(app.state.session.export.is_none());
         assert!(!clips(&app.state.session)[0].muted);
     }

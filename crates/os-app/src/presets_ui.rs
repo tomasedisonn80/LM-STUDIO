@@ -440,6 +440,16 @@ fn browse(app: &mut App, key: usize) -> Option<String> {
     None
 }
 
+/// An instrument's preset in a new channel; `None` when it is not one of an installed instrument.
+pub fn in_new_channel(app: &mut App, path: &Path) -> Option<String> {
+    let uid = uid_of(path)?;
+    let i = app.state.session.plugins.available.iter().position(|a| crate::plugins::same_uid(&a.desc.uid(), &uid))?;
+    crate::plugin_menu::add_generator(app, i, None);
+    let row = app.state.session.project.channels.len() - 1;
+    app.state.session.plugins.preset_waits.push((row, path.to_path_buf(), std::time::Instant::now()));
+    Some(os_lang::tr!("Loading {} in a new channel", shown_name(path)))
+}
+
 pub(crate) fn drop_sound(app: &mut App, path: &Path) -> Option<String> {
     match sound_preset(&app.state, path) {
         Ok(_) => dropped(app, path),
@@ -492,15 +502,12 @@ pub fn dropped(app: &mut App, path: &Path) -> Option<String> {
         }
         _ => {}
     }
+    if let Some(message) = in_new_channel(app, path) {
+        return Some(message);
+    }
     let name = shown_name(path);
     let Some(uid) = uid_of(path) else { return Some(os_lang::tr!("{}: drop it on a plugin window, a channel or a mixer slot", name)) };
     let same = |d: &os_host::Descriptor| crate::plugins::same_uid(&d.uid(), &uid);
-    if let Some(i) = app.state.session.plugins.available.iter().position(|a| same(&a.desc)) {
-        crate::plugin_menu::add_generator(app, i, None);
-        let row = app.state.session.project.channels.len() - 1;
-        app.state.session.plugins.preset_waits.push((row, path.to_path_buf(), std::time::Instant::now()));
-        return Some(os_lang::tr!("Loading {} in a new channel", name));
-    }
     if let Some(i) = app.state.session.plugins.effects.iter().position(|a| same(&a.desc)) {
         let t = app.state.selected_mixer;
         let slot = slot.or_else(|| app.state.session.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.slots.iter().position(Option::is_none)).map(|k| k as u8));

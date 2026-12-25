@@ -2336,7 +2336,10 @@ impl App {
     }
 
     /// `start_export` for the project `p` (a playlist render's own clips) rather than the one being edited.
-    pub(crate) fn start_export_of(&mut self, job: crate::export::Job, p: os_model::Project, song: bool) {
+    pub(crate) fn start_export_of(&mut self, job: crate::export::Job, mut p: os_model::Project, song: bool) {
+        if job.options.all_voices {
+            p.channels.iter_mut().for_each(|c| c.misc.max_poly = 0);
+        }
         let rate = Transport::device_rate().unwrap_or(44100);
         let first = job.options.ticked().next().unwrap_or(0);
         let name = job.file(first).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -2799,6 +2802,16 @@ impl App {
                 }
             }
             Then::ExportReplace => self.export_replace(reply == crate::dialog::Reply::Button(crate::dialog::Answer::Yes)),
+            Then::ExternalTool => {
+                if let Some(p) = file {
+                    crate::external_tools::chosen(self, p);
+                }
+            }
+            Then::Remix => {
+                if let Some(p) = file {
+                    crate::stems_ui::remix(self, &p);
+                }
+            }
             Then::GroupExport => {
                 if let Some(p) = file {
                     self.state.message = Some(crate::group_export::export(self, p));
@@ -12284,6 +12297,14 @@ impl App {
             }
             // spec: ui/cancel-recording.md
             MenuCmd::CancelRecording => self.state.message = Some(self.cancel_recording()),
+            MenuCmd::Clipboard(key) => self.key(&crate::keys::Key::Character(key.into()), true, false),
+            MenuCmd::Riff => crate::riff_machine::on_new_channel(self),
+            MenuCmd::Remix => {
+                use crate::filedlg::{FileDlg, Mode};
+                let dlg = FileDlg::new(Mode::Open, "Remix a song", "audio", crate::dialog::Then::Remix)
+                    .filter("Audio", &["wav", "flac", "mp3", "ogg", "aif", "aiff", "m4a", "wv"]);
+                self.file_dialog(dlg);
+            }
             MenuCmd::StopSound => self.stop_sound(),
             // spec: ui/unused-channels.md
             MenuCmd::SelectUnused => self.state.message = crate::rack::run(self, crate::rack::RCmd::SelectUnused),

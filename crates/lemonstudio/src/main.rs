@@ -2175,6 +2175,9 @@ pub fn run() {
         app.finish_cut_recordings();
     }
     os_app::library_ui::start(&mut app);
+    if guest.is_none() {
+        os_app::external_tools::at_startup(&app.state.session.settings);
+    }
     if let Some(at) = &control.control {
         app.state.message = Some(match control::server::start(at, level, wake_ui) {
             Ok(mut server) => {

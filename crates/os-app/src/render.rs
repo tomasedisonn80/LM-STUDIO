@@ -9,8 +9,12 @@
 //! plugins run offline at the render rate, and the song is written as a 32-bit float WAV. It also prints what plays
 //! each channel and mixer slot. No audio device is opened.
 //!
-//! `lemonstudio --render <project.flp> <out.wav> [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]`
+//! `lemonstudio --render <project.flp> <out.wav> [--formats LIST] [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]`
 //!
+//! The output's extension is its format (.wav, .flac, .mp3, .ogg, .m4a, .mid). A folder in place of the project renders
+//! every project in it and its subfolders into the output folder.
+//!
+//! - `--formats` (wav,mp3...): these files in the output folder, named after the project.
 //! - `--rate` (44100): the render rate; every plugin starts at it.
 //! - `--seconds`: stop after this many seconds of song.
 //! - `--from` (0): start at this tick, as playback started there does.
@@ -50,17 +54,19 @@ pub struct Opts {
     pub seconds: Option<f64>,
     /// Start at this tick.
     pub from: u64,
+    /// The files to make, by extension, in the folder `out`; empty: the one file `out`.
+    pub formats: Vec<String>,
 }
 
 impl Opts {
     pub fn new(project: PathBuf, out: PathBuf) -> Opts {
-        Opts { project, out, rate: 44100, hosted: Hosted::LastScan, seconds: None, from: 0 }
+        Opts { project, out, rate: 44100, hosted: Hosted::LastScan, seconds: None, from: 0, formats: Vec::new() }
     }
 }
 
 /// `lemonstudio --render ...`: renders and returns the process's exit code (0 done, 1 failed, 2 wrong arguments).
 pub fn cli(args: &[String]) -> i32 {
-    let usage = "Usage: lemonstudio --render PROJECT OUTPUT [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]";
+    let usage = "Usage: lemonstudio --render PROJECT OUTPUT [--formats wav,flac,mp3,ogg,m4a,mid] [--rate HZ] [--seconds S] [--from TICK] [--builtin-only]\n       lemonstudio --render FOLDER OUTPUT_FOLDER [--formats LIST] [...]";
     if matches!(args, [help] if matches!(help.as_str(), "--help" | "-h")) {
         println!("{usage}");
         return 0;
@@ -73,18 +79,69 @@ pub fn cli(args: &[String]) -> i32 {
             return 2;
         }
     };
-    match render(&o) {
-        Ok(()) => 0,
-        Err(e) => {
+    let mut failed = 0;
+    for o in jobs(o) {
+        if let Err(e) = render(&o) {
             eprintln!("lemonstudio --render: {e}");
-            1
+            failed = 1;
         }
     }
+    failed
+}
+
+/// The renders `o` asks for: itself, or one for each project of the folder it names.
+fn jobs(o: Opts) -> Vec<Opts> {
+    if !o.project.is_dir() {
+        return vec![o];
+    }
+    let mut found = Vec::new();
+    projects_in(&o.project, &mut found);
+    found.sort();
+    let formats = if o.formats.is_empty() { vec!["wav".to_string()] } else { o.formats.clone() };
+    found
+        .into_iter()
+        .map(|project| {
+            // Projects of one name in two subfolders keep apart.
+            let sub = project.parent().and_then(|p| p.strip_prefix(&o.project).ok()).map(PathBuf::from).unwrap_or_default();
+            Opts { out: o.out.join(sub), formats: formats.clone(), project, ..o.clone() }
+        })
+        .collect()
+}
+
+fn projects_in(dir: &std::path::Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        let path = entry.path();
+        if kind.is_dir() {
+            projects_in(&path, found);
+        } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flp") || e.eq_ignore_ascii_case("lemon")) {
+            found.push(path);
+        }
+    }
+}
+
+impl Opts {
+    /// The files to make: (path, extension).
+    fn files(&self) -> Vec<(PathBuf, String)> {
+        if self.formats.is_empty() {
+            let ext = self.out.extension().map(|e| e.to_string_lossy().to_lowercase()).filter(|e| known(e)).unwrap_or_else(|| "wav".into());
+            return vec![(self.out.clone(), ext)];
+        }
+        let stem = self.project.file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy().into_owned());
+        self.formats.iter().map(|e| (self.out.join(format!("{stem}.{e}")), e.clone())).collect()
+    }
+}
+
+const MIDI: &str = "mid";
+
+fn known(ext: &str) -> bool {
+    ext == MIDI || crate::export::EXTENSIONS.contains(&ext)
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
     let mut paths = Vec::new();
     let (mut rate, mut seconds, mut from, mut hosted) = (44100u32, None, 0u64, Hosted::LastScan);
+    let mut formats = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
@@ -92,6 +149,12 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--rate" => rate = value("--rate")?.parse().map_err(|e| format!("--rate: {e}"))?,
             "--seconds" => seconds = Some(value("--seconds")?.parse().map_err(|e| format!("--seconds: {e}"))?),
             "--from" => from = value("--from")?.parse().map_err(|e| format!("--from: {e}"))?,
+            "--formats" => {
+                formats = value("--formats")?.split(',').map(|f| f.trim().to_lowercase()).filter(|f| !f.is_empty()).collect::<Vec<_>>();
+                if let Some(f) = formats.iter().find(|f| !known(f)) {
+                    return Err(format!("--formats: unknown format {f}"));
+                }
+            }
             "--builtin-only" => hosted = Hosted::Builtin,
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             s => paths.push(PathBuf::from(s)),
@@ -101,7 +164,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     if !(8000..=384000).contains(&rate) {
         return Err(format!("--rate {rate}: outside 8000..384000"));
     }
-    Ok(Opts { rate, seconds, from, hosted, ..Opts::new(project, out) })
+    Ok(Opts { rate, seconds, from, hosted, formats, ..Opts::new(project, out) })
 }
 
 /// Renders `o.project` into `o.out`. Progress and what plays each channel go to standard error.
@@ -125,6 +188,20 @@ pub fn render(o: &Opts) -> Result<(), String> {
             eprintln!("OPEN {e}");
             return Err(format!("could not open {}", o.project.display()));
         }
+    }
+    let files = o.files();
+    if let Some(dir) = files[0].0.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    for (path, _) in files.iter().filter(|f| f.1 == MIDI) {
+        let song = ses.project.arrangement().is_some_and(|a| !a.clips.is_empty());
+        let midi = crate::midi_file::project_file(&ses.project, song, ses.project.current_pattern.unwrap_or(1), ses.project.tempo.unwrap_or(140.0));
+        std::fs::write(path, os_smf::write(&midi)).map_err(|e| format!("{}: {e}", path.display()))?;
+        eprintln!("MIDI {}", path.display());
+    }
+    let audio: Vec<_> = files.into_iter().filter(|f| f.1 != MIDI).collect();
+    if audio.is_empty() {
+        return Ok(());
     }
     // The headless render never saves or compares dirty state: drop the raw FLP events and saved clone early.
     ses.file = None;
@@ -184,7 +261,10 @@ pub fn render(o: &Opts) -> Result<(), String> {
     crate::mem::trim_idle_memory();
     let t1 = Instant::now();
     let rate = u64::from(o.rate);
-    let streamed = render_audio_to_wav(&mut e, o.rate, o.seconds, &o.out);
+    let streamed = match &audio[..] {
+        [(path, ext)] if ext == "wav" => render_audio_to_wav(&mut e, o.rate, o.seconds, path).map_err(|e| format!("{}: {e}", path.display())),
+        files => render_audio_to_files(&mut e, o, files),
+    };
     drop(e);
     crate::mem::trim_cold_file_pages();
     if let Ok((frames, len, peak)) = &streamed {
@@ -203,7 +283,7 @@ pub fn render(o: &Opts) -> Result<(), String> {
     // thread of its own in its destructor (Citrus) aborted the process: a render that had written its file exited 127.
     drop(ses);
     crate::plugins::sweep_retired();
-    streamed.map(|_| ()).map_err(|e| format!("{}: {e}", o.out.display()))
+    streamed.map(|_| ())
 }
 
 /// Core streaming render loop shared by WAV export and unit tests: renders 32-tick chunks into `sink` and returns
@@ -273,6 +353,37 @@ fn render_audio_to_wav(engine: &mut Engine, rate: u32, seconds: Option<f64>, out
     os_engine::wav::write_f32_stereo_header(&mut file, rate, total_frames)?;
     file.flush()?;
     Ok((total_frames, song, peak))
+}
+
+/// Renders the song once and writes it as each of `files` (path, extension).
+fn render_audio_to_files(engine: &mut Engine, o: &Opts, files: &[(PathBuf, String)]) -> Result<(u64, u64, f32), String> {
+    use crate::export as ex;
+    let mut mix = Vec::new();
+    let (frames, song, peak) = render_audio_stream(engine, o.rate, o.seconds, |slice| {
+        mix.extend_from_slice(slice);
+        Ok(())
+    })
+    .map_err(|e| e.to_string())?;
+    let first = &files[0].0;
+    let job = ex::Job {
+        options: ex::Options {
+            formats: std::array::from_fn(|i| files.iter().any(|f| f.1 == ex::EXTENSIONS[i])),
+            markers: false,
+            loops: false,
+            ..ex::Options::default()
+        },
+        folder: first.parent().map(PathBuf::from).unwrap_or_default(),
+        name: first.file_stem().map_or_else(|| "Untitled".into(), |n| n.to_string_lossy().into_owned()),
+        span: None,
+        markers: Vec::new(),
+        loop_frames: None,
+        tempo: (120.0, 0.0),
+        track_names: Vec::new(),
+        tracks: Vec::new(),
+        stems: Vec::new(),
+    };
+    ex::write(&job, o.rate, mix, Vec::new(), song)?;
+    Ok((frames, song, peak))
 }
 
 #[cfg(test)]
@@ -347,6 +458,9 @@ mod tests {
         let o = parse(&args(&["song.flp", "out.wav", "--rate", "48000", "--seconds", "12.5", "--from", "96", "--builtin-only"])).unwrap();
         assert_eq!((o.project, o.out), (PathBuf::from("song.flp"), PathBuf::from("out.wav")));
         assert_eq!((o.rate, o.seconds, o.from, o.hosted), (48000, Some(12.5), 96, Hosted::Builtin));
+        let many = parse(&args(&["song.flp", "out", "--formats", "wav,MP3, mid"])).unwrap();
+        assert_eq!(many.files().iter().map(|f| f.0.clone()).collect::<Vec<_>>(), ["song.wav", "song.mp3", "song.mid"].map(|f| PathBuf::from("out").join(f)));
+        assert_eq!(parse(&args(&["a.flp", "b.ogg"])).unwrap().files()[0].1, "ogg");
         let d = parse(&args(&["a.flp", "b.wav"])).unwrap();
         assert_eq!((d.rate, d.seconds, d.from, d.hosted), (44100, None, 0, Hosted::LastScan));
     }
@@ -359,6 +473,7 @@ mod tests {
         assert!(parse(&args(&["a.flp", "b.wav", "--rate", "fast"])).is_err());
         assert!(parse(&args(&["a.flp", "b.wav", "--rate", "100"])).is_err());
         assert!(parse(&args(&["a.flp", "b.wav", "--loud"])).is_err());
+        assert!(parse(&args(&["a.flp", "b", "--formats", "wma"])).is_err());
     }
 
     #[test]

@@ -9,11 +9,14 @@ mod automation;
 mod browser;
 mod channel;
 mod events;
+mod menus;
 mod mixer;
+mod performance;
 mod piano;
 mod playlist;
 mod rack;
 mod sampler;
+mod tools;
 mod transport;
 
 use os_model::{Clip, ClipSource, MixerTrack, Note, Pattern, Project};
@@ -88,5 +91,8 @@ pub fn checks() -> Vec<Check> {
     checks.extend(automation::checks());
     checks.extend(channel::checks());
     checks.extend(sampler::checks());
+    checks.extend(menus::checks());
+    checks.extend(performance::checks());
+    checks.extend(tools::checks());
     checks
 }

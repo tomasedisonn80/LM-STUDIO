@@ -106,6 +106,12 @@ pub enum MenuCmd {
     DumpAudioLog,
     /// The last tweaked parameters' entries.
     Params(crate::params::MenuEntry),
+    /// EDIT > Cut, Copy and Paste: this key with Ctrl, in the window in front.
+    Clipboard(&'static str),
+    /// TOOLS > Riff machine: on a new channel with a random preset.
+    Riff,
+    /// TOOLS > Remix a song: its stems on the arranger.
+    Remix,
     StopSound,
     CancelRecording,
     SelectUnused,
@@ -147,6 +153,8 @@ pub enum Sub {
     KeyFocus,
     Declick,
     Tutorials,
+    ExportTracks,
+    ExternalTools,
 }
 
 #[derive(Clone, Copy)]
@@ -208,7 +216,7 @@ pub const FILE_EXPORT_MP3: usize = 14;
 pub const FILE_EXPORT_MIDI: usize = 15;
 /// FILE > Export zipped project...: the project and its samples in one .zip (`crate::zipped`).
 pub const EXPORT_ZIP_LABEL: &str = "Export zipped project...";
-pub const FILE_EXIT: usize = 26;
+pub const FILE_EXIT: usize = 27;
 /// OPTIONS > Theme settings (flat index: header counts).
 #[cfg(test)]
 pub const OPT_THEME: usize = 5;
@@ -272,6 +280,7 @@ const FILE: &[Item] = &[
     it("Export audio...", "Ctrl+R").on(),
     it("Export MP3...", "Shift+Ctrl+R").on(),
     it("Export MIDI...", "Shift+Ctrl+M").on(),
+    it("Export all arranger tracks", "").sub().cmd(MenuCmd::Sub(Sub::ExportTracks)),
     it("Export all playlist track groups...", "").on().cmd(MenuCmd::ExportGroups),
     it(crate::master_ui::LABEL, "").on().cmd(MenuCmd::Master),
     it(crate::video_export::LABEL, "").on().cmd(MenuCmd::ExportVideo),
@@ -288,7 +297,14 @@ const FILE: &[Item] = &[
 /// The project's undo history (spec: ui/settings-choices.md "Undo history: the four checks (2026-10-16)"): the first
 /// entry names what Ctrl+Z does next, Redo (Ctrl+Alt+Z) is there with Alternate undo mode on and a history to act on
 /// (`label_now`, `in_menu`).
-const EDIT: &[Item] = &[it("Undo", "Ctrl+Z").cmd(MenuCmd::Undo), it("Redo", "Ctrl+Alt+Z").cmd(MenuCmd::Redo)];
+const EDIT: &[Item] = &[
+    it("Undo", "Ctrl+Z").cmd(MenuCmd::Undo),
+    it("Redo", "Ctrl+Alt+Z").cmd(MenuCmd::Redo),
+    SEP,
+    it("Cut", "Ctrl+X").on().cmd(MenuCmd::Clipboard("x")),
+    it("Copy", "Ctrl+C").on().cmd(MenuCmd::Clipboard("c")),
+    it("Paste", "Ctrl+V").on().cmd(MenuCmd::Clipboard("v")),
+];
 
 const ADD_PLUGINS: &[Item] = &[
     it("More plugins...", "").on().cmd(MenuCmd::MorePlugins),
@@ -419,7 +435,10 @@ const TOOLS_A: &[Item] = &[
     it("Browser find...", "Ctrl+F").cmd(MenuCmd::Jump(crate::browser::Jump::Find)),
     it(ONE_CLICK_LABEL, "").sub().cmd(MenuCmd::Sub(Sub::OneClick)),
     it(crate::assistant_ui::LABEL, "").on().cmd(MenuCmd::Assistant),
+    it("Remix a song...", "").on().cmd(MenuCmd::Remix),
+    it("Riff machine...", "").on().cmd(MenuCmd::Riff),
     it("Chord progression tool...", "").on().cmd(MenuCmd::Chords),
+    it(crate::external_tools::LABEL, "").sub().cmd(MenuCmd::Sub(Sub::ExternalTools)),
     it("Control Builder", "").on().cmd(MenuCmd::ControlBuilder),
     head("Clipboard"),
     it(SAVE_AUDIO_CLIP_LABEL, "").on().cmd(MenuCmd::SaveAudioClip),
@@ -599,7 +618,7 @@ pub fn in_menu(s: &State, menu: usize, item: &Item) -> bool {
 /// clipboard to browser audio.
 pub fn active(s: &State, menu: usize, item: &Item) -> bool {
     works(menu, item)
-        && (menu != EDIT_MENU || crate::history::edit_enabled(&s.session, item.label == "Redo"))
+        && (!matches!(item.cmd, MenuCmd::Undo | MenuCmd::Redo) || crate::history::edit_enabled(&s.session, item.label == "Redo"))
         && (s.session.path.is_some() || !needs_file(menu, item.label))
         && (!matches!(item.cmd, MenuCmd::SaveMidiClip) || !s.piano.clipboard.is_empty())
         && (!matches!(item.cmd, MenuCmd::SaveAudioClip) || crate::audio_clipboard::has_audio())
@@ -664,6 +683,8 @@ pub fn sub_items(cmd: MenuCmd) -> Option<fn(&State) -> Vec<crate::playlist::PIte
     let MenuCmd::Sub(sub) = cmd else { return None };
     Some(match sub {
         // spec: ui/midi-files.md §1: FL's Import holds only MIDI file...
+        Sub::ExternalTools => crate::external_tools::items,
+        Sub::ExportTracks => |_| crate::playlist::export_track_items(),
         Sub::Import => |_| vec![crate::playlist::PItem::new("MIDI file...", crate::playlist::Cmd::MidiImport(false))],
         // spec: ui/project-templates.md
         Sub::Templates => crate::project_files_ui::template_items,
@@ -1226,7 +1247,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, ["New from template", "Import", "Effect", "Toolbars", "Arrange windows", "Background", ONE_CLICK_LABEL, DUMP_LOG_LABEL, LOGGER_SETTINGS_LABEL, CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, EDITORS_LABEL, KEY_FOCUS_LABEL, DECLICK_LABEL, "Tutorials"]);
+        assert_eq!(built, ["New from template", "Import", "Export all arranger tracks", "Effect", "Toolbars", "Arrange windows", "Background", ONE_CLICK_LABEL, crate::external_tools::LABEL, DUMP_LOG_LABEL, LOGGER_SETTINGS_LABEL, CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, EDITORS_LABEL, KEY_FOCUS_LABEL, DECLICK_LABEL, "Tutorials"]);
         let labels = |menu, label| submenu(menu, label).unwrap()(&app.state).iter().map(|p| p.label.to_string()).collect::<Vec<_>>();
         let modes = ["Fade out only", "Transient", "Transient (tail continues)", "Standard (tail continues)", "Smooth (tail continues)", "Crossfade (tail continues)"];
         assert_eq!(labels(TOOLS_MENU, DECLICK_LABEL), modes, "the six declick modes in order (spec: audio/declick.md)");

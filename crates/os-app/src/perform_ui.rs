@@ -470,8 +470,9 @@ pub fn prepare_with(s: &mut State, f: MarkerForm) -> String {
     let made = (0..count).map(|k| TimeMarker::new(lines[k * spacing], "")).chain([TimeMarker { kind: TimeMarker::START, ..TimeMarker::new(start, "Start") }]);
     let markers = kept.chain(made).map(|m| crate::control::command::MarkerIn::of(&m)).collect();
     let mut on = crate::control::command::Command::set_project();
-    if let crate::control::command::Command::SetProject { performance, .. } = &mut on {
+    if let crate::control::command::Command::SetProject { performance, play_truncated, .. } = &mut on {
         *performance = Some(true);
+        *play_truncated = Some(true);
     }
     let cmds = vec![crate::control::command::Command::SetMarkers { markers }, on];
     if let Err(e) = crate::control_ui::command(s, "Prepare for performance mode", None, cmds) {
