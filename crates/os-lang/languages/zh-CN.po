@@ -13900,6 +13900,144 @@ msgstr " （在更新之前）？"
 msgid "Save the changes to the new project before updating?"
 msgstr "在更新之前保存对新工程的更改吗？"
 
+msgid " could not be opened. The file may be damaged or incomplete, and it was left as it is.\n\n{}\n\nFILE > Restore backup may have an earlier copy."
+msgstr " 无法打开。文件可能已损坏或不完整，已保持原样。\n\n{}\n\n“文件 > 恢复备份”中可能有较早的副本。"
+
+msgid "The project was not saved."
+msgstr "工程未保存。"
+
+msgid "\n\n{}\n\nYour changes are still open here. Use Save as to save them somewhere else."
+msgstr "\n\n{}\n\n您的更改仍在此处打开。请使用“另存为”将其保存到其他位置。"
+
+msgid "The project could not be backed up. Until this is solved, a crash loses what you have not saved.\n\n{}"
+msgstr "无法备份工程。在此问题解决之前，一旦崩溃，未保存的内容将会丢失。\n\n{}"
+
+msgid "A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}"
+msgstr "Lemon Studio 上次停止时有录音被中断。已录制的内容保存在：\n\n{}"
+
+msgid "A recording that was cut off could not be made into a WAV file yet ({}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}"
+msgstr "被中断的录音尚无法生成 WAV 文件（{}）。Lemon Studio 将在下次启动时重试。其音频位于：\n\n{}"
+
+msgid "{}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts"
+msgstr "{}：{}。已录制的内容保存在 {}。Lemon Studio 将在下次启动时将其生成 WAV 文件"
+
+msgid "The recording was cut off. {}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts."
+msgstr "录音被中断。{}：{}。已录制的内容保存在 {}。Lemon Studio 将在下次启动时将其生成 WAV 文件。"
+
+msgid "The recording was cut off. {}."
+msgstr "录音被中断。{}。"
+
+msgid "Audio recording was cut off"
+msgstr "音频录音被中断"
+
+msgid "This track is not being recorded: {}"
+msgstr "此轨道未在录音：{}"
+
+msgid "Background waveform"
+msgstr "背景波形"
+
+msgid "Background waveform on"
+msgstr "背景波形已开启"
+
+msgid "Background waveform off"
+msgstr "背景波形已关闭"
+
+msgid "Keyboard as a list"
+msgstr "键盘显示为列表"
+
+msgid "No echo"
+msgstr "无回声"
+
+msgid "Eighth notes"
+msgstr "八分音符"
+
+msgid "Dotted eighths"
+msgstr "附点八分音符"
+
+msgid "Quarter notes"
+msgstr "四分音符"
+
+msgid "Rising"
+msgstr "上升"
+
+msgid "Truncate swing notes"
+msgstr "截断摇摆音符"
+
+msgid "Echo preset"
+msgstr "回声预设"
+
+msgid "Echo presets"
+msgstr "回声预设"
+
+msgid "{} shows behind the notes"
+msgstr "{} 显示在音符后方"
+
+msgid "Keyboard style"
+msgstr "键盘样式"
+
+msgid "Keyboard style: List"
+msgstr "键盘样式：列表"
+
+msgid "Keyboard style: Piano"
+msgstr "键盘样式：钢琴"
+
+msgid "Piano"
+msgstr "钢琴"
+
+msgid "List"
+msgstr "列表"
+
+msgid "Keyboard labels"
+msgstr "键盘标签"
+
+msgid "Root notes"
+msgstr "根音"
+
+msgid "Highlighted notes"
+msgstr "高亮音符"
+
+msgid "White notes only"
+msgstr "仅白键"
+
+msgid "Drop an audio file on the piano roll to see it behind the notes"
+msgstr "将音频文件拖到钢琴卷帘上，即可在音符后方显示"
+
+msgid "Reset the root note, fine tuning and key zone"
+msgstr "重置根音、微调和键区"
+
+msgid "Drag to set the keys that play"
+msgstr "拖动以设置可发声的琴键"
+
+msgid "Larger keys for touch screens"
+msgstr "适合触摸屏的大琴键"
+
+msgid "The layer has no children"
+msgstr "该层没有子通道"
+
+msgid "Delete layer children"
+msgstr "删除层的子通道"
+
+msgid "Group children"
+msgstr "子通道编组"
+
+msgid "Put the children in a filter group of their own"
+msgstr "将子通道放入单独的筛选组"
+
+msgid "Delete children"
+msgstr "删除子通道"
+
+msgid "Take the selected channels out of the layer"
+msgstr "将所选通道移出该层"
+
+msgid "Envelope presets"
+msgstr "包络预设"
+
+msgid "The preset can't be read: {}"
+msgstr "无法读取预设：{}"
+
+msgid "The preset can't be saved: {}"
+msgstr "无法保存预设：{}"
+
 msgid "Save and back up"
 msgstr "保存并备份"
 

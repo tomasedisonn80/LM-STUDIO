@@ -13900,6 +13900,144 @@ msgstr " vor dem Aktualisieren?"
 msgid "Save the changes to the new project before updating?"
 msgstr "Änderungen am neuen Projekt vor dem Aktualisieren speichern?"
 
+msgid " could not be opened. The file may be damaged or incomplete, and it was left as it is.\n\n{}\n\nFILE > Restore backup may have an earlier copy."
+msgstr " konnte nicht geöffnet werden. Die Datei ist möglicherweise beschädigt oder unvollständig und wurde nicht verändert.\n\n{}\n\nUnter DATEI > Sicherung wiederherstellen gibt es vielleicht eine frühere Kopie."
+
+msgid "The project was not saved."
+msgstr "Das Projekt wurde nicht gespeichert."
+
+msgid "\n\n{}\n\nYour changes are still open here. Use Save as to save them somewhere else."
+msgstr "\n\n{}\n\nDeine Änderungen sind hier noch geöffnet. Speichere sie mit „Speichern unter“ an einem anderen Ort."
+
+msgid "The project could not be backed up. Until this is solved, a crash loses what you have not saved.\n\n{}"
+msgstr "Das Projekt konnte nicht gesichert werden. Bis das behoben ist, geht bei einem Absturz verloren, was du nicht gespeichert hast.\n\n{}"
+
+msgid "A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}"
+msgstr "Eine Aufnahme wurde abgebrochen, als Lemon Studio zuletzt beendet wurde. Das Aufgenommene liegt in:\n\n{}"
+
+msgid "A recording that was cut off could not be made into a WAV file yet ({}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}"
+msgstr "Eine abgebrochene Aufnahme konnte noch nicht in eine WAV-Datei umgewandelt werden ({}). Lemon Studio versucht es beim nächsten Start erneut. Das Audio liegt in:\n\n{}"
+
+msgid "{}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts"
+msgstr "{}: {}. Das Aufgenommene liegt in {}. Lemon Studio macht daraus beim nächsten Start eine WAV-Datei"
+
+msgid "The recording was cut off. {}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts."
+msgstr "Die Aufnahme wurde abgebrochen. {}: {}. Das Aufgenommene liegt in {}. Lemon Studio macht daraus beim nächsten Start eine WAV-Datei."
+
+msgid "The recording was cut off. {}."
+msgstr "Die Aufnahme wurde abgebrochen. {}."
+
+msgid "Audio recording was cut off"
+msgstr "Die Audioaufnahme wurde abgebrochen"
+
+msgid "This track is not being recorded: {}"
+msgstr "Diese Spur wird nicht aufgenommen: {}"
+
+msgid "Background waveform"
+msgstr "Wellenform im Hintergrund"
+
+msgid "Background waveform on"
+msgstr "Wellenform im Hintergrund ein"
+
+msgid "Background waveform off"
+msgstr "Wellenform im Hintergrund aus"
+
+msgid "Keyboard as a list"
+msgstr "Klaviatur als Liste"
+
+msgid "No echo"
+msgstr "Kein Echo"
+
+msgid "Eighth notes"
+msgstr "Achtelnoten"
+
+msgid "Dotted eighths"
+msgstr "Punktierte Achtel"
+
+msgid "Quarter notes"
+msgstr "Viertelnoten"
+
+msgid "Rising"
+msgstr "Aufsteigend"
+
+msgid "Truncate swing notes"
+msgstr "Swing-Noten kürzen"
+
+msgid "Echo preset"
+msgstr "Echo-Preset"
+
+msgid "Echo presets"
+msgstr "Echo-Presets"
+
+msgid "{} shows behind the notes"
+msgstr "{} wird hinter den Noten angezeigt"
+
+msgid "Keyboard style"
+msgstr "Klaviaturstil"
+
+msgid "Keyboard style: List"
+msgstr "Klaviaturstil: Liste"
+
+msgid "Keyboard style: Piano"
+msgstr "Klaviaturstil: Klavier"
+
+msgid "Piano"
+msgstr "Klavier"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Keyboard labels"
+msgstr "Tastenbeschriftung"
+
+msgid "Root notes"
+msgstr "Grundtöne"
+
+msgid "Highlighted notes"
+msgstr "Hervorgehobene Noten"
+
+msgid "White notes only"
+msgstr "Nur weiße Tasten"
+
+msgid "Drop an audio file on the piano roll to see it behind the notes"
+msgstr "Ziehe eine Audiodatei auf die Piano Roll, um sie hinter den Noten zu sehen"
+
+msgid "Reset the root note, fine tuning and key zone"
+msgstr "Grundton, Feinstimmung und Tastenbereich zurücksetzen"
+
+msgid "Drag to set the keys that play"
+msgstr "Ziehen, um die spielenden Tasten festzulegen"
+
+msgid "Larger keys for touch screens"
+msgstr "Größere Tasten für Touchscreens"
+
+msgid "The layer has no children"
+msgstr "Der Layer hat keine untergeordneten Kanäle"
+
+msgid "Delete layer children"
+msgstr "Untergeordnete Layer-Kanäle löschen"
+
+msgid "Group children"
+msgstr "Kanäle gruppieren"
+
+msgid "Put the children in a filter group of their own"
+msgstr "Die untergeordneten Kanäle in eine eigene Filtergruppe legen"
+
+msgid "Delete children"
+msgstr "Kanäle löschen"
+
+msgid "Take the selected channels out of the layer"
+msgstr "Die gewählten Kanäle aus dem Layer nehmen"
+
+msgid "Envelope presets"
+msgstr "Hüllkurven-Presets"
+
+msgid "The preset can't be read: {}"
+msgstr "Das Preset kann nicht gelesen werden: {}"
+
+msgid "The preset can't be saved: {}"
+msgstr "Das Preset kann nicht gespeichert werden: {}"
+
 msgid "Save and back up"
 msgstr "Speichern und sichern"
 

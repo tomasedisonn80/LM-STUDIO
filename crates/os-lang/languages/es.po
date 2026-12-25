@@ -13910,6 +13910,144 @@ msgstr " antes de actualizar?"
 msgid "Save the changes to the new project before updating?"
 msgstr "¿Guardar los cambios del proyecto nuevo antes de actualizar?"
 
+msgid " could not be opened. The file may be damaged or incomplete, and it was left as it is.\n\n{}\n\nFILE > Restore backup may have an earlier copy."
+msgstr " no se pudo abrir. El archivo puede estar dañado o incompleto, y se dejó como está.\n\n{}\n\nARCHIVO > Restaurar copia de seguridad puede tener una copia anterior."
+
+msgid "The project was not saved."
+msgstr "El proyecto no se guardó."
+
+msgid "\n\n{}\n\nYour changes are still open here. Use Save as to save them somewhere else."
+msgstr "\n\n{}\n\nTus cambios siguen abiertos aquí. Usa Guardar como para guardarlos en otro lugar."
+
+msgid "The project could not be backed up. Until this is solved, a crash loses what you have not saved.\n\n{}"
+msgstr "No se pudo hacer una copia de seguridad del proyecto. Hasta que se resuelva, un fallo hará perder lo que no hayas guardado.\n\n{}"
+
+msgid "A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}"
+msgstr "Una grabación se interrumpió la última vez que Lemon Studio se detuvo. Lo grabado se conserva en:\n\n{}"
+
+msgid "A recording that was cut off could not be made into a WAV file yet ({}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}"
+msgstr "Una grabación interrumpida aún no se pudo convertir en archivo WAV ({}). Lemon Studio lo intentará de nuevo en el próximo inicio. Su audio está en:\n\n{}"
+
+msgid "{}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts"
+msgstr "{}: {}. Lo grabado se conserva en {}. Lemon Studio creará un archivo WAV con ello la próxima vez que se inicie"
+
+msgid "The recording was cut off. {}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts."
+msgstr "La grabación se interrumpió. {}: {}. Lo grabado se conserva en {}. Lemon Studio creará un archivo WAV con ello la próxima vez que se inicie."
+
+msgid "The recording was cut off. {}."
+msgstr "La grabación se interrumpió. {}."
+
+msgid "Audio recording was cut off"
+msgstr "La grabación de audio se interrumpió"
+
+msgid "This track is not being recorded: {}"
+msgstr "Esta pista no se está grabando: {}"
+
+msgid "Background waveform"
+msgstr "Forma de onda de fondo"
+
+msgid "Background waveform on"
+msgstr "Forma de onda de fondo activada"
+
+msgid "Background waveform off"
+msgstr "Forma de onda de fondo desactivada"
+
+msgid "Keyboard as a list"
+msgstr "Teclado como lista"
+
+msgid "No echo"
+msgstr "Sin eco"
+
+msgid "Eighth notes"
+msgstr "Corcheas"
+
+msgid "Dotted eighths"
+msgstr "Corcheas con puntillo"
+
+msgid "Quarter notes"
+msgstr "Negras"
+
+msgid "Rising"
+msgstr "Ascendente"
+
+msgid "Truncate swing notes"
+msgstr "Truncar notas con swing"
+
+msgid "Echo preset"
+msgstr "Preajuste de eco"
+
+msgid "Echo presets"
+msgstr "Preajustes de eco"
+
+msgid "{} shows behind the notes"
+msgstr "{} se muestra detrás de las notas"
+
+msgid "Keyboard style"
+msgstr "Estilo del teclado"
+
+msgid "Keyboard style: List"
+msgstr "Estilo del teclado: Lista"
+
+msgid "Keyboard style: Piano"
+msgstr "Estilo del teclado: Piano"
+
+msgid "Piano"
+msgstr "Piano"
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Keyboard labels"
+msgstr "Etiquetas del teclado"
+
+msgid "Root notes"
+msgstr "Notas fundamentales"
+
+msgid "Highlighted notes"
+msgstr "Notas resaltadas"
+
+msgid "White notes only"
+msgstr "Solo teclas blancas"
+
+msgid "Drop an audio file on the piano roll to see it behind the notes"
+msgstr "Suelta un archivo de audio en el piano roll para verlo detrás de las notas"
+
+msgid "Reset the root note, fine tuning and key zone"
+msgstr "Restablecer la nota raíz, la afinación fina y la zona de teclas"
+
+msgid "Drag to set the keys that play"
+msgstr "Arrastra para definir las teclas que suenan"
+
+msgid "Larger keys for touch screens"
+msgstr "Teclas más grandes para pantallas táctiles"
+
+msgid "The layer has no children"
+msgstr "La capa no tiene hijos"
+
+msgid "Delete layer children"
+msgstr "Eliminar los hijos de la capa"
+
+msgid "Group children"
+msgstr "Agrupar hijos"
+
+msgid "Put the children in a filter group of their own"
+msgstr "Poner los hijos en su propio grupo de filtro"
+
+msgid "Delete children"
+msgstr "Eliminar hijos"
+
+msgid "Take the selected channels out of the layer"
+msgstr "Quitar de la capa los canales seleccionados"
+
+msgid "Envelope presets"
+msgstr "Preajustes de envolvente"
+
+msgid "The preset can't be read: {}"
+msgstr "No se puede leer el preajuste: {}"
+
+msgid "The preset can't be saved: {}"
+msgstr "No se puede guardar el preajuste: {}"
+
 msgid "Save and back up"
 msgstr "Guardar y hacer copia de seguridad"
 

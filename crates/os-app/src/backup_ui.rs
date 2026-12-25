@@ -153,10 +153,10 @@ impl App {
 fn cut_text(got: &crate::capture::unfinished::Recovered) -> Option<String> {
     let mut parts = Vec::new();
     if !got.files.is_empty() {
-        parts.push(format!("A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}", list(got.files.iter())));
+        parts.push(os_lang::tr!("A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}", list(got.files.iter())));
     }
     if let Some((_, e)) = got.failed.first() {
-        parts.push(format!("A recording that was cut off could not be made into a WAV file yet ({e}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}", list(got.failed.iter().map(|f| &f.0))));
+        parts.push(os_lang::tr!("A recording that was cut off could not be made into a WAV file yet ({}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}", e, list(got.failed.iter().map(|f| &f.0))));
     }
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }

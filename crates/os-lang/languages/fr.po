@@ -13900,6 +13900,144 @@ msgstr " avant la mise à jour ?"
 msgid "Save the changes to the new project before updating?"
 msgstr "Enregistrer les modifications du nouveau projet avant la mise à jour ?"
 
+msgid " could not be opened. The file may be damaged or incomplete, and it was left as it is.\n\n{}\n\nFILE > Restore backup may have an earlier copy."
+msgstr " n'a pas pu être ouvert. Le fichier est peut-être endommagé ou incomplet ; il a été laissé tel quel.\n\n{}\n\nFICHIER > Restaurer la sauvegarde contient peut-être une copie antérieure."
+
+msgid "The project was not saved."
+msgstr "Le projet n'a pas été enregistré."
+
+msgid "\n\n{}\n\nYour changes are still open here. Use Save as to save them somewhere else."
+msgstr "\n\n{}\n\nVos modifications sont toujours ouvertes ici. Utilisez Enregistrer sous pour les enregistrer ailleurs."
+
+msgid "The project could not be backed up. Until this is solved, a crash loses what you have not saved.\n\n{}"
+msgstr "Le projet n'a pas pu être sauvegardé en copie de secours. Tant que ce n'est pas résolu, un plantage fait perdre ce que vous n'avez pas enregistré.\n\n{}"
+
+msgid "A recording was cut off when Lemon Studio last stopped. What was recorded is kept in:\n\n{}"
+msgstr "Un enregistrement a été interrompu lors du dernier arrêt de Lemon Studio. Ce qui a été enregistré est conservé dans :\n\n{}"
+
+msgid "A recording that was cut off could not be made into a WAV file yet ({}). Lemon Studio tries again at the next start. Its audio is in:\n\n{}"
+msgstr "Un enregistrement interrompu n'a pas encore pu être converti en fichier WAV ({}). Lemon Studio réessaiera au prochain démarrage. Son audio se trouve dans :\n\n{}"
+
+msgid "{}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts"
+msgstr "{} : {}. Ce qui a été enregistré est conservé dans {}. Lemon Studio en fera un fichier WAV au prochain démarrage"
+
+msgid "The recording was cut off. {}: {}. What was recorded is kept in {}. Lemon Studio makes a WAV file of it the next time it starts."
+msgstr "L'enregistrement a été interrompu. {} : {}. Ce qui a été enregistré est conservé dans {}. Lemon Studio en fera un fichier WAV au prochain démarrage."
+
+msgid "The recording was cut off. {}."
+msgstr "L'enregistrement a été interrompu. {}."
+
+msgid "Audio recording was cut off"
+msgstr "L'enregistrement audio a été interrompu"
+
+msgid "This track is not being recorded: {}"
+msgstr "Cette piste n'est pas enregistrée : {}"
+
+msgid "Background waveform"
+msgstr "Forme d'onde en arrière-plan"
+
+msgid "Background waveform on"
+msgstr "Forme d'onde en arrière-plan activée"
+
+msgid "Background waveform off"
+msgstr "Forme d'onde en arrière-plan désactivée"
+
+msgid "Keyboard as a list"
+msgstr "Clavier en liste"
+
+msgid "No echo"
+msgstr "Pas d'écho"
+
+msgid "Eighth notes"
+msgstr "Croches"
+
+msgid "Dotted eighths"
+msgstr "Croches pointées"
+
+msgid "Quarter notes"
+msgstr "Noires"
+
+msgid "Rising"
+msgstr "Montant"
+
+msgid "Truncate swing notes"
+msgstr "Tronquer les notes swinguées"
+
+msgid "Echo preset"
+msgstr "Préréglage d'écho"
+
+msgid "Echo presets"
+msgstr "Préréglages d'écho"
+
+msgid "{} shows behind the notes"
+msgstr "{} s'affiche derrière les notes"
+
+msgid "Keyboard style"
+msgstr "Style du clavier"
+
+msgid "Keyboard style: List"
+msgstr "Style du clavier : Liste"
+
+msgid "Keyboard style: Piano"
+msgstr "Style du clavier : Piano"
+
+msgid "Piano"
+msgstr "Piano"
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Keyboard labels"
+msgstr "Étiquettes du clavier"
+
+msgid "Root notes"
+msgstr "Notes fondamentales"
+
+msgid "Highlighted notes"
+msgstr "Notes en surbrillance"
+
+msgid "White notes only"
+msgstr "Touches blanches uniquement"
+
+msgid "Drop an audio file on the piano roll to see it behind the notes"
+msgstr "Déposez un fichier audio sur le piano roll pour le voir derrière les notes"
+
+msgid "Reset the root note, fine tuning and key zone"
+msgstr "Réinitialiser la note fondamentale, l'accord fin et la zone de touches"
+
+msgid "Drag to set the keys that play"
+msgstr "Glissez pour définir les touches qui jouent"
+
+msgid "Larger keys for touch screens"
+msgstr "Touches plus grandes pour écrans tactiles"
+
+msgid "The layer has no children"
+msgstr "La couche n'a pas d'enfants"
+
+msgid "Delete layer children"
+msgstr "Supprimer les enfants de la couche"
+
+msgid "Group children"
+msgstr "Grouper les enfants"
+
+msgid "Put the children in a filter group of their own"
+msgstr "Placer les enfants dans leur propre groupe de filtre"
+
+msgid "Delete children"
+msgstr "Supprimer les enfants"
+
+msgid "Take the selected channels out of the layer"
+msgstr "Retirer les canaux sélectionnés de la couche"
+
+msgid "Envelope presets"
+msgstr "Préréglages d'enveloppe"
+
+msgid "The preset can't be read: {}"
+msgstr "Impossible de lire le préréglage : {}"
+
+msgid "The preset can't be saved: {}"
+msgstr "Impossible d'enregistrer le préréglage : {}"
+
 msgid "Save and back up"
 msgstr "Enregistrer et sauvegarder"
 
