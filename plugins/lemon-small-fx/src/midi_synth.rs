@@ -125,11 +125,11 @@ kind!(LemonMidiSynth, MidiSynthKind, "lemon-midi-synth", b"LemonStudioMidSy", [S
 /// Where the bank's path starts: after the version and the settings.
 const AT: usize = 4 * (1 + KNOBS.len());
 
-fn bank(raw: &[u8]) -> String {
+pub(crate) fn bank(raw: &[u8]) -> String {
     raw.get(AT..).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default()
 }
 
-fn with_bank(raw: &[u8], path: &str) -> Vec<u8> {
+pub(crate) fn with_bank(raw: &[u8], path: &str) -> Vec<u8> {
     let mut b = raw.to_vec();
     b.resize(AT, 0);
     b.extend(path.trim().as_bytes());

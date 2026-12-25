@@ -1862,6 +1862,10 @@ impl os_host::Plugin for Plugin {
         self.shared.take_param_events()
     }
 
+    fn take_state_changed(&mut self) -> bool {
+        self.shared.dirty.swap(false, Ordering::AcqRel)
+    }
+
     /// "Create automation clip" picked in a context menu, from the plug-in's own menu or the host's popup (spec §9).
     fn take_automation_requests(&mut self) -> Vec<u32> {
         self.shared.automate.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()

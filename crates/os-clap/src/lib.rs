@@ -41,7 +41,7 @@ use clap_sys::ext::params::{
     CLAP_PARAM_IS_ENUM, CLAP_PARAM_IS_HIDDEN, CLAP_PARAM_IS_MODULATABLE_PER_NOTE_ID, CLAP_PARAM_IS_READONLY, CLAP_PARAM_IS_STEPPED,
 };
 use clap_sys::ext::render::{clap_plugin_render, CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, CLAP_RENDER_REALTIME};
-use clap_sys::ext::state::{clap_plugin_state, CLAP_EXT_STATE};
+use clap_sys::ext::state::{clap_host_state, clap_plugin_state, CLAP_EXT_STATE};
 use clap_sys::ext::thread_check::{clap_host_thread_check, CLAP_EXT_THREAD_CHECK};
 use clap_sys::ext::voice_info::{clap_host_voice_info, clap_plugin_voice_info, clap_voice_info, CLAP_EXT_VOICE_INFO};
 use clap_sys::factory::plugin_factory::{clap_plugin_factory, CLAP_PLUGIN_FACTORY_ID};
@@ -299,6 +299,8 @@ struct HostData {
     voice_info: AtomicBool,
     /// The plugin's delay changed (`clap_host_latency.changed`): read again on the UI tick.
     latency: AtomicBool,
+    /// The plugin's saved state changed (`clap_host_state.mark_dirty`), until the app takes it.
+    dirty: AtomicBool,
     /// The plugin asked to be processed (`clap_host.request_process`), e.g. a note from its editor's keyboard: a
     /// sleeping instance runs the next block.
     process: AtomicBool,
@@ -334,6 +336,9 @@ unsafe extern "C" fn host_get_extension(_host: *const clap_host, id: *const c_ch
     }
     if id == CLAP_EXT_VOICE_INFO {
         return &HOST_VOICE_INFO as *const clap_host_voice_info as *const c_void;
+    }
+    if id == CLAP_EXT_STATE {
+        return &HOST_STATE as *const clap_host_state as *const c_void;
     }
     if id == CLAP_EXT_LATENCY {
         return &HOST_LATENCY as *const clap_host_latency as *const c_void;
@@ -589,6 +594,13 @@ static HOST_LATENCY: clap_host_latency = clap_host_latency { changed: Some(host_
 unsafe extern "C" fn host_latency_changed(host: *const clap_host) {
     let Some(d) = (unsafe { host_data(host) }) else { return };
     d.latency.store(true, Ordering::Release);
+    unsafe { attend(host) };
+}
+/// Something a save keeps changed without a parameter: the project has unsaved changes.
+static HOST_STATE: clap_host_state = clap_host_state { mark_dirty: Some(host_mark_dirty) };
+unsafe extern "C" fn host_mark_dirty(host: *const clap_host) {
+    let Some(d) = (unsafe { host_data(host) }) else { return };
+    d.dirty.store(true, Ordering::Release);
     unsafe { attend(host) };
 }
 unsafe extern "C" fn host_request_restart(host: *const clap_host) {
@@ -1129,6 +1141,7 @@ impl Plugin {
             resize: Mutex::new(None),
             voice_info: AtomicBool::new(false),
             latency: AtomicBool::new(false),
+            dirty: AtomicBool::new(false),
             process: AtomicBool::new(false),
             #[cfg(all(unix, not(target_os = "macos")))]
             plugin: std::sync::atomic::AtomicPtr::new(ptr::null_mut()),
@@ -2617,6 +2630,10 @@ impl os_host::Plugin for Plugin {
         out
     }
 
+    fn take_state_changed(&mut self) -> bool {
+        self.host_data.dirty.swap(false, Ordering::AcqRel)
+    }
+
     fn attention(&self) -> Option<Arc<os_host::Attention>> {
         Some(self.host_data.attention.clone())
     }
@@ -3550,6 +3567,23 @@ mod tests {
         assert_eq!(plugin.take_param_events(), expected(0.25));
         plugin.idle();
         assert!(plugin.take_param_events().is_empty());
+    }
+
+    #[test]
+    fn a_state_marked_dirty_reaches_the_app_once() {
+        use os_host::Plugin as _;
+        let lib = editor_flush_fixture();
+        let mut plugin = Plugin::new(&lib, multi_mock::ERROR_ID.to_str().unwrap()).unwrap();
+        assert!(!plugin.take_state_changed());
+        let count = plugin.host_data.attention.count();
+        let host: *const clap_host = &*plugin._host;
+        // SAFETY: the extension as a plugin asks for it, on the host the instance was made with.
+        unsafe {
+            let state = host_get_extension(host, CLAP_EXT_STATE.as_ptr()) as *const clap_host_state;
+            (*state).mark_dirty.unwrap()(host);
+        }
+        assert_ne!(plugin.host_data.attention.count(), count);
+        assert!(plugin.take_state_changed() && !plugin.take_state_changed());
     }
 
     #[test]

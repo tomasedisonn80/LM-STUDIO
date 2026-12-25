@@ -89,6 +89,7 @@ pub mod piano_split;
 pub mod plugin_bridge;
 pub mod plugin_db;
 pub mod plugin_scan;
+pub(crate) mod plugin_media;
 pub mod plugins;
 pub mod prefs;
 pub mod presets;

@@ -218,6 +218,7 @@ fn parameters_through_the_hosting_layer() {
 /// The component handler as a plug-in sees it: gestures are reported to the app and values go to the processor.
 #[test]
 fn component_handler_reports_gestures() {
+    use crate::host::IComponentHandler2;
     use vst3_sys::vst::IComponentHandler;
     let shared = Arc::new(Shared::default());
     let h = Handler::create(shared.clone());
@@ -227,7 +228,10 @@ fn component_handler_reports_gestures() {
         h.get().perform_edit(7, 0.75);
         h.get().end_edit(7);
         h.get().restart_component(LATENCY_CHANGED);
+        assert!(!shared.dirty.load(Ordering::Acquire));
+        h.get().set_dirty(1);
     }
+    assert!(shared.dirty.load(Ordering::Acquire), "a change without a parameter reaches the app");
     assert_eq!(
         shared.take_param_events(),
         vec![os_host::ParamEvent::Begin(7), os_host::ParamEvent::Value(7, 0.5), os_host::ParamEvent::Value(7, 0.75), os_host::ParamEvent::End(7)]

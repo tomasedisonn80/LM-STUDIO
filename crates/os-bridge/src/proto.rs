@@ -428,6 +428,8 @@ pub struct News {
     pub status: Status,
     pub events: Vec<ParamEvent>,
     pub automate: Vec<u32>,
+    /// Its saved state changed without a parameter.
+    pub state_changed: bool,
     pub menu: Option<Menu>,
 }
 
@@ -453,6 +455,7 @@ impl News {
             }
         });
         w.list(&self.automate, |w, id| w.u32(*id));
+        w.u8(u8::from(self.state_changed));
         w.opt(self.menu.as_ref(), |w, m| {
             w.u64(m.id);
             w.u32(m.at.0 as u32);
@@ -470,6 +473,7 @@ impl News {
                 _ => ParamEvent::End(r.u32()),
             }),
             automate: r.list(|r| r.u32()),
+            state_changed: r.u8() != 0,
             menu: r.opt(|r| Menu { id: r.u64(), at: (r.u32() as i32, r.u32() as i32), items: read_items(r, 0) }),
         }
     }
@@ -528,12 +532,12 @@ mod tests {
             editor_size: Some((10, 20)),
             ..Status::default()
         };
-        let n = News { status: status.clone(), events: vec![ParamEvent::Begin(1), ParamEvent::Value(1, 0.25), ParamEvent::End(1)], automate: vec![4], menu: Some(menu.clone()) };
+        let n = News { status: status.clone(), events: vec![ParamEvent::Begin(1), ParamEvent::Value(1, 0.25), ParamEvent::End(1)], automate: vec![4], state_changed: true, menu: Some(menu.clone()) };
         let mut w = Writer::default();
         n.write(&mut w);
         let mut r = Reader::new(&w.0);
         let b = News::read(&mut r);
         assert!(r.is_empty() && !r.bad);
-        assert_eq!((b.status, b.events, b.automate, b.menu), (status, n.events, n.automate, Some(menu)));
+        assert_eq!((b.status, b.events, b.automate, b.state_changed, b.menu), (status, n.events, n.automate, true, Some(menu)));
     }
 }

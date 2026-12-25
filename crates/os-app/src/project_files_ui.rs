@@ -230,6 +230,7 @@ impl App {
         if files.len() > LISTED {
             text.push((format!("\nand {} more", files.len() - LISTED), false));
         }
+        text.push(("\n\nThis can't be undone.".into(), false));
         self.show_msg(Msg::new(Kind::Question, TITLE, text, &[Answer::Yes, Answer::No], Then::DeleteUnused(files)));
     }
 

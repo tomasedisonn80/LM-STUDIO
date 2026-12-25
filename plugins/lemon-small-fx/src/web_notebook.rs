@@ -36,12 +36,12 @@ effect!(LemonWebNotebook, WebNotebookKind, "lemon-web-notebook", b"LemonStudioWe
 const MOST: u64 = 2 << 20;
 
 /// The address: after the version, its length in a byte and its characters.
-fn stored(raw: &[u8]) -> String {
+pub(crate) fn stored(raw: &[u8]) -> String {
     let n = raw.get(4).map_or(0, |n| usize::from(*n));
     raw.get(5..5 + n).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default()
 }
 
-fn typed(raw: &[u8], text: &str) -> Vec<u8> {
+pub(crate) fn typed(raw: &[u8], text: &str) -> Vec<u8> {
     let text = text.trim();
     let mut n = text.len().min(255);
     while !text.is_char_boundary(n) {

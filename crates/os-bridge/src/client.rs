@@ -279,6 +279,7 @@ impl Library for BridgedLibrary {
             answer: Vec::new(),
             events: Vec::new(),
             automate: Vec::new(),
+            state_changed: false,
             menu: None,
             notes: Vec::new(),
             midi: Vec::new(),
@@ -304,6 +305,7 @@ struct Remote {
     answer: Vec<u8>,
     events: Vec<ParamEvent>,
     automate: Vec<u32>,
+    state_changed: bool,
     menu: Option<Menu>,
     /// Notes and messages the last blocks put out, while captured; `going` as `drain_note_output` answered.
     notes: Vec<NoteOutput>,
@@ -672,6 +674,7 @@ impl Plugin for Remote {
             self.take_status(n.status);
             self.events.extend(n.events);
             self.automate.extend(n.automate);
+            self.state_changed |= n.state_changed;
             self.menu = n.menu.or(self.menu.take());
         }
     }
@@ -753,6 +756,9 @@ impl Plugin for Remote {
     }
     fn take_param_events(&mut self) -> Vec<ParamEvent> {
         std::mem::take(&mut self.events)
+    }
+    fn take_state_changed(&mut self) -> bool {
+        std::mem::take(&mut self.state_changed)
     }
     fn take_automation_requests(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.automate)

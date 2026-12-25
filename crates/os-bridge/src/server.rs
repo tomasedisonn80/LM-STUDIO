@@ -131,14 +131,14 @@ impl Main {
             self.seen = count;
             p.idle();
         }
-        let news = News { status: Status::of(&*p), events: p.take_param_events(), automate: p.take_automation_requests(), menu: p.take_menu() };
+        let news = News { status: Status::of(&*p), events: p.take_param_events(), automate: p.take_automation_requests(), state_changed: p.take_state_changed(), menu: p.take_menu() };
         drop(p);
         // The voices change with every block, which tells them itself.
         let same = self.told.as_ref().is_some_and(|t| {
             let live = Live { voices: news.status.live.voices, active: news.status.live.active, ..t.live };
             Status { live, ..t.clone() } == news.status
         });
-        if same && news.events.is_empty() && news.automate.is_empty() && news.menu.is_none() {
+        if same && news.events.is_empty() && news.automate.is_empty() && !news.state_changed && news.menu.is_none() {
             return;
         }
         let mut w = Writer::default();

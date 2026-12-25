@@ -419,6 +419,9 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn take_param_events(&mut self) -> Vec<ParamEvent> {
         self.run(Vec::new(), |p| p.take_param_events())
     }
+    fn take_state_changed(&mut self) -> bool {
+        self.run(false, |p| p.take_state_changed())
+    }
     fn take_automation_requests(&mut self) -> Vec<u32> {
         self.run(Vec::new(), |p| p.take_automation_requests())
     }

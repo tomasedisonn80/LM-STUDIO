@@ -355,9 +355,13 @@ pub(crate) fn recorded_file(s: &crate::session::Session, path: &Path) -> bool {
 
 /// Once a project or backup refers to a take, its path is needed even if the corresponding edit is undone.
 pub(crate) fn protect_recorded_files(s: &mut crate::session::Session) {
-    let paths: std::collections::HashSet<_> = s.project.channels.iter().filter_map(|c| c.sample_path.as_deref()).map(Path::new).collect();
+    if s.history.steps.iter().all(|step| step.recorded_files.is_empty()) {
+        return;
+    }
+    let paths: std::collections::HashSet<_> = crate::project_files::media_files(s).into_iter()
+        .chain(s.project.channels.iter().filter_map(|c| c.sample_path.as_deref()).map(PathBuf::from)).collect();
     for file in s.history.steps.iter_mut().flat_map(|step| &mut step.recorded_files) {
-        file.saved |= paths.contains(file.path.as_path());
+        file.saved |= paths.contains(&file.path);
     }
 }
 
@@ -551,8 +555,10 @@ pub fn undo_in(s: &mut crate::session::Session) -> Option<String> {
     let i = h.done;
     swap_step(s, i);
     if s.settings.check(&prefs::UNDONE_RECORDINGS_TO_BIN) {
+        // A plugin can play the recording too: it was dropped on one, or picked there.
+        let used = if s.history.steps[i].recorded_files.is_empty() { Vec::new() } else { crate::project_files::media_files(s) };
         for file in &mut s.history.steps[i].recorded_files {
-            if !uses_file(&s.project, &file.path) && !uses_file(&s.saved.0, &file.path)
+            if !used.contains(&file.path) && !uses_file(&s.project, &file.path) && !uses_file(&s.saved.0, &file.path)
                 && let Err(e) = file.trash()
             {
                 s.touched.views.push(crate::session::View::Message(format!("Undo recording: {}: {e}", file.path.display())));

@@ -271,40 +271,42 @@ fn rebase_package_media(
         Vec::new()
     };
     let mut relocated = Vec::new();
+    let mut non_unicode = false;
+    let mut conflict = None;
+    let mut relocate = |stored: &str, _: bool| {
+        let relative = os_engine::sample::project_relative_path(stored)?;
+        let sibling = source.join(&relative);
+        let actual = if sibling.exists() {
+            sibling
+        } else {
+            let resolved = std::path::absolute(crate::plugins::resolve_sample(settings, stored)).ok()?;
+            if !resolved.exists() {
+                if let Some(found) = os_engine::sample::in_search_folders(&destination_folders, &relative) {
+                    conflict.get_or_insert_with(|| format!(
+                        "Saving here would use {} for the missing sample {stored}. Relink it or pick another folder.", found.display()
+                    ));
+                }
+                return None;
+            }
+            resolved
+        };
+        let path = actual.into_os_string().into_string();
+        non_unicode |= path.is_err();
+        path.ok()
+    };
     for (row, channel) in project.channels.iter_mut().enumerate() {
         let previous = channel.sample_path.clone();
-        let mut non_unicode = false;
-        let mut conflict = None;
-        crate::project_files::visit_media(channel, |stored, _| {
-            let relative = os_engine::sample::project_relative_path(stored)?;
-            let sibling = source.join(&relative);
-            let actual = if sibling.exists() {
-                sibling
-            } else {
-                let resolved = std::path::absolute(crate::plugins::resolve_sample(settings, stored)).ok()?;
-                if !resolved.exists() {
-                    if let Some(found) = os_engine::sample::in_search_folders(&destination_folders, &relative) {
-                        conflict.get_or_insert_with(|| format!(
-                            "Saving here would use {} for the missing sample {stored}. Relink it or pick another folder.", found.display()
-                        ));
-                    }
-                    return None;
-                }
-                resolved
-            };
-            let path = actual.into_os_string().into_string();
-            non_unicode |= path.is_err();
-            path.ok()
-        })?;
-        if let Some(error) = conflict {
-            return Err(error);
-        }
-        if non_unicode {
-            return Err("A package media path cannot be stored as Unicode".into());
-        }
+        crate::project_files::visit_media(channel, &mut relocate)?;
         if let Some(path) = &channel.sample_path && previous.as_ref() != Some(path) {
             relocated.push((row, path.clone()));
         }
+    }
+    crate::plugin_media::visit_slots(project, &mut relocate)?;
+    if let Some(error) = conflict {
+        return Err(error);
+    }
+    if non_unicode {
+        return Err("A package media path cannot be stored as Unicode".into());
     }
     Ok(relocated)
 }

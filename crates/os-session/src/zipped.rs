@@ -345,24 +345,27 @@ impl Pack {
         let mut latin1 = HashSet::new();
         // Folders of recordings and SFZ files, by what the project calls them.
         let mut together = std::collections::BTreeMap::new();
-        for ch in &mut p.channels {
-            crate::project_files::visit_media(ch, |stored, latin1_only| {
-                if !stored.trim().is_empty() {
-                    let real = PathBuf::from(crate::plugins::resolve_sample(st, stored));
-                    if let Some(parts) = lemon_instruments::bank::Parts::of(&real.to_string_lossy()) {
-                        together.entry(stored.to_owned()).or_insert(parts);
-                    } else if real.is_file() {
-                        if latin1_only {
-                            latin1.insert(real.clone());
-                        }
-                        available.push((stored.to_owned(), real));
-                    } else {
-                        self.missing.push(file_name(stored).to_owned());
+        let missing = &mut self.missing;
+        let mut look = |stored: &str, latin1_only: bool| {
+            if !stored.trim().is_empty() {
+                let real = PathBuf::from(crate::plugins::resolve_sample(st, stored));
+                if let Some(parts) = lemon_instruments::bank::Parts::of(&real.to_string_lossy()) {
+                    together.entry(stored.to_owned()).or_insert(parts);
+                } else if real.is_file() {
+                    if latin1_only {
+                        latin1.insert(real.clone());
                     }
+                    available.push((stored.to_owned(), real));
+                } else {
+                    missing.push(file_name(stored).to_owned());
                 }
-                None
-            })?;
+            }
+            None
+        };
+        for ch in &mut p.channels {
+            crate::project_files::visit_media(ch, &mut look)?;
         }
+        crate::plugin_media::visit_slots(p, &mut look)?;
         let mut paths = HashMap::new();
         for (stored, real) in available {
             let name = match self.files.iter().find(|(f, _)| *f == real) {
@@ -415,6 +418,7 @@ impl Pack {
         for ch in &mut p.channels {
             crate::project_files::visit_media(ch, |stored, _| paths.get(stored).cloned())?;
         }
+        crate::plugin_media::visit_slots(p, &mut |stored, _| paths.get(stored).cloned())?;
         // The extracted copy belongs to its own data folder. Drop the source machine's stored directory.
         if let Some(folder) = &mut p.data_folder
             && matches!(folder.choice, DataFolder::RELATIVE | DataFolder::SPECIFIED)

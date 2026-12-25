@@ -605,6 +605,12 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   samples, Rename (the folder and the file), and the browser's Project data. The first save of a new project
   opens a Save as form that can make that folder (General ▸ Ask for data folder decides when; File ▸ New can
   open a New project form)
+- The files that Lemon Studio's own plugins play (a Lemon Convolver's impulse, a Lemon Turntable's sample, a SoundFont,
+  a video) go into zipped projects, follow a renamed data folder and are left alone by Clean up, in channels, mixer
+  slots and containers alike (`os_session::plugin_media`). One that is not where the project says is looked for beside
+  the project. Copy used samples does not copy them
+- A CLAP or VST 3 plugin that reports a change without a parameter while its window is open (a sample chosen in it)
+  makes the project count as changed, as an undo step. VST 2 has no such report
 - FILE lists the ten projects last opened or saved (Alt+1 .. Alt+0), More ▸ the older ones, fifty in all
 - File settings ▸ Backup: Autosave backs a changed project up at its interval into the user folder's
   `Projects/Backup` (or the data folder's `Backup`), keeping the newest Maximum (100 unless changed) per project;

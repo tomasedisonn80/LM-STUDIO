@@ -48,6 +48,8 @@ pub struct Hosted {
     /// plugin and its settings stay in the project. Playback and automation moving its parameters are not edits; the
     /// user's own are (`Plugins::mark_edited`). Spec: flp/events/plugins.md §4, "copy in another format".
     pub stand_in: bool,
+    /// It said that its saved state changed without a parameter (`os_host::Plugin::take_state_changed`).
+    pub state_changed: bool,
     /// Its attention count, read without locking it (`os_host::Attention`); `None`: looked at on every tick.
     pub attention: Option<Arc<os_host::Attention>>,
     /// The count and time `idle` last looked at it (`Hosted::due`).
@@ -144,6 +146,7 @@ impl Hosted {
             stop_told: false,
             keep_file_state: false,
             stand_in: false,
+            state_changed: false,
             attention,
             seen: Look::never(),
             spare: None,
@@ -321,6 +324,7 @@ impl Plugins {
                 stopped = Some(if bridged { bridge_stopped_message(&p.desc().name, code, row >= FX_KEY) } else { stopped_message(&p.desc().name, code, row >= FX_KEY) });
             }
             p.idle();
+            h.state_changed |= p.take_state_changed();
             // A menu the plugin asked to pop up over its editor: at its point on the screen, or closed at once
             // without a window to show it over (spec: plugins/vst3-hosting.md §9).
             if let Some(m) = p.take_menu() {
@@ -789,7 +793,7 @@ impl Plugins {
             create()
         }?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
-        self.start(&mut *p, &a.desc.name, state)?;
+        self.start(&mut *p, &a.desc, state)?;
         // Trimmed audio clips start their note further into the sample (spec: plugins/lemon-sampler.md §7).
         p.use_start_param(SAMPLE_START);
         // A note's own pan and mod X / Y reach the built-in Lemon instruments only (spec: audio/voice-levels.md); audio
@@ -847,7 +851,7 @@ impl Plugins {
         self.native_check(&a.desc)?;
         let plugin = a.lib.clone().create(&a.desc.id)?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
-        self.start(&mut *p, &a.desc.name, state)?;
+        self.start(&mut *p, &a.desc, state)?;
         drop(p);
         Ok((plugin, a.desc.name))
     }
@@ -856,7 +860,8 @@ impl Plugins {
     /// gives the plugin its sample rate and block size and turns it on (VST 2 `effSetSampleRate`, `effSetBlockSize`,
     /// `effMainsChanged`; VST 3 `setupProcessing`, `setActive`; CLAP `activate`), and every format takes a state while
     /// active: a plugin that works its state out at the rate it was given (one divided by it) needs that rate first.
-    fn start(&mut self, p: &mut dyn os_host::Plugin, name: &str, state: Option<&[u8]>) -> Result<(), String> {
+    fn start(&mut self, p: &mut dyn os_host::Plugin, desc: &Descriptor, state: Option<&[u8]>) -> Result<(), String> {
+        let name = &desc.name;
         if self.rate == 0 {
             self.rate = crate::transport::Transport::device_rate().unwrap_or(48000);
         }
@@ -867,7 +872,8 @@ impl Plugins {
             return Err(format!("{name} could not start"));
         }
         if let Some(st) = state {
-            if !p.load_state(st) {
+            let found = crate::project_plugins::is_builtin(desc).then(|| crate::plugin_media::found(name, st)).flatten();
+            if !p.load_state(found.as_deref().unwrap_or(st)) {
                 eprintln!("[plugins] {name} did not take its starting state");
             }
         }

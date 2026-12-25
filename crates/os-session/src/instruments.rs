@@ -57,31 +57,11 @@ pub fn imported(name: &str, raw: &[u8]) -> Option<(&'static str, Vec<u8>)> {
 /// The channel's stored state with other paths for the files its instrument plays. A file's own bytes are left alone:
 /// only what Lemon Studio saved is changed.
 pub(crate) fn map_media(ch: &Channel, raw: &[u8], map: &mut dyn FnMut(&str) -> Option<String>) -> Option<Vec<u8>> {
-    if let Some(mut saved) = crate::project_plugins::wrapped_channel(ch) {
-        let entry = named(&saved.name).filter(|_| saved.vendor == "Lemon Studio")?;
-        saved.state = (entry.map_files)(&saved.state, map)?;
-        return Some(os_flp::wrapper::encode(Some(raw), &saved));
-    }
     let entry = of_channel(ch).filter(|_| lemon_instruments::state::is_added_to(raw))?;
     (entry.fl_from_plugin_state)(&(entry.map_files)(&(entry.plugin_state_from_fl)(raw), map)?)
 }
 
-/// The plugin's state with the files a project keeps beside itself where they are on this computer: the instrument
-/// loads them on a thread that knows no project.
-pub(crate) fn found(settings: &crate::settings_file::SettingsStore, name: &str, state: Vec<u8>) -> Vec<u8> {
-    let Some(entry) = named(name) else { return state };
-    let mut find = |path: &str| path.starts_with("./").then(|| crate::plugins::resolve_sample(settings, path));
-    (entry.map_files)(&state, &mut find).unwrap_or(state)
-}
-
 impl Plugins {
-    /// The instrument on rack row `row`, and its saved state.
-    pub(crate) fn instrument_state(&self, row: usize) -> Option<(&'static Entry, Vec<u8>)> {
-        let p = self.hosted.get(&row)?.lock_for_state()?;
-        let entry = named(&p.desc().name).filter(|_| crate::project_plugins::is_builtin(p.desc()))?;
-        Some((entry, p.save_state()?))
-    }
-
     /// The file's state of the instrument on rack row `row`; `None` when the row hosts something else, or the file's
     /// plugin has no place for its settings.
     pub fn instrument_file_state(&self, row: usize) -> Option<Vec<u8>> {
@@ -152,7 +132,6 @@ pub fn sync_instruments(s: &mut crate::session::Session) {
             let empty = (entry.sample)(&blob).is_empty();
             state = Some(if empty { (entry.with_sample)(&blob, &crate::plugins::resolve_sample(&s.settings, path)) } else { blob });
         }
-        let state = state.map(|state| found(&s.settings, entry.name, state));
         match s.plugins.create_with(row, index, state.as_deref()) {
             Ok(_) => {
                 s.hosted_rows.push(row);

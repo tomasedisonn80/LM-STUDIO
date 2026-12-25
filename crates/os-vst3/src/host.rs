@@ -15,11 +15,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::CStr;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use vst3_sys as vst3_com;
-use vst3_sys::base::{kInvalidArgument, kNoInterface, kResultFalse, kResultOk, tresult, FIDString, IBStream, IUnknown};
+use vst3_sys::base::{kInvalidArgument, kNoInterface, kNotImplemented, kResultFalse, kResultOk, tresult, FIDString, IBStream, IUnknown};
 use vst3_sys::gui::{IPlugFrame, IPlugView, ViewRect};
 #[cfg(target_os = "linux")]
 use vst3_sys::gui::linux::{FileDescriptor, IEventHandler, IRunLoop, ITimerHandler, TimerInterval};
@@ -27,7 +27,7 @@ use vst3_sys::utils::{SharedVstPtr, StaticVstPtr};
 use vst3_sys::vst::{
     Event, IAttributeList, IComponentHandler, IEventList, IHostApplication, IMessage, IParamValueQueue, IParameterChanges,
 };
-use vst3_sys::{c_void, ComInterface, IID, VST3};
+use vst3_sys::{c_void, com_interface, ComInterface, IID, VST3};
 #[cfg(target_os = "linux")]
 use vst3_sys::VstPtr;
 
@@ -111,6 +111,8 @@ pub struct Shared {
     pub to_processor: Mutex<Vec<(u32, f64)>>,
     /// `restartComponent` flags not handled yet.
     pub restart: AtomicI32,
+    /// The plug-in's saved state changed (`setDirty`), until the app takes it.
+    pub dirty: AtomicBool,
     /// Size the editor asked for (`resizeView`).
     pub size: Mutex<Option<(i32, i32)>>,
     /// Ids of the parameters that can be automated (`kCanAutomate`): their context menus get the host's entries.
@@ -377,8 +379,17 @@ impl IAttributeList for AttributeList {
 
 // ---- component handler ----
 
-/// Also `IComponentHandler3`: context menus (`context_menu`).
-#[VST3(implements(IComponentHandler, IComponentHandler3))]
+/// `IComponentHandler2` as documented. Only `setDirty` is of use here.
+#[com_interface("F040B4B3-A360-45EC-ABCD-C045B4D5A2CC")]
+pub trait IComponentHandler2: IUnknown {
+    unsafe fn set_dirty(&self, state: u8) -> tresult;
+    unsafe fn request_open_editor(&self, name: *const std::ffi::c_char) -> tresult;
+    unsafe fn start_group_edit(&self) -> tresult;
+    unsafe fn finish_group_edit(&self) -> tresult;
+}
+
+/// Also `IComponentHandler2`: changes no parameter shows, and `IComponentHandler3`: context menus (`context_menu`).
+#[VST3(implements(IComponentHandler, IComponentHandler2, IComponentHandler3))]
 pub struct Handler {
     pub(crate) shared: Arc<Shared>,
 }
@@ -413,6 +424,29 @@ impl IComponentHandler for Handler {
         self.shared.attention.raise();
         os_host::wake();
         kResultOk
+    }
+}
+
+impl IComponentHandler2 for Handler {
+    unsafe fn set_dirty(&self, state: u8) -> tresult {
+        if state != 0 {
+            self.shared.dirty.store(true, Ordering::Release);
+            self.shared.attention.raise();
+            os_host::wake();
+        }
+        kResultOk
+    }
+
+    unsafe fn request_open_editor(&self, _name: *const std::ffi::c_char) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn start_group_edit(&self) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn finish_group_edit(&self) -> tresult {
+        kNotImplemented
     }
 }
 

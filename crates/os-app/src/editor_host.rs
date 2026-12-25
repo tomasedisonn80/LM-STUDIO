@@ -885,6 +885,10 @@ impl EditorHost {
             #[cfg(not(plugin_windows))]
             let size = |_: (u32, u32)| {};
             let (stopped, menu) = Plugins::tick_row(h, row, open, menu_at, size);
+            // With its window open it was the user; a plugin may also say so while it loads.
+            if std::mem::take(&mut h.state_changed) && open {
+                out.push(Request::Edited(row));
+            }
             if let Some(said) = stopped {
                 out.push(Request::Stopped(row, said));
                 close.push(row);

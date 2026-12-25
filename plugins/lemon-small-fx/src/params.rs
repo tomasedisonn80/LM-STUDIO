@@ -431,6 +431,51 @@ pub(crate) fn plugin_state_with_values(spec: &Spec, fl: &[u8], values: &[(usize,
     blob
 }
 
+/// The plugins `map_file` knows.
+pub const WITH_FILE: [&str; 5] =
+    [crate::convolver::NAME, crate::turntable::NAME, crate::midi_synth::NAME, crate::video_player::NAME, crate::web_notebook::NAME];
+
+/// A plugin state blob with another path for the file the plugin plays or shows, when `map` gives one for it: the rest
+/// stays as saved. `None` when nothing changes, or `name` is a plugin without a file.
+pub fn map_file(name: &str, blob: &[u8], map: &mut dyn FnMut(&str) -> Option<String>) -> Option<Vec<u8>> {
+    use crate::{convolver, midi_synth, turntable, video_player, web_notebook};
+    use os_engine::effects::{convolver as impulses, turntable as records};
+    type Read = fn(&[u8]) -> String;
+    type Write = fn(&[u8], &str) -> Vec<u8>;
+    let (read, write): (Read, Write) = match name {
+        convolver::NAME => (impulses::impulse_of, |raw, path| {
+            // The same impulse in another place keeps what was done to it.
+            impulses::with_edits(&impulses::with_impulse(raw, path), &impulses::edits_of(raw))
+        }),
+        turntable::NAME => (records::path_of, turntable::typed),
+        midi_synth::NAME => (midi_synth::bank, midi_synth::with_bank),
+        video_player::NAME => (video_player::file, video_player::with_file),
+        web_notebook::NAME => (web_notebook::stored, web_notebook::typed),
+        _ => return None,
+    };
+    let (prefixed, json) = os_hostlink::state::json(blob);
+    let mut state: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let field = state.get_mut("fields")?.get_mut(STATE_FIELD)?;
+    let raw = from_hex(field.as_str()?.trim_matches('"'))?;
+    let path = read(&raw);
+    // An impulse can be one of the plugin's own, and an address a page of the web.
+    let own = [impulses::ROOM, impulses::HALL, impulses::PLATE, impulses::EQUALIZER].contains(&path.as_str()) && name == convolver::NAME;
+    if path.is_empty() || own || path.contains("://") {
+        return None;
+    }
+    let new = map(&path).filter(|new| *new != path)?;
+    let edited = write(&raw, &new);
+    // A path too long for its place would be cut short.
+    if read(&edited) != new {
+        return None;
+    }
+    *field = format!("\"{}\"", hex(&edited)).into();
+    let json = serde_json::to_vec(&state).ok()?;
+    let mut out = if prefixed { (json.len() as u64).to_le_bytes().to_vec() } else { Vec::new() };
+    out.extend(json);
+    Some(out)
+}
+
 /// The original's saved state for a plugin state blob (see [`plugin_state_from_fl`]); `None` when it is not one.
 pub fn fl_from_plugin_state(spec: &Spec, blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = os_hostlink::state::json(blob);

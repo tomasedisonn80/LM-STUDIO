@@ -41,7 +41,7 @@ fn show(raw: &[u8]) -> (String, String) {
     (name, status)
 }
 
-fn typed(raw: &[u8], path: &str) -> Vec<u8> {
+pub(crate) fn typed(raw: &[u8], path: &str) -> Vec<u8> {
     dsp::with_path(raw, path.trim())
 }
 

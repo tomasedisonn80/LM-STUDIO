@@ -161,7 +161,7 @@ pub fn media_files(session: &crate::session::Session) -> Vec<PathBuf> {
     paths
 }
 
-fn visit_project_media(session: &crate::session::Session, mut inspect: impl FnMut(usize, &str, bool)) {
+fn visit_project_media(session: &crate::session::Session, mut inspect: impl FnMut(Option<usize>, &str, bool)) {
     let plugins = &session.plugins;
     for (row, channel) in session.project.channels.iter().enumerate() {
         let live_sample = if crate::osc3::is_osc3(channel) {
@@ -170,20 +170,14 @@ fn visit_project_media(session: &crate::session::Session, mut inspect: impl FnMu
             plugins.sampler_path(row)
         };
         for path in [channel.sample_path.as_deref(), live_sample.as_deref()].into_iter().flatten() {
-            inspect(row, path, false);
+            inspect(Some(row), path, false);
         }
         #[cfg(feature = "stock-slicer")]
         if let Some(blob) = plugins.slicer_native_state(row)
             && (!crate::slicer::is_slicer(channel) || lemon_slicer::params::second_from_plugin_state(&blob).is_some())
         {
             let _ = lemon_slicer::params::map_native_media(&blob, |path| {
-                inspect(row, path, true);
-                None
-            });
-        }
-        if let Some((entry, blob)) = plugins.instrument_state(row) {
-            (entry.map_files)(&blob, &mut |path| {
-                inspect(row, path, true);
+                inspect(Some(row), path, true);
                 None
             });
         }
@@ -199,11 +193,13 @@ fn visit_project_media(session: &crate::session::Session, mut inspect: impl FnMu
         for raw in [channel.plugin_state.as_deref(), live_state.as_deref()].into_iter().flatten() {
             // Reading does not request a replacement, so path encoding cannot fail.
             let _ = map_plugin_media(channel, raw, |path, _| {
-                inspect(row, path, true);
+                inspect(Some(row), path, true);
                 None
             });
         }
     }
+    crate::plugin_media::slot_files(&session.project, &mut |path| inspect(None, path, true));
+    crate::plugin_media::live_files(plugins, &mut |row, path| inspect(row, path, true));
 }
 
 /// The stock instrument media that follows a renamed data folder. Resolve it before either name moves.
@@ -224,7 +220,7 @@ impl FolderMedia {
         let mut plan = Self::default();
         let mut non_unicode = false;
         visit_project_media(session, |row, stored, plugin_state| {
-            if stored.is_empty() || (!plugin_state && !crate::osc3::is_osc3(&session.project.channels[row])) {
+            if stored.is_empty() || (!plugin_state && !row.is_some_and(|row| crate::osc3::is_osc3(&session.project.channels[row]))) {
                 return;
             }
             let Some(source) = library.resolve(stored).and_then(|p| absolute(&p).ok()).filter(|p| p.exists()) else { return };
@@ -237,7 +233,7 @@ impl FolderMedia {
             if (literal.has_root() || drive) && !same_file(literal, &source) {
                 return;
             }
-            plan.affected.insert(row);
+            plan.affected.extend(row);
             let alias = stored.strip_prefix("./").or_else(|| stored.strip_prefix(".\\"));
             let standard_root = source.parent().is_some_and(|d| d == from || d == samples || Some(d) == project_dir.as_deref());
             if alias.is_some_and(|name| !name.contains(['/', '\\'])) && standard_root {
@@ -258,9 +254,7 @@ impl FolderMedia {
     pub(crate) fn apply(&self, project: &mut os_model::Project) -> Result<Vec<(usize, String)>, &'static str> {
         let mut shapes = Vec::new();
         for (row, channel) in project.channels.iter_mut().enumerate() {
-            if !self.affected.contains(&row) {
-                continue;
-            }
+            // By the paths alone: a plugin can play a file from the folder that the project still names elsewhere.
             if crate::osc3::is_osc3(channel)
                 && let Some(path) = channel.sample_path.as_mut()
                 && let Some(replacement) = self.paths.get(path)
@@ -274,6 +268,7 @@ impl FolderMedia {
                 channel.plugin_state = Some(state);
             }
         }
+        crate::plugin_media::visit_slots(project, &mut |stored, _| self.paths.get(stored).cloned())?;
         Ok(shapes)
     }
 
@@ -281,6 +276,7 @@ impl FolderMedia {
     pub fn reload(&self, session: &mut crate::session::Session) {
         let settings = &session.settings;
         let plugins = &mut session.plugins;
+        crate::plugin_media::follow(plugins, &self.paths);
         for &row in &self.affected {
             let ch = &session.project.channels[row];
             if crate::osc3::is_osc3(ch) && plugins.osc3_sample(row, true).is_some() {
@@ -352,6 +348,12 @@ fn map_plugin_media(ch: &os_model::Channel, raw: &[u8], mut map: impl FnMut(&str
         && state.map_sample_paths(|path| map(path, false))
     {
         return Ok(Some(state.to_bytes()));
+    }
+    if crate::container::is_container_channel(ch) {
+        return crate::plugin_media::map_container(raw, &mut map);
+    }
+    if ch.kind == os_model::ChannelKind::Plugin && ch.plugin.as_deref() == Some(os_flp::wrapper::WRAPPER) {
+        return crate::plugin_media::map_wrapped(raw, &mut map);
     }
     if let Some(state) = crate::instruments::map_media(ch, raw, &mut |path| map(path, false)) {
         return Ok(Some(state));

@@ -332,6 +332,11 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     fn take_param_events(&mut self) -> Vec<ParamEvent> {
         Vec::new()
     }
+    /// Whether the plugin said since the last call that its saved state changed in a way no parameter shows (a sample
+    /// chosen in its editor): CLAP's `mark_dirty`, VST 3's `setDirty`. VST 2 has no such call.
+    fn take_state_changed(&mut self) -> bool {
+        false
+    }
     /// Parameters the plugin's own menus asked the host to automate since the last call ("Create automation clip",
     /// CLAP context-menu host entries, VST 3 context-menu host entries), by parameter id. Plugins without such menus
     /// return nothing.
