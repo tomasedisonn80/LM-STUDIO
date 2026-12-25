@@ -221,6 +221,7 @@ fn a_block_from_before_reads() {
     check::<deep::prism::Prism>();
     check::<flow::Flow>();
     check::<zones::Zones>();
+    check::<chop::Chop>();
 }
 
 #[test]
