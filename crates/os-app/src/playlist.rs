@@ -946,6 +946,8 @@ pub enum EditTarget {
     MidiController(u32, crate::midi_controller_ui::Field),
     /// The mixer track menu's Insert multiple...: how many tracks to insert in front of this one.
     MixerInsert(u16),
+    /// The name of the user's browser tab.
+    BrowserTab(usize),
     /// The mixer track menu's Create group...: the track's name, then the group's separators (`mixer::create_group`).
     MixerGroup(u16),
     /// The track routing menu's Create submix...: the name of its sources and, with " master", of the track
@@ -2923,8 +2925,13 @@ fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
 /// "Recording into Tesla from Lemon Studio"). Tesla keeps the file's path; the channel keeps its sample as it was.
 pub(crate) fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let path = app.state.session.project.channels.get(row)?.sample_path.clone().filter(|p| !p.is_empty())?;
-    let file = std::path::PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, &path));
-    let name = file.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+    edit_sample_file(app, &path)
+}
+
+/// Sample file `path` in the audio editor on the master.
+pub(crate) fn edit_sample_file(app: &mut App, path: &str) -> Option<String> {
+    let file = std::path::PathBuf::from(crate::plugins::resolve_sample(&app.state.session.settings, path));
+    let name = file.file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
     // A WAV keeps its own sample format; other files are decoded as the engine plays them.
     let sample = match std::fs::read(&file).map_err(|e| e.to_string()).and_then(|b| tesla::wav::read(&b)) {
         Ok(s) => s,
@@ -4549,6 +4556,7 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
         EditTarget::SurfaceControl(owner, output, field) => crate::control_surface_ui::edit_text(s, owner, output, field),
         EditTarget::MidiController(owner, field) => crate::midi_controller_ui::edit_text(s, owner, field),
         EditTarget::MixerInsert(_) => "2".into(),
+        EditTarget::BrowserTab(t) => crate::browser_tabs::get(s, t).map(|t| t.name.clone()).unwrap_or_default(),
         EditTarget::MixerGroup(_) | EditTarget::MixerSubmix(_) => String::new(),
         EditTarget::Chords => crate::chord_tool::last(),
         EditTarget::ClipHandleValue(id, h) => clips(&s.session).iter().find(|c| c.id.0 == id)
@@ -4725,6 +4733,7 @@ pub fn commit_edit(s: &mut State) {
             crate::history::settle(&mut s.session);
             s.message = crate::mixer::insert_many(s, n, &text);
         }
+        EditTarget::BrowserTab(t) => crate::browser_tabs::rename(s, t, &text),
         EditTarget::MixerGroup(n) => {
             crate::history::settle(&mut s.session);
             crate::mixer::create_group(s, n, &text);

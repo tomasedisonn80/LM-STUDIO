@@ -116,6 +116,8 @@ pub enum Then {
     RenamePreset(usize, PathBuf),
     /// The delete question for this preset file of the plugin with this key: Yes deletes it.
     DeletePreset(usize, PathBuf),
+    /// The browser's Delete file...: Yes deletes it.
+    DeleteFile(PathBuf),
     /// Where to save the toolbar's layout as a preset (spec: ui/toolbar-menu.md §8).
     SaveToolbarPreset,
     /// The delete question for this toolbar preset file: Yes deletes it.

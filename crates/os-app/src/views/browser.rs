@@ -18,6 +18,14 @@ use crate::icons::{self, Icon};
 /// Row pitch and indent per depth level (spec: ui/browser.md §2).
 pub const ROW_H: f32 = 23.0;
 const INDENT: f32 = 13.0;
+/// The rows' height at each zoom of the tabs' menu, Compact to Massive.
+const ZOOMS: [f32; 5] = [18.0, ROW_H, 28.0, 34.0, 42.0];
+
+/// The rows' height now.
+pub fn row_h(s: &State) -> f32 {
+    ZOOMS[usize::from(zoom(s))]
+}
+
 /// Top of the list area.
 pub const LIST_Y: f32 = 142.0;
 /// Footer height below the list.
@@ -194,7 +202,17 @@ pub fn tabs_mode(s: &State) -> u8 {
     if opt(s, OPT_TABS_ICONS) { 1 } else if opt(s, OPT_TABS_TEXT) { 2 } else { 0 }
 }
 
-pub const ALL_OPTS: &[&str] = &[OPT_TABS_ICONS, OPT_TABS_TEXT, OPT_PARENTS, OPT_EXPAND, OPT_FOLDERS, OPT_TOP, OPT_TYPE, OPT_TAGS, OPT_INDEX, OPT_REINDEX, OPT_AUTOHIDE, OPT_HIDEDRAG, OPT_CONTRAST, OPT_PREVIEW, OPT_SORT_TYPE, OPT_SORT_DATE, OPT_NOGROUP];
+/// The tabs' menu: Zoom (Normal: none of them), Show only one folder content, Show file extensions.
+pub const OPT_ZOOM: [Option<&str>; 5] = [Some("zoom_compact"), None, Some("zoom_large"), Some("zoom_huge"), Some("zoom_massive")];
+pub const OPT_ONE: &str = "onefolder";
+pub const OPT_EXTENSIONS: &str = "extensions";
+
+/// The zoom chosen, 0 Compact to 4 Massive.
+pub fn zoom(s: &State) -> u8 {
+    OPT_ZOOM.iter().position(|k| k.is_some_and(|k| opt(s, k))).unwrap_or(1) as u8
+}
+
+pub const ALL_OPTS: &[&str] = &["zoom_compact", "zoom_large", "zoom_huge", "zoom_massive", OPT_ONE, OPT_EXTENSIONS, OPT_TABS_ICONS, OPT_TABS_TEXT, OPT_PARENTS, OPT_EXPAND, OPT_FOLDERS, OPT_TOP, OPT_TYPE, OPT_TAGS, OPT_INDEX, OPT_REINDEX, OPT_AUTOHIDE, OPT_HIDEDRAG, OPT_CONTRAST, OPT_PREVIEW, OPT_SORT_TYPE, OPT_SORT_DATE, OPT_NOGROUP];
 
 pub fn opt(s: &State, k: &str) -> bool {
     s.browser_opts.contains(k)
@@ -271,7 +289,25 @@ pub fn rows(s: &State) -> Vec<Row> {
 
 fn tree(s: &State) -> Vec<Row> {
     let mut out = Vec::new();
-    let tab = s.browser_tab;
+    // A kept search looks in the tab it was made in.
+    let own = crate::browser_tabs::get(s, s.browser_tab);
+    let tab = match own {
+        Some(t) if !t.search.is_empty() && t.folders.is_empty() => t.base,
+        Some(t) => {
+            for path in &t.folders {
+                let key = crate::browser_tabs::key(s.browser_tab, path);
+                let label = folder_name(path);
+                let open = s.browser_open.contains(&key) || search_opens(s, path, &label);
+                let icon = if open { Icon::FolderOpen } else { Icon::Folder };
+                out.push(Row { key: key.clone(), depth: 0, label, icon, cat: FOLDER, open: Some(open), bright: true, item: Item::None, path: Some(path.clone()) });
+                if open {
+                    disk_rows(s, path, &key, 1, &mut out);
+                }
+            }
+            return out;
+        }
+        None => s.browser_tab,
+    };
     let mut roots: Vec<Result<usize, usize>> = match tab {
         0 => (0..ROOTS.len()).map(Ok).collect(),
         1 => vec![Ok(0)],
@@ -357,6 +393,15 @@ fn leaf(out: &mut Vec<Row>, parent: &str, label: String, icon: Icon, cat: u8, br
 /// Tree key of a dropped folder root (All tab).
 pub fn disk_key(path: &Path) -> String {
     format!("0:@{}", path.display())
+}
+
+/// The All tab's disk folders with their tree keys.
+pub fn disk_roots(s: &State) -> Vec<(String, PathBuf)> {
+    let mut v: Vec<(String, PathBuf)> = s.browser_folders.iter().map(|f| (disk_key(f), f.clone())).collect();
+    v.extend(crate::channel_states::root().map(|d| (channel_presets_key(), d)));
+    v.extend(crate::save_form::default_root().map(|d| (format!("0:{MY_PROJECTS}"), d)));
+    v.extend(crate::library_ui::root().map(|d| (format!("0:{STARTER_LIBRARY}"), d)));
+    v
 }
 
 /// A dropped folder's label: its name (the whole path for a drive root).
@@ -456,7 +501,8 @@ fn disk_rows(s: &State, dir: &Path, key: &str, depth: u8, out: &mut Vec<Row>) {
                 disk_rows(s, &e.path, &k, depth.saturating_add(1), out);
             }
         } else {
-            let (label, item) = (crate::browser_index::disk_label(&e.name, &e.path, false), file_item(&e.name, &e.path.to_string_lossy()));
+            let label = if opt(s, OPT_EXTENSIONS) { e.name.clone() } else { crate::browser_index::disk_label(&e.name, &e.path, false) };
+            let (label, item) = (label, file_item(&e.name, &e.path.to_string_lossy()));
             out.push(Row { key: k, depth, label, icon: file_icon(&e.name), cat: FILE, open: None, bright: false, item, path: Some(e.path.clone()) });
         }
     }
@@ -1030,7 +1076,7 @@ const SEARCH_ROW: f32 = 27.0;
 pub fn max_scroll(s: &State) -> f32 {
     let r = rows(s);
     let lh = (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0);
-    (r.len() as f32 * ROW_H - lh).max(0.0)
+    (r.len() as f32 * row_h(s) - lh).max(0.0)
 }
 
 /// A hovered row whose label does not fit scrolls it slowly to its end and back (spec §9): the row, when the hover
@@ -1115,16 +1161,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         // Show icons and text on tabs ▸ (§4): names share the strip's width; Auto shows them once every name fits its
         // tab, icons otherwise.
         let tab_font = os_ui::Font::new(13);
-        let tab_w = (bw - 4.0) / 4.0;
+        // The user's own tabs follow; many share the strip.
+        let own: Vec<(usize, &str, Icon)> = crate::browser_tabs::shown(s)
+            .into_iter()
+            .filter_map(|i| crate::browser_tabs::get(s, i).map(|t| (i, t.name.as_str(), if t.search.is_empty() { Icon::Folder } else { Icon::Search })))
+            .collect();
+        let count = (names_shown.len() + own.len()) as f32;
+        let tab_w = (bw - 4.0) / count;
+        let pitch = tab_w.min(50.0);
+        let builtin = [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate().map(|(i, icon)| (i, names_shown[i], icon));
+        let tabs: Vec<(usize, &str, Icon)> = builtin.chain(own).collect();
         let names = match tabs_mode(s) {
             1 => false,
             2 => true,
-            _ => names_shown.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w),
+            _ => tabs.iter().all(|(_, n, _)| ui.c.text_width(tab_font, n) + 10.0 <= tab_w),
         };
-        for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
-            let cx = if names { 2.0 + tab_w * (i as f32 + 0.5) } else { 25.0 + 50.0 * i as f32 };
-            let rr = if names { Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0) } else { Rect::new(cx - 18.0, 108.0 + dy, 36.0, 30.0) };
-            let hov = ui.hit(rr, Action::BrowserTab(i), TIPS[i]);
+        for (place, (i, name, icon)) in tabs.into_iter().enumerate() {
+            let cx = if names { 2.0 + tab_w * (place as f32 + 0.5) } else { pitch * (place as f32 + 0.5) };
+            let rr = if names { Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0) } else { Rect::new(cx - (pitch / 2.0 - 1.0).min(18.0), 108.0 + dy, (pitch - 2.0).min(36.0), 30.0) };
+            let hint: std::borrow::Cow<'static, str> = if i < TIPS.len() { TIPS[i].into() } else { name.to_string().into() };
+            let hov = ui.hit(rr, Action::BrowserTab(i), hint);
             if !tabs_vis {
                 continue;
             }
@@ -1133,9 +1189,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             }
             let c = if hov || i == s.browser_tab { t.glyph } else { t.glyph.shade(-0.1) };
             if names {
-                let w = ui.c.text_width(tab_font, names_shown[i]).min(rr.w - 6.0);
+                let w = ui.c.text_width(tab_font, name).min(rr.w - 6.0);
                 ui.c.push_clip(rr.inset(2.0));
-                ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, names_shown[i]);
+                ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, name);
                 ui.c.pop_clip();
             } else {
                 icons::draw(ui.c, icon, Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0), c);
@@ -1152,13 +1208,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             search_box(ui, s, Rect::new(13.0, LIST_Y + dy + 4.0, bw - 38.0, 20.0));
         }
     }
+    let row_h = row_h(s);
+    let zoomed = row_h / ROW_H;
     let skip_rows = ui.paint_only
         && s.browser_sel.is_none()
         && s.browser_tab == 0
         && s.browser_search.is_empty()
         && s.browser_folders.is_empty()
         && !s.browser_open.iter().any(|k| k.starts_with("0:"))
-        && ui.c.paint_bounds().is_some_and(|b| b.y > top + ROOTS.len() as f32 * ROW_H + 1.0);
+        && ui.c.paint_bounds().is_some_and(|b| b.y > top + ROOTS.len() as f32 * row_h + 1.0);
     let rows = if skip_rows { Vec::new() } else { rows(s) };
     let info = if skip_rows { None } else { info_path(&rows, s) };
     let wave = if skip_rows { None } else { wave_of(&rows, s) };
@@ -1171,16 +1229,16 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     ui.hit(Rect::new(0.0, top, bw, list.h), Action::BrowserList, "");
     ui.c.push_clip(Rect::new(0.0, top, bw, list.h));
     let cats: [Color; 2] = [t.cat_project, t.cat_plugin_db];
-    let scroll = if skip_rows { 0.0 } else { s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0) };
+    let scroll = if skip_rows { 0.0 } else { s.browser_scroll.min((rows.len() as f32 * row_h - list.h).max(0.0)).max(0.0) };
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
     for (i, row) in rows.iter().enumerate() {
-        let y = top + ROW_H * i as f32 - scroll;
-        if y + ROW_H < list.y || y > list.bottom() {
+        let y = top + row_h * i as f32 - scroll;
+        if y + row_h < list.y || y > list.bottom() {
             continue;
         }
         let x = 13.0 + INDENT * f32::from(row.depth);
-        let rect = Rect::new(13.0, y, bw - 13.0, ROW_H);
+        let rect = Rect::new(13.0, y, bw - 13.0, row_h);
         let row_vis = ui.c.visible(rect.outset(1.0));
         if ui.paint_only && !row_vis {
             continue;
@@ -1210,7 +1268,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { c };
         // Expander: only an opened node shows its ▾ in the gutter (FL screenshots, spec §2).
         if row.open == Some(true) && s.browser_search.is_empty() {
-            let (ax, cy) = (x - 9.0, y + ROW_H / 2.0);
+            let (ax, cy) = (x - 9.0, y + row_h / 2.0);
             for k in 0..4 {
                 let k = k as f32;
                 ui.c.fill_rect(Rect::new(ax + k, cy - 2.0 + k, 7.0 - 2.0 * k, 1.0), t.text_dim);
@@ -1222,16 +1280,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             Icon::PianoRoll if row.cat == FILE => t.cat_plugin_db,
             _ => c,
         };
-        icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), ic);
+        icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0 * zoomed, 17.0 * zoomed, 17.0 * zoomed), ic);
+        let text_x = 8.0 + 17.0 * zoomed;
         // A favorite's star at the row's right end (§10); the label stops before it.
         let fav = is_favorite(s, row);
         if fav {
             let sc = if hov || sel == Some(row.key.as_str()) { t.glyph } else { t.text_dim };
-            icons::draw(ui.c, Icon::Star, Rect::new(bw - 19.0, y + 5.0, 13.0, 13.0), sc);
+            icons::draw(ui.c, Icon::Star, Rect::new(bw - 19.0, y + (row_h - 13.0) / 2.0, 13.0, 13.0), sc);
         }
-        let (f, w) = (os_ui::Font::new(17), bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 });
+        let (f, w) = (os_ui::Font::new((17.0 * zoomed.max(0.82)).round() as u16), bw - 3.0 - x - text_x - if fav { 16.0 } else { 0.0 });
         // The label level with the icon (both are centred on the row).
-        let ty = y + ROW_H / 2.0 - ui.c.cap_mid(f);
+        let ty = y + row_h / 2.0 - ui.c.cap_mid(f);
         // Hovered, a label that does not fit scrolls (§9) rather than being cut.
         if hov {
             let over = ui.c.text_width(f, &row.label) - w;
@@ -1239,7 +1298,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                 let now = crate::anim::now();
                 let since = s.browser_marquee.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|m| m.key == row.key).map_or(now, |m| m.since);
                 let off = marquee_offset(now.duration_since(since).as_secs_f32(), over);
-                let lr = Rect::new(x + 25.0, y, w, ROW_H);
+                let lr = Rect::new(x + text_x, y, w, row_h);
                 ui.c.push_clip(lr);
                 ui.c.text(f, lr.x - off, ty, c, &row.label);
                 ui.c.pop_clip();
@@ -1249,9 +1308,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         }
         if row.path.is_some() {
             let label = middle_cut(ui, f, &row.label, w);
-            ui.c.text_clip(f, x + 25.0, ty, w, c, &label);
+            ui.c.text_clip(f, x + text_x, ty, w, c, &label);
         } else {
-            ui.c.text_clip(f, x + 25.0, ty, w, c, &row.label);
+            ui.c.text_clip(f, x + text_x, ty, w, c, &row.label);
         }
     }
     if !ui.paint_only {
