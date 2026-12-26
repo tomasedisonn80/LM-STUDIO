@@ -12,6 +12,13 @@
 
 It can remove noise and reverb, correct the pitch of a voice note by note, and warp timing to the grid.
 
+## Beats, loops and regions
+
+- **Claw machine...** drops a part of every period for a new rhythm. Set the sample's tempo first.
+- **Tune loop...** smooths the place where a loop repeats, so that it does not click or beat.
+- Right-click a region's flag to name it, copy it or give it a **Trigger note...**. **Export regions** saves each region as a file of its own, for a sampler with its key.
+- **Paste stretch** fits what you copied to the selection.
+
 ## Recording
 
 Open it on a mixer track and press its record button to record what the track plays, without touching the arranger.

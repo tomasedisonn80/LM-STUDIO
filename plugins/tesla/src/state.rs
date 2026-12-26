@@ -99,6 +99,8 @@ pub struct View {
     pub start: f64,
     pub len: f64,
     pub spectrum: bool,
+    /// View > Dual view: the waveform over the spectrum.
+    pub dual: bool,
     pub regions: bool,
     pub looped: bool,
     pub time: u8,
@@ -130,6 +132,7 @@ impl Default for View {
             start: 0.0,
             len: 0.0,
             spectrum: false,
+            dual: false,
             regions: true,
             looped: true,
             time: TIME_AUTO,

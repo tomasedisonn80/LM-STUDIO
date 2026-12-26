@@ -4603,6 +4603,7 @@ dependencies = [
  "os-ui",
  "serde_json",
  "smith",
+ "tesla",
 ]
 
 [[package]]

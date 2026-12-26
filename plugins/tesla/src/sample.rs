@@ -25,7 +25,7 @@ impl Format {
 }
 
 /// A marker (a named position) or, with a length, a region (a named range).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cue {
     /// Counts from 1 in the order the markers and regions were made (the WAV's cue ID).
     pub id: u32,
@@ -33,6 +33,10 @@ pub struct Cue {
     pub pos: usize,
     /// A region's length in frames; `None` for a marker.
     pub len: Option<usize>,
+    /// The key that stands for it in a sampler (Trigger note).
+    pub note: Option<u8>,
+    /// The user's words about it (Set info).
+    pub info: String,
 }
 
 impl Cue {
@@ -119,7 +123,7 @@ impl Sample {
 
     pub fn add_cue(&mut self, name: &str, pos: usize, len: Option<usize>) -> u32 {
         let id = self.next_id();
-        self.cues.push(Cue { id, name: name.to_string(), pos, len });
+        self.cues.push(Cue { id, name: name.to_string(), pos, len, note: None, info: String::new() });
         id
     }
 

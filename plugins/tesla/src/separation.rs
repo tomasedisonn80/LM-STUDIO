@@ -107,21 +107,7 @@ impl Prepared {
 
     /// Copies the set to a new directory beside the chosen path. Partial failures remove the new set.
     pub fn export(&self, requested: &Path) -> io::Result<PathBuf> {
-        let parent = requested.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
-        let name = requested.file_stem().and_then(|s| s.to_str()).unwrap_or("Sample");
-        let target = (1..).find_map(|i| {
-            let suffix = if i == 1 { " stems".to_owned() } else { format!(" stems {i}") };
-            let mut end = name.len().min(255 - suffix.len());
-            while !name.is_char_boundary(end) {
-                end -= 1;
-            }
-            let target = parent.join(format!("{}{suffix}", &name[..end]));
-            match std::fs::create_dir(&target) {
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => None,
-                Err(e) => Some(Err(e)),
-                Ok(()) => Some(Ok(target)),
-            }
-        }).unwrap()?;
+        let target = crate::rework::new_folder(requested, "stems")?;
         let result = self.files.iter().try_for_each(|source| {
             let name = source.file_name().expect("generated stem name");
             std::fs::copy(source, target.join(name)).map(|_| ())

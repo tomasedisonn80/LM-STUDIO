@@ -843,6 +843,15 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   selection (General or Vocal) at a reverb time it measures there; both preview, with undo
 - Tesla's Edit > Undo mix (envelope) ▸ mixes an earlier state of the sample back in by the all-purpose envelope (the
   top undoes, the bottom keeps the change)
+- Tesla's Claw machine... (Alt+W) drops a part of every period of 1 to 16 beats, at the grid or at markers, and can
+  stretch the rest over the gaps; Tune loop... (Ctrl+L, the loop button) smooths where a loop repeats with a crossfade
+  and a blur, both snapped to the sound's pitch. Both preview, with undo
+- Tesla's Paste stretch and Paste replace (drum) fit the clipboard to the selection; Paste mix (spectral) mixes it in by
+  a curve over frequency. Lossy normalize turns the phase to gain some dB; Perfect all regions declicks both ends
+- Tesla's markers can be cloned as regions, turned into markers, named from a list, given a note and an info text, and
+  selected or zoomed on. File > Export regions writes a WAV per region, for a sampler with its key. Trigger notes are kept
+  in Tesla's own files and state; where FL Studio stores them is not public. View > Dual view shows the waveform over the
+  spectrum. Not there: scripts, export as a picture, and dragging the grid onto the beat
 - Tesla's **Edit > Undo mix (spectral)** previews and restores selected frequency bands from an earlier aligned
   sample state. Accept applies one Undo step.
 

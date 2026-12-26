@@ -168,6 +168,12 @@ pub fn write_as(s: &Sample, depth: Depth, software: &str) -> Vec<u8> {
                 l.u32(c.id);
                 l.0.extend_from_slice(&zstr(&c.name));
             }));
+            if !c.info.is_empty() {
+                o.chunk(b"note", &body(|l| {
+                    l.u32(c.id);
+                    l.0.extend_from_slice(&zstr(&c.info));
+                }));
+            }
             if let Some(len) = c.len {
                 o.chunk(b"ltxt", &body(|l| {
                     l.u32(c.id);
@@ -195,6 +201,15 @@ pub fn write_as(s: &Sample, depth: Depth, software: &str) -> Vec<u8> {
         rest.chunk(b"cue ", &cue);
     }
     rest.chunk(b"LIST", &adtl);
+    // Trigger notes, in a chunk of our own that others skip: the layout FL uses is not public.
+    if cues.iter().any(|c| c.note.is_some()) {
+        rest.chunk(b"lmtn", &body(|o| {
+            for (c, note) in cues.iter().filter_map(|c| c.note.map(|n| (c, n))) {
+                o.u32(c.id);
+                o.u32(u32::from(note));
+            }
+        }));
+    }
     rest.chunk(b"LIST", &info);
     let data_padded = data_len + (data_len & 1);
     let fact_len = if tag == 3 { 12 } else { 0 };
@@ -277,6 +292,7 @@ pub fn read(b: &[u8]) -> Result<Sample, String> {
     let mut acid: Option<&[u8]> = None;
     let mut cue: Option<&[u8]> = None;
     let mut adtl: Vec<&[u8]> = Vec::new();
+    let mut triggers: &[u8] = &[];
     let mut i = 12;
     while i + 8 <= end {
         let id = &b[i..i + 4];
@@ -295,6 +311,7 @@ pub fn read(b: &[u8]) -> Result<Sample, String> {
             b"inst" => inst = Some(body),
             b"acid" => acid = Some(body),
             b"cue " => cue = Some(body),
+            b"lmtn" => triggers = body,
             b"LIST" if body.len() >= 4 && &body[0..4] == b"adtl" => adtl.push(&body[4..]),
             _ => {}
         }
@@ -365,6 +382,9 @@ pub fn read(b: &[u8]) -> Result<Sample, String> {
         let count = u32_at(cb, 0) as usize;
         let mut names = std::collections::HashMap::new();
         let mut lens = std::collections::HashMap::new();
+        let mut infos = std::collections::HashMap::new();
+        let notes: std::collections::HashMap<u32, u8> =
+            triggers.chunks_exact(8).filter_map(|t| Some((u32_at(t, 0), u8::try_from(u32_at(t, 4)).ok().filter(|&n| n < 128)?))).collect();
         for list in adtl {
             let mut j = 0;
             while j + 8 <= list.len() {
@@ -373,9 +393,8 @@ pub fn read(b: &[u8]) -> Result<Sample, String> {
                 let sub = &list[(j + 8).min(list.len())..(j + 8 + len).min(list.len())];
                 match id {
                     b"labl" | b"note" if sub.len() >= 4 => {
-                        if id == b"labl" {
-                            names.insert(u32_at(sub, 0), cstr(&sub[4..]));
-                        }
+                        let to = if id == b"labl" { &mut names } else { &mut infos };
+                        to.insert(u32_at(sub, 0), cstr(&sub[4..]));
                     }
                     b"ltxt" if sub.len() >= 8 => {
                         lens.insert(u32_at(sub, 0), u32_at(sub, 4) as usize);
@@ -394,7 +413,7 @@ pub fn read(b: &[u8]) -> Result<Sample, String> {
             let pos = u32_at(cb, e + 20) as usize;
             let len = lens.get(&id).copied().filter(|&l| l > 0);
             let name = names.get(&id).cloned().unwrap_or_default();
-            s.cues.push(Cue { id, name, pos, len });
+            s.cues.push(Cue { id, name, pos, len, note: notes.get(&id).copied(), info: infos.remove(&id).unwrap_or_default() });
         }
         s.cues.sort_by_key(|c| c.id);
         s.clip_marks();
@@ -475,6 +494,10 @@ mod tests {
         let s = example();
         let r = read(&write(&s, Depth::Own)).unwrap();
         assert_eq!(r, s);
+        let mut told = s.clone();
+        told.cues[1].note = Some(38);
+        told.cues[2].info = "odd".into();
+        assert_eq!(read(&write(&told, Depth::Own)).unwrap(), told);
         let mut s16 = s.clone();
         s16.format = Format::Int16;
         s16.quantize();

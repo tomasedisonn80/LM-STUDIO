@@ -12,6 +12,13 @@
 
 Puede quitar ruido y reverberación, corregir el tono de una voz nota por nota y ajustar el ritmo a la rejilla.
 
+## Pulsos, bucles y regiones
+
+- **Claw machine...** quita una parte de cada periodo para crear un ritmo nuevo. Indica antes el tempo de la muestra.
+- **Tune loop...** suaviza el punto donde se repite un bucle, para que no haga clics ni pulsaciones.
+- Haz clic derecho en la bandera de una región para ponerle nombre, copiarla o darle una **Trigger note...**. **Export regions** guarda cada región en su propio archivo, para un sampler con su tecla.
+- **Paste stretch** ajusta lo copiado a la selección.
+
 ## Grabar
 
 Ábrelo en una pista del mezclador y pulsa su botón de grabar para grabar lo que suena por la pista sin tocar el organizador.

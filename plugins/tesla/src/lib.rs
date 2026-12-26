@@ -18,6 +18,7 @@ pub mod env;
 pub mod peaks;
 pub mod rec;
 pub mod restore;
+pub mod rework;
 pub mod sample;
 mod separation;
 pub mod spectral;

@@ -217,7 +217,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("openstudio-to-slicer-{}.wav", std::process::id()));
         let mut s = Sample::from_channels(44100, vec![vec![0.25; 44100]], Format::Int16);
         for (i, (pos, len)) in [(0usize, 11025usize), (11025, 11025), (22050, 22050)].into_iter().enumerate() {
-            s.cues.push(Cue { id: i as u32 + 1, name: format!("Part {}", i + 1), pos, len: Some(len) });
+            s.cues.push(Cue { id: i as u32 + 1, name: format!("Part {}", i + 1), pos, len: Some(len), ..Cue::default() });
         }
         std::fs::write(&path, tesla::wav::write(&s, tesla::wav::Depth::Own)).unwrap();
         let mut a = App::new(None);
@@ -249,8 +249,8 @@ mod tests {
         use tesla::sample::{Cue, Format, Sample};
         let first = std::env::temp_dir().join(format!("openstudio-drop-slicer-{}.wav", std::process::id()));
         let mut s = Sample::from_channels(44100, vec![vec![0.25; 44100]], Format::Int16);
-        s.cues.push(Cue { id: 1, name: "Part 1".into(), pos: 0, len: Some(22050) });
-        s.cues.push(Cue { id: 2, name: "Part 2".into(), pos: 22050, len: Some(22050) });
+        s.cues.push(Cue { id: 1, name: "Part 1".into(), pos: 0, len: Some(22050), ..Cue::default() });
+        s.cues.push(Cue { id: 2, name: "Part 2".into(), pos: 22050, len: Some(22050), ..Cue::default() });
         std::fs::write(&first, tesla::wav::write(&s, tesla::wav::Depth::Own)).unwrap();
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());

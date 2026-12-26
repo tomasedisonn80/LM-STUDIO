@@ -39,6 +39,21 @@ pub enum Paste {
     Mix,
     /// Edit > Paste mix (envelope): the all-purpose envelope sets the mix.
     MixEnv,
+    /// Edit > Paste stretch: over the selection, the clipboard stretched to its length.
+    Stretch,
+    /// Edit > Paste replace (drum): as Stretch, but its hits keep their sound and move apart or together.
+    Drum,
+    /// Edit > Paste mix (spectral): opens a curve that says how much of each frequency comes from the clipboard.
+    MixSpectral,
+}
+
+/// Regions > Assign trigger notes to all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Assign {
+    Whole,
+    White,
+    Black,
+    None,
 }
 
 #[derive(Clone, Debug)]
@@ -538,6 +553,43 @@ impl Doc {
         }
         let k0 = self.click_frames();
         match mode {
+            Paste::Stretch | Paste::Drum => {
+                // With nothing selected there is no length to fit.
+                let Some((a, b)) = self.sel.and(self.range()) else { return self.paste(&clip, Paste::Replace) };
+                let want = b + 1 - a;
+                let ratio = want as f64 / m as f64;
+                let mut ch = if mode == Paste::Stretch {
+                    let (l, r) = os_dsp::stretch::whole(&clip.ch[0], &clip.ch[clip.channels() - 1], clip.rate, want, 1.0);
+                    vec![l, r]
+                } else {
+                    let (l, r) = Self::pair(&clip);
+                    let mut starts: Vec<usize> = clip.cues.iter().map(|c| c.pos).filter(|&p| p < m).collect();
+                    if starts.is_empty() {
+                        starts = transients::detect(l, r, clip.rate, transients::AUTO_DB[1]);
+                        transients::zero_cross(&mut starts, l, r, clip.rate);
+                    }
+                    starts.push(0);
+                    starts.sort_unstable();
+                    starts.dedup();
+                    if let [_, first, ..] = starts[..] {
+                        // What leads up to the first hit is part of it.
+                        if first < clip.rate as usize / 50 {
+                            starts.remove(1);
+                        }
+                    }
+                    let time = (ratio.log2() / 2.0).clamp(-1.0, 1.0) as f32;
+                    tools::drum_stretch(&clip, 0, m - 1, &starts, &tools::DrumStretch { time, ..Default::default() })
+                };
+                ch.truncate(self.sample.channels());
+                ch.iter_mut().for_each(|c| c.resize(want, 0.0));
+                let s = self.edit(if mode == Paste::Stretch { "Paste stretch" } else { "Paste replace (drum)" });
+                for (c, v) in s.ch.iter_mut().zip(ch) {
+                    c[a..=b].copy_from_slice(&v);
+                }
+                s.quantize();
+            }
+            // The curve's panel does it (`paste_spectral`).
+            Paste::MixSpectral => return false,
             Paste::Insert => {
                 let at = self.insert_at();
                 self.insert_clip(&clip, at, k0, "Paste insert");
@@ -604,6 +656,30 @@ impl Doc {
                 self.sel = Some((at, at + m - 1));
             }
         }
+        true
+    }
+
+    /// Paste mix (spectral): from the selection's start (else the cursor) the clipboard's share of each frequency is the
+    /// curve's height, the bottom keeps the sample and the top is the clipboard alone.
+    pub fn paste_spectral(&mut self, clip: &Sample, curve: &crate::spectral::Curve) -> bool {
+        let clip = conform(clip, self.sample.rate, self.sample.channels());
+        let m = clip.frames();
+        if m == 0 || self.frames() == 0 {
+            return false;
+        }
+        let at = self.insert_at();
+        let s = self.edit("Paste mix (spectral)");
+        for c in &mut s.ch {
+            if at + m > c.len() {
+                c.resize(at + m, 0.0);
+            }
+        }
+        let mut other = s.clone();
+        for (c, v) in other.ch.iter_mut().zip(&clip.ch) {
+            c[at..at + m].copy_from_slice(v);
+        }
+        crate::spectral::undo_mix_range(s, &other, at, at + m - 1, curve);
+        self.sel = Some((at, at + m - 1));
         true
     }
 
@@ -701,6 +777,122 @@ impl Doc {
         if let Some(c) = s.cues.iter_mut().find(|c| c.id == id) {
             c.name = name.to_string();
         }
+        true
+    }
+
+    /// Changes one marker or region as one undo step. False when it isn't there or nothing changed.
+    fn change_cue(&mut self, name: &str, id: u32, f: impl FnOnce(&mut crate::sample::Cue)) -> bool {
+        let Some(i) = self.sample.cues.iter().position(|c| c.id == id) else { return false };
+        let mut c = self.sample.cues[i].clone();
+        f(&mut c);
+        if c == self.sample.cues[i] {
+            return false;
+        }
+        self.edit(name).cues[i] = c;
+        true
+    }
+
+    /// Clone as region: another one over it, ready to be dragged away. A marker's copy runs to the next marker or
+    /// region, or to the sample's end.
+    pub fn clone_cue(&mut self, id: u32) -> bool {
+        let Some(c) = self.sample.cues.iter().find(|c| c.id == id).cloned() else { return false };
+        let next = self.sample.cues.iter().map(|q| q.pos).filter(|&p| p > c.pos).min().unwrap_or(self.frames());
+        let s = self.edit("Clone as region");
+        s.add_cue(&c.name, c.pos, Some(c.len.unwrap_or(next - c.pos)));
+        if let Some(q) = s.cues.last_mut() {
+            (q.note, q.info) = (c.note, c.info);
+        }
+        true
+    }
+
+    /// Turn into marker: the region's end goes.
+    pub fn cue_to_marker(&mut self, id: u32) -> bool {
+        self.change_cue("Turn into marker", id, |c| c.len = None)
+    }
+
+    pub fn set_cue_info(&mut self, id: u32, info: &str) -> bool {
+        self.change_cue("Set info", id, |c| c.info = info.into())
+    }
+
+    pub fn set_cue_note(&mut self, id: u32, note: Option<u8>) -> bool {
+        self.change_cue("Trigger note", id, |c| c.note = note)
+    }
+
+    /// Assign to all: the markers and regions by position get keys from C5 up, the ones past the last key none.
+    pub fn assign_notes(&mut self, to: Assign) -> bool {
+        if self.sample.cues.is_empty() {
+            return false;
+        }
+        let order: Vec<u32> = self.sample.cues_by_pos().iter().map(|c| c.id).collect();
+        let mut keys = (60..128u8).filter(|k| {
+            let black = matches!(k % 12, 1 | 3 | 6 | 8 | 10);
+            match to {
+                Assign::Whole => true,
+                Assign::White => !black,
+                Assign::Black => black,
+                Assign::None => false,
+            }
+        });
+        let s = self.edit("Assign trigger notes to all");
+        for id in order {
+            if let Some(c) = s.cues.iter_mut().find(|c| c.id == id) {
+                c.note = keys.next();
+            }
+        }
+        true
+    }
+
+    /// Tools > Claw machine... on the range at tempo `bpm` (needs one). What was marked in a dropped part goes with it.
+    pub fn claw(&mut self, c: &crate::rework::Claw) -> bool {
+        let bpm = f64::from(self.sample.tempo);
+        let Some((a, b)) = self.range().filter(|_| bpm > 0.0) else { return false };
+        let parts = c.parts(&self.sample, a, b, bpm);
+        let new = crate::rework::claw(&self.sample, &parts, c.keep_pitch, self.click_frames());
+        let old = self.sample.clone();
+        if !self.replace_range("Claw machine", |_, _, _| new) {
+            return false;
+        }
+        // Where a frame of the range went: into its part, or to the start of the next.
+        let to = |p: usize| {
+            parts.iter().find(|k| p < k.to).map(|k| a + k.at + (p.saturating_sub(k.from) as f64 * k.len as f64 / (k.to - k.from) as f64).round() as usize)
+                .unwrap_or_else(|| a + parts.last().map_or(0, |k| k.at + k.len))
+        };
+        let inside = |p: usize| p >= a && p <= b;
+        let s = Arc::make_mut(&mut self.sample);
+        s.cues.retain(|q| {
+            let was = old.cues.iter().find(|o| o.id == q.id).map_or((0, 0), |o| (o.pos, o.end()));
+            !inside(was.0) || !inside(was.1) || to(was.1 + 1) > to(was.0) || parts.iter().any(|k| was.0 >= k.from && was.0 < k.to)
+        });
+        for q in &mut s.cues {
+            if let Some(o) = old.cues.iter().find(|o| o.id == q.id).filter(|o| inside(o.pos)) {
+                q.pos = to(o.pos);
+                if o.is_region() && inside(o.end()) {
+                    q.len = Some((to(o.end() + 1) - q.pos).max(1));
+                }
+            }
+        }
+        if let Some((x, y)) = old.looped.filter(|&(x, y)| inside(x) && inside(y)) {
+            let (x, y) = (to(x), to(y + 1));
+            s.looped = (y > x).then(|| (x, y - 1));
+        }
+        if inside(old.downbeat) {
+            s.downbeat = to(old.downbeat);
+        }
+        s.clip_marks();
+        true
+    }
+
+    /// Tools > Tune loop... on the range, which becomes the loop.
+    pub fn tune_loop(&mut self, t: &crate::rework::LoopTune) -> bool {
+        let Some((a, b)) = self.range().filter(|(a, b)| b - a >= 16) else { return false };
+        let (at, new) = crate::rework::tune_loop(&self.sample, a, b, t);
+        let s = self.edit("Tune loop");
+        for (c, v) in s.ch.iter_mut().zip(new) {
+            c[at..=b].copy_from_slice(&v);
+        }
+        s.looped = Some((at, b));
+        s.quantize();
+        self.sel = Some((at, b));
         true
     }
 

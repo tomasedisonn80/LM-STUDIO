@@ -30,6 +30,7 @@ use crate::restore::{self, Deverb, Isolate};
 use crate::sample::{Format, Sample};
 use crate::state;
 use crate::spectral::{self, Blur, Clean, Curve, Equalize, Profile};
+use crate::rework::{self, Claw, LoopTune};
 use crate::tools::{self, Amp, DrumStretch, Law, Reverb, Stretch};
 use crate::view::{self, AmpCtl, AmpUi, Bt, Hit, Layout, MenuId, Part, Shown, StemCtl, Target, Tr, TuneCtl, ViewState, WarpCtl};
 use crate::wav::{self, Depth};
@@ -150,6 +151,10 @@ pub enum ToolCmd {
     Amp,
     Stretch,
     DrumStretch,
+    Claw,
+    TuneLoop,
+    LossyNormalize,
+    PerfectRegions,
     Warp,
     Tune,
     Separate,
@@ -246,6 +251,19 @@ pub enum Cmd {
     DeleteCue(u32),
     DeleteCueHere,
     RenameCue(u32),
+    /// The marker menu's other entries.
+    CloneCue(u32),
+    CueToMarker(u32),
+    QuickRename(u32, &'static str),
+    CueInfo(u32),
+    CueNote(u32),
+    SelectCue(u32),
+    ZoomCue(u32),
+    /// Regions > Assign trigger notes to all.
+    AssignNotes(doc::Assign),
+    /// File > Export regions, for a sampler or for common use.
+    ExportRegions { sampler: bool },
+    Dual,
     AutoRename,
     Freeze,
     Spectrum,
@@ -295,11 +313,17 @@ pub enum Prompt {
     Marker,
     Region,
     Rename(u32),
+    Info(u32),
+    Trigger(u32),
     Tempo,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Editor logic
+
+/// Quick rename's labels: drums, then parts of a song.
+const QUICK_NAMES: [&str; 17] =
+    ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Tom", "Crash", "Ride", "Percussion", "Intro", "Verse", "Chorus", "Bridge", "Break", "Build-up", "Drop", "Outro"];
 
 /// Something the window has to do after an event.
 #[derive(Clone, Debug, PartialEq)]
@@ -313,6 +337,8 @@ pub enum Act {
     Save(Depth),
     /// A destination name and directory for the complete, aligned stem set.
     ExportStems { insert: bool },
+    /// A name and place for the regions' folder, then `Logic::export_regions`.
+    ExportRegions { sampler: bool },
     /// Put WAV bytes on the system clipboard.
     Clipboard(Vec<u8>),
     /// Paste the system clipboard's audio (`Logic::paste`).
@@ -503,6 +529,8 @@ pub struct Logic {
     spectrum: Vec<u32>,
     spectrum_key: Option<(u64, u64, u64, u64, usize, usize, u8, u8)>,
     loaded: u64,
+    /// Tune loop's settings as last accepted.
+    tuned: LoopTune,
     /// What the host was last told the editor's edits had made (`take_edit`).
     told: Option<EditMark>,
     /// Where a click put the cursor while playback was stopped or paused: the next Play starts there instead of where
@@ -545,6 +573,7 @@ impl Logic {
             spectrum_key: None,
             loaded,
             told: None,
+            tuned: LoopTune::default(),
             seek: None,
         }
     }
@@ -1296,6 +1325,15 @@ impl Logic {
         }
     }
 
+    /// Export regions, for a sampler or for common use, beside the chosen path.
+    pub fn export_regions(&mut self, path: &str, sampler: bool) {
+        let s = self.doc(|d| d.sample.clone());
+        self.hint = match rework::export_regions(&s, Path::new(path), sampler) {
+            Ok((folder, n)) => format!("Exported {n} region{} to {}", if n == 1 { "" } else { "s" }, folder.display()),
+            Err(e) => format!("Could not export the regions: {e}"),
+        };
+    }
+
     fn send_stems(&mut self, folder: &Path, notify: impl FnOnce() -> bool) {
         let paths = crate::separation::Stem::ALL.map(|stem| folder.join(format!("{}.wav", stem.name())).to_string_lossy().into_owned());
         let Some(token) = os_hostlink::post_stems(paths) else { return };
@@ -1312,6 +1350,7 @@ impl Logic {
         match t {
             Target::Tool(i) => acts.extend(self.tool(i, true, x, y)),
             Target::Flag(id) => acts.push(Act::Menu(MenuReq::Flag(id), x, y)),
+            Target::Amp(c @ (AmpCtl::Period | AmpCtl::Trash)) => self.claw_step(c, false),
             Target::LoopFlag => acts.push(Act::Menu(MenuReq::LoopFlag, x, y)),
             Target::Transport(Tr::Slave) => acts.push(Act::Menu(MenuReq::Slave, x, y)),
             Target::Bottom(Bt::Undo) => acts.push(Act::Menu(MenuReq::Undo, x, y)),
@@ -1362,9 +1401,10 @@ impl Logic {
     /// Amp panel control `c` back to its default (its knobs and faders; the panel's buttons have none).
     fn reset_amp(&mut self, c: AmpCtl) {
         let d = Amp::default();
-        let defaults = AmpUi { eq: Some(Equalize::default()), blur: Some(Blur::default()), clean: Some(Clean::default()), ..AmpUi::default() };
+        let defaults = AmpUi { eq: Some(Equalize::default()), blur: Some(Blur::default()), clean: Some(Clean::default()), claw: Some(Claw::default()), tuned: Some(LoopTune::default()), ..AmpUi::default() };
         let v = match c {
-            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity => {
+            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity | AmpCtl::Fill
+            | AmpCtl::LoopFade | AmpCtl::LoopTension | AmpCtl::LoopSnap | AmpCtl::LoopBlur | AmpCtl::LoopScale | AmpCtl::LoopAmp => {
                 Self::spectral_value(&defaults, c).unwrap_or(0.0)
             }
             AmpCtl::Pan => d.pan,
@@ -1385,6 +1425,20 @@ impl Logic {
         };
         self.set_amp_value(c, v);
         self.amp_changed();
+    }
+
+    /// A step of one of Claw machine's buttons.
+    fn claw_step(&mut self, c: AmpCtl, up: bool) {
+        let step = |i: usize, n: usize| if up { (i + 1) % n } else { (i + n - 1) % n };
+        if let Some(cl) = self.view.amp.as_mut().and_then(|u| u.claw.as_mut()) {
+            match c {
+                AmpCtl::Period => cl.period = step(cl.period, rework::PERIODS.len()),
+                AmpCtl::Trash => cl.trash = step(cl.trash, rework::TRASH.len()),
+                AmpCtl::ToMarkers => cl.snap = !cl.snap,
+                _ => cl.keep_pitch = !cl.keep_pitch,
+            }
+            self.amp_changed();
+        }
     }
 
     /// The point of envelope `k` under (`x`, `y`), the nearest within grabbing distance.
@@ -1810,8 +1864,8 @@ impl Logic {
                 if region { Cmd::AddRegion } else { Cmd::AddMarker }
             }
             (6, true) => Cmd::DeleteCueHere,
-            (7, false) => Cmd::SetLoop,
-            (7, true) => Cmd::ClearLoop,
+            (7, false) => Cmd::Tool(ToolCmd::TuneLoop),
+            (7, true) => Cmd::SetLoop,
             (8, false) => return self.drag_out(),
             (8, true) => Cmd::Copy,
             (9, false) => Cmd::Tool(ToolCmd::Reverse),
@@ -1854,13 +1908,21 @@ impl Logic {
             }
             return vec![Act::Repaint];
         }
+        if t == ToolCmd::Claw && self.doc(|d| d.frames() > 0 && d.sample.tempo <= 0.0) {
+            self.hint = "Set the tempo first (F2 or Detect beats)".into();
+            return vec![Act::Repaint];
+        }
+        if t == ToolCmd::TuneLoop {
+            // The selection is what gets tuned, else the loop there is, else the whole sample.
+            self.doc(|d| d.sel = d.sel.or(d.sample.looped));
+        }
         if t == ToolCmd::Separate {
             self.start_separation();
             return vec![Act::Repaint];
         }
         let thr = self.view.gate.unwrap_or(tools::GATE_DEFAULT);
         let ok = self.doc(|d| match t {
-            ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::CleanUp | ToolCmd::AcquireNoise => false,
+            ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Claw | ToolCmd::TuneLoop | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::CleanUp | ToolCmd::AcquireNoise => false,
             ToolCmd::VocalIsolate | ToolCmd::Deverb | ToolCmd::Warp | ToolCmd::Tune | ToolCmd::Separate => false,
             ToolCmd::AcquireThreshold | ToolCmd::TrimAllNoise | ToolCmd::EnvDialog(_) | ToolCmd::Score => false,
             ToolCmd::SmoothPoints => d.env_tool("Turn all points smooth", |e, k, n| e.smooth_all(k, n)),
@@ -1907,6 +1969,13 @@ impl Logic {
             }
             ToolCmd::NormalizeRegions => d.tool_regions("Normalize all regions", |s, a, b| {
                 tools::normalize(s, a, b);
+            }),
+            ToolCmd::LossyNormalize => d.range().is_some_and(|(a, b)| d.sample.peak(a, b) > 0.0) && d.tool("Lossy normalize", |s, a, b| {
+                rework::lossy_normalize(s, a, b);
+            }),
+            ToolCmd::PerfectRegions => d.tool_regions("Perfect all regions", |s, a, b| {
+                tools::declick_in(s, a, b);
+                tools::declick_out(s, a, b);
             }),
             ToolCmd::DeclickInRegions => d.tool_regions("Declick in all regions", tools::declick_in),
             ToolCmd::DeclickOutRegions => d.tool_regions("Declick out all regions", tools::declick_out),
@@ -2010,10 +2079,12 @@ impl Logic {
             }
         } else if t == ToolCmd::AcquireNoise {
             self.acquire_noise();
-        } else if matches!(t, ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::CleanUp | ToolCmd::VocalIsolate | ToolCmd::Deverb) {
+        } else if matches!(t, ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Claw | ToolCmd::TuneLoop | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::CleanUp | ToolCmd::VocalIsolate | ToolCmd::Deverb) {
             if self.doc(|d| d.frames()) > 0 {
                 let stretch = (t == ToolCmd::Stretch).then(Stretch::default);
                 let drum = (t == ToolCmd::DrumStretch).then(DrumStretch::default);
+                let claw = (t == ToolCmd::Claw).then(Claw::default);
+                let tuned = (t == ToolCmd::TuneLoop).then_some(self.tuned);
                 let reverb = (t == ToolCmd::Reverb).then(Reverb::default);
                 let eq = (t == ToolCmd::Equalize).then(Equalize::default);
                 let blur = (t == ToolCmd::Blur).then(Blur::default);
@@ -2021,10 +2092,12 @@ impl Logic {
                 let voice = (t == ToolCmd::VocalIsolate).then(Isolate::default);
                 let deverb = (t == ToolCmd::Deverb).then(Deverb::default);
                 let curve = if blur.is_some() { Curve::bell() } else { Curve::flat() };
-                self.view.amp = Some(AmpUi { stretch, drum, reverb, eq, blur, clean, voice, deverb, curve, ..AmpUi::default() });
+                self.view.amp = Some(AmpUi { stretch, drum, claw, tuned, reverb, eq, blur, clean, voice, deverb, curve, ..AmpUi::default() });
                 self.backdrop();
                 self.hint = match t {
                     ToolCmd::Stretch => "Time stretch / pitch shift of the selection",
+                    ToolCmd::Claw => "Claw machine: drops a part of every period",
+                    ToolCmd::TuneLoop => "Tune loop: smooths where the loop repeats",
                     ToolCmd::DrumStretch => "Drum(loop) stretch of the selection: its slices keep their sound and move apart or together",
                     ToolCmd::Reverb => "Convolution reverb of the selection",
                     ToolCmd::Equalize => "Equalize the selection: draw the curve over its spectrum",
@@ -2073,7 +2146,7 @@ impl Logic {
             let m: Vec<f32> = (0..p.mag.first().map_or(0, |c| c.len())).map(|i| p.mag.iter().map(|c| c[i]).sum::<f32>() / k).collect();
             spectral::columns(&m, p.n, p.rate, COLS)
         };
-        self.view.backdrop = if ui.eq.is_some() || ui.spectral_undo.is_some() {
+        self.view.backdrop = if ui.eq.is_some() || ui.spectral_undo.is_some() || ui.paste {
             self.doc(|d| {
                 let Some((a, b)) = d.range() else { return Vec::new() };
                 let b = b.min(a + 10 * d.sample.rate as usize);
@@ -2139,7 +2212,7 @@ impl Logic {
         }
         let (_, bx, _) = view::spectral_parts(&self.layout(), &ui);
         let (mx, my) = self.view.mouse.unwrap_or((bx.cx(), bx.cy()));
-        let smooth = ui.spectral_undo.is_none() && ui.eq.is_none_or(|e| e.smooth);
+        let smooth = ui.spectral_undo.is_none() && !ui.paste && ui.eq.is_none_or(|e| e.smooth);
         let (x, v) = match self.curve_point_at(mx, my).or(match self.drag {
             Some(Drag::CurvePoint(i)) => Some(i),
             _ => None,
@@ -2150,9 +2223,12 @@ impl Logic {
                 (x, spectral::curve_at(ui.curve.points(), x, smooth))
             }
         };
-        if ui.eq.is_some() || ui.spectral_undo.is_some() {
+        if ui.eq.is_some() || ui.spectral_undo.is_some() || ui.paste {
             let hz = spectral::eq_hz(x);
             let f = if hz >= 1000.0 { format!("{:.2} kHz", hz / 1000.0) } else { format!("{hz:.0} Hz") };
+            if ui.paste {
+                return format!("{f} · {:.0}% from the clipboard", v * 100.0);
+            }
             if ui.spectral_undo.is_some() {
                 return format!("{f} · Restore {:.0}% of the earlier audio", v * 100.0);
             }
@@ -2187,6 +2263,13 @@ impl Logic {
             AmpCtl::Reduction => u(cl.denoise.amount),
             AmpCtl::ClipLevel => u(cl.level),
             AmpCtl::Sensitivity => u(cl.sensitivity),
+            AmpCtl::Fill => u(ui.claw?.amount),
+            AmpCtl::LoopFade => ui.tuned?.fade,
+            AmpCtl::LoopTension => ui.tuned?.tension,
+            AmpCtl::LoopSnap => ui.tuned?.snap,
+            AmpCtl::LoopBlur => ui.tuned?.blur,
+            AmpCtl::LoopScale => ui.tuned?.scale,
+            AmpCtl::LoopAmp => ui.tuned?.amp,
             AmpCtl::EnvA => ui.env?.a,
             AmpCtl::EnvB => ui.env?.b,
             AmpCtl::VoiceMix => ui.voice?.mix,
@@ -2275,6 +2358,20 @@ impl Logic {
                     _ => {}
                 }
             }
+            if let Some(cl) = ui.claw.as_mut().filter(|_| c == AmpCtl::Fill) {
+                cl.amount = h;
+            }
+            if let Some(t) = &mut ui.tuned {
+                match c {
+                    AmpCtl::LoopFade => t.fade = v,
+                    AmpCtl::LoopTension => t.tension = v,
+                    AmpCtl::LoopSnap => t.snap = v,
+                    AmpCtl::LoopBlur => t.blur = v,
+                    AmpCtl::LoopScale => t.scale = v,
+                    AmpCtl::LoopAmp => t.amp = v,
+                    _ => {}
+                }
+            }
             if let Some(ds) = &mut ui.drum {
                 match c {
                     AmpCtl::Time => ds.time = v,
@@ -2324,6 +2421,20 @@ impl Logic {
             }
             AmpCtl::Time if self.view.amp.is_some_and(|a| a.drum.is_some()) => {
                 format!("Length: x{:.3}", self.view.amp.and_then(|a| a.drum).unwrap_or_default().ratio())
+            }
+            AmpCtl::Fill => format!("Stretching: the rest fills {:.0}% of each gap", (v + 1.0) * 50.0),
+            AmpCtl::LoopFade | AmpCtl::LoopTension | AmpCtl::LoopSnap | AmpCtl::LoopBlur | AmpCtl::LoopScale | AmpCtl::LoopAmp => {
+                let t = self.view.amp.and_then(|a| a.tuned).unwrap_or_default();
+                match c {
+                    AmpCtl::LoopFade => format!("Crossfade: {:.0}% of the loop, with the audio before it", t.share() * 100.0),
+                    AmpCtl::LoopTension => format!("Crossfade tension: {:+.0}%", v * 100.0),
+                    AmpCtl::LoopSnap if t.periods() == 0 => "Snap: lengths are free".into(),
+                    AmpCtl::LoopSnap => format!("Snap: lengths are multiples of {} pitch periods", t.periods()),
+                    AmpCtl::LoopBlur if t.order() == 0 => "Blur: off".into(),
+                    AmpCtl::LoopBlur => format!("Blur order: {} echoes on either side", t.order()),
+                    AmpCtl::LoopScale => format!("Blur scale: {:+.0}% (right: the far echoes are quieter)", v * 100.0),
+                    _ => format!("Loop level: {:.0}%", t.gain() * 100.0),
+                }
             }
             AmpCtl::Slope => {
                 let p = (v * 100.0).round() as i32;
@@ -2410,6 +2521,15 @@ impl Logic {
             };
             return d.replace_range("Convolution reverb", |s, a, b| tools::reverb(s, a, b, &r, &impulse));
         }
+        if ui.paste {
+            return clip.is_some_and(|c| d.paste_spectral(c, &ui.curve));
+        }
+        if let Some(c) = ui.claw {
+            return d.claw(&c);
+        }
+        if let Some(t) = ui.tuned {
+            return d.tune_loop(&t);
+        }
         if let Some(ds) = ui.drum {
             return d.drum_stretch(&ds);
         }
@@ -2445,6 +2565,10 @@ impl Logic {
             self.stop_spectral_audition();
         }
         let Some(ui) = self.view.amp.take() else { return };
+        // Tune loop opens with the settings last used.
+        if let Some(t) = ui.tuned.filter(|_| accept) {
+            self.tuned = t;
+        }
         if ui.spectral_undo.is_some() {
             if accept && !self.doc(|d| Self::apply_panel(d, &ui, None, None)) {
                 self.hint = "Undo mix (spectral) needs an aligned history step and Undo enabled".into();
@@ -2535,7 +2659,8 @@ impl Logic {
                     self.acquire_noise();
                 }
             }
-            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix | AmpCtl::DeverbMix => {
+            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix | AmpCtl::DeverbMix
+            | AmpCtl::Fill | AmpCtl::LoopFade | AmpCtl::LoopTension | AmpCtl::LoopSnap | AmpCtl::LoopBlur | AmpCtl::LoopScale | AmpCtl::LoopAmp => {
                 if dbl {
                     self.reset_amp(c);
                 } else {
@@ -2558,6 +2683,7 @@ impl Logic {
                 }
                 self.amp_changed();
             }
+            AmpCtl::Period | AmpCtl::Trash | AmpCtl::ToMarkers | AmpCtl::Method => self.claw_step(c, true),
             AmpCtl::Tails | AmpCtl::AutoSlice | AmpCtl::Filling => {
                 if let Some(ds) = self.view.amp.as_mut().and_then(|u| u.drum.as_mut()) {
                     match c {
@@ -2616,6 +2742,8 @@ impl Logic {
                     ui.amp = Amp::default();
                     ui.stretch = ui.stretch.map(|_| Stretch::default());
                     ui.drum = ui.drum.map(|_| DrumStretch::default());
+                    ui.claw = ui.claw.map(|_| Claw::default());
+                    ui.tuned = ui.tuned.map(|_| LoopTune::default());
                     ui.env = ui.env.map(|e| EnvDlg::new(e.tool));
                     ui.reverb = ui.reverb.map(|_| Reverb::default());
                     ui.eq = ui.eq.map(|_| Equalize::default());
@@ -2751,6 +2879,7 @@ impl Logic {
             Key::Char('V') if c && !s && !a => Cmd::Paste(Paste::Insert),
             Key::Char('V') if a && !c => Cmd::Paste(Paste::Replace),
             Key::Char('V') if s && !c => Cmd::Paste(Paste::Mix),
+            Key::Char('V') if c && a && !s => Cmd::Paste(Paste::MixSpectral),
             Key::Char('V') if s && c && !a => Cmd::Paste(Paste::MixEnv),
             Key::Delete if s && c => Cmd::DeleteCueHere,
             Key::Delete if s => Cmd::Clear,
@@ -2770,6 +2899,10 @@ impl Logic {
             Key::Char('U') if a && !c => Cmd::Tool(ToolCmd::AcquireNoise),
             Key::Char('A') if a => Cmd::Tool(ToolCmd::Amp),
             Key::Char('S') if a && !c => Cmd::Tool(ToolCmd::AutoSlice(1)),
+            Key::Char('T') if s && c => Cmd::Paste(Paste::Stretch),
+            Key::Char('T') if s && !a => Cmd::Paste(Paste::Drum),
+            Key::Char('W') if a && !c => Cmd::Tool(ToolCmd::Claw),
+            Key::Char('L') if c && !a => Cmd::Tool(ToolCmd::TuneLoop),
             Key::Char('T') if a => Cmd::Tool(ToolCmd::Stretch),
             Key::Char('T') if c => Cmd::Tool(ToolCmd::DrumStretch),
             Key::Char('N') if a && !c => Cmd::Tool(ToolCmd::AcquireThreshold),
@@ -2848,8 +2981,25 @@ impl Logic {
             MenuReq::Flag(id) => {
                 let name = d.sample.cues.iter().find(|c| c.id == *id).map_or(String::new(), |c| c.name.clone());
                 m.head(&name, Cmd::None);
-                m.add(item("Rename..."), Cmd::RenameCue(*id));
+                let cue = d.sample.cues.iter().find(|c| c.id == *id);
                 m.add(item("Delete"), Cmd::DeleteCue(*id));
+                m.add(item("Clone as region"), Cmd::CloneCue(*id));
+                m.add(item("Turn into marker").enabled(cue.is_some_and(|c| c.is_region())), Cmd::CueToMarker(*id));
+                m.sep(Cmd::None);
+                m.add(item("Rename..."), Cmd::RenameCue(*id));
+                let mut quick = MenuDef::new(MenuStyle::Context);
+                for (i, n) in QUICK_NAMES.iter().enumerate() {
+                    if i == 9 {
+                        quick.sep(Cmd::None);
+                    }
+                    quick.add(item(n), Cmd::QuickRename(*id, n));
+                }
+                m.submenu("Quick rename", quick, Cmd::None);
+                m.add(item("Set info..."), Cmd::CueInfo(*id));
+                m.add(item("Trigger note...").shortcut(&cue.and_then(|c| c.note).map_or(String::new(), |n| os_dsp::pitch::note_name(i32::from(n)))), Cmd::CueNote(*id));
+                m.sep(Cmd::None);
+                m.add(item("Select"), Cmd::SelectCue(*id));
+                m.add(item("Zoom on"), Cmd::ZoomCue(*id));
             }
             MenuReq::LoopFlag => {
                 m.head("Loop", Cmd::None);
@@ -2915,6 +3065,11 @@ impl Logic {
                 m.add(item("Load sample...").shortcut("Ctrl+O"), Cmd::Open);
                 m.add(item("Save sample as...").shortcut("Ctrl+S").enabled(has), Cmd::Save(Depth::Own));
                 m.add(item("Save sample as 24Bit .wav file...").enabled(has), Cmd::Save(Depth::Int24));
+                let cues = !d.sample.cues.is_empty();
+                let mut export = MenuDef::new(MenuStyle::Context);
+                export.add(item("For common use...").enabled(cues), Cmd::ExportRegions { sampler: false });
+                export.add(item("For sampler use...").enabled(cues), Cmd::ExportRegions { sampler: true });
+                m.submenu("Export regions", export, Cmd::None);
                 m.sep(Cmd::None);
                 m.add(item("About Tesla"), Cmd::About);
             }
@@ -2943,6 +3098,9 @@ impl Logic {
                 m.add(item("Paste replace").shortcut("Alt+V"), Cmd::Paste(Paste::Replace));
                 m.add(item("Paste mix").shortcut("Shift+V"), Cmd::Paste(Paste::Mix));
                 m.add(item("Paste mix (envelope)").shortcut("Shift+Ctrl+V"), Cmd::Paste(Paste::MixEnv));
+                m.add(item("Paste mix (spectral)").shortcut("Ctrl+Alt+V"), Cmd::Paste(Paste::MixSpectral));
+                m.add(item("Paste stretch").shortcut("Shift+Ctrl+T"), Cmd::Paste(Paste::Stretch));
+                m.add(item("Paste replace (drum)").shortcut("Shift+T"), Cmd::Paste(Paste::Drum));
                 m.sep(Cmd::None);
                 m.add(item("Clear").shortcut("Shift+Del").enabled(has), Cmd::Clear);
                 m.add(item("Delete").shortcut("Del").enabled(has), Cmd::Delete);
@@ -2976,6 +3134,7 @@ impl Logic {
                 t(&mut m, "Amp...", "Alt+A", ToolCmd::Amp, has);
                 t(&mut m, "Reverse polarity", "", ToolCmd::ReversePolarity, has);
                 t(&mut m, "Normalize", "Ctrl+N", ToolCmd::Normalize, has);
+                t(&mut m, "Lossy normalize", "", ToolCmd::LossyNormalize, has);
                 t(&mut m, "Fade in", "Ctrl+F", ToolCmd::FadeIn, has);
                 t(&mut m, "Fade out", "Alt+F", ToolCmd::FadeOut, has);
                 t(&mut m, "Declick in", "", ToolCmd::DeclickIn, has);
@@ -2986,6 +3145,7 @@ impl Logic {
                 t(&mut m, "Reverse", "Alt+Left", ToolCmd::Reverse, has);
                 t(&mut m, "Time stretch / pitch shift...", "Alt+T", ToolCmd::Stretch, has);
                 t(&mut m, "Drum(loop) stretch...", "Ctrl+T", ToolCmd::DrumStretch, has);
+                t(&mut m, "Claw machine...", "Alt+W", ToolCmd::Claw, has);
                 t(&mut m, "Warp markers…", "", ToolCmd::Warp, d.range().is_some_and(|(a, b)| a < b));
                 t(&mut m, "Tune notes…", "", ToolCmd::Tune, d.range().is_some_and(|(a, b)| a < b));
                 t(&mut m, "Scratch (envelope)", "", ToolCmd::Scratch, has);
@@ -3015,6 +3175,8 @@ impl Logic {
                 t(&mut m, "Normalize all regions", "", ToolCmd::NormalizeRegions, regions);
                 t(&mut m, "Declick in all regions", "", ToolCmd::DeclickInRegions, regions);
                 t(&mut m, "Declick out all regions", "", ToolCmd::DeclickOutRegions, regions);
+                t(&mut m, "Perfect all regions", "", ToolCmd::PerfectRegions, regions);
+                t(&mut m, "Tune loop...", "Ctrl+L", ToolCmd::TuneLoop, has);
                 m.head("Analysis", Cmd::None);
                 t(&mut m, "Convert to score and dump to piano roll", "", ToolCmd::Score, has);
                 m.head("Sequencing", Cmd::None);
@@ -3030,6 +3192,11 @@ impl Logic {
                 m.add(item("Set first downbeat").enabled(has), Cmd::SetDownbeat);
                 m.add(item("Delete").shortcut("Shift+Ctrl+Del").enabled(d.cue_at(d.insert_at()).is_some()), Cmd::DeleteCueHere);
                 m.add(item("Auto rename all").enabled(!d.sample.cues.is_empty()), Cmd::AutoRename);
+                let mut assign = MenuDef::new(MenuStyle::Context);
+                for (n, to) in [("Whole keyboard", doc::Assign::Whole), ("White notes", doc::Assign::White), ("Black notes", doc::Assign::Black), ("None", doc::Assign::None)] {
+                    assign.add(item(n), Cmd::AssignNotes(to));
+                }
+                m.submenu("Assign trigger notes to all", assign, Cmd::None);
                 m.head("Detection", Cmd::None);
                 m.submenu("Auto-slice", Self::slice_menu(has), Cmd::None);
                 m.add(item("Detect beats").enabled(has), Cmd::Tool(ToolCmd::DetectBeats));
@@ -3041,6 +3208,7 @@ impl Logic {
             MenuId::View => {
                 m.head("Audio", Cmd::None);
                 m.add(check("Spectrum", v.spectrum).shortcut("S"), Cmd::Spectrum);
+                m.add(check("Dual view", v.spectrum && v.dual), Cmd::Dual);
                 let mut ds = MenuDef::new(MenuStyle::Context);
                 ds.head("Spectrum precision", Cmd::None);
                 for (i, b) in state::BANDS.iter().enumerate() {
@@ -3237,6 +3405,42 @@ impl Logic {
                 });
             }
             Cmd::RenameCue(id) => acts.push(Act::TypeIn(Prompt::Rename(id), x, y)),
+            Cmd::CloneCue(id) => {
+                self.doc(|d| d.clone_cue(id));
+            }
+            Cmd::CueToMarker(id) => {
+                self.doc(|d| d.cue_to_marker(id));
+            }
+            Cmd::QuickRename(id, name) => {
+                self.doc(|d| d.rename_cue(id, name));
+            }
+            Cmd::CueInfo(id) => acts.push(Act::TypeIn(Prompt::Info(id), x, y)),
+            Cmd::CueNote(id) => acts.push(Act::TypeIn(Prompt::Trigger(id), x, y)),
+            Cmd::SelectCue(id) | Cmd::ZoomCue(id) => {
+                let span = self.doc(|d| {
+                    let (a, b) = d.sample.cues.iter().find(|c| c.id == id).map(|c| (c.pos, c.end()))?;
+                    if cmd == Cmd::SelectCue(id) {
+                        d.select(a, b);
+                    }
+                    Some((a as f64, b as f64 + 1.0))
+                });
+                if let (Some((a, b)), Cmd::ZoomCue(_)) = (span, &cmd) {
+                    // A marker has no width of its own: a short stretch around it.
+                    if b - a > 1.0 { self.zoom_to(a, b) } else { self.zoom_to(a - 2048.0, a + 2048.0) }
+                }
+            }
+            Cmd::AssignNotes(to) => {
+                self.doc(|d| d.assign_notes(to));
+            }
+            Cmd::ExportRegions { sampler } => {
+                if self.doc(|d| !d.sample.cues.is_empty()) {
+                    acts.push(Act::ExportRegions { sampler });
+                }
+            }
+            Cmd::Dual => self.doc(|d| {
+                d.view.dual = !(d.view.spectrum && d.view.dual);
+                d.view.spectrum |= d.view.dual;
+            }),
             Cmd::AutoRename => {
                 self.doc(|d| d.auto_rename());
             }
@@ -3305,6 +3509,8 @@ impl Logic {
             Prompt::Marker => format!("Marker {}", d.sample.cues.iter().filter(|c| !c.is_region()).count() + 1),
             Prompt::Region => format!("Region {}", d.sample.cues.iter().filter(|c| c.is_region()).count() + 1),
             Prompt::Rename(id) => d.sample.cues.iter().find(|c| c.id == *id).map_or(String::new(), |c| c.name.clone()),
+            Prompt::Info(id) => d.sample.cues.iter().find(|c| c.id == *id).map_or(String::new(), |c| c.info.clone()),
+            Prompt::Trigger(id) => d.sample.cues.iter().find(|c| c.id == *id).and_then(|c| c.note).map_or(String::new(), |n| os_dsp::pitch::note_name(i32::from(n))),
             Prompt::Tempo => if d.sample.tempo > 0.0 { format!("{}", d.sample.tempo) } else { String::new() },
         })
     }
@@ -3320,6 +3526,17 @@ impl Logic {
             }
             Prompt::Rename(id) => {
                 self.doc(|d| d.rename_cue(*id, t));
+            }
+            Prompt::Info(id) => {
+                self.doc(|d| d.set_cue_info(*id, t));
+            }
+            Prompt::Trigger(id) => {
+                let note = (0..128u8).find(|&n| os_dsp::pitch::note_name(i32::from(n)).eq_ignore_ascii_case(t) || n.to_string() == t);
+                if t.is_empty() || note.is_some() {
+                    self.doc(|d| d.set_cue_note(*id, note));
+                } else {
+                    self.hint = "Trigger note: a key such as C5 or F#4, or nothing".into();
+                }
             }
             Prompt::Tempo => {
                 let v = if t.is_empty() { Some(0.0) } else { t.trim_end_matches("bpm").trim().replace(',', ".").parse::<f32>().ok() };
@@ -3375,6 +3592,12 @@ impl Logic {
     pub fn paste(&mut self, bytes: Option<Vec<u8>>, mode: Paste) {
         let clip = bytes.and_then(|b| wav::read(&b).ok()).or_else(|| self.clip.clone());
         match clip {
+            Some(c) if mode == Paste::MixSpectral && self.doc(|d| d.frames()) > 0 => {
+                self.clip = Some(c);
+                self.view.amp = Some(AmpUi { paste: true, curve: Curve::flat(), ..AmpUi::default() });
+                self.backdrop();
+                self.hint = "Draw how much of each frequency comes from the clipboard".into();
+            }
             Some(c) => {
                 let ok = self.doc(|d| {
                     if d.frames() == 0 {
@@ -3878,6 +4101,13 @@ mod win32 {
                         }
                         repaint = true;
                     }
+                    Act::ExportRegions { sampler } => {
+                        let name = self.logic.save_name();
+                        if let Some(path) = file_dialog(self.hwnd, Some(&name)) {
+                            self.logic.export_regions(&path, sampler);
+                        }
+                        repaint = true;
+                    }
                     Act::ExportStems { insert } => {
                         let name = self.logic.save_name();
                         if let Some(path) = file_dialog(self.hwnd, Some(&name)) {
@@ -4284,6 +4514,13 @@ mod gui {
                         let name = self.logic.save_name();
                         if let Some(path) = file_dialog(&self.win, Some(name)) {
                             self.logic.save(&path, depth);
+                        }
+                        self.dirty = true;
+                    }
+                    Act::ExportRegions { sampler } => {
+                        let name = self.logic.save_name();
+                        if let Some(path) = file_dialog(&self.win, Some(name)) {
+                            self.logic.export_regions(&path, sampler);
                         }
                         self.dirty = true;
                     }
@@ -6192,7 +6429,8 @@ mod tests {
     fn panels_push_each_hit_once() {
         let mut l = logic();
         load(&mut l, sine(44100));
-        for t in [ToolCmd::DrumStretch, ToolCmd::Deverb] {
+        l.typed(&Prompt::Tempo, "120");
+        for t in [ToolCmd::DrumStretch, ToolCmd::Claw, ToolCmd::TuneLoop, ToolCmd::Deverb] {
             l.view.amp = None;
             l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(t), 0.0, 0.0);
             paint(&mut l);
@@ -6202,6 +6440,73 @@ mod tests {
                 assert!(!amp[i + 1..].contains(a), "{t:?}: {a:?} twice");
             }
         }
+    }
+
+    /// The marker menu, the ways to paste over a selection, Claw machine and Tune loop.
+    #[test]
+    fn markers_pastes_claw_and_loop() {
+        let mut l = logic();
+        load(&mut l, sine(44100));
+        l.doc(|d| d.select(1000, 1999));
+        l.typed(&Prompt::Region, "one");
+        let m = l.menu(&MenuReq::Flag(1));
+        for want in ["Clone as region", "Turn into marker", "Quick rename", "Set info...", "Trigger note...", "Select", "Zoom on"] {
+            assert!(m.items.iter().any(|i| matches!(i, MenuItem::Item { label, .. } if label == want)), "{want}");
+        }
+        let flag = MenuReq::Flag(1);
+        l.pick(&flag, Cmd::CloneCue(1), 0.0, 0.0);
+        l.pick(&flag, Cmd::CueToMarker(1), 0.0, 0.0);
+        l.typed(&Prompt::Trigger(2), "f#4");
+        l.typed(&Prompt::Info(2), "the good one");
+        l.typed(&Prompt::Trigger(1), "H9");
+        assert!(l.hint.starts_with("Trigger note"));
+        let cues = l.doc(|d| d.sample.cues.clone());
+        assert_eq!((cues[0].len, cues[1].len, cues[1].note, cues[1].info.as_str()), (None, Some(1000), Some(54), "the good one"));
+        l.pick(&flag, Cmd::AssignNotes(doc::Assign::Black), 0.0, 0.0);
+        assert_eq!(l.doc(|d| d.sample.cues.iter().map(|c| c.note).collect::<Vec<_>>()), [Some(61), Some(63)]);
+
+        // Pastes that fit the selection keep the sample's length.
+        for (key, mods, mode, name) in [
+            ('T', Mods { ctrl: true, shift: true, ..Mods::default() }, Paste::Stretch, "Paste stretch"),
+            ('T', Mods { shift: true, ..Mods::default() }, Paste::Drum, "Paste replace (drum)"),
+        ] {
+            l.doc(|d| d.select(10_000, 19_999));
+            assert_eq!(l.key(Key::Char(key), mods).last(), Some(&Act::Paste(mode)));
+            l.clip = Some(sine(6000));
+            l.paste(None, mode);
+            assert_eq!(l.doc(|d| (d.frames(), d.sel, d.history()[0].clone())), (44100, Some((10_000, 19_999)), name.to_string()));
+        }
+        l.paste(None, Paste::MixSpectral);
+        assert!(l.view.amp.is_some_and(|u| u.paste));
+        paint(&mut l);
+        l.close_amp(true);
+        assert_eq!(l.doc(|d| d.history()[0].clone()), "Paste mix (spectral)");
+
+        // The claw machine asks for a tempo first.
+        let alt = Mods { alt: true, ..Mods::default() };
+        l.key(Key::Char('W'), alt);
+        assert!(l.view.amp.is_none() && l.hint.contains("tempo"));
+        l.typed(&Prompt::Tempo, "240");
+        l.doc(|d| d.sel = None);
+        l.key(Key::Char('W'), alt);
+        paint(&mut l);
+        let (x, y) = centre(&l, Target::Amp(AmpCtl::Period));
+        l.down(x, y, Btn::Right, Mods::default(), false);
+        assert_eq!(l.view.amp.and_then(|u| u.claw).map(|c| c.period), Some(1));
+        l.close_amp(true);
+        // Four beats of 11,025 frames in two periods, each losing its last quarter.
+        assert_eq!(l.doc(|d| d.frames()), 33_076);
+
+        l.doc(|d| d.select(8000, 15_999));
+        l.key(Key::Char('L'), Mods { ctrl: true, ..Mods::default() });
+        paint(&mut l);
+        l.set_amp_value(AmpCtl::LoopAmp, 0.5);
+        l.close_amp(true);
+        assert_eq!(l.doc(|d| (d.sample.looped, d.history()[0].clone())), (Some((8000, 15_999)), "Tune loop".to_string()));
+        assert_eq!(l.tuned.amp, 0.5, "kept for the next time");
+        l.pick(&MenuReq::Main(MenuId::View), Cmd::Dual, 0.0, 0.0);
+        assert!(l.doc(|d| d.view.spectrum && d.view.dual));
+        paint(&mut l);
     }
 
     /// While armed, FREE is what the For limit leaves: before the take has its rate it reckons with the host's, and
@@ -6373,6 +6678,15 @@ mod tests {
         b.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::DrumStretch), 0.0, 0.0);
         b.set_amp_value(AmpCtl::Time, 0.25);
         save(&mut b, "tesla_drum_stretch", 1.0);
+        b.close_amp(false);
+        b.typed(&Prompt::Tempo, "120");
+        for (t, name) in [(ToolCmd::Claw, "tesla_claw"), (ToolCmd::TuneLoop, "tesla_tune_loop")] {
+            b.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(t), 0.0, 0.0);
+            save(&mut b, name, 1.0);
+            b.close_amp(false);
+        }
+        b.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::DrumStretch), 0.0, 0.0);
+        b.set_amp_value(AmpCtl::Time, 0.25);
         b.close_amp(true);
         b.view.gate = Some(0.2);
         b.view.mark = true;

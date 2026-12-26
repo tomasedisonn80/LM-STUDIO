@@ -21,6 +21,7 @@ use crate::peaks::Peaks;
 use crate::state::{self, Rec};
 use crate::env::EnvDlg;
 use crate::spectral::{self, Blur, Clean, Curve, Equalize};
+use crate::rework::{Claw, LoopTune, PERIODS, TRASH};
 use crate::tools::{Amp, DrumStretch, Law, Reverb, Stretch};
 
 /// The default editor size (Edison's) and the smallest it may be resized to, in logical pixels. At the smallest width
@@ -176,6 +177,19 @@ pub enum AmpCtl {
     Tails,
     AutoSlice,
     Filling,
+    /// Claw machine's controls: Period, Trash every, Snap to markers, the stretching's amount and method.
+    Period,
+    Trash,
+    ToMarkers,
+    Fill,
+    Method,
+    /// Tune loop's knobs.
+    LoopFade,
+    LoopTension,
+    LoopSnap,
+    LoopBlur,
+    LoopScale,
+    LoopAmp,
     /// Convolution reverb's controls.
     Dry,
     Wet,
@@ -319,7 +333,7 @@ pub const TOOLS: [ToolDef; 18] = [
     ToolDef { glyph: Glyph::Reverb, hint: "Convolution reverb...", left: true, right: false },
     ToolDef { glyph: Glyph::Eq, hint: "Equalize...", left: true, right: false },
     ToolDef { glyph: Glyph::Flag, hint: "Add marker or region / remove marker or region", left: true, right: true },
-    ToolDef { glyph: Glyph::Loop, hint: "Set loop / remove loop", left: true, right: true },
+    ToolDef { glyph: Glyph::Loop, hint: "Tune loop... / set loop", left: true, right: true },
     ToolDef { glyph: Glyph::Drag, hint: "Drag / copy sample or selection", left: true, right: true },
     ToolDef { glyph: Glyph::Reverse, hint: "Reverse / swap channels", left: true, right: true },
     ToolDef { glyph: Glyph::Gate, hint: "Trim side noise / gate noise", left: true, right: true },
@@ -403,6 +417,10 @@ pub struct AmpUi {
     pub amp: Amp,
     pub stretch: Option<Stretch>,
     pub drum: Option<DrumStretch>,
+    pub claw: Option<Claw>,
+    pub tuned: Option<LoopTune>,
+    /// Paste mix (spectral)'s curve is open.
+    pub paste: bool,
     pub env: Option<EnvDlg>,
     pub reverb: Option<Reverb>,
     pub eq: Option<Equalize>,
@@ -905,14 +923,14 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
             ui.c.text(SMALL, x + 3.0, lane.bottom() - 26.0, LOOP, os_ui::lang::t("Downbeat"));
         }
     }
-    // The waveform (the spectrogram is drawn under the selection and the grid).
-    if l.spectrum.is_none() {
+    // The waveform (the spectrogram is drawn under the selection and the grid; Dual view shows both).
+    if l.spectrum.is_none() || doc.view.dual {
         let amp = lane.h / 2.0;
         let y_of = |v: f32| mid - v.clamp(-1.0, 1.0) * amp;
         let chans = l.shown.channels;
         let colors = [LEFT_WAVE, RIGHT_WAVE];
         // An envelope mode dims the waveform under its line.
-        let dim = if doc.env_shown().is_some() { 0.4 } else { 1.0 };
+        let dim = if doc.env_shown().is_some() { 0.4 } else if l.spectrum.is_some() { 0.6 } else { 1.0 };
         // The right channel first, the left over it.
         for c in (0..chans).rev() {
             let col = if chans == 1 { LEFT_WAVE } else { colors[c] };
@@ -1250,6 +1268,95 @@ fn drum_panel(ui: &mut Ui, a: &AmpUi, ds: &DrumStretch, lay: &Layout) {
     panel_buttons(ui, a, p);
 }
 
+/// The Claw machine panel's geometry: the Period, Trash and Method buttons, the Snap switch and the Amount knob.
+pub fn claw_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 5]) {
+    let (w, h) = (208.0, 268.0f32.min(lay.h - 8.0));
+    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let row = |y: f32, h: f32| Rect::new(p.x + 18.0, p.y + y, 172.0, h);
+    (p, [
+        (AmpCtl::Period, row(38.0, 21.0)),
+        (AmpCtl::Trash, row(63.0, 21.0)),
+        (AmpCtl::ToMarkers, row(90.0, 18.0)),
+        (AmpCtl::Fill, Rect::new(p.x + 82.0, p.y + 130.0, 44.0, 44.0)),
+        (AmpCtl::Method, row(198.0, 21.0)),
+    ])
+}
+
+fn claw_panel(ui: &mut Ui, a: &AmpUi, c: &Claw, lay: &Layout) {
+    let (p, parts) = claw_parts(lay);
+    panel_back(ui, p, "Claw machine");
+    for (ctl, r) in parts {
+        let t = Target::Amp(ctl);
+        let text = match ctl {
+            AmpCtl::Period => os_ui::lang::tr!("PERIOD: {}", os_ui::lang::t(PERIODS[c.period.min(PERIODS.len() - 1)].1)),
+            AmpCtl::Trash => {
+                let (k, n) = TRASH[c.trash.min(TRASH.len() - 1)];
+                os_ui::lang::tr!("TRASH EVERY: {}", format!("{k}/{n}"))
+            }
+            AmpCtl::Method => os_ui::lang::tr!("METHOD: {}", os_ui::lang::t(if c.keep_pitch { "STRETCH" } else { "RESAMPLE" })),
+            _ => {
+                ui.hit(r, t);
+                let s = ui.state(r, t, false);
+                if ctl == AmpCtl::Fill {
+                    knob(ui, r, c.amount, false, "STRETCH OVER GAPS", &format!("{:.0}%", c.amount * 100.0), s);
+                } else {
+                    lemon::toggle(ui.c, r.x + 7.0, r.cy(), c.snap, s);
+                    ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, os_ui::lang::t("SNAP TO MARKERS"));
+                }
+                continue;
+            }
+        };
+        // A button pushes its own hit.
+        let col = ui.button(r, t, false, ctl != AmpCtl::Method || c.amount > 0.0);
+        ui.c.text_center(CAPTION, r, col, &text);
+    }
+    panel_buttons(ui, a, p);
+}
+
+/// The Tune loop panel's geometry: two rows of three knobs.
+pub fn loop_parts(lay: &Layout) -> (Rect, [(AmpCtl, Rect); 6]) {
+    let (w, h) = (270.0, 250.0f32.min(lay.h - 8.0));
+    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
+    let knob = |i: usize| Rect::new(p.x + 28.0 + (i % 3) as f32 * 85.0, p.y + 50.0 + (i / 3) as f32 * 86.0, 44.0, 44.0);
+    let ctl = [AmpCtl::LoopFade, AmpCtl::LoopTension, AmpCtl::LoopSnap, AmpCtl::LoopBlur, AmpCtl::LoopScale, AmpCtl::LoopAmp];
+    (p, std::array::from_fn(|i| (ctl[i], knob(i))))
+}
+
+fn loop_panel(ui: &mut Ui, a: &AmpUi, t: &LoopTune, lay: &Layout) {
+    let (p, parts) = loop_parts(lay);
+    panel_back(ui, p, "Tune loop");
+    let percent = |v: f32| format!("{:+.0}%", v * 100.0);
+    for (ctl, r) in parts {
+        let (v, cap, val, centred) = match ctl {
+            AmpCtl::LoopFade => (t.fade, "CROSSFADE", format!("{:.0}%", t.share() * 100.0), false),
+            AmpCtl::LoopTension => (t.tension, "TENSION", percent(t.tension), true),
+            AmpCtl::LoopSnap => (t.snap, "SNAP", if t.periods() == 0 { "off".into() } else { format!("x{}", t.periods()) }, false),
+            AmpCtl::LoopBlur => (t.blur, "BLUR ORDER", if t.order() == 0 { "off".into() } else { t.order().to_string() }, false),
+            AmpCtl::LoopScale => (t.scale, "BLUR SCALE", percent(t.scale), true),
+            _ => (t.amp, "AMP", format!("{:.0}%", t.gain() * 100.0), true),
+        };
+        ui.hit(r, Target::Amp(ctl));
+        let s = ui.state(r, Target::Amp(ctl), false);
+        knob(ui, r, (v + 1.0) / 2.0, centred, cap, &val, s);
+    }
+    panel_buttons(ui, a, p);
+}
+
+fn panel_back(ui: &mut Ui, p: Rect, title: &str) {
+    ui.hit(p, Target::AmpPanel);
+    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::plug_panel(ui.c, p);
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, os_ui::lang::t(title));
+    lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
+}
+
+/// A knob at `v` (0 to 1) with its caption over it and its value under it.
+fn knob(ui: &mut Ui, r: Rect, v: f32, centred: bool, cap: &str, val: &str, s: os_ui::kit::State) {
+    lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, v, centred, brand::MAIN, s);
+    ui.c.text_center(CAPTION, Rect::new(r.x - 60.0, r.y - 15.0, r.w + 120.0, 12.0), plug::DIM, os_ui::lang::t(cap));
+    ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.bottom() + 4.0, r.w + 40.0, 12.0), brand::TEXT, &os_ui::lang::made(val));
+}
+
 /// An envelope tool's panel geometry: one or two knobs.
 pub fn env_parts(lay: &Layout, e: &EnvDlg) -> (Rect, Vec<(AmpCtl, Rect)>) {
     let (w, h) = (208.0, 190.0f32.min(lay.h - 8.0));
@@ -1434,6 +1541,8 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         "Blur"
     } else if a.spectral_undo.is_some() {
         "Undo mix (spectral)"
+    } else if a.paste {
+        "Paste mix (spectral)"
     } else {
         "Clean up (denoise)"
     };
@@ -1483,7 +1592,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             ui.c.text_center(LABEL, bx, plug::DIM, os_ui::lang::t("Noise profile required: select noise only, then ACQUIRE (Alt+U)"));
         }
     } else {
-        let smooth = a.spectral_undo.is_none() && a.eq.is_none_or(|e| e.smooth);
+        let smooth = a.spectral_undo.is_none() && !a.paste && a.eq.is_none_or(|e| e.smooth);
         let pts: Vec<(f32, f32)> =
             (0..=bx.w as usize).map(|i| (bx.x + i as f32, bx_y(spectral::curve_at(a.curve.points(), i as f64 / bx.w as f64, smooth)))).collect();
         ui.c.polyline(&pts, 1.6, FLAG);
@@ -1528,9 +1637,9 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
             }
         }
     }
-    if a.spectral_undo.is_some() {
+    if a.spectral_undo.is_some() || a.paste {
         ui.c.text_center(LABEL, Rect::new(p.x + 18.0, bx.bottom() + 25.0, p.w - 36.0, 20.0), plug::DIM,
-            os_ui::lang::t("0% keeps the edit · 100% restores the earlier audio"));
+            os_ui::lang::t(if a.paste { "0% keeps the sample · 100% is the clipboard" } else { "0% keeps the edit · 100% restores the earlier audio" }));
     }
     panel_buttons(ui, a, p);
 }
@@ -1843,6 +1952,12 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     if let Some(ds) = &a.drum {
         return drum_panel(ui, a, ds, lay);
     }
+    if let Some(c) = &a.claw {
+        return claw_panel(ui, a, c, lay);
+    }
+    if let Some(t) = &a.tuned {
+        return loop_panel(ui, a, t, lay);
+    }
     if let Some(e) = &a.env {
         return env_panel(ui, a, e, lay);
     }
@@ -1852,7 +1967,7 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     if a.voice.is_some() || a.deverb.is_some() {
         return restore_panel(ui, a, lay);
     }
-    if a.eq.is_some() || a.blur.is_some() || a.clean.is_some() || a.spectral_undo.is_some() {
+    if a.eq.is_some() || a.blur.is_some() || a.clean.is_some() || a.spectral_undo.is_some() || a.paste {
         return spectral_panel(ui, a, lay);
     }
     let (p, parts) = amp_parts(lay);
@@ -2151,6 +2266,17 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Amp(AmpCtl::Formant) => "Formant".into(),
         Target::Amp(AmpCtl::Preserve) => "Formant preservation".into(),
         Target::Amp(AmpCtl::Slope) => "Tail envelope's slope (the filled tail's fade)".into(),
+        Target::Amp(AmpCtl::Period) => "Period: the length over which the claw repeats (click for the next, right-click for the one before)".into(),
+        Target::Amp(AmpCtl::Trash) => "Trash every: the part of each period that goes (click for the next, right-click for the one before)".into(),
+        Target::Amp(AmpCtl::ToMarkers) => "Snap to markers: cuts move to a marker or region edge near them".into(),
+        Target::Amp(AmpCtl::Method) => "Stretching method: Stretch keeps the pitch, Resample lowers it".into(),
+        Target::Amp(AmpCtl::Fill) => "How much of each gap the rest is stretched over".into(),
+        Target::Amp(AmpCtl::LoopFade) => "Crossfade length: the loop's end fades into the audio before its start".into(),
+        Target::Amp(AmpCtl::LoopTension) => "Crossfade tension".into(),
+        Target::Amp(AmpCtl::LoopSnap) => "Snap: lengths are multiples of this many pitch periods".into(),
+        Target::Amp(AmpCtl::LoopBlur) => "Blur order: echoes that smear the loop, against beating".into(),
+        Target::Amp(AmpCtl::LoopScale) => "Blur scale: how fast the echoes fall away".into(),
+        Target::Amp(AmpCtl::LoopAmp) => "The loop's level".into(),
         Target::Amp(AmpCtl::Tails) => "Insert tails (fill the gaps between slices)".into(),
         Target::Amp(AmpCtl::AutoSlice) => "Auto-slice (at the detected transients, not the regions)".into(),
         Target::Amp(AmpCtl::Filling) => "Filling method (click for the next)".into(),
