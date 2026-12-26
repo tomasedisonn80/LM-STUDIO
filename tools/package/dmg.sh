@@ -34,8 +34,9 @@ appname=$(basename "$app")
 
 work=$(mktemp -d)
 mnt=""
+dev=""
 cleanup() {
-    [ -n "$mnt" ] && hdiutil detach "$mnt" -quiet -force 2>/dev/null || true
+    [ -n "$dev" ] && hdiutil detach "$dev" -quiet -force 2>/dev/null || true
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -92,7 +93,11 @@ TXT
 rw=$work/rw.dmg
 size=$(( $(du -sm "$stage" | cut -f1) + 40 ))
 again hdiutil create -ov -srcfolder "$stage" -volname "$name" -fs HFS+ -format UDRW -size "${size}m" "$rw"
-mnt=$(hdiutil attach -readwrite -noverify -noautoopen "$rw" | awk -F'\t' '/\/Volumes\// { print $NF; exit }')
+attached=$(hdiutil attach -readwrite -noverify -noautoopen "$rw")
+# The image's whole disk (the first line), which has to go before the image can be read again: the volume can be
+# unmounted while the disk is still attached, and then `convert` says "Resource temporarily unavailable".
+dev=$(awk 'NR == 1 { print $1 }' <<<"$attached")
+mnt=$(awk -F'\t' '/\/Volumes\// { print $NF; exit }' <<<"$attached")
 disk=$(basename "$mnt")
 
 # The custom volume icon (the app's), where SetFile is there to switch it on (Xcode's command line tools).
@@ -139,9 +144,17 @@ fi
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "$mnt/.DS_Store" ] && break; sleep 1; done
 chmod -Rf go-w "$mnt" || true
 sync
-unmount() { hdiutil detach "$mnt" || hdiutil detach "$mnt" -force || ! mount | grep -Fq " on $mnt ("; }
-again unmount
+unmount() {
+    hdiutil detach "$dev" || hdiutil detach "$dev" -force || true
+    ! hdiutil info | grep -Fq "$rw_name"
+}
+rw_name=${work##*/}/rw.dmg
+if ! again unmount; then
+    hdiutil info >&2
+    exit 1
+fi
 mnt=""
+dev=""
 
 rm -f "$out"
 again hdiutil convert "$rw" -ov -format UDZO -imagekey zlib-level=9 -o "$out"
