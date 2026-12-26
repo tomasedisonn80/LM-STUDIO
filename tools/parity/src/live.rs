@@ -32,6 +32,8 @@ pub struct Heard {
     pub again: Difference,
     /// Dropouts heard while it played.
     pub drops: u64,
+    /// Whose they were, and how late the simulated device's thread woke: a computer too busy to keep time shows there.
+    pub timing: String,
     /// Smith plays in it: played live, the later notes of a big chord start some milliseconds after the first, so that
     /// none misses its block; an export starts them together and at the top quality (`smith::synth`).
     pub smith: bool,
@@ -46,7 +48,7 @@ impl Heard {
 
     pub fn line(&self) -> String {
         let side = |d: &Difference| format!("null {:.0} dB, shape {:.0} dB, {} frames later, {:+.2} dB, spectrum {:.2} dB", d.null_db, d.shape_db, d.lag, d.gain_db, d.spectrum_db);
-        format!("{}: played {} ({} dropouts); exported twice {}", self.name, side(&self.live), self.drops, side(&self.again))
+        format!("{}: played {} ({} dropouts: {}); exported twice {}", self.name, side(&self.live), self.drops, self.timing, side(&self.again))
     }
 }
 
@@ -72,8 +74,16 @@ fn heard_alone() {
     transport::speed_flag().store(1.0f32.to_bits(), Relaxed);
 }
 
-/// The project at `path` played from its start for `time`, the dropouts heard and whether Smith plays in it.
-fn play(path: &Path, time: Duration) -> Result<(Audio, u64, bool), String> {
+/// What a playback came to: its sound, the dropouts heard, `Heard::timing` and whether Smith plays in it.
+struct Played {
+    audio: Audio,
+    drops: u64,
+    timing: String,
+    smith: bool,
+}
+
+/// The project at `path` played from its start for `time`.
+fn play(path: &Path, time: Duration) -> Result<Played, String> {
     sim::set(Some(sim::Config { block: BLOCK, rate: RATE }));
     heard_alone();
     let mut s = session(1);
@@ -83,7 +93,8 @@ fn play(path: &Path, time: Duration) -> Result<(Audio, u64, bool), String> {
     settle(&mut s)?;
     let project = os_session::edit::rack::play_project_in(&s);
     let smith = project.channels.iter().any(|c| c.plugin.as_deref() == Some("Ogun"));
-    let drops = s.transport.drops().heard;
+    let before = s.transport.drops();
+    sim::record(Vec::new());
     sim::capture_audio(true);
     s.transport.play(&project, PlayMode::Song, 0.0);
     let start = Instant::now();
@@ -94,9 +105,21 @@ fn play(path: &Path, time: Duration) -> Result<(Audio, u64, bool), String> {
     let heard = sim::take_audio();
     sim::capture_audio(false);
     s.transport.stop();
-    let drops = s.transport.drops().heard - drops;
+    let blocks = sim::take().blocks;
+    let after = s.transport.drops();
+    let worst = |f: fn(&sim::Block) -> Duration| blocks.iter().map(f).max().unwrap_or_default().as_millis();
+    let period = Duration::from_secs_f64(f64::from(BLOCK) / f64::from(RATE));
+    let timing = format!(
+        "{} the feeder's, {} the device's, whose thread woke up to {} ms late, {} of {} times by over half a block, and took up to {} ms",
+        after.feeder - before.feeder,
+        after.device - before.device,
+        worst(|b| b.late),
+        blocks.iter().filter(|b| b.late > period / 2).count(),
+        blocks.len(),
+        worst(|b| b.took)
+    );
     let (left, right) = heard.chunks_exact(2).map(|f| (f[0], f[1])).unzip();
-    Ok((Audio { rate: RATE, left, right }, drops, smith))
+    Ok(Played { audio: Audio { rate: RATE, left, right }, drops: after.heard - before.heard, timing, smith })
 }
 
 fn export(path: &Path, out: &Path) -> Result<Audio, String> {
@@ -115,9 +138,9 @@ pub fn hear(name: &str, path: &Path, seconds: u64) -> Result<Heard, String> {
     let first = export(path, &out)?;
     let second = export(path, &out)?;
     // A second more than is compared: the sound starts a little after the song does.
-    let (live, drops, smith) = play(path, Duration::from_secs(seconds + 2))?;
+    let played = play(path, Duration::from_secs(seconds + 2))?;
     let cut = |a: &Audio| from_first_sound(a, seconds as f64);
-    let (first, second, live) = (cut(&first)?, cut(&second)?, cut(&live)?);
+    let (first, second, live) = (cut(&first)?, cut(&second)?, cut(&played.audio)?);
     // A song shorter than that is compared as far as it goes: playback starts it again.
     let frames = first.frames().min(live.frames());
     let short = |mut a: Audio| {
@@ -126,7 +149,7 @@ pub fn hear(name: &str, path: &Path, seconds: u64) -> Result<Heard, String> {
         a
     };
     let (first, second, live) = (short(first), short(second), short(live));
-    Ok(Heard { name: name.into(), live: compare(&first, &live)?, again: compare(&first, &second)?, drops, smith })
+    Ok(Heard { name: name.into(), live: compare(&first, &live)?, again: compare(&first, &second)?, drops: played.drops, timing: played.timing, smith: played.smith })
 }
 
 /// [`hear`] until it was played without a dropout, a few times at most: a busy computer is no fault of the song.

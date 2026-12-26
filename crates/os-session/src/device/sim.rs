@@ -216,6 +216,38 @@ impl Drop for SimOut {
     }
 }
 
+/// Puts the calling thread in the class macOS runs a sound device's own thread in: it wants the processor for up to half
+/// of every `period`. A thread at normal priority may be woken tens of milliseconds late there, as macOS gathers timers
+/// to save power, which no real device's thread is.
+#[cfg(target_os = "macos")]
+// The timebase is the C library's; another crate for one struct is not worth it.
+#[allow(deprecated)]
+fn device_priority(period: Duration) -> Result<(), String> {
+    let mut base = libc::mach_timebase_info { numer: 0, denom: 0 };
+    // SAFETY: fills in the struct.
+    unsafe {
+        libc::mach_timebase_info(&mut base);
+    }
+    let ticks = |d: Duration| (d.as_nanos() * u128::from(base.denom) / u128::from(base.numer.max(1))).min(u128::from(u32::MAX)) as u32;
+    let mut policy = libc::thread_time_constraint_policy {
+        period: ticks(period),
+        // The kernel takes 50 us to 50 ms.
+        computation: ticks((period / 2).clamp(Duration::from_micros(50), Duration::from_millis(50))),
+        constraint: ticks(period),
+        preemptible: 1,
+    };
+    // SAFETY: sets the calling thread's own policy, from a struct of the kind and length named.
+    let r = unsafe {
+        libc::thread_policy_set(
+            libc::pthread_mach_thread_np(libc::pthread_self()),
+            libc::THREAD_TIME_CONSTRAINT_POLICY as libc::thread_policy_flavor_t,
+            (&raw mut policy).cast(),
+            libc::THREAD_TIME_CONSTRAINT_POLICY_COUNT,
+        )
+    };
+    if r == 0 { Ok(()) } else { Err(format!("thread_policy_set: {r}")) }
+}
+
 /// When block `k` is due, counted from `t0`.
 fn due(t0: Instant, k: u64, c: Config) -> Instant {
     t0 + Duration::from_nanos((u128::from(k) * u128::from(c.block) * 1_000_000_000 / u128::from(c.rate)) as u64)
@@ -235,6 +267,10 @@ pub(super) fn open(c: Config, xruns: &Arc<std::sync::atomic::AtomicU64>) -> Resu
                 // At real-time priority, as a device's callback (`crate::rt`).
                 #[cfg(target_os = "linux")]
                 if let Err(e) = crate::rt::promote(crate::rt::tid()) {
+                    eprintln!("Audio: the simulated device runs at normal priority ({e})");
+                }
+                #[cfg(target_os = "macos")]
+                if std::env::var_os("OS_SIM_NORMAL").is_none() && let Err(e) = device_priority(period) {
                     eprintln!("Audio: the simulated device runs at normal priority ({e})");
                 }
                 let (mut t0, mut k) = (Instant::now(), 0u64);

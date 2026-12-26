@@ -115,6 +115,11 @@ impl<T: Send + Sync + 'static> Store<T> {
         if let Some(Some(sound)) = self.found(&name) {
             return sound;
         }
+        self.load(name)
+    }
+
+    /// Loads it, `loading` being held.
+    fn load(&self, name: Name) -> Option<Arc<T>> {
         let sound = (self.load)(&name.0).map(Arc::new);
         self.put(name, Some(sound.clone()));
         sound
@@ -128,9 +133,14 @@ impl<T: Send + Sync + 'static> Store<T> {
             Some(Some(None)) => Got::Missing,
             Some(None) => Got::Loading,
             None => {
-                self.put(key, None);
-                let name = name.to_string();
-                std::thread::spawn(move || self.wait(&name));
+                self.put(key.clone(), None);
+                std::thread::spawn(move || {
+                    let _one = self.loading.lock().unwrap_or_else(|e| e.into_inner());
+                    // Loaded meanwhile, or pushed out by newer ones: nobody waits for it, and it is no newer for this.
+                    if self.with(|k| k.sounds.get(&key).is_some_and(|s| s.0.is_none())) {
+                        self.load(key);
+                    }
+                });
                 Got::Loading
             }
         }
@@ -153,6 +163,25 @@ mod tests {
         // Past its end there is nothing.
         assert_eq!(p.between(1.0, 1.1), (0.0, 0.0));
         assert_eq!(Peaks::new(&[], &[]).between(0.0, 1.0), (0.0, 0.0));
+    }
+
+    /// The thread that loads a sound may come to run only after the sound was loaded or pushed out by others.
+    #[test]
+    fn a_late_thread_changes_nothing() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static LOADS: AtomicU32 = AtomicU32::new(0);
+        static STORE: Store<String> = Store::new(|name| {
+            LOADS.fetch_add(1, Ordering::Relaxed);
+            Some(name.into())
+        });
+        let held = STORE.loading.lock().unwrap();
+        assert!(matches!(STORE.get("a"), Got::Loading));
+        for name in ["b", "c", "d"] {
+            STORE.put(Store::<String>::name(name), Some(None));
+        }
+        drop(held);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert_eq!(LOADS.load(Ordering::Relaxed), 0);
     }
 
     #[test]
