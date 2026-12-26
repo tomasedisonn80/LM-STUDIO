@@ -270,7 +270,7 @@ pub(super) fn open(c: Config, xruns: &Arc<std::sync::atomic::AtomicU64>) -> Resu
                     eprintln!("Audio: the simulated device runs at normal priority ({e})");
                 }
                 #[cfg(target_os = "macos")]
-                if std::env::var_os("OS_SIM_NORMAL").is_none() && let Err(e) = device_priority(period) {
+                if let Err(e) = device_priority(period) {
                     eprintln!("Audio: the simulated device runs at normal priority ({e})");
                 }
                 let (mut t0, mut k) = (Instant::now(), 0u64);
