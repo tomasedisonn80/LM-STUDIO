@@ -25,13 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-24.04
-          - name: macOS
-            os: macos-latest
+        # A push or pull request tests macOS in macos.yml, on an Intel Mac. A run started by hand adds Apple silicon here.
+        # GitHub often has no Apple silicon machine free, and a job it never starts turns the whole run red.
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-24.04"},{"name":"macOS","os":"macos-latest"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-24.04"}]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -121,7 +117,7 @@ jobs:
           - name: Linux
             os: ubuntu-24.04
           - name: macOS
-            os: macos-latest
+            os: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 

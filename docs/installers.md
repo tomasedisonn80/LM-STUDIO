@@ -302,9 +302,9 @@ loaded as Lemon Studio would load them.
 
 ## The installers' tests
 
-[installers.yml](../.github/workflows/installers.yml) makes the installers as a beta has them, on Windows, Linux, an Apple
-silicon Mac and an Intel one, whenever something they are made of changes on `codex-dex`, and goes through each as a user
-would. The release workflow does the same with the files it is about to publish (a nightly's only on macOS).
+[installers.yml](../.github/workflows/installers.yml) makes the installers as a beta has them, on Windows, Linux and an Intel
+Mac whenever something they are made of changes on `codex-dex` (on an Apple silicon Mac too when started by hand), and
+goes through each as a user would. The release workflow does the same with the files it is about to publish (a nightly's only on macOS).
 
 | | What it does |
 |---|---|

@@ -45,11 +45,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: Linux, os: ubuntu-22.04 }
-          - { name: macOS (Apple silicon), os: macos-latest }
-          - { name: macOS (Intel), os: macos-15-intel }
+        # Apple silicon only in a run started by hand: GitHub often has no such machine free (ci.yml).
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-22.04"},{"name":"macOS (Intel)","os":"macos-15-intel"},{"name":"macOS (Apple silicon)","os":"macos-latest"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-22.04"},{"name":"macOS (Intel)","os":"macos-15-intel"}]') }}
     defaults:
       run:
         shell: bash

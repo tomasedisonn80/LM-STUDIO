@@ -95,8 +95,9 @@ file `<name>.parity` beside the pair sets what it needs to pass:
 
 ## Automatic checks
 
-`.github/workflows/ci.yml` builds and tests every push to `main` and `codex-dex` and every pull request, on Windows,
-Linux and macOS. `.github/workflows/parity.yml` runs the parity checks on their own, which is quicker, and puts the
+`.github/workflows/ci.yml` builds and tests every push to `main` and `codex-dex` and every pull request, on Windows and
+Linux, and `.github/workflows/macos.yml` tests the same on an Intel Mac. Apple silicon is tested when CI is started by hand.
+`.github/workflows/parity.yml` runs the parity checks on their own, which is quicker, and puts the
 report on the run's page. The hosted machines have no reference exports, so they check the documented part only.
 
 ## Under load

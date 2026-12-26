@@ -1,11 +1,11 @@
-# The full build and test run on an Intel Mac. CI's macOS job wants an Apple silicon machine, and GitHub often has none free: it
-# gives the job up after 15 minutes ("not acquired by Runner"), and macOS goes untested. Intel machines come at once. This is a
-# workflow of its own so that it does not wait for CI's slower Windows job either.
+# The full build and test run on an Intel Mac. GitHub often has no Apple silicon machine free and gives such a job up after
+# 15 minutes ("not acquired by Runner"), while Intel machines come at once. Apple silicon is tested by starting CI by hand.
 name: macOS tests
 
 on:
   push:
     branches: [main, codex-dex]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
