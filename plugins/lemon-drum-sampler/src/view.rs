@@ -14,6 +14,8 @@ use os_theme::design::lemon as brand;
 use os_theme::Palette;
 use os_ui::kit::lemon::{self, plug};
 use os_ui::kit::{inst, State as Kst};
+use os_dsp::curve::Curve;
+use os_dsp::curve_edit as edit;
 use os_ui::{Canvas, Color, Font, Rect};
 
 use crate::state::{Pad, State, SW_MUTE, SW_SOLO};
@@ -65,6 +67,16 @@ pub const SAMPLE: Rect = edges(COL.0 + 8.0, 534.0, 198.0 + BAND + 6.0, 198.0 + B
 pub const LAYER_ACTIONS: Rect = edges(530.0, 598.0, 248.0, 268.0);
 pub const LOAD: Rect = edges(540.0, COL.1 - 8.0, 198.0 + BAND + 5.0, 198.0 + BAND + 25.0);
 
+/// The layer card's button to the pad's envelopes.
+pub const ENVELOPES: Rect = edges(530.0, 598.0, 272.0, 292.0);
+/// The envelopes' card, where the layer's is: the curve, the time knobs and the buttons.
+pub const CURVE: Rect = edges(COL.0 + 6.0, COL.1 - 6.0, 198.0 + BAND + 5.0, 300.0);
+const SCALE_Y: f32 = 317.0;
+const SCALE_X: [f32; 4] = [374.0, 441.0, 508.0, 575.0];
+pub const ENV_ON: Rect = edges(COL.0 + 8.0, COL.0 + 88.0, 346.0, 366.0);
+pub const ENV_TOOLS: Rect = edges(COL.0 + 95.0, COL.0 + 175.0, 346.0, 366.0);
+pub const ENV_BACK: Rect = edges(COL.1 - 88.0, COL.1 - 8.0, 346.0, 366.0);
+
 const SMALL: Font = Font::new(10);
 const LABEL: Font = Font::new(11);
 const PILL: Font = Font::new(10).bold();
@@ -84,6 +96,8 @@ pub enum Field {
     LayerVolume,
     LayerPan,
     LayerTune,
+    /// Time scale `k` (attack, decay, sustain offset, release) of the volume (false) or pan envelope.
+    EnvTime(bool, u8),
 }
 
 impl Field {
@@ -94,12 +108,13 @@ impl Field {
             Field::Cut | Field::CutBy => (-1, 15),
             Field::PadOutput => (0, crate::state::OUTPUT_OFFSETS as i32),
             Field::PadVolume | Field::LayerVolume => (0, 128),
-            Field::PadPan | Field::LayerPan | Field::PadTune | Field::LayerTune => (-128, 128),
+            Field::PadPan | Field::LayerPan | Field::PadTune | Field::LayerTune | Field::EnvTime(_, 2) => (-128, 128),
+            Field::EnvTime(..) => (0, 256),
         }
     }
 
     pub fn bipolar(self) -> bool {
-        matches!(self, Field::PadPan | Field::LayerPan | Field::PadTune | Field::LayerTune)
+        matches!(self, Field::PadPan | Field::LayerPan | Field::PadTune | Field::LayerTune | Field::EnvTime(..))
     }
 
     /// The hint's name.
@@ -117,6 +132,7 @@ impl Field {
             Field::LayerVolume => "Layer volume",
             Field::LayerPan => "Layer panning",
             Field::LayerTune => "Layer tune",
+            Field::EnvTime(_, k) => ["Envelope attack time", "Envelope decay time", "Envelope sustain level", "Envelope release time"][usize::from(k.min(3))],
         }
     }
 
@@ -137,6 +153,8 @@ impl Field {
                 let c = crate::dsp::tune_cents(v);
                 if c == 0.0 { "0 cents".into() } else { format!("{c:+.0} cents") }
             }
+            Field::EnvTime(_, 2) => format!("{:+}%", (v as f32 * 100.0 / 128.0).round()),
+            Field::EnvTime(..) => format!("{}%", (v as f32 * 100.0 / 128.0).round()),
             Field::VelLo | Field::VelHi => v.to_string(),
             Field::PadOutput => if v <= 0 { "Main".into() } else { format!("+{v}") },
         }
@@ -161,6 +179,17 @@ pub enum Target {
     Next,
     Load,
     LayerActions,
+    /// The pad's envelopes instead of its layers, and back.
+    Envelopes,
+    EnvBack,
+    /// The other of the two envelopes.
+    EnvOther,
+    EnvOn,
+    EnvTools,
+    EnvArea,
+    EnvPoint(usize),
+    /// The bend of the segment that ends on the point.
+    EnvTension(usize),
     /// The pad's name: a click renames it.
     Name,
     Mute,
@@ -184,6 +213,10 @@ pub struct ViewState {
     pub layer: usize,
     /// The pads wait for keys to be played (drawn on the pad's card).
     pub learning: bool,
+    /// The envelope shown in place of the layers: volume 0, pan 1.
+    pub envelope: Option<usize>,
+    /// The time the envelope's view spans while a point is dragged.
+    pub span: Option<f64>,
 }
 
 /// What a paint shows besides the state.
@@ -238,6 +271,7 @@ pub fn value(p: &Pad, layer: usize, f: Field) -> Option<i32> {
         Field::LayerVolume => l?.volume,
         Field::LayerPan => l?.pan,
         Field::LayerTune => l?.tune,
+        Field::EnvTime(pan, k) => p.envelopes[usize::from(pan)].as_ref()?.scales[usize::from(k)],
     })
 }
 
@@ -261,7 +295,10 @@ pub fn paint(c: &mut Canvas, t: &Palette, st: &ViewState, look: &Look, hint: &st
     let pads = look.state.pads();
     let pad = pads.get(st.pad);
     pad_card(&mut ui, pad, st.pad);
-    layer_card(&mut ui, pad, st.layer, look.layer_loaded);
+    match st.envelope {
+        Some(k) => envelope_card(&mut ui, pad, k),
+        None => layer_card(&mut ui, pad, st.layer, look.layer_loaded),
+    }
     ui.hits
 }
 
@@ -447,10 +484,124 @@ fn layer_card(ui: &mut Ui, pad: Option<&Pad>, layer: usize, loaded: bool) {
         let ink = lemon::plug_button(ui.c, LAYER_ACTIONS, 6.0, kst);
         ui.c.text_center(PILL, LAYER_ACTIONS, ink, os_ui::lang::t("LAYERS"));
         ui.hit(LAYER_ACTIONS, Target::LayerActions);
+        let mut kst = ui.state(ENVELOPES, &Target::Envelopes);
+        kst.on = pad.is_some_and(|p| p.envelopes.iter().flatten().any(|c| c.enabled));
+        let ink = lemon::plug_button(ui.c, ENVELOPES, 6.0, kst);
+        ui.c.text_center(PILL, ENVELOPES, ink, os_ui::lang::t("ENVELOPES"));
+        ui.hit(ENVELOPES, Target::Envelopes);
     }
     knob(ui, KNOB_X[0], LAYER_KNOB_Y, Field::LayerVolume, v(Field::LayerVolume), "VOLUME");
     knob(ui, KNOB_X[1], LAYER_KNOB_Y, Field::LayerPan, v(Field::LayerPan), "PAN");
     knob(ui, KNOB_X[2], LAYER_KNOB_Y, Field::LayerTune, v(Field::LayerTune), "TUNE");
+}
+
+/// The time the envelope's view spans: the curve's and a tenth more, at least a tenth of a second.
+pub fn curve_span(c: &Curve) -> f64 {
+    (edit::times(c).last().copied().unwrap_or(0.0) * 1.1).max(0.1)
+}
+
+/// The time and level at a place of the envelope's view.
+pub fn curve_at(x: f32, y: f32, span: f64) -> (f64, f32) {
+    let r = CURVE.inset(6.0);
+    (f64::from(((x - r.x) / r.w).max(0.0)) * span, ((r.bottom() - y) / r.h).clamp(0.0, 1.0))
+}
+
+fn curve_xy(t: f64, level: f32, span: f64) -> (f32, f32) {
+    let r = CURVE.inset(6.0);
+    (r.x + r.w * (t / span) as f32, r.bottom() - r.h * level.clamp(0.0, 1.0))
+}
+
+/// The pad's volume or pan envelope: its curve, its time knobs, its switch and its tools.
+fn envelope_card(ui: &mut Ui, pad: Option<&Pad>, k: usize) {
+    titled(ui, LAYER_CARD, ["VOLUME ENVELOPE", "PAN ENVELOPE"][k.min(1)]);
+    for (r, d) in [(PREV, -1.0), (NEXT, 1.0)] {
+        let kst = ui.state(r, &Target::EnvOther);
+        let (x, y) = (r.cx(), r.cy());
+        ui.c.fill_polygon(&[(x - 3.0 * d, y - 4.0), (x - 3.0 * d, y + 4.0), (x + 3.0 * d, y)], if kst.hover { brand::TEXT } else { plug::DIM });
+        ui.hit(r, Target::EnvOther);
+    }
+    lemon::plug_well(ui.c, CURVE, 6.0);
+    let c = pad.and_then(|p| p.envelopes[k.min(1)].as_ref());
+    if let Some(c) = c {
+        envelope_curve(ui, c, k == 1);
+    }
+    for (i, (x, caption)) in SCALE_X.into_iter().zip(["ATT", "DEC", "SUS", "REL"]).enumerate() {
+        let f = Field::EnvTime(k == 1, i as u8);
+        let v = pad.and_then(|p| value(p, 0, f));
+        let t = Target::Value(f);
+        let hr = Rect::new(x - 11.0, SCALE_Y - 11.0, 22.0, 22.0);
+        let mut kst = ui.state(hr, &t);
+        kst.disabled = v.is_none();
+        let (lo, hi) = f.range();
+        let norm = v.map_or(0.5, |v| (v.clamp(lo, hi) - lo) as f32 / (hi - lo) as f32);
+        lemon::dial(ui.c, x, SCALE_Y, 9.0, 2.0, norm, true, brand::MAIN, kst);
+        inst::caption(ui.c, ui.t, x, SCALE_Y + 14.0, caption, v.is_none());
+        ui.hit(hr, t);
+    }
+    let on = c.is_some_and(|c| c.enabled);
+    for (r, t, label, lit) in [(ENV_ON, Target::EnvOn, "ON", on), (ENV_TOOLS, Target::EnvTools, "TOOLS", false), (ENV_BACK, Target::EnvBack, "LAYERS", false)] {
+        let mut kst = ui.state(r, &t);
+        kst.on = lit;
+        let ink = lemon::plug_button(ui.c, r, 6.0, kst);
+        ui.c.text_center(PILL, r, ink, os_ui::lang::t(label));
+        ui.hit(r, t);
+    }
+}
+
+fn envelope_curve(ui: &mut Ui, c: &Curve, centred: bool) {
+    let r = CURVE;
+    let span = ui.st.span.unwrap_or_else(|| curve_span(c));
+    let ts = edit::times(c);
+    let n = ts.len();
+    for k in 1..4 {
+        let y = curve_xy(0.0, k as f32 / 4.0, span).1.round();
+        ui.c.fill_rect(Rect::new(r.x + 1.0, y, r.w - 2.0, 1.0), if k == 2 && centred { plug::TICK } else { plug::GRID });
+    }
+    ui.hit(r, Target::EnvArea);
+    let mut line = vec![curve_xy(0.0, c.points[0].level, span)];
+    for i in 1..n {
+        let (x0, x1) = (curve_xy(ts[i - 1], 0.0, span).0, curve_xy(ts[i], 0.0, span).0);
+        let steps = ((x1 - x0) / 2.0).ceil().clamp(1.0, 200.0) as usize;
+        for s in 1..=steps {
+            let at = s as f64 / steps as f64;
+            line.push((x0 + (x1 - x0) * at as f32, curve_xy(0.0, edit::segment_level(c, i, at), span).1));
+        }
+        line.push(curve_xy(ts[i], c.points[i].level, span));
+    }
+    line.push((r.right() - 6.0, line.last().map_or(0.0, |p| p.1)));
+    let ink = if c.enabled { brand::MAIN } else { plug::FAINT };
+    let base = curve_xy(0.0, if centred { 0.5 } else { 0.0 }, span).1;
+    let mut area = line.clone();
+    area.extend([(line[line.len() - 1].0, base), (line[0].0, base)]);
+    ui.c.fill_polygon(&area, ink.with_alpha(36));
+    ui.c.polyline(&line, 1.5, ink);
+    // The decay's, the loop's and the sustain's points.
+    for (i, tag) in [(c.decay, "D"), (c.loop_start, "L"), (c.sustain, "S")] {
+        if let Some(&t) = usize::try_from(i).ok().and_then(|i| ts.get(i)) {
+            let x = curve_xy(t, 0.0, span).0.round();
+            ui.c.fill_rect(Rect::new(x, r.y + 1.0, 1.0, r.h - 2.0), plug::TICK);
+            ui.c.text(SMALL.bold(), x + 3.0, r.bottom() - 14.0, plug::DIM, tag);
+        }
+    }
+    for i in 1..n {
+        if c.points[i].mode == 2 {
+            continue;
+        }
+        let x = (curve_xy(ts[i - 1], 0.0, span).0 + curve_xy(ts[i], 0.0, span).0) / 2.0;
+        let y = curve_xy(0.0, edit::segment_level(c, i, 0.5), span).1;
+        let hr = Rect::new(x - 4.0, y - 4.0, 8.0, 8.0);
+        let kst = ui.state(hr, &Target::EnvTension(i));
+        ui.c.stroke_circle(x, y, 3.0, 1.0, if kst.hover || kst.pressed { brand::TEXT } else { ink });
+        ui.hit(hr, Target::EnvTension(i));
+    }
+    for (i, &t) in ts.iter().enumerate() {
+        let (x, y) = curve_xy(t, c.points[i].level, span);
+        let hr = Rect::new(x - 5.0, y - 5.0, 10.0, 10.0);
+        let kst = ui.state(hr, &Target::EnvPoint(i));
+        let hot = kst.hover || kst.pressed;
+        ui.c.fill_circle(x, y, if hot { 4.0 } else { 3.0 }, if hot { brand::HIGHLIGHT } else { ink });
+        ui.hit(hr, Target::EnvPoint(i));
+    }
 }
 
 #[cfg(test)]

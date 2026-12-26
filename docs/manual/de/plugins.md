@@ -12,6 +12,8 @@ Ziehe Samples auf die Pads. Ein Pad kann mehrere Ebenen haben, die je nach Ansch
 
 Der Rest steht in den Menüs. Bei **KEY**: eine Taste durch Spielen lernen, oder die Tasten einer ganzen Bank. Auf einem Pad: Name, Farbe und das Speichern des Kits als SFZ-Datei für andere Sampler. Bei **LAYERS**: die Reihenfolge und Ebenen, die sich abwechseln, damit wiederholte Schläge nicht mechanisch klingen.
 
+**ENVELOPES** öffnet die Lautstärke- und Panorama-Hüllkurven des Pads. Ein Rechtsklick fügt einen Punkt hinzu; ziehe die Punkte und die Ringe dazwischen, und klicke mit rechts auf einen Punkt für Kurve und Schleife. **TOOLS** kann auch den Lautstärkeverlauf einer Audiodatei übernehmen.
+
 ## Lemon SoundFont Player
 Spielt SoundFont-Dateien (.sf2), die ganze Instrumente Taste für Taste aufgenommen enthalten.
 

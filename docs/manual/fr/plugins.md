@@ -12,6 +12,8 @@ Déposez des échantillons sur les pads. Un pad peut contenir plusieurs couches 
 
 Le reste se trouve dans les menus. Sur **KEY** : apprendre une touche en la jouant, ou celles de toute une banque. Sur un pad : un nom, une couleur et l'enregistrement du kit en fichier SFZ pour d'autres samplers. Sur **LAYERS** : l'ordre, et des couches jouées à tour de rôle, pour que les coups répétés ne sonnent pas mécaniques.
 
+**ENVELOPES** ouvre les enveloppes de volume et de panoramique du pad. Un clic droit ajoute un point ; faites glisser les points et les anneaux entre eux, et cliquez droit sur un point pour sa courbe et sa boucle. **TOOLS** peut aussi reprendre le volume d'un fichier audio.
+
 ## Lemon SoundFont Player
 Joue des fichiers SoundFont (.sf2), qui contiennent des instruments entiers enregistrés touche par touche.
 

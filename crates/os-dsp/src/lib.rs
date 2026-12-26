@@ -24,6 +24,7 @@
 pub mod articulator;
 pub mod channel_filter;
 pub mod curve;
+pub mod curve_edit;
 pub mod glide;
 pub mod level;
 pub mod mixer;

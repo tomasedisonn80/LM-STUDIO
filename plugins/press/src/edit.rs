@@ -8,6 +8,7 @@
 //!
 // spec: plugins/lemon-press.md §4, plugins/maximus.md ("The state", "The curve table")
 
+use os_dsp::curve::{Curve, Point, MAP};
 use os_engine::effects::maximus::state::{Map, MapPoint};
 
 /// The extra bytes a new point gets: those of the factory map's points.
@@ -80,6 +81,29 @@ pub fn delete_point(m: &mut Map, i: usize) -> bool {
     true
 }
 
+/// Runs a curve tool on the map.
+pub fn with_curve(m: &mut Map, tool: impl FnOnce(&mut Curve)) {
+    let old = std::mem::take(&mut m.points);
+    let mut c = Curve::default_of(MAP);
+    c.points = old.iter().map(|p| Point { dist: p.dist as f32, level: p.level as f32, tension: p.tension, mode: p.mode, step: 0 }).collect();
+    c.prepare();
+    tool(&mut c);
+    let same = c.points.len() == old.len();
+    m.points = c
+        .points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let rest = if same || i == 0 { old[i].rest } else { NEW_REST };
+            // What the tool left alone keeps its exact value.
+            let was = same.then(|| old[i]);
+            let level = was.map(|o| o.level).filter(|&l| l as f32 == p.level).unwrap_or(f64::from(p.level));
+            let dist = was.map(|o| o.dist).filter(|&d| d as f32 == p.dist).unwrap_or(f64::from(p.dist));
+            MapPoint { dist, level, tension: p.tension, mode: p.mode, rest }
+        })
+        .collect();
+}
+
 pub fn set_tension(m: &mut Map, i: usize, t: f32) {
     if let Some(p) = m.points.get_mut(i) {
         p.tension = t.clamp(-1.0, 1.0);
@@ -131,6 +155,13 @@ mod tests {
         assert!(!delete_point(&mut m, 0));
         assert!(delete_point(&mut m, 1));
         assert_eq!(places(&m), [0.0, 0.5, 1.0]);
+        // The tools: points on a line go, and the levels are stretched.
+        let middle = (m.points[0].level + m.points[1].level) / 2.0;
+        insert_point(&mut m, 0.25, middle);
+        with_curve(&mut m, |c| os_dsp::curve_edit::apply(c, os_dsp::curve_edit::Tool::Decimate));
+        assert_eq!(places(&m).len(), Map::default_map().points.len());
+        with_curve(&mut m, |c| os_dsp::curve_edit::scale(c, 0.0));
+        assert!(m.points.iter().all(|p| p.level == 0.5));
         assert!((level_to_scale(1.0) - 0.5).abs() < 1e-12);
         assert!((scale_to_level(0.5) - 1.0).abs() < 1e-12);
     }

@@ -369,6 +369,23 @@ impl State {
         }
     }
 
+    /// Stores envelope `index` (0 volume, 1 pan) of pad `pad`.
+    pub fn set_envelope(&mut self, pad: usize, index: usize, c: &Curve) {
+        // A pad without the envelope gets one first.
+        if self.pad(pad).is_some_and(|p| p.envelopes.get(index).is_some_and(Option::is_none)) {
+            self.set_envelope_enabled(pad, index, c.enabled);
+        }
+        let Some(kids) = self.pad_nodes_mut().nth(pad) else { return };
+        let Some(at) = envelope_nodes(kids).get(index).copied().flatten() else { return };
+        let mut out = Vec::new();
+        c.write(&mut out);
+        // The byte after a point's mode and step that the original sets on every point but the first.
+        for i in 1..c.points.len() {
+            out[12 + 24 * i + 23] = 1;
+        }
+        kids[at] = Node::Leaf(P_ENV, out);
+    }
+
     pub fn set_name(&mut self, i: usize, name: &str) {
         if let Some(b) = self.pad_nodes_mut().nth(i).and_then(|k| leaf_mut(k, P_NAME)) {
             *b = utf16(name);
@@ -634,6 +651,23 @@ pub(crate) mod tests {
         st.set_envelope_enabled(1, 0, false);
         st.set_envelope_enabled(1, 1, false);
         assert_eq!(st.to_bytes(), before);
+    }
+
+    #[test]
+    fn an_envelope_stored_again_is_the_same() {
+        let mut st = State::default();
+        let before = st.to_bytes();
+        for k in 0..2 {
+            let c = st.pad(3).unwrap().envelopes[k].clone().unwrap();
+            st.set_envelope(3, k, &c);
+        }
+        assert_eq!(st.to_bytes(), before);
+        let mut c = st.pad(3).unwrap().envelopes[0].clone().unwrap();
+        os_dsp::curve_edit::insert_point(&mut c, 0.5, 0.25);
+        c.enabled = true;
+        st.set_envelope(3, 0, &c);
+        let back = State::parse(&st.to_bytes()).unwrap().pad(3).unwrap();
+        assert_eq!((back.envelopes[0].as_ref(), back.envelopes[1].as_ref().map(|c| c.enabled)), (Some(&c), Some(false)));
     }
 
     #[test]

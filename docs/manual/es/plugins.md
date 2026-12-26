@@ -12,6 +12,8 @@ Suelta muestras en los pads. Un pad admite varias capas que cambian según la fu
 
 El resto está en los menús. En **KEY**: aprender una tecla al tocarla, o las de todo un banco. En un pad: nombre, color y guardar el kit como archivo SFZ para otros samplers. En **LAYERS**: el orden y las capas que se turnan, para que los golpes repetidos no suenen a máquina.
 
+**ENVELOPES** abre las envolventes de volumen y panorama del pad. Haz clic derecho para añadir un punto, arrastra los puntos y los anillos entre ellos, y haz clic derecho en un punto para elegir su curva y su bucle. **TOOLS** también puede copiar el volumen de un archivo de audio.
+
 ## Lemon SoundFont Player
 Toca archivos SoundFont (.sf2), que contienen instrumentos enteros grabados tecla a tecla.
 

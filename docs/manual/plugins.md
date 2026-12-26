@@ -14,6 +14,8 @@ Drop samples on the pads. A pad can hold several layers that change with how har
 
 Menus have the rest. On **KEY**: learn a key by playing it, or the keys of a whole bank. On a pad: a name, a color, and saving the kit as an SFZ file for other samplers. On **LAYERS**: the order, and layers that take turns, so that repeated hits don't sound like a machine.
 
+**ENVELOPES** opens the pad's volume and pan envelopes. Right click to add a point, drag points and the rings between them, and right click a point for its curve and loop. **TOOLS** can also copy the loudness of an audio file.
+
 ## Lemon SoundFont Player
 @ Samplers | Fruity Soundfont Player | yes
 Plays SoundFont files (.sf2), which hold whole instruments recorded key by key.

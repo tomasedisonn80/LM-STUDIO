@@ -18,6 +18,7 @@ use os_engine::effects::maximus::state::*;
 use os_plugkit::MenuDef;
 use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
+use os_dsp::curve_edit::{self, Tool};
 use crate::ctl;
 use crate::edit::{self, POINT_MODES};
 use crate::view::{self, Target, ViewState};
@@ -134,6 +135,9 @@ pub enum CurveCmd {
     CopyMap,
     PasteMap,
     Reset,
+    Tool(Tool),
+    /// Scale levels...
+    Scale,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -164,6 +168,8 @@ pub enum Act {
 pub enum TypeTarget {
     Param(usize),
     Point(usize),
+    /// How much to scale the map's levels by.
+    Scale,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -589,6 +595,11 @@ impl Logic {
                 m.add(MenuItem::item("Copy map"), Cmd::Curve(CurveCmd::CopyMap));
                 m.add(MenuItem::item("Paste map").enabled(self.map_clip.is_some()), Cmd::Curve(CurveCmd::PasteMap));
                 m.add(MenuItem::item("Reset"), Cmd::Curve(CurveCmd::Reset));
+                m.head("Tools", Cmd::None);
+                for (name, tool) in curve_edit::TOOLS {
+                    m.add(MenuItem::item(name), Cmd::Curve(CurveCmd::Tool(tool)));
+                }
+                m.add(MenuItem::item("Scale levels..."), Cmd::Curve(CurveCmd::Scale));
                 m
             }
         }
@@ -618,7 +629,7 @@ impl Logic {
         match k {
             CurveCmd::Delete(i) | CurveCmd::Mode(i, _) if i >= n => {}
             CurveCmd::CopyMap => self.map_clip = Some(self.st.map(self.b()).clone()),
-            CurveCmd::TypeIn(_) => {}
+            CurveCmd::TypeIn(_) | CurveCmd::Scale => {}
             k => {
                 let clip = self.map_clip.clone();
                 self.edit_map(|m| match k {
@@ -632,6 +643,7 @@ impl Logic {
                         }
                     }
                     CurveCmd::Reset => *m = Map::default_map(),
+                    CurveCmd::Tool(tool) => edit::with_curve(m, |c| curve_edit::apply(c, tool)),
                     _ => {}
                 });
             }
@@ -662,6 +674,7 @@ impl Logic {
                 self.st = State::new_default();
                 self.commit();
             }
+            Cmd::Curve(CurveCmd::Scale) => return vec![Act::TypeIn(TypeTarget::Scale, x, y)],
             Cmd::Curve(CurveCmd::TypeIn(i)) => return vec![Act::TypeIn(TypeTarget::Point(i), x, y)],
             Cmd::Curve(k) => self.curve_cmd(k),
         }
@@ -670,6 +683,7 @@ impl Logic {
 
     pub fn value_text(&self, t: &TypeTarget) -> String {
         match *t {
+            TypeTarget::Scale => "100%".into(),
             TypeTarget::Param(k) => ctl::text(k, ctl::shown(&self.st, k)),
             TypeTarget::Point(i) => self
                 .st
@@ -689,6 +703,11 @@ impl Logic {
             return;
         }
         match *t {
+            TypeTarget::Scale => {
+                if let Some(by) = curve_edit::parse_scale(text) {
+                    self.edit_map(|m| edit::with_curve(m, |c| curve_edit::scale(c, by)));
+                }
+            }
             TypeTarget::Param(k) => {
                 if let Some(v) = ctl::parse(k, text, ctl::shown(&self.st, k)) {
                     self.set(k, v);

@@ -130,7 +130,9 @@ pub enum CurveCmd {
     CopyState,
     PasteState,
     AllLoop,
-    Flip,
+    Tool(edit::Tool),
+    /// Scale levels...
+    Scale,
     Reset,
 }
 
@@ -164,6 +166,8 @@ pub enum Act {
 pub enum TypeTarget {
     Param(usize),
     Point(usize),
+    /// How much to scale the curve's levels by.
+    Scale,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -783,7 +787,10 @@ impl Logic {
         m.add(MenuItem::item("Reset"), cmd(CurveCmd::Reset));
         m.head("Tools", Cmd::None);
         m.add(MenuItem::item("Make all loop").enabled(c.kind != MAP), cmd(CurveCmd::AllLoop));
-        m.add(MenuItem::item("Flip vertically"), cmd(CurveCmd::Flip));
+        for (name, tool) in edit::TOOLS {
+            m.add(MenuItem::item(name), cmd(CurveCmd::Tool(tool)));
+        }
+        m.add(MenuItem::item("Scale levels..."), cmd(CurveCmd::Scale));
         m
     }
 
@@ -809,7 +816,7 @@ impl Logic {
             CurveCmd::Delete(i) | CurveCmd::Mode(i, _) | CurveCmd::Marker(i, _) | CurveCmd::CopyLevel(i) | CurveCmd::PasteLevel(i) if i >= n => {}
             CurveCmd::CopyLevel(i) => self.level_clip = Some(c.points[i].level),
             CurveCmd::CopyState => self.curve_clip = Some(c.clone()),
-            CurveCmd::TypeIn(_) => {}
+            CurveCmd::TypeIn(_) | CurveCmd::Scale => {}
             CurveCmd::Reset => self.reset_curve(),
             k => {
                 let (level, clip) = (self.level_clip, self.curve_clip.clone());
@@ -831,7 +838,7 @@ impl Logic {
                         }
                     }
                     CurveCmd::AllLoop => edit::make_all_loop(c),
-                    CurveCmd::Flip => edit::flip(c),
+                    CurveCmd::Tool(tool) => edit::apply(c, tool),
                     _ => {}
                 });
             }
@@ -868,6 +875,7 @@ impl Logic {
                 self.st = State::new_default();
                 self.commit();
             }
+            Cmd::Curve(CurveCmd::Scale) => return vec![Act::TypeIn(TypeTarget::Scale, x, y)],
             Cmd::Curve(CurveCmd::TypeIn(i)) => return vec![Act::TypeIn(TypeTarget::Point(i), x, y)],
             Cmd::Curve(k) => self.curve_cmd(k),
         }
@@ -877,6 +885,7 @@ impl Logic {
     /// The text a type-in box opens on: the value's text, a point's level as its hint shows it.
     pub fn value_text(&self, t: &TypeTarget) -> String {
         match *t {
+            TypeTarget::Scale => "100%".into(),
             TypeTarget::Param(k) => ctl::text(&self.st, k, ctl::shown(&self.st, k)),
             TypeTarget::Point(i) => self.curve().and_then(|c| c.points.get(i)).map(|p| self.level_text(p.level)).unwrap_or_default(),
         }
@@ -911,6 +920,11 @@ impl Logic {
             return;
         }
         match *t {
+            TypeTarget::Scale => {
+                if let Some(by) = edit::parse_scale(text) {
+                    self.edit_curve(|c| edit::scale(c, by));
+                }
+            }
             TypeTarget::Param(k) => {
                 if let Some(v) = ctl::parse(&self.st, k, text, ctl::shown(&self.st, k)) {
                     self.set(k, v);

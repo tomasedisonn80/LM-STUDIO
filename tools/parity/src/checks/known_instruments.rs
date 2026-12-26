@@ -10,6 +10,7 @@ use lemon_drum_sampler::editor::{Logic, MenuReq};
 use lemon_drum_sampler::state as fpc;
 use lemon_drum_sampler::view::Field;
 use lemon_slicer::state as slicer;
+use os_dsp::curve_edit;
 use lemon_soundfont::state as sf;
 use os_model::{ChannelKind, Note};
 use smith::state as ogun;
@@ -381,6 +382,27 @@ pub fn checks() -> Vec<Check> {
         let pass = regions.len() == 3 && there == 3 && text.contains("key=37") && text.contains("key=42");
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(Outcome { pass, measured })
+    });
+
+    add(c, "fpc-envelope", FPC, "FPC's volume envelope shapes a pad as drawn, and its time knobs stretch it", |lab| {
+        let of = |attack: i32| {
+            let mut l = Logic::new(Default::default(), Default::default());
+            l.params.set_raw(fpc(lab, |_| {})?);
+            // Up over 0.4 s, then held.
+            let mut e = l.params.state().pads()[0].envelopes[0].clone().ok_or("no envelope")?;
+            curve_edit::reset(&mut e, 1.0);
+            e.points[0].level = 0.0;
+            (e.points[1].dist, e.sustain, e.enabled) = (0.4, 1, true);
+            (e.scales[0], e.scales[1]) = (attack, attack);
+            e.prepare();
+            let mut s = l.params.state();
+            s.set_envelope(0, 0, &e);
+            l.params.set_raw(s.to_bytes());
+            plays(lab, "FPC", l.params.raw_copy(), &[(0.0, 1.0, 37)])
+        };
+        let (plain, slow) = (of(128)?, of(256)?);
+        let part = |a: &Audio| db(rms(a.left_between(0.18, 0.22))) - db(rms(a.left_between(0.85, 0.95)));
+        Ok(all_near(&[part(&plain), part(&slow)], &[-6.0, -12.0], 0.7, "dB halfway up, at 100% and 200% attack time"))
     });
 
     const SLICER: &str = "Fruity%20Slicer";

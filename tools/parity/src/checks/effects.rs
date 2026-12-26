@@ -196,6 +196,29 @@ fn everyday() -> Vec<Check> {
         let top = db(peak(out.left_between(0.3, 0.8)));
         Ok(Outcome { pass: quiet > 3.0 && top <= 0.1, measured: format!("{quiet:+.1} dB of a quiet tone, a loud one peaks at {top:.2} dB") })
     }));
+    checks.push(behaves("effects.curve-tools", EFFECTS, "plugins/Fruity%20Love%20Philter.htm", "Love Philter's and Maximus' envelope menus normalize, scale, thin out and smooth the curve", |_| {
+        use os_dsp::curve::{Curve, ENVELOPE, Point};
+        use os_dsp::curve_edit::{self as edit, Tool};
+        let make = |v: &[(f32, f32)]| {
+            let mut c = Curve::default_of(ENVELOPE);
+            c.points = v.iter().map(|&(dist, level)| Point { dist, level, ..Point::default() }).collect();
+            c.prepare();
+            c
+        };
+        let levels = |c: &Curve| c.points.iter().map(|p| p.level).collect::<Vec<_>>();
+        let mut c = make(&[(0.0, 0.25), (1.0, 0.75), (1.0, 0.5)]);
+        edit::apply(&mut c, Tool::Normalize);
+        let normal = levels(&c);
+        edit::scale(&mut c, 0.5);
+        let half = levels(&c);
+        let mut c = make(&[(0.0, 0.0), (1.0, 0.5), (1.0, 1.0), (1.0, 0.5), (1.0, 0.0)]);
+        edit::apply(&mut c, Tool::Decimate);
+        let thin = levels(&c);
+        edit::apply(&mut c, Tool::AllSmooth);
+        let smooth = c.points[1..].iter().all(|p| p.mode == 10);
+        let pass = normal == [0.0, 1.0, 0.5] && half == [0.25, 0.75, 0.5] && thin == [0.0, 1.0, 0.0] && smooth;
+        Ok(Outcome { pass, measured: format!("normalized {normal:?}, scaled to half {half:?}, five points become {}", thin.len()) })
+    }));
     checks.push(behaves("effects.love-philter-slopes", EFFECTS, "plugins/Fruity%20Love%20Philter.htm", "Fruity Love Philter's x1, x2 and x3 modes are 12, 24 and 36 dB per octave", |lab| {
         use os_engine::effects::love_philter::state as lp;
         let mut fall = Vec::new();
