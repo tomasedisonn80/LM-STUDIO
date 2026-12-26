@@ -17218,6 +17218,375 @@ msgstr "带音高"
 msgid "{} points"
 msgstr "{} 个点"
 
+msgid "Properties"
+msgstr "属性"
+
+msgid "Set range..."
+msgstr "设置范围..."
+
+msgid "Show percent"
+msgstr "显示百分比"
+
+msgid "Set speed..."
+msgstr "设置速度..."
+
+msgid "Use current value as default"
+msgstr "将当前值设为默认值"
+
+msgid "Reset to default value"
+msgstr "重置为默认值"
+
+msgid "Set hint..."
+msgstr "设置提示..."
+
+msgid "Enter two different numbers, such as -24 to 24"
+msgstr "请输入两个不同的数字，例如 -24 到 24"
+
+msgid "Enter a speed from 1% to 1000%"
+msgstr "请输入 1% 到 1000% 的速度"
+
+msgid "This hint is too long"
+msgstr "此提示过长"
+
+msgid "Enter X and Y inside the range, separated by a comma"
+msgstr "请在范围内输入 X 和 Y，用逗号分隔"
+
+msgid "Enter a number inside the control's range"
+msgstr "请输入控件范围内的数字"
+
+msgid "Label"
+msgstr "标签"
+
+msgid "Duplicate surface control"
+msgstr "复制控制面板控件"
+
+msgid "Surface control properties"
+msgstr "控制面板控件属性"
+
+msgid "Control Surface properties"
+msgstr "控制面板属性"
+
+msgid "Open Yamaha DX7 sounds"
+msgstr "打开 Yamaha DX7 音色"
+
+msgid "Opened a DX7 sound"
+msgstr "已打开一个 DX7 音色"
+
+msgid "Opened {} DX7 sounds: choose one in Options"
+msgstr "已打开 {} 个 DX7 音色：请在选项中选择一个"
+
+msgid "No DX7 sounds in this file"
+msgstr "此文件中没有 DX7 音色"
+
+msgid "DX7 sounds"
+msgstr "DX7 音色"
+
+msgid "DX7 sounds, bank {}"
+msgstr "DX7 音色，音色库 {}"
+
+msgid "No color"
+msgstr "无颜色"
+
+msgid "Teal"
+msgstr "蓝绿色"
+
+msgid "Purple"
+msgstr "紫色"
+
+msgid "Pink"
+msgstr "粉色"
+
+msgid "Volume and pan envelopes of the pad"
+msgstr "打击垫的音量和声像包络"
+
+msgid "Back to the pad's layers"
+msgstr "返回打击垫的层"
+
+msgid "The other envelope"
+msgstr "另一个包络"
+
+msgid "Turn the envelope on or off"
+msgstr "开启或关闭包络"
+
+msgid "Envelope tools"
+msgstr "包络工具"
+
+msgid "Right click to add a point"
+msgstr "右键单击添加点"
+
+msgid "Point {}\t{} {}, {}%"
+msgstr "点 {}\t{} {}, {}%"
+
+msgid "Drag to bend, middle click for a straight line"
+msgstr "拖动可弯曲，中键单击可变为直线"
+
+msgid "Rename pad"
+msgstr "重命名打击垫"
+
+msgid "Mute pad"
+msgstr "静音打击垫"
+
+msgid "Solo pad"
+msgstr "独奏打击垫"
+
+msgid "The file is silent"
+msgstr "该文件没有声音"
+
+msgid "Kit saved"
+msgstr "套件已保存"
+
+msgid "Kit saved without 1 sample that is missing"
+msgstr "套件已保存，缺少 1 个采样"
+
+msgid "Kit saved without {} samples that are missing"
+msgstr "套件已保存，缺少 {} 个采样"
+
+msgid "The kit was not saved: {}"
+msgstr "套件未保存：{}"
+
+msgid "Stop learning"
+msgstr "停止学习"
+
+msgid "Learn from the next key"
+msgstr "从下一个按键学习"
+
+msgid "Learn keys for the whole bank"
+msgstr "学习整个音色库的按键"
+
+msgid "Use the last key played"
+msgstr "使用上次弹奏的键"
+
+msgid "Put all pads on a new kit's keys"
+msgstr "将所有打击垫设为新套件的按键"
+
+msgid "Rename pad..."
+msgstr "重命名打击垫..."
+
+msgid "Save kit as SFZ..."
+msgstr "将套件另存为 SFZ..."
+
+msgid "Pad color"
+msgstr "打击垫颜色"
+
+msgid "Move layer up"
+msgstr "上移层"
+
+msgid "Move layer down"
+msgstr "下移层"
+
+msgid "Lock neighboring velocity ranges"
+msgstr "锁定相邻力度范围"
+
+msgid "Play overlapping layers in turn"
+msgstr "轮流播放重叠的层"
+
+msgid "Save kit as SFZ"
+msgstr "将套件另存为 SFZ"
+
+msgid "SFZ files"
+msgstr "SFZ 文件"
+
+msgid "{} samples"
+msgstr "{} 个采样"
+
+msgid "Envelope attack time"
+msgstr "包络起音时间"
+
+msgid "Envelope decay time"
+msgstr "包络衰减时间"
+
+msgid "Envelope sustain level"
+msgstr "包络延音电平"
+
+msgid "Envelope release time"
+msgstr "包络释音时间"
+
+msgid "PLAY A KEY FOR PAD {}"
+msgstr "为打击垫 {} 弹一个键"
+
+msgid "VOLUME ENVELOPE"
+msgstr "音量包络"
+
+msgid "PAN ENVELOPE"
+msgstr "声像包络"
+
+msgid "COPY TO ALL"
+msgstr "复制到全部"
+
+msgid "Give every breakpoint of the zone what is shown of this one"
+msgstr "将此断点显示的内容应用到该区域的所有断点"
+
+msgid "Paste stretch"
+msgstr "拉伸粘贴"
+
+msgid "Paste replace (drum)"
+msgstr "替换粘贴（鼓）"
+
+msgid "Paste mix (spectral)"
+msgstr "混合粘贴（频谱）"
+
+msgid "Clone as region"
+msgstr "克隆为区域"
+
+msgid "Turn into marker"
+msgstr "转换为标记"
+
+msgid "Set info"
+msgstr "设置信息"
+
+msgid "Trigger note"
+msgstr "触发音符"
+
+msgid "Assign trigger notes to all"
+msgstr "为全部分配触发音符"
+
+msgid "Claw machine"
+msgstr "抓取机"
+
+msgid "Tune loop"
+msgstr "调谐循环"
+
+msgid "Could not export the regions: {}"
+msgstr "无法导出区域：{}"
+
+msgid "Set the tempo first (F2 or Detect beats)"
+msgstr "请先设置速度（F2 或检测节拍）"
+
+msgid "Lossy normalize"
+msgstr "有损标准化"
+
+msgid "Perfect all regions"
+msgstr "优化所有区域"
+
+msgid "Claw machine: drops a part of every period"
+msgstr "抓取机：丢弃每个周期的一部分"
+
+msgid "Tune loop: smooths where the loop repeats"
+msgstr "调谐循环：平滑循环衔接处"
+
+msgid "{} · {}% from the clipboard"
+msgstr "{} · 剪贴板 {}%"
+
+msgid "Stretching: the rest fills {}% of each gap"
+msgstr "拉伸：剩余部分填充每个空隙的 {}%"
+
+msgid "Crossfade: {}% of the loop, with the audio before it"
+msgstr "交叉淡化：循环的 {}%，与其前面的音频"
+
+msgid "Crossfade tension: {}%"
+msgstr "交叉淡化张力：{}%"
+
+msgid "Snap: lengths are free"
+msgstr "吸附：长度自由"
+
+msgid "Snap: lengths are multiples of {} pitch periods"
+msgstr "吸附：长度为 {} 个音高周期的倍数"
+
+msgid "Blur: off"
+msgstr "模糊：关"
+
+msgid "Blur order: {} echoes on either side"
+msgstr "模糊阶数：两侧各 {} 个回声"
+
+msgid "Blur scale: {}% (right: the far echoes are quieter)"
+msgstr "模糊比例：{}%（右侧：远处回声更弱）"
+
+msgid "Loop level: {}%"
+msgstr "循环电平：{}%"
+
+msgid "Quick rename"
+msgstr "快速重命名"
+
+msgid "Set info..."
+msgstr "设置信息..."
+
+msgid "Trigger note..."
+msgstr "触发音符..."
+
+msgid "Zoom on"
+msgstr "缩放到"
+
+msgid "For common use..."
+msgstr "常规用途..."
+
+msgid "For sampler use..."
+msgstr "采样器用途..."
+
+msgid "Export regions"
+msgstr "导出区域"
+
+msgid "Tune loop..."
+msgstr "调谐循环..."
+
+msgid "Whole keyboard"
+msgstr "整个键盘"
+
+msgid "White notes"
+msgstr "白键"
+
+msgid "Dual view"
+msgstr "双视图"
+
+msgid "Trigger note: a key such as C5 or F#4, or nothing"
+msgstr "触发音符：如 C5 或 F#4 的键，或留空"
+
+msgid "Draw how much of each frequency comes from the clipboard"
+msgstr "绘制每个频率来自剪贴板的比例"
+
+msgid "Region"
+msgstr "区域"
+
+msgid "Tune loop... / set loop"
+msgstr "调谐循环... / 设置循环"
+
+msgid "PERIOD: {}"
+msgstr "周期：{}"
+
+msgid "TRASH EVERY: {}"
+msgstr "每隔丢弃：{}"
+
+msgid "METHOD: {}"
+msgstr "方法：{}"
+
+msgid "Period: the length over which the claw repeats (click for the next, right-click for the one before)"
+msgstr "周期：抓取重复的长度（单击下一个，右键单击上一个）"
+
+msgid "Trash every: the part of each period that goes (click for the next, right-click for the one before)"
+msgstr "丢弃：每个周期中被去掉的部分（单击下一个，右键单击上一个）"
+
+msgid "Snap to markers: cuts move to a marker or region edge near them"
+msgstr "吸附到标记：切点移到附近的标记或区域边界"
+
+msgid "Stretching method: Stretch keeps the pitch, Resample lowers it"
+msgstr "拉伸方式：拉伸保持音高，重采样会降低音高"
+
+msgid "How much of each gap the rest is stretched over"
+msgstr "剩余部分拉伸覆盖每个空隙的比例"
+
+msgid "Crossfade length: the loop's end fades into the audio before its start"
+msgstr "交叉淡化长度：循环结尾淡入其起点之前的音频"
+
+msgid "Crossfade tension"
+msgstr "交叉淡化张力"
+
+msgid "Snap: lengths are multiples of this many pitch periods"
+msgstr "吸附：长度为此数量音高周期的倍数"
+
+msgid "Blur order: echoes that smear the loop, against beating"
+msgstr "模糊阶数：用回声模糊循环，以减少拍频"
+
+msgid "Blur scale: how fast the echoes fall away"
+msgstr "模糊比例：回声衰减的快慢"
+
+msgid "The loop's level"
+msgstr "循环的电平"
+
+msgid "Exported 1 region to {}"
+msgstr "已将 1 个区域导出到 {}"
+
+msgid "Exported {} regions to {}"
+msgstr "已将 {} 个区域导出到 {}"
+
 msgid "Set dynamic wallpaper / HTML document"
 msgstr "设置动态壁纸 / HTML 文档"
 
@@ -26196,6 +26565,3 @@ msgstr "向下扩展轨道选择"
 
 msgid "Zoom on performance clips"
 msgstr "缩放到演奏剪辑"
-
-msgid "Open Yamaha DX7 sounds..."
-msgstr "打开 Yamaha DX7 音色..."

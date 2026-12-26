@@ -1329,7 +1329,8 @@ impl Logic {
     pub fn export_regions(&mut self, path: &str, sampler: bool) {
         let s = self.doc(|d| d.sample.clone());
         self.hint = match rework::export_regions(&s, Path::new(path), sampler) {
-            Ok((folder, n)) => format!("Exported {n} region{} to {}", if n == 1 { "" } else { "s" }, folder.display()),
+            Ok((folder, 1)) => format!("Exported 1 region to {}", folder.display()),
+            Ok((folder, n)) => format!("Exported {n} regions to {}", folder.display()),
             Err(e) => format!("Could not export the regions: {e}"),
         };
     }

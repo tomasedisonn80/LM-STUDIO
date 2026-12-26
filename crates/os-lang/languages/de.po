@@ -17218,6 +17218,375 @@ msgstr "mit Tonhöhe"
 msgid "{} points"
 msgstr "{} Punkte"
 
+msgid "Properties"
+msgstr "Eigenschaften"
+
+msgid "Set range..."
+msgstr "Bereich festlegen..."
+
+msgid "Show percent"
+msgstr "Prozent anzeigen"
+
+msgid "Set speed..."
+msgstr "Geschwindigkeit festlegen..."
+
+msgid "Use current value as default"
+msgstr "Aktuellen Wert als Standard verwenden"
+
+msgid "Reset to default value"
+msgstr "Auf Standardwert zurücksetzen"
+
+msgid "Set hint..."
+msgstr "Hinweis festlegen..."
+
+msgid "Enter two different numbers, such as -24 to 24"
+msgstr "Gib zwei verschiedene Zahlen ein, etwa -24 bis 24"
+
+msgid "Enter a speed from 1% to 1000%"
+msgstr "Gib eine Geschwindigkeit von 1% bis 1000% ein"
+
+msgid "This hint is too long"
+msgstr "Dieser Hinweis ist zu lang"
+
+msgid "Enter X and Y inside the range, separated by a comma"
+msgstr "Gib X und Y innerhalb des Bereichs ein, durch ein Komma getrennt"
+
+msgid "Enter a number inside the control's range"
+msgstr "Gib eine Zahl im Bereich des Reglers ein"
+
+msgid "Label"
+msgstr "Beschriftung"
+
+msgid "Duplicate surface control"
+msgstr "Oberflächenregler duplizieren"
+
+msgid "Surface control properties"
+msgstr "Eigenschaften des Oberflächenreglers"
+
+msgid "Control Surface properties"
+msgstr "Eigenschaften der Control Surface"
+
+msgid "Open Yamaha DX7 sounds"
+msgstr "Yamaha-DX7-Klänge öffnen"
+
+msgid "Opened a DX7 sound"
+msgstr "Ein DX7-Klang wurde geöffnet"
+
+msgid "Opened {} DX7 sounds: choose one in Options"
+msgstr "{} DX7-Klänge geöffnet: wähle einen in den Optionen"
+
+msgid "No DX7 sounds in this file"
+msgstr "Keine DX7-Klänge in dieser Datei"
+
+msgid "DX7 sounds"
+msgstr "DX7-Klänge"
+
+msgid "DX7 sounds, bank {}"
+msgstr "DX7-Klänge, Bank {}"
+
+msgid "No color"
+msgstr "Keine Farbe"
+
+msgid "Teal"
+msgstr "Petrol"
+
+msgid "Purple"
+msgstr "Lila"
+
+msgid "Pink"
+msgstr "Rosa"
+
+msgid "Volume and pan envelopes of the pad"
+msgstr "Lautstärke- und Panorama-Hüllkurven des Pads"
+
+msgid "Back to the pad's layers"
+msgstr "Zurück zu den Layern des Pads"
+
+msgid "The other envelope"
+msgstr "Die andere Hüllkurve"
+
+msgid "Turn the envelope on or off"
+msgstr "Hüllkurve ein- oder ausschalten"
+
+msgid "Envelope tools"
+msgstr "Hüllkurven-Werkzeuge"
+
+msgid "Right click to add a point"
+msgstr "Rechtsklick, um einen Punkt hinzuzufügen"
+
+msgid "Point {}\t{} {}, {}%"
+msgstr "Punkt {}\t{} {}, {}%"
+
+msgid "Drag to bend, middle click for a straight line"
+msgstr "Ziehen zum Biegen, Mittelklick für eine gerade Linie"
+
+msgid "Rename pad"
+msgstr "Pad umbenennen"
+
+msgid "Mute pad"
+msgstr "Pad stummschalten"
+
+msgid "Solo pad"
+msgstr "Pad solo"
+
+msgid "The file is silent"
+msgstr "Die Datei ist stumm"
+
+msgid "Kit saved"
+msgstr "Kit gespeichert"
+
+msgid "Kit saved without 1 sample that is missing"
+msgstr "Kit ohne 1 fehlendes Sample gespeichert"
+
+msgid "Kit saved without {} samples that are missing"
+msgstr "Kit ohne {} fehlende Samples gespeichert"
+
+msgid "The kit was not saved: {}"
+msgstr "Das Kit wurde nicht gespeichert: {}"
+
+msgid "Stop learning"
+msgstr "Lernen beenden"
+
+msgid "Learn from the next key"
+msgstr "Von der nächsten Taste lernen"
+
+msgid "Learn keys for the whole bank"
+msgstr "Tasten für die ganze Bank lernen"
+
+msgid "Use the last key played"
+msgstr "Zuletzt gespielte Taste verwenden"
+
+msgid "Put all pads on a new kit's keys"
+msgstr "Alle Pads auf die Tasten eines neuen Kits legen"
+
+msgid "Rename pad..."
+msgstr "Pad umbenennen..."
+
+msgid "Save kit as SFZ..."
+msgstr "Kit als SFZ speichern..."
+
+msgid "Pad color"
+msgstr "Pad-Farbe"
+
+msgid "Move layer up"
+msgstr "Layer nach oben"
+
+msgid "Move layer down"
+msgstr "Layer nach unten"
+
+msgid "Lock neighboring velocity ranges"
+msgstr "Benachbarte Anschlagbereiche verriegeln"
+
+msgid "Play overlapping layers in turn"
+msgstr "Überlappende Layer abwechselnd spielen"
+
+msgid "Save kit as SFZ"
+msgstr "Kit als SFZ speichern"
+
+msgid "SFZ files"
+msgstr "SFZ-Dateien"
+
+msgid "{} samples"
+msgstr "{} Samples"
+
+msgid "Envelope attack time"
+msgstr "Attack-Zeit der Hüllkurve"
+
+msgid "Envelope decay time"
+msgstr "Decay-Zeit der Hüllkurve"
+
+msgid "Envelope sustain level"
+msgstr "Sustain-Pegel der Hüllkurve"
+
+msgid "Envelope release time"
+msgstr "Release-Zeit der Hüllkurve"
+
+msgid "PLAY A KEY FOR PAD {}"
+msgstr "SPIELE EINE TASTE FÜR PAD {}"
+
+msgid "VOLUME ENVELOPE"
+msgstr "LAUTSTÄRKE-HÜLLKURVE"
+
+msgid "PAN ENVELOPE"
+msgstr "PANORAMA-HÜLLKURVE"
+
+msgid "COPY TO ALL"
+msgstr "AUF ALLE"
+
+msgid "Give every breakpoint of the zone what is shown of this one"
+msgstr "Allen Breakpoints der Zone das Angezeigte dieses einen geben"
+
+msgid "Paste stretch"
+msgstr "Gestreckt einfügen"
+
+msgid "Paste replace (drum)"
+msgstr "Ersetzend einfügen (Drum)"
+
+msgid "Paste mix (spectral)"
+msgstr "Mischend einfügen (spektral)"
+
+msgid "Clone as region"
+msgstr "Als Region klonen"
+
+msgid "Turn into marker"
+msgstr "In Marker umwandeln"
+
+msgid "Set info"
+msgstr "Info festlegen"
+
+msgid "Trigger note"
+msgstr "Trigger-Note"
+
+msgid "Assign trigger notes to all"
+msgstr "Allen Trigger-Noten zuweisen"
+
+msgid "Claw machine"
+msgstr "Greifautomat"
+
+msgid "Tune loop"
+msgstr "Loop stimmen"
+
+msgid "Could not export the regions: {}"
+msgstr "Die Regionen konnten nicht exportiert werden: {}"
+
+msgid "Set the tempo first (F2 or Detect beats)"
+msgstr "Zuerst das Tempo festlegen (F2 oder Beats erkennen)"
+
+msgid "Lossy normalize"
+msgstr "Verlustbehaftet normalisieren"
+
+msgid "Perfect all regions"
+msgstr "Alle Regionen perfektionieren"
+
+msgid "Claw machine: drops a part of every period"
+msgstr "Greifautomat: entfernt einen Teil jeder Periode"
+
+msgid "Tune loop: smooths where the loop repeats"
+msgstr "Loop stimmen: glättet die Stelle der Wiederholung"
+
+msgid "{} · {}% from the clipboard"
+msgstr "{} · {}% aus der Zwischenablage"
+
+msgid "Stretching: the rest fills {}% of each gap"
+msgstr "Strecken: der Rest füllt {}% jeder Lücke"
+
+msgid "Crossfade: {}% of the loop, with the audio before it"
+msgstr "Crossfade: {}% des Loops, mit dem Audio davor"
+
+msgid "Crossfade tension: {}%"
+msgstr "Crossfade-Spannung: {}%"
+
+msgid "Snap: lengths are free"
+msgstr "Einrasten: Längen frei"
+
+msgid "Snap: lengths are multiples of {} pitch periods"
+msgstr "Einrasten: Längen sind Vielfache von {} Tonperioden"
+
+msgid "Blur: off"
+msgstr "Verwischen: aus"
+
+msgid "Blur order: {} echoes on either side"
+msgstr "Verwisch-Ordnung: {} Echos auf jeder Seite"
+
+msgid "Blur scale: {}% (right: the far echoes are quieter)"
+msgstr "Verwisch-Skala: {}% (rechts: ferne Echos sind leiser)"
+
+msgid "Loop level: {}%"
+msgstr "Loop-Pegel: {}%"
+
+msgid "Quick rename"
+msgstr "Schnell umbenennen"
+
+msgid "Set info..."
+msgstr "Info festlegen..."
+
+msgid "Trigger note..."
+msgstr "Trigger-Note..."
+
+msgid "Zoom on"
+msgstr "Zoom auf"
+
+msgid "For common use..."
+msgstr "Für allgemeine Nutzung..."
+
+msgid "For sampler use..."
+msgstr "Für Sampler..."
+
+msgid "Export regions"
+msgstr "Regionen exportieren"
+
+msgid "Tune loop..."
+msgstr "Loop stimmen..."
+
+msgid "Whole keyboard"
+msgstr "Ganze Tastatur"
+
+msgid "White notes"
+msgstr "Weiße Tasten"
+
+msgid "Dual view"
+msgstr "Doppelansicht"
+
+msgid "Trigger note: a key such as C5 or F#4, or nothing"
+msgstr "Trigger-Note: eine Taste wie C5 oder F#4, oder nichts"
+
+msgid "Draw how much of each frequency comes from the clipboard"
+msgstr "Zeichne, wie viel jeder Frequenz aus der Zwischenablage kommt"
+
+msgid "Region"
+msgstr "Region"
+
+msgid "Tune loop... / set loop"
+msgstr "Loop stimmen... / Loop setzen"
+
+msgid "PERIOD: {}"
+msgstr "PERIODE: {}"
+
+msgid "TRASH EVERY: {}"
+msgstr "VERWERFEN JEDE: {}"
+
+msgid "METHOD: {}"
+msgstr "METHODE: {}"
+
+msgid "Period: the length over which the claw repeats (click for the next, right-click for the one before)"
+msgstr "Periode: die Länge, über die sich der Greifer wiederholt (Klick für die nächste, Rechtsklick für die vorige)"
+
+msgid "Trash every: the part of each period that goes (click for the next, right-click for the one before)"
+msgstr "Verwerfen: der Teil jeder Periode, der wegfällt (Klick für den nächsten, Rechtsklick für den vorigen)"
+
+msgid "Snap to markers: cuts move to a marker or region edge near them"
+msgstr "An Markern einrasten: Schnitte wandern zu einem nahen Marker oder Regionsrand"
+
+msgid "Stretching method: Stretch keeps the pitch, Resample lowers it"
+msgstr "Streckverfahren: Strecken behält die Tonhöhe, Resampling senkt sie"
+
+msgid "How much of each gap the rest is stretched over"
+msgstr "Wie viel jeder Lücke der Rest füllt"
+
+msgid "Crossfade length: the loop's end fades into the audio before its start"
+msgstr "Crossfade-Länge: das Loop-Ende blendet in das Audio vor dem Anfang über"
+
+msgid "Crossfade tension"
+msgstr "Crossfade-Spannung"
+
+msgid "Snap: lengths are multiples of this many pitch periods"
+msgstr "Einrasten: Längen sind Vielfache von so vielen Tonperioden"
+
+msgid "Blur order: echoes that smear the loop, against beating"
+msgstr "Verwisch-Ordnung: Echos, die den Loop verschmieren, gegen Schwebungen"
+
+msgid "Blur scale: how fast the echoes fall away"
+msgstr "Verwisch-Skala: wie schnell die Echos abfallen"
+
+msgid "The loop's level"
+msgstr "Der Pegel des Loops"
+
+msgid "Exported 1 region to {}"
+msgstr "1 Region nach {} exportiert"
+
+msgid "Exported {} regions to {}"
+msgstr "{} Regionen nach {} exportiert"
+
 msgid "Set dynamic wallpaper / HTML document"
 msgstr "Dynamischen Hintergrund / HTML-Dokument festlegen"
 
@@ -26196,6 +26565,3 @@ msgstr "Spurauswahl nach unten erweitern"
 
 msgid "Zoom on performance clips"
 msgstr "Auf Performance-Clips zoomen"
-
-msgid "Open Yamaha DX7 sounds..."
-msgstr "Yamaha-DX7-Klänge öffnen..."
