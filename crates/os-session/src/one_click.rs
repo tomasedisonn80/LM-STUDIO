@@ -5,8 +5,8 @@
 
 //! One-click audio recording (spec: ui/one-click-recording.md §2): the toolbar's microphone (and TOOLS > One-click
 //! audio recording) picks an input, plays the song with Record armed and turns what came in into a new audio clip
-//! channel and its clip in the playlist where playback started, or (Into the audio editor) into Tesla on the master
-//! track (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio").
+//! channel and its clip in the playlist where playback started, or (Into the audio editor) into Pith on the master
+//! track (spec: plugins/tesla/README.md "Recording into Pith from Lemon Studio").
 
 use crate::control::command::{ClipIn, Command, LinkIn};
 use crate::session::{Session, View};
@@ -31,7 +31,7 @@ pub struct AudioRec {
     est: (f64, u32),
     /// Taking in has stopped; the writer is making the file.
     pub ending: bool,
-    /// The take goes into Tesla on the master track instead of the playlist.
+    /// The take goes into Pith on the master track instead of the playlist.
     editor: bool,
     /// Canceled takes still finish on disk, but do not edit the project or the audio editor.
     place: bool,

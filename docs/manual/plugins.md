@@ -140,13 +140,13 @@ Six oscillators that can modulate each other in any combination, with filter, ef
 
 In the matrix, a value where a row and a column meet lets one oscillator bend the other. Begin with small amounts. The page **CUSTOM WAVES** takes a wave from a file.
 
-## Citrus
+## Kumquat
 @ Synthesizers | Sytrus | yes
 Six operators with drawn waves, FM and ring modulation, three filters and effects. One of the deepest synths here, and it plays Sytrus patches.
 
 Start from a preset and open the operator pages one at a time. The matrix at the right shows what feeds what.
 
-Citrus also opens sounds for the Yamaha DX7, kept in files that end in .syx. Choose **Open Yamaha DX7 sounds...** in its **Options** menu; when the file holds more than one, the same menu lists them.
+Kumquat also opens sounds for the Yamaha DX7, kept in files that end in .syx. Choose **Open Yamaha DX7 sounds...** in its **Options** menu; when the file holds more than one, the same menu lists them.
 
 ## Smith
 @ Synthesizers | Ogun | yes
@@ -512,7 +512,7 @@ Changes notes by a small Python program. Write or open a script on the Script pa
 @ Note tools | VFX Sequencer | no
 Plays the notes of a held chord in a pattern of up to many steps. Hold a chord, draw the pattern, and choose the order in which it takes the notes.
 
-## Tesla
+## Pith
 @ Tools | Edison | yes
 The audio editor and recorder as an effect. It records what passes through its slot and lets you edit it on the spot. See [the audio editor](audio-editor).
 

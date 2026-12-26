@@ -162,10 +162,10 @@ mod tests {
     /// The default patch and a short state sound: what they lack takes no part.
     #[test]
     fn short_states_and_the_default_patch_sound() {
-        use crate::engine::{Citrus, NoteOn};
+        use crate::engine::{Kumquat, NoteOn};
         use crate::voice::Levels;
         for st in [default_patch(), State::from_bytes(&test_state(&[1.0])).unwrap()] {
-            let mut c = Citrus::new(48000);
+            let mut c = Kumquat::new(48000);
             c.set_state(st);
             let levels = Levels { vol: 1.0, pan: 0.0, pitch: 0.0, mod_x: 0.0, mod_y: 0.0 };
             c.note_on(NoteOn { levels, velocity: 100.0 / 128.0, release: 0.5 });

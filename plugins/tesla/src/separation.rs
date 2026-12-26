@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Additive decomposition using harmonic/percussive median filters after Fitzgerald (DAFx 2010), followed by
-//! low-frequency and spatial harmonic masks. The centered, pitch-tracked voice estimate is Tesla's own design.
+//! low-frequency and spatial harmonic masks. The centered, pitch-tracked voice estimate is Pith's own design.
 
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};

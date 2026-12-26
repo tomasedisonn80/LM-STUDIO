@@ -215,7 +215,7 @@ fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
     factory_from_rels(files.iter().map(|(rel, _)| *rel), plugin)
 }
 
-/// The factory presets of `plugin`: Lemon Studio's, then (for Citrus and Smith) the `.fst` files of an installed copy.
+/// The factory presets of `plugin`: Lemon Studio's, then (for Kumquat and Smith) the `.fst` files of an installed copy.
 pub fn factory(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<Preset> {
     let mut v = factory_from_rels(FACTORY_INDEX.iter().map(factory_rel), plugin);
     v.extend(crate::citrus::more_presets(st, plugin));
@@ -555,7 +555,7 @@ pub enum WindowEdit {
 /// The user changed the state of the instance under `key` in its own window (host link `Edited`: a Lemon plugin's
 /// curve dragged, sample loaded, menu choice): the project counts as changed, and one step, "Plugin edit", puts back
 /// the state the window last knew, unless Undo knob tweaks is off (as for parameters moved in a plugin's window,
-/// `control::param_edit`). A state too big to keep (Tesla holding a long sample, which has its own undo) makes no
+/// `control::param_edit`). A state too big to keep (Pith holding a long sample, which has its own undo) makes no
 /// step. Lemon Studio's choice: the original has no such plugins.
 pub fn window_edit_in(ses: &mut crate::session::Session, key: usize, edit: WindowEdit) {
     let undo = ses.settings.check(&crate::prefs::UNDO_KNOB_TWEAKS);
@@ -583,7 +583,7 @@ pub fn window_edit_side(ses: &mut crate::session::Session, key: usize, edit: Win
 pub fn load_with(ses: &mut crate::session::Session, key: usize, path: &Path, step: bool) -> Option<String> {
     let d = ses.plugins.descriptor(key)?;
     let first = match crate::smith::fst_state(path, &d.name).or_else(|| crate::citrus::fst_state(path)) {
-        // An FL preset file (Citrus's and Smith's lists of an FL install's presets) holds the original's state.
+        // An FL preset file (Kumquat's and Smith's lists of an FL install's presets) holds the original's state.
         Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
         None => read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
     };

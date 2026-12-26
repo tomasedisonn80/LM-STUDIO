@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon's transient detector and beat finder, shared by Lemon Slicer's auto slicing and Tesla's auto-slicing and
+//! Lemon's transient detector and beat finder, shared by Lemon Slicer's auto slicing and Pith's auto-slicing and
 //! Detect beats: where the hits of a sound start, the zero-cross check, a loop's tempo from its length, and a sound's
 //! tempo and beats from its hits. All of it is Lemon Studio's design (the originals' detectors were not measured).
 //!
-// spec: plugins/lemon-slicer.md §3, plugins/tesla/README.md "Slicing and beats in Tesla 1.4"
+// spec: plugins/lemon-slicer.md §3, plugins/tesla/README.md "Slicing and beats in Pith 1.4"
 
 /// The auto slicing's sensitivities: Dull, Medium, Sharp (the rise in dB a slice needs).
 pub const AUTO_DB: [f32; 3] = [12.0, 8.0, 5.0];

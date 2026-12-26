@@ -12,9 +12,9 @@ for one under way, add "(in progress, #PR)" after it. Add items here as they tur
 
 Systems a fully functional DAW can't ship without.
 
-- [x] **Audio editor.** Tesla, after FL's Edison, in a mixer slot (#158), with the app's audio-editor entries wired to
+- [x] **Audio editor.** Pith, after FL's Edison, in a mixer slot (#158), with the app's audio-editor entries wired to
   it: Open audio editor and record, One-click recording and the Record question into it, Remove all instances.
-  TOOLS ▸ Audio logger and Tesla's later tools are listed under Gaps and polish
+  TOOLS ▸ Audio logger and Pith's later tools are listed under Gaps and polish
 - [x] **Audio recording into mixer tracks.** With Audio in Record's filter, armed tracks record at their record source
   while the song plays; takes become WAVs and optional audio clips at their recorded positions, with input latency compensation. Loop
   passes have alternate lanes, and punch markers delimit recorded audio in the arranger.
@@ -44,7 +44,7 @@ Systems a fully functional DAW can't ship without.
 ## Built-in instruments and effects
 
 Without third-party plugins, the built-in ones are the whole sound palette. Lemon Studio has three instruments,
-sixteen effects and the Tesla audio editor; these are the gaps a project made in FL Studio runs into most.
+sixteen effects and the Pith audio editor; these are the gaps a project made in FL Studio runs into most.
 
 - [x] **Drum sampler (FPC).** A pad-based drum instrument. Lemon Drum Sampler plays projects' FPC channels with their
   pads and samples (layers by velocity, the original's level, pan and tune laws, cut groups) and saves them back
@@ -156,9 +156,9 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   under "After the alpha"
 - [x] **TOOLS ▸ Audio logger and Dump to audio editor.** Enabled (on by default, as in FL Studio) keeps the last 1 to
   10 minutes of what the device plays, the header showing the memory used; Dump puts them into the master track's
-  Tesla. At its time limit Tesla now keeps the last minutes, as Edison does. What FL Studio's logger records and how
+  Pith. At its time limit Pith now keeps the last minutes, as Edison does. What FL Studio's logger records and how
   long was not measured: Lemon Studio's design
-- [x] **Tesla's later tools** (group 5 of Tesla's roadmap in the specs). Time stretch / pitch shift with formant
+- [x] **Pith's later tools** (group 5 of Pith's roadmap in the specs). Time stretch / pitch shift with formant
   preservation (2026-10-29); the envelope modes with Mixdown amp envelopes, heard while playing, the envelope tools
   (with their dialogs: Scale levels, Decimate points, Filter, Smooth up, Create sequence; Turn all points smooth and
   per-point curves), Paste mix (envelope) and Scratch (envelope), Convolution reverb, Equalize, Blur, Clean up
@@ -168,7 +168,7 @@ Greyed-out controls and partial features. These can land alongside the blockers.
   threshold, Gate noise, Trim side noise, Trim all noise & slice up, the threshold mark) work (2026-10-30). Most of
   it is Lemon Studio's design, with measurement requests open in the specs. Vocal denoise / isolator and Deverb have
   their own item below
-- [x] **Tesla's Vocal denoise / isolator and Deverb.** Tools > Spectral's last two entries (group 5 of Tesla's
+- [x] **Pith's Vocal denoise / isolator and Deverb.** Tools > Spectral's last two entries (group 5 of Pith's
   roadmap in the specs) work (2026-10-30): Vocal denoise / isolator's MIX goes from the noise alone through the
   original to the voice alone, Deverb takes the late reverb out (General or Vocal, with a MIX) at a reverb time it
   reads from the selection. Both are Lemon Studio's spectral design, not the original's trained model; what the

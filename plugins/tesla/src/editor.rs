@@ -97,7 +97,7 @@ impl Editor for TeslaEditor {
 // ---------------------------------------------------------------------------------------------------------------
 // Files
 
-/// A sample file: WAV with its chunks (Edison's and Tesla's own), else whatever the host's decoders read (AIFF, FLAC,
+/// A sample file: WAV with its chunks (Edison's and Pith's own), else whatever the host's decoders read (AIFF, FLAC,
 /// OGG...); a decoded file whose channels are equal comes in mono.
 pub fn load_file(path: &str) -> Result<Sample, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
@@ -120,7 +120,7 @@ pub fn load_file(path: &str) -> Result<Sample, String> {
 fn file_stem(title: &str) -> String {
     let t: String = title.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '_' } else { c }).collect();
     let t = t.trim().trim_end_matches(".wav").trim_end_matches(".WAV").to_string();
-    if t.is_empty() { "Tesla".into() } else { t }
+    if t.is_empty() { "Pith".into() } else { t }
 }
 
 /// Where a sample handed out of the plugin (dragged out, sent to the host) is written.
@@ -130,7 +130,7 @@ fn gate_db(v: f32) -> String {
 }
 
 fn out_path(title: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join("Tesla");
+    let dir = std::env::temp_dir().join("Pith");
     let _ = std::fs::create_dir_all(&dir);
     let stem = file_stem(title);
     let mut p = dir.join(format!("{stem}.wav"));
@@ -444,7 +444,7 @@ pub enum OpenWith {
 
 static OPEN_NEXT: std::sync::Mutex<Option<(String, OpenWith)>> = std::sync::Mutex::new(None);
 
-/// The Tesla in this process that shows the file `path` next opens `tool` over all of it.
+/// The Pith in this process that shows the file `path` next opens `tool` over all of it.
 pub fn open_next_with(path: String, tool: OpenWith) {
     *OPEN_NEXT.lock().unwrap() = Some((path, tool));
 }
@@ -2706,7 +2706,7 @@ impl Logic {
                     } else if r.clip || has_clip {
                         r.clip = !r.clip;
                     } else {
-                        self.hint = "Copy an impulse response to Tesla's clipboard first (Ctrl+C)".into();
+                        self.hint = "Copy an impulse response to Pith's clipboard first (Ctrl+C)".into();
                         return vec![Act::Repaint];
                     }
                 }
@@ -3072,7 +3072,7 @@ impl Logic {
                 export.add(item("For sampler use...").enabled(cues), Cmd::ExportRegions { sampler: true });
                 m.submenu("Export regions", export, Cmd::None);
                 m.sep(Cmd::None);
-                m.add(item("About Tesla"), Cmd::About);
+                m.add(item("About Pith"), Cmd::About);
             }
             MenuId::Format => {
                 m.add(item("Edit properties...").shortcut("F2"), Cmd::Properties);
@@ -3115,7 +3115,7 @@ impl Logic {
                 let t = |m: &mut MenuDef<Cmd>, l: &str, k: &str, c: ToolCmd, on: bool| {
                     m.add(item(l).shortcut(k).enabled(on), Cmd::Tool(c));
                 };
-                // Edison greys the Envelope section in waveform mode; the mixdown is Tesla's to use whenever an amp
+                // Edison greys the Envelope section in waveform mode; the mixdown is Pith's to use whenever an amp
                 // envelope is drawn.
                 let envm = has && d.env_shown().is_some();
                 m.head("Envelope", Cmd::None);
@@ -3359,7 +3359,7 @@ impl Logic {
             }
             Cmd::InsertSilence => {
                 self.doc(|d| {
-                    // Tesla's rule: the selection's length, else one second.
+                    // Pith's rule: the selection's length, else one second.
                     let n = d.sel.map_or(d.sample.rate as usize, |(a, b)| b + 1 - a);
                     d.insert_silence(n)
                 });
@@ -3785,7 +3785,7 @@ impl Logic {
 }
 
 fn about() -> String {
-    format!("Tesla {}: Lemon Studio's audio editor and recorder", env!("CARGO_PKG_VERSION"))
+    format!("Pith {}: Lemon Studio's audio editor and recorder", env!("CARGO_PKG_VERSION"))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3878,7 +3878,7 @@ mod win32 {
                 tracking: false,
                 slot: slot.clone(),
             });
-            let title = pw::wide("Tesla");
+            let title = pw::wide("Pith");
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -5511,7 +5511,7 @@ mod tests {
     }
 
     /// `TESLA_PNG=<dir> cargo test -p tesla -- --ignored`: the editor in a few states, as PNGs.
-    /// Tesla 1.8: Vocal denoise / isolator and Deverb (their panels, knobs and undo steps), and Edit > Undo mix
+    /// Pith 1.8: Vocal denoise / isolator and Deverb (their panels, knobs and undo steps), and Edit > Undo mix
     /// (envelope).
     #[test]
     fn vocal_isolator_deverb_and_undo_mix() {

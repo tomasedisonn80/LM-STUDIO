@@ -334,7 +334,7 @@ pub fn checks() -> Vec<Check> {
         browser("edit", BROWSER, "Edit in audio editor opens the file there", |d| {
             row_menu(d, "snare", "Edit in audio editor")?;
             let slots: Vec<String> = d.project().mixer[0].slots.iter().flatten().map(|p| p.name.clone()).collect();
-            Ok(Outcome { pass: slots.iter().any(|s| s.contains("Tesla")), measured: format!("{slots:?}") })
+            Ok(Outcome { pass: slots.iter().any(|s| s.contains("Pith")), measured: format!("{slots:?}") })
         }),
         browser("slicer", BROWSER, "a sample can open in a new slicer channel", |d| {
             row_menu(d, "snare", "Open in new Lemon Slicer channel")?;

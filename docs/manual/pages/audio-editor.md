@@ -1,6 +1,6 @@
 # The audio editor
 
-*Tesla* is Lemon Studio's audio editor. Open it from an audio clip's menu, or on a mixer track with {key:Mixer/Open audio editor}.
+*Pith* is Lemon Studio's audio editor. Open it from an audio clip's menu, or on a mixer track with {key:Mixer/Open audio editor}.
 
 ## Editing
 

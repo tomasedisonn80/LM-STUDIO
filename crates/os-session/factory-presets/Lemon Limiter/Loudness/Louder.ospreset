@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=Lemon Limiter	id=clap:org.lemonstudio.lemon-limiter	format=clap	body=params
+# Lemon Studio's own (CC0 1.0).
+Gain = 1420
+Limiter attack time = 900
+Limiter release time = 4200
+Limiter peak window = 2000
+Limiter ceiling = 990

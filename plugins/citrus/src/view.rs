@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Citrus editor: painting and hit regions (platform independent). Sytrus's layout at its Small size, every control
+//! Kumquat editor: painting and hit regions (platform independent). Sytrus's layout at its Small size, every control
 //! where FL has it, in the Lemon "Pith" plugin look: outlined grey cards, dark wells, lemon for what is on. The page
 //! tabs, the header buttons, the main page, the operator, filter and FX pages' controls with their articulators' tabs
 //! and bars with the curve view and the harmonics editor, the matrix and the testing keyboard. Controls that do
@@ -1430,7 +1430,7 @@ fn arrow(ui: &mut Ui, x0: f32, y0: f32, x1: f32, y1: f32) {
 /// unison and output gains, then the effects bus (chorus, delays, reverb) and the equaliser.
 fn diagram(ui: &mut Ui) {
     let (w, h) = ui.c.size();
-    ui.c.text_center(Font::new(14).bold(), Rect::new(0.0, 16.0, w, 20.0), TEXT, os_ui::lang::t("Citrus: block diagram"));
+    ui.c.text_center(Font::new(14).bold(), Rect::new(0.0, 16.0, w, 20.0), TEXT, os_ui::lang::t("Kumquat: block diagram"));
     let top = 70.0;
     let ops: Vec<Rect> = (0..6).map(|k| block(ui, 30.0, top + 38.0 * k as f32, 90.0, &format!("Operator {}", k + 1))).collect();
     let mat = block(ui, 180.0, top + 85.0, 120.0, "Matrix (FM / RM, pan)");

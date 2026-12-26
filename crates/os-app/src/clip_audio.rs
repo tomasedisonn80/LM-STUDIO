@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The audio clip menu's work on the clip's sample: Pitch correct, Time warp, Remove reverb and Remove noise (Tesla opens with the tool), its
+//! The audio clip menu's work on the clip's sample: Pitch correct, Time warp, Remove reverb and Remove noise (Pith opens with the tool), its
 //! tempo, and which sample the clip plays.
 
 use os_model::ClipSource;

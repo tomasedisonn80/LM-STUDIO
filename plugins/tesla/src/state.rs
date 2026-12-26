@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! What Tesla saves, and Edison's state in and out.
+//! What Pith saves, and Edison's state in and out.
 //!
-//! Tesla's own state is JSON: the sample as a plain WAV file embedded in base64 (the bytes File > Save would write,
+//! Pith's own state is JSON: the sample as a plain WAV file embedded in base64 (the bytes File > Save would write,
 //! with no size limit), the path it came from, the view and the recording settings. Edison's state (FLP event 213)
 //! is a short head, the embedded WAVE and a tail with the path and the recording settings: Lemon Studio opens an
-//! Edison slot as Tesla through [`from_edison`] and writes it back for FL through [`to_edison`].
+//! Edison slot as Pith through [`from_edison`] and writes it back for FL through [`to_edison`].
 //!
 // spec: plugins/tesla/README.md "Version 1" (state), "Opening Edison slots"; plugins/edison/state.md
 
@@ -56,7 +56,7 @@ pub fn limit(i: u8) -> Limit {
     }
 }
 
-/// The recording settings (Edison's five, plus Tesla's input mute).
+/// The recording settings (Edison's five, plus Pith's input mute).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rec {
@@ -82,7 +82,7 @@ pub const TIME_MSM: u8 = 1;
 pub const TIME_BBT: u8 = 2;
 pub const TIME_AUTO: u8 = 3;
 
-/// Snap modes (Snap menu; pitch period is Edison's only, not in Tesla 1).
+/// Snap modes (Snap menu; pitch period is Edison's only, not in Pith 1).
 pub const SNAP_GRID: u8 = 0;
 pub const SNAP_REGIONS: u8 = 1;
 pub const SNAP_SAMPLES: u8 = 2;
@@ -119,7 +119,7 @@ pub struct View {
     /// The editor's size in logical pixels (resizable; 0 = the default).
     pub w: u32,
     pub h: u32,
-    /// Settings: slave playback ignores the host's / Tesla's own selection.
+    /// Settings: slave playback ignores the host's / Pith's own selection.
     pub ignore_host_sel: bool,
     pub ignore_own_sel: bool,
     /// The edit mode (the bottom bar): 0 waveform, 1 panning, 2 volume, 3 stereo separation, 4 all-purpose envelope.
@@ -154,7 +154,7 @@ impl Default for View {
     }
 }
 
-/// Everything Tesla saves besides the audio.
+/// Everything Pith saves besides the audio.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Saved {
     pub sample: Sample,
@@ -164,7 +164,7 @@ pub struct Saved {
     pub view: View,
     /// An Edison slot's envelope blocks, kept as they came when they are not the default (written back to FL).
     pub edison_env: Vec<u8>,
-    /// Tesla's four envelopes (`env.rs`).
+    /// Pith's four envelopes (`env.rs`).
     pub env: Envs,
 }
 
@@ -183,10 +183,10 @@ struct Json {
     downbeat: usize,
 }
 
-/// The persisted field holding Tesla's state.
+/// The persisted field holding Pith's state.
 pub const STATE_FIELD: &str = "tesla";
 
-/// Tesla's state as JSON text (the persisted field's value).
+/// Pith's state as JSON text (the persisted field's value).
 pub fn to_json(s: &Saved) -> String {
     let j = Json {
         version: 1,
@@ -217,7 +217,7 @@ pub fn plugin_state(s: &Saved) -> Vec<u8> {
     blob
 }
 
-/// The state inside a plugin state blob (see [`plugin_state`]); `None` when the blob is not a Tesla state.
+/// The state inside a plugin state blob (see [`plugin_state`]); `None` when the blob is not a Pith state.
 pub fn from_plugin_state(blob: &[u8]) -> Option<Saved> {
     let (_, json) = os_hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_slice(json).ok()?;
@@ -243,7 +243,7 @@ fn i32_at(b: &[u8], i: usize) -> Option<i32> {
     u32_at(b, i).map(|v| v as i32)
 }
 
-/// Edison's state (event 213, or an `.fst` preset's data) as Tesla's: the embedded WAVE becomes the sample with its
+/// Edison's state (event 213, or an `.fst` preset's data) as Pith's: the embedded WAVE becomes the sample with its
 /// markers, regions and loop; the path, When, maximum time, Append (stored inverted), slave and armed carry over.
 pub fn from_edison(b: &[u8]) -> Option<Saved> {
     let version = u32_at(b, 0)?;
@@ -307,7 +307,7 @@ fn default_env(len: f64) -> Vec<u8> {
     v
 }
 
-/// Tesla's state as Edison's (version `0x000D0003`), so FL keeps the slot as Edison with its audio, markers,
+/// Pith's state as Edison's (version `0x000D0003`), so FL keeps the slot as Edison with its audio, markers,
 /// regions, loop and recording settings.
 pub fn to_edison(s: &Saved) -> Vec<u8> {
     let wave = wav::write_as(&s.sample, Depth::Own, "Edison");
@@ -429,7 +429,7 @@ mod tests {
         let mut s = saved();
         s.rec.mute = false;
         s.view = View::default();
-        // Tesla's envelopes stay in Tesla's state: Edison's blocks with edited envelopes aren't decoded.
+        // Pith's envelopes stay in Pith's state: Edison's blocks with edited envelopes aren't decoded.
         s.env = Envs::default();
         let b = to_edison(&s);
         let wave = u64::from_le_bytes(b[16..24].try_into().unwrap()) as usize;

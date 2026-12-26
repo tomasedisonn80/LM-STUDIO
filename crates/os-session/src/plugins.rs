@@ -444,7 +444,7 @@ impl Library for LazyBuiltinLib {
 }
 
 /// Lemon Sampler compiled into Lemon Studio and hosted through its own CLAP entry, so sampler channels never depend on
-/// finding a `.clap` file (spec: plugins/lemon-sampler.md §7); Lemon Trio, Citrus, Smith, Lemon Slicer and Lemon Drum
+/// finding a `.clap` file (spec: plugins/lemon-sampler.md §7); Lemon Trio, Kumquat, Smith, Lemon Slicer and Lemon Drum
 /// Sampler likewise (spec: plugins/lemon-3x-osc.md §6, plugins/citrus.md, plugins/smith.md, plugins/lemon-slicer.md §6,
 /// plugins/lemon-drum-sampler.md §4).
 pub fn builtin() -> Vec<Available> {
@@ -1083,12 +1083,12 @@ impl Plugins {
 
     /// Index of the available plugin called `name` (the built-in plugins come first).
     pub fn index_of(&self, name: &str) -> Option<usize> {
-        self.available.iter().position(|a| a.desc.name == name)
+        named(&self.available, name)
     }
 
     /// Index of the effect plugin called `name`.
     pub fn effect_index(&self, name: &str) -> Option<usize> {
-        self.effects.iter().position(|a| a.desc.name == name)
+        named(&self.effects, name)
     }
 
     /// Index of the available instrument with identity `uid` (`Descriptor::uid`, e.g. `vst3:<class id>`).
@@ -1211,7 +1211,7 @@ impl Plugins {
         lemon_parametric_eq_2::params::fl_from_plugin_state(&p.save_state()?)
     }
 
-    /// Edison's state (the project file's form) of the Tesla hosted under `key`; `None` for any other plugin.
+    /// Edison's state (the project file's form) of the Pith hosted under `key`; `None` for any other plugin.
     pub fn edison_file_state(&self, key: usize) -> Option<Vec<u8>> {
         let h = self.hosted.get(&key)?;
         let p = h.lock_for_state()?;
@@ -1545,8 +1545,8 @@ pub const LEMON_DROP: &str = "Lemon Drop";
 /// The plugin name a project file stores for Wave Candy (file-format identifier, kept for interop): slots with it are
 /// shown by Lemon Drop (spec: plugins/lemon-drop.md "Projects").
 pub const WAVE_CANDY_FILE_NAME: &str = "Wave Candy";
-/// Name of Tesla, Lemon Studio's audio editor and recorder (spec: plugins/tesla/README.md).
-pub const TESLA: &str = "Tesla";
+/// Name of Pith, Lemon Studio's audio editor and recorder (spec: plugins/tesla/README.md).
+pub const TESLA: &str = "Pith";
 /// Name of Pulp Filter, Lemon Studio's pattern-controlled multi-filter (spec: plugins/lemon-pulp-filter.md).
 pub const PULP_FILTER: &str = "Pulp Filter";
 /// The plugin name a project file stores for Love Philter (file-format identifier, kept for interop): slots with it
@@ -1558,21 +1558,32 @@ pub const PRESS: &str = "Press";
 /// played and edited by Press (spec: plugins/lemon-press.md §6).
 pub const MAXIMUS_FILE_NAME: &str = "Maximus";
 /// The plugin name a project file stores for Edison (file-format identifier, kept for interop): slots with it are
-/// played by Tesla (spec: plugins/tesla/README.md "Opening Edison slots").
+/// played by Pith (spec: plugins/tesla/README.md "Opening Edison slots").
 pub const EDISON_FILE_NAME: &str = "Edison";
 /// The plugin name a project file stores for the parametric EQ (file-format identifier, kept for interop): slots
 /// with it are played by Lemon Parametric EQ (spec: plugins/lemon-parametric-eq-2.md §8).
 pub const EQ_FILE_NAME: &str = "Fruity Parametric EQ 2";
-/// The built-in plugins' earlier names, newest first, with their names now: "Lemon Parametric EQ 2" and "Lemon 3x Osc"
+/// The built-in plugins' earlier names, newest first, with their names now: "Citrus" and "Tesla" (2026-12-26),
+/// "Lemon Parametric EQ 2" and "Lemon 3x Osc"
 /// (2026-10-13 to 2026-10-14), and the "Open" names before the line was renamed "Lemon". Plugin files and preset
 /// folders made earlier still carry them (spec: plugins/plugin-formats.md, identity).
-pub const OLD_NAMES: [(&str, &str); 5] = [
+pub const OLD_NAMES: [(&str, &str); 7] = [
+    ("Citrus", crate::citrus::CITRUS),
+    ("Tesla", TESLA),
     ("Lemon Parametric EQ 2", LEMON_EQ),
     ("Lemon 3x Osc", crate::osc3::LEMON_TRIO),
     ("Open Sampler", LEMON_SAMPLER),
     ("Open Parametric EQ 2", LEMON_EQ),
     ("Open 3x Osc", crate::osc3::LEMON_TRIO),
 ];
+
+/// Index of the plugin in `list` called `name`, or else of the built-in plugin that was once called so.
+pub(crate) fn named(list: &[Available], name: &str) -> Option<usize> {
+    list.iter().position(|a| a.desc.name == name).or_else(|| {
+        let (_, now) = OLD_NAMES.iter().find(|(old, _)| *old == name)?;
+        list.iter().position(|a| a.desc.name == *now && crate::project_plugins::is_builtin(&a.desc))
+    })
+}
 
 /// Maps legacy `org.openstudio.*` CLAP ids and `OpenStudio*` VST3 class ids (bare or prefixed with `clap:` / `vst3:`)
 /// to their current `org.lemonstudio.*` / `LemonStudio*` identity, so presets, plugin preferences, saved projects, and
@@ -2911,5 +2922,18 @@ mod state_order_tests {
         // SAFETY: static CLAP entry table.
         let eager_eff = unsafe { os_clap::Library::from_entry(tesla::LINKED_PLUGIN.entry, exe) }.expect("from_entry");
         assert_eq!(eff.desc, eager_eff.plugins[0]);
+    }
+}
+
+#[cfg(test)]
+mod renamed {
+    #[test]
+    fn built_ins_are_found_by_their_old_names_and_keep_their_ids() {
+        let mut list = super::builtin();
+        list.extend(super::builtin_effects());
+        for (old, now, uid) in [("Citrus", crate::citrus::CITRUS, "clap:org.lemonstudio.citrus"), ("Tesla", super::TESLA, "clap:org.lemonstudio.tesla")] {
+            let i = super::named(&list, old).unwrap_or_else(|| panic!("{old} is not found"));
+            assert_eq!((list[i].desc.name.as_str(), list[i].desc.uid().as_str()), (now, uid));
+        }
     }
 }

@@ -393,7 +393,7 @@ fn chorus_law(x: f64) -> f64 {
     (5.0 - (x * 5f64.ln()).exp()) * 0.25
 }
 
-/// The effect settings in Citrus's terms.
+/// The effect settings in Kumquat's terms.
 fn fx_state(st: &State) -> cs::State {
     let mut f = cs::State::default();
     let i = &st.ints;

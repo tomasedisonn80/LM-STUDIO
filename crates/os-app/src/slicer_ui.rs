@@ -57,7 +57,7 @@ impl crate::app::App {
 
     /// Notes a plugin sent for channel row `row` (Lemon Slicer's dump): they replace the channel's notes in the
     /// current pattern, positions rounded to the project's ticks, as one undo step. An effect's notes (`row` a mixer
-    /// slot's key: Tesla's Convert to score) go to the selected channel.
+    /// slot's key: Pith's Convert to score) go to the selected channel.
     pub fn notes_from_plugin(&mut self, row: usize, notes: &[os_hostlink::NoteOut]) {
         self.notes_from_plugin_edit(row, notes, crate::presets::WindowEdit::Nothing);
     }
@@ -209,7 +209,7 @@ mod tests {
         let _ = std::fs::remove_file(wav);
     }
 
-    /// A file Tesla sends to a new Lemon Slicer channel: a hosted Fruity Slicer channel named after the file, sliced at
+    /// A file Pith sends to a new Lemon Slicer channel: a hosted Fruity Slicer channel named after the file, sliced at
     /// its regions, selected; undone, it goes (spec: plugins/tesla/README.md "Sending slices to Lemon Slicer").
     #[test]
     fn a_sent_file_becomes_a_sliced_slicer_channel() {
@@ -419,7 +419,7 @@ mod tests {
         assert_eq!(got, [(ch, 0, 54, 60), (other, 48, 0, 60), (ch, 54, 54, 61)]);
         assert!(crate::piano::undo(&mut a.state));
         assert_eq!(crate::piano::notes(&a.state.session).len(), 2);
-        // An effect's notes (Tesla's Convert to score, from a mixer slot) go to the selected channel.
+        // An effect's notes (Pith's Convert to score, from a mixer slot) go to the selected channel.
         a.state.selected_channel = 0;
         a.notes_from_plugin(crate::plugins::fx_key(0, 3), &notes[..1]);
         let mut got: Vec<(u16, u32, u16)> = crate::piano::notes(&a.state.session).iter().map(|n| (n.channel, n.position, n.key)).collect();

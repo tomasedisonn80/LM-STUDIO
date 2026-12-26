@@ -58,18 +58,18 @@ pub const TYPE_LABEL: &str = "Channel type";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Instrument {
     Trio,
-    Citrus,
+    Kumquat,
     Sampler,
     SoundFont,
 }
 
 impl Instrument {
-    pub const ALL: [Instrument; 4] = [Instrument::Trio, Instrument::Citrus, Instrument::Sampler, Instrument::SoundFont];
+    pub const ALL: [Instrument; 4] = [Instrument::Trio, Instrument::Kumquat, Instrument::Sampler, Instrument::SoundFont];
 
     pub fn label(self) -> &'static str {
         match self {
             Instrument::Trio => crate::osc3::LEMON_TRIO,
-            Instrument::Citrus => crate::citrus::CITRUS,
+            Instrument::Kumquat => crate::citrus::CITRUS,
             Instrument::Sampler => crate::plugins::LEMON_SAMPLER,
             Instrument::SoundFont => crate::soundfont::LEMON_SOUNDFONT,
         }

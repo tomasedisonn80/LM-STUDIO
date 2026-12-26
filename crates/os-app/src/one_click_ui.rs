@@ -92,8 +92,8 @@ impl App {
         self.invalidate();
     }
 
-    /// The take into Tesla on the master track: its first Tesla if that holds no sample, else a new one (spec:
-    /// plugins/tesla/README.md "Recording into Tesla from Lemon Studio"). The file stays in `Recorded` either way.
+    /// The take into Pith on the master track: its first Pith if that holds no sample, else a new one (spec:
+    /// plugins/tesla/README.md "Recording into Pith from Lemon Studio"). The file stays in `Recorded` either way.
     pub fn take_to_editor(&mut self, path: &std::path::Path) -> String {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let sample = match std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| tesla::wav::read(&b)) {
@@ -177,7 +177,7 @@ mod tests {
         assert_eq!(v[5].mark, Mark::Radio(true), "In 2 dotted");
     }
 
-    /// Into the audio editor: asks for the input, then the take goes into Tesla on the master track instead of the
+    /// Into the audio editor: asks for the input, then the take goes into Pith on the master track instead of the
     /// playlist, and its file stays in the Recorded folder (spec §2 "Into the audio editor").
     #[test]
     fn a_take_goes_into_the_audio_editor() {

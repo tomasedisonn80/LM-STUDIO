@@ -732,7 +732,7 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
 
 /// Mixer slots that hold the project file's parametric EQ are played and edited by Lemon Parametric EQ, started
 /// from the slot's saved state (spec: plugins/lemon-parametric-eq-2.md §8). Without the plugin the engine's own EQ
-/// plays them. Edison's slots are opened as Tesla the same way, with their sample, loop, markers and recording
+/// plays them. Edison's slots are opened as Pith the same way, with their sample, loop, markers and recording
 /// settings (spec: plugins/tesla/README.md "Opening Edison slots"), Love Philter's as Pulp Filter and Maximus's as
 /// Press with their state (spec: plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6), and the FL effects
 /// another Lemon effect recreates (`plugins::FL_RECREATIONS`: Reeverb 2, Balance, Chorus, ...) by that effect.
@@ -788,7 +788,7 @@ pub fn sync_effects(ses: &mut crate::session::Session) {
             // plugins/lemon-small-effects.md §5).
             crate::plugins::recreation_state_from_fl(lemon, fl)
         } else {
-            // Bytes that are not an Edison state open an empty Tesla.
+            // Bytes that are not an Edison state open an empty Pith.
             tesla::plugin_state_from_edison(fl)
         };
         made = true;
@@ -887,7 +887,7 @@ mod tests {
             cfg!(feature = "stock-chorus"),
             cfg!(feature = "stock-stereo-shaper"),
             cfg!(feature = "stock-filter"),
-            true, // Tesla
+            true, // Pith
             cfg!(feature = "stock-flanger"),
             cfg!(feature = "stock-phaser"),
             cfg!(feature = "stock-peak-controller"),

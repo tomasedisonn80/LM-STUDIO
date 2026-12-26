@@ -1,6 +1,6 @@
 # 音频编辑器
 
-*Tesla* 是 Lemon Studio 的音频编辑器。可从音频剪辑的菜单打开，或在混音轨道上使用 {key:Mixer/Open audio editor}。
+*Pith* 是 Lemon Studio 的音频编辑器。可从音频剪辑的菜单打开，或在混音轨道上使用 {key:Mixer/Open audio editor}。
 
 ## 编辑
 

@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! The spectrum view: a spectrogram of the shown part, time left to right, frequency linear from 0 at the bottom to
-//! Nyquist at the top, coloured by one of Tesla's own gradients (not Edison's images).
+//! Nyquist at the top, coloured by one of Pith's own gradients (not Edison's images).
 //!
 // spec: plugins/edison/window.md "Wave area" (spectrum view), plugins/edison/menus.md "View" (Display settings),
 // plugins/tesla/README.md "Version 1" (views)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The one sample Tesla holds: 1 or 2 channels at any rate, kept as 16-bit int or 32-bit float, with its markers,
+//! The one sample Pith holds: 1 or 2 channels at any rate, kept as 16-bit int or 32-bit float, with its markers,
 //! regions and loop. Positions are in sample frames from 0; ranges are inclusive at both ends, as Edison saves them.
 //!
 // spec: plugins/edison/README.md "Words", plugins/edison/wav-format.md, plugins/tesla/README.md "Version 1"

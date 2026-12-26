@@ -1,0 +1,38 @@
+OSPRESET 1
+plugin=Lemon Parametric EQ	id=clap:org.lemonstudio.lemon-parametric-eq	format=clap	body=params
+# Lemon Studio's own (CC0 1.0).
+Band 1 level = 0.5
+Band 1 freq = 0.218147
+Band 1 width = 0.3
+Band 1 type = 6
+Band 1 order = 3
+Band 2 level = 0.5
+Band 2 freq = 0.33681
+Band 2 width = 0.3
+Band 2 type = 6
+Band 2 order = 3
+Band 3 level = 0.5
+Band 3 freq = 0.461007
+Band 3 width = 0.3
+Band 3 type = 6
+Band 3 order = 3
+Band 4 level = 0.5
+Band 4 freq = 0.593951
+Band 4 width = 0.3
+Band 4 type = 6
+Band 4 order = 3
+Band 5 level = 0.5
+Band 5 freq = 0.718147
+Band 5 width = 0.3
+Band 5 type = 6
+Band 5 order = 3
+Band 6 level = 0.5
+Band 6 freq = 0.842344
+Band 6 width = 0.3
+Band 6 type = 6
+Band 6 order = 3
+Band 7 level = 0.5
+Band 7 freq = 0.949213
+Band 7 width = 0.3
+Band 7 type = 6
+Band 7 order = 3

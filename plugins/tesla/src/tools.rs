@@ -150,7 +150,7 @@ fn spline_of(t: &[f32]) -> Spline {
 }
 
 /// Declick-in gains for a range of `n` frames: the first 5 ms (a range shorter than that gets the curve squeezed into
-/// it, Tesla's own choice), then 1.
+/// it, Pith's own choice), then 1.
 pub fn declick_in_curve(n: usize, rate: u32) -> Vec<f32> {
     let sp = spline_of(&DECLICK_IN);
     let span = (DECLICK_IN_MS * rate as f64 / 1000.0).min((n.max(1) - 1) as f64).max(1.0);
@@ -163,7 +163,7 @@ pub fn declick_in_curve(n: usize, rate: u32) -> Vec<f32> {
 }
 
 /// Declick-out gains for a range of `n` frames: 1 until 40 ms before the last frame, the measured fall, 0 for the last
-/// 10 ms. On a range shorter than 40 ms the 40 ms curve is squeezed into the range (Tesla's own rule; Edison's
+/// 10 ms. On a range shorter than 40 ms the 40 ms curve is squeezed into the range (Pith's own rule; Edison's
 /// differs there and isn't characterised).
 pub fn declick_out_curve(n: usize, rate: u32) -> Vec<f32> {
     let sp = spline_of(&DECLICK_OUT);
@@ -241,7 +241,7 @@ pub fn reverse_polarity(s: &mut Sample, a: usize, b: usize) {
     }
 }
 
-/// Removes DC: each channel's mean over the range (Tesla's method; Edison's on non-constant signals is open).
+/// Removes DC: each channel's mean over the range (Pith's method; Edison's on non-constant signals is open).
 pub fn center(s: &mut Sample, a: usize, b: usize) {
     for c in &mut s.ch {
         let mean = c[a..=b].iter().map(|&v| v as f64).sum::<f64>() / (b + 1 - a) as f64;
@@ -282,7 +282,7 @@ pub fn mono_signal_to_mono(s: &mut Sample) -> bool {
     false
 }
 
-/// Format > Mono / Stereo: stereo becomes the channels' average (Tesla's choice; Edison's conversion isn't measured),
+/// Format > Mono / Stereo: stereo becomes the channels' average (Pith's choice; Edison's conversion isn't measured),
 /// mono becomes two copies.
 pub fn set_channels(s: &mut Sample, n: usize) {
     if n == 1 && s.channels() == 2 {
@@ -703,7 +703,7 @@ pub fn amp(s: &mut Sample, a: usize, b: usize, amp: &Amp) {
 /// `plugins/edison/tools.md` but its DSP was not measured). Dry and Wet are knobs from −1 to 1 on the Amp fader's law
 /// over their upper half (silence at −1, ×1 at 0, ×4 at 1); Decay sets the default impulse's time to fall 60 dB, 0.2
 /// to 5 s (1 s at the centre); Add tail keeps the reverb's tail after the range (the range grows by the impulse's
-/// length less one frame); Clipboard uses Tesla's clipboard as the impulse instead of the default one.
+/// length less one frame); Clipboard uses Pith's clipboard as the impulse instead of the default one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reverb {
     pub dry: f32,

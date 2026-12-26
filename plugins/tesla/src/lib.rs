@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Tesla: Lemon Studio's audio editor and recorder (the counterpart of FL's Edison) as a VST3 / CLAP plugin
+//! Pith: Lemon Studio's audio editor and recorder (the counterpart of FL's Edison) as a VST3 / CLAP plugin
 //! (nih-plug). Put on a mixer track it passes audio through, records what reaches it, holds one sample and edits it
 //! destructively, and plays it back into the track. The sample is saved in the plugin state as a plain WAV with
 //! Edison's chunks.
@@ -240,7 +240,7 @@ impl Shared {
         self.ignore_host_sel.store(v.ignore_host_sel, Ordering::Relaxed);
         self.ignore_own_sel.store(v.ignore_own_sel, Ordering::Relaxed);
         // A size saved when the smallest width was still 680 opens at today's smallest (the tool grid grew,
-        // 2026-11-05); smaller sizes are not Tesla's and leave the default.
+        // 2026-11-05); smaller sizes are not Pith's and leave the default.
         if v.w >= OLD_MIN_W && v.h >= view::MIN_H {
             self.size.0.store(v.w.max(view::MIN_W), Ordering::Relaxed);
             self.size.1.store(v.h, Ordering::Relaxed);
@@ -512,19 +512,19 @@ impl Player {
     }
 }
 
-pub struct Tesla {
+pub struct Pith {
     params: Arc<TeslaParams>,
     player: Player,
     drain_started: bool,
 }
 
-impl Default for Tesla {
+impl Default for Pith {
     fn default() -> Self {
-        Tesla { params: Arc::new(TeslaParams::default()), player: Player::default(), drain_started: false }
+        Pith { params: Arc::new(TeslaParams::default()), player: Player::default(), drain_started: false }
     }
 }
 
-impl Tesla {
+impl Pith {
     pub fn shared(&self) -> &Arc<Shared> {
         &self.params.shared
     }
@@ -537,8 +537,8 @@ impl Tesla {
     }
 }
 
-impl Plugin for Tesla {
-    const NAME: &'static str = "Tesla";
+impl Plugin for Pith {
+    const NAME: &'static str = "Pith";
     const VENDOR: &'static str = "Lemon Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
@@ -599,8 +599,8 @@ impl Plugin for Tesla {
             s.armed.store(!s.armed.load(Ordering::Relaxed), Ordering::Release);
         }
 
-        // Slave playback to the host's transport (Tesla's rule: the host's position from its start, or from its loop
-        // start, lands on Tesla's selection start, or on the sample's start).
+        // Slave playback to the host's transport (Pith's rule: the host's position from its start, or from its loop
+        // start, lands on Pith's selection start, or on the sample's start).
         let t = ctx.transport();
         let host_playing = t.playing;
         s.tempo.store(t.tempo.unwrap_or(0.0).to_bits(), Ordering::Relaxed);
@@ -715,7 +715,7 @@ impl Plugin for Tesla {
     }
 }
 
-impl ClapPlugin for Tesla {
+impl ClapPlugin for Pith {
     const CLAP_ID: &'static str = "org.lemonstudio.tesla";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's audio editor and recorder");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
@@ -723,7 +723,7 @@ impl ClapPlugin for Tesla {
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
 }
 
-impl Vst3Plugin for Tesla {
+impl Vst3Plugin for Pith {
     const VST3_CLASS_ID: [u8; 16] = *b"LemonStudioTesla";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx, Vst3SubCategory::Tools];
 }
@@ -731,18 +731,18 @@ impl Vst3Plugin for Tesla {
 // Built as a plugin module: the C entry points hosts look for. Linked into Lemon Studio (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
-nih_export_clap!(Tesla);
+nih_export_clap!(Pith);
 #[cfg(not(feature = "linked"))]
-nih_export_vst3!(Tesla);
-os_plugkit::linked_clap_entry!(Tesla);
+nih_export_vst3!(Pith);
+os_plugkit::linked_clap_entry!(Pith);
 
-/// Lemon Studio's state for an Edison slot opened as Tesla (see `state::from_edison`); `None` when the bytes are not
+/// Lemon Studio's state for an Edison slot opened as Pith (see `state::from_edison`); `None` when the bytes are not
 /// an Edison state.
 pub fn plugin_state_from_edison(fl: &[u8]) -> Option<Vec<u8>> {
     state::from_edison(fl).map(|s| state::plugin_state(&s))
 }
 
-/// The Edison state to write back for FL from a Tesla plugin state; `None` when the blob is not a Tesla state.
+/// The Edison state to write back for FL from a Pith plugin state; `None` when the blob is not a Pith state.
 pub fn edison_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     state::from_plugin_state(blob).map(|s| state::to_edison(&s))
 }
@@ -754,8 +754,8 @@ const OLD_MIN_W: u32 = 680;
 mod tests {
     use super::*;
 
-    /// A saved window size: kept when Tesla could open at it, widened to today's smallest when it was saved at the
-    /// smallest width before the tool grid grew, the default when it is not one Tesla saves.
+    /// A saved window size: kept when Pith could open at it, widened to today's smallest when it was saved at the
+    /// smallest width before the tool grid grew, the default when it is not one Pith saves.
     #[test]
     fn a_saved_size_opens_at_least_at_the_smallest() {
         for ((w, h), want) in [

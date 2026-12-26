@@ -222,7 +222,7 @@ fn assign_second_keys(st: &mut State) -> bool {
 
 /// State `st` with loop file `path` loaded: its beats and tempo from its `acid` chunk (else guessed), its own slices
 /// when it has cue points, else Medium auto slicing (spec: plugins/lemon-slicer.md §3); the settings stay. Also the
-/// sample read. The editor's Load, and a new channel for a file sent from Tesla (spec: plugins/tesla/README.md
+/// sample read. The editor's Load, and a new channel for a file sent from Pith (spec: plugins/tesla/README.md
 /// "Sending slices to Lemon Slicer"). The error names the path (once: the decoder's own error starts with it) and why.
 pub fn file_state(path: &str, st: State) -> Result<(State, Arc<Sample>), String> {
     slice_file(path, st, false)

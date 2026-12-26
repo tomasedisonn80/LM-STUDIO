@@ -12,7 +12,7 @@
 //! A line is `category | name | key | setting ; setting ...` (Lemon Sampler: `category | name | Name = value ; ...`).
 //! Every synth preset is played once at its key and its level set so that they are about equally loud.
 //!
-//! Citrus: `o<n> <wave> <ratio> <out %> a<ms> [d<ms>] s<%> r<ms> [n<noise>]` an operator (wave sine, tri, saw,
+//! Kumquat: `o<n> <wave> <ratio> <out %> a<ms> [d<ms>] s<%> r<ms> [n<noise>]` an operator (wave sine, tri, saw,
 //! square, pulse, pluck); `m<to><from> <%>` modulation; `x<to><from> <%>` ring modulation; `lp|bp|hp <Hz> [q<%>] [k]
 //! [e<%> a d s r]` the filter with its key tracking and envelope, `lp2` one after it, `bp2` one beside it;
 //! `lfoc <Hz> <%>` the cutoff's LFO, `vib <Hz> <cents>`, `trem <Hz> <%>`; `pit <semitones> <ms>` a pitch fall;
@@ -355,8 +355,8 @@ fn play(plugin: &str, fl: &[u8], key: i32, seconds: f64) -> [Vec<f32>; 2] {
             }
         }};
     }
-    if plugin == "Citrus" {
-        let mut e = citrus::engine::Citrus::new(RATE);
+    if plugin == "Kumquat" {
+        let mut e = citrus::engine::Kumquat::new(RATE);
         e.set_tempo(120.0);
         assert!(e.load_state(fl));
         let levels = citrus::voice::Levels { vol: 1.0, pitch: cents, ..Default::default() };
@@ -446,7 +446,7 @@ fn main() {
                     let mut fl;
                     let mut round = 0;
                     loop {
-                        fl = if *plugin == "Citrus" {
+                        fl = if *plugin == "Kumquat" {
                             let mut st = citrus_state(name, part[3]);
                             st.main_volume = level;
                             st.to_bytes(None)
@@ -461,13 +461,13 @@ fn main() {
                             break;
                         }
                         // A step of the knob is about 0.15 dB.
-                        let max = if *plugin == "Citrus" { 160 } else { 256 };
+                        let max = if *plugin == "Kumquat" { 160 } else { 256 };
                         level = (f64::from(level) + gain.log2() * 6.02 / 0.16).clamp(16.0, f64::from(max)) as i32;
                         round += 1;
                     }
                     println!("{plugin:7} {category:16} {name:20} level {level:3} rms {:6.1} peak {:6.1} tail {:6.1} zc {:6.0}", 20.0 * h.loud.log10(), 20.0 * h.peak.log10(), 20.0 * h.tail.max(1e-9).log10(), h.crossings);
                     if !check {
-                        let (id, state) = if *plugin == "Citrus" { ("citrus", citrus::plugin_state_from_fl(&fl)) } else { ("smith", smith::plugin_state_from_fl(&fl)) };
+                        let (id, state) = if *plugin == "Kumquat" { ("citrus", citrus::plugin_state_from_fl(&fl)) } else { ("smith", smith::plugin_state_from_fl(&fl)) };
                         std::fs::write(file(&dir, plugin, category, name), encode(&head(id, ""), &state)).unwrap();
                     }
                 }

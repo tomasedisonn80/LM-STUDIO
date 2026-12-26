@@ -2943,9 +2943,9 @@ fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
 }
 
 /// Edit sample... of a picker item (Lemon Studio's design; the original opens its audio editor): rack row `row`'s
-/// sample goes into Tesla on the master track, its first Tesla when that holds no sample, else a new one in the first
+/// sample goes into Pith on the master track, its first Pith when that holds no sample, else a new one in the first
 /// free slot, as Open capture in audio editor puts the retro audio capture there (spec: plugins/tesla/README.md
-/// "Recording into Tesla from Lemon Studio"). Tesla keeps the file's path; the channel keeps its sample as it was.
+/// "Recording into Pith from Lemon Studio"). Pith keeps the file's path; the channel keeps its sample as it was.
 pub(crate) fn edit_sample(app: &mut App, row: usize) -> Option<String> {
     let path = app.state.session.project.channels.get(row)?.sample_path.clone().filter(|p| !p.is_empty())?;
     edit_sample_file(app, &path)
@@ -10837,7 +10837,7 @@ mod tests {
         assert_eq!(it(&app).mark, Mark::Check(true), "one undo step");
     }
 
-    /// Edit sample... (Lemon Studio's design): greyed without a sample; with one, the sample goes into Tesla on the
+    /// Edit sample... (Lemon Studio's design): greyed without a sample; with one, the sample goes into Pith on the
     /// master track.
     #[test]
     fn picker_edit_sample_opens_tesla() {

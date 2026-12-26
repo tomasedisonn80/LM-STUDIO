@@ -133,7 +133,7 @@ pub enum Util {
     Undo,
     Help,
     Save,
-    /// The audio editor button: Tesla on the master track; `NewAudioEditor` is its right click.
+    /// The audio editor button: Pith on the master track; `NewAudioEditor` is its right click.
     AudioEditor,
     NewAudioEditor,
 }
@@ -3238,7 +3238,7 @@ impl App {
     }
 
     /// The built-in recreations write their settings into the model as the file's own plugin state: Lemon Parametric
-    /// EQ, Tesla (as Edison), Pulp Filter (as Love Philter) and Press (as Maximus) into their slots, Lemon Trio into its
+    /// EQ, Pith (as Edison), Pulp Filter (as Love Philter) and Press (as Maximus) into their slots, Lemon Trio into its
     /// channels.
     pub fn store_builtin_states(&mut self) {
         crate::project_io::store_builtin_states(&mut self.state.session);
@@ -3296,7 +3296,7 @@ impl App {
 
     /// Mixer slots that hold the project file's parametric EQ are played and edited by Lemon Parametric EQ, started
     /// from the slot's saved state (spec: plugins/lemon-parametric-eq-2.md §8). Without the plugin the engine's own EQ
-    /// plays them. Edison's slots are opened as Tesla the same way, with their sample, loop, markers and recording
+    /// plays them. Edison's slots are opened as Pith the same way, with their sample, loop, markers and recording
     /// settings (spec: plugins/tesla/README.md "Opening Edison slots"), Love Philter's as Pulp Filter and Maximus's as
     /// Press with their state (spec: plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6), and the FL effects
     /// another Lemon effect recreates (`plugins::FL_RECREATIONS`: Reeverb 2, Balance, Chorus, ...) by that effect.
@@ -3429,7 +3429,7 @@ impl App {
         // What was hosted on this tick takes the id of its channel or slot now, before anything moves rows.
         self.follow_ids(false, false);
         // Open plugin editors are processed while nothing plays: notes from an instrument's own keyboard sound, and an
-        // effect's own playback (Tesla) too. So is the mixer while a track monitors its input (spec:
+        // effect's own playback (Pith) too. So is the mixer while a track monitors its input (spec:
         // audio/track-io.md §1 "Signal": monitoring works while stopped).
         // The system's input device opens with the output only while a track with an input chosen hears it or is
         // armed, so the microphone is not held (and shown in use) the rest of the time.
@@ -6259,7 +6259,7 @@ impl App {
     }
 
     /// Sample `path` in a new Lemon Slicer channel at the bottom of the rack (the file's Fruity Slicer), named after the
-    /// file and selected: sliced at the file's cue points (Tesla's regions), else auto-sliced, as Lemon Slicer's own
+    /// file and selected: sliced at the file's cue points (Pith's regions), else auto-sliced, as Lemon Slicer's own
     /// Load does (spec: plugins/tesla/README.md "Sending slices to Lemon Slicer"). One undo step, "Add channel", as the
     /// plugin picker's.
     pub fn sample_to_slicer(&mut self, path: String) {
@@ -6295,7 +6295,7 @@ impl App {
         }
     }
 
-    /// A sample a Lemon plugin sent (Tesla's "Send to arranger as audio clip" / "Send to selected channel" / "Send to
+    /// A sample a Lemon plugin sent (Pith's "Send to arranger as audio clip" / "Send to selected channel" / "Send to
     /// new Lemon Slicer channel", host link `Audio`; spec: plugins/tesla/README.md "Version 1", "Sending slices to
     /// Lemon Slicer"): an audio clip at the song position on the first track free over it (one "Arranger edit" step),
     /// the selected channel's sample (a new sampler channel when the selected one isn't a sampler), as a drop on the
@@ -6326,7 +6326,7 @@ impl App {
         self.invalidate();
     }
 
-    /// Places Tesla's exported WAVs at one song position on four playable rows, as one project edit.
+    /// Places Pith's exported WAVs at one song position on four playable rows, as one project edit.
     fn stems_from_plugin(&mut self, paths: [String; 4]) -> Result<(), String> {
         use crate::control::command::Command;
         use crate::edit::playlist::{self, TRACKS};
@@ -6487,7 +6487,7 @@ impl App {
     }
 
     /// `load_theme_file`; `remember` = keep it for the next start. A `.flstheme` colours the skin in use; a `theme.txt`
-    /// sets Citrus's tokens, so it switches to Citrus.
+    /// sets Kumquat's tokens, so it switches to Kumquat.
     pub fn load_theme_file_ex(&mut self, path: &std::path::Path, remember: bool) {
         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let fl = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flstheme"));
@@ -12870,7 +12870,7 @@ pub fn move_old_settings() {
     }
 }
 
-/// The design named in `design.txt` in the user folder; Lemon when there is none. Tests default to Citrus.
+/// The design named in `design.txt` in the user folder; Lemon when there is none. Tests default to Kumquat.
 pub fn saved_design() -> Design {
     theme_dir()
         .and_then(|dir| std::fs::read_to_string(dir.join("design.txt")).ok())
@@ -12958,8 +12958,8 @@ mod tests {
         assert_eq!(crate::plugins::new_slot(LEMON_EQ).state, lemon_parametric_eq_2::params::default_state());
     }
 
-    /// A project's Edison slots are opened as Tesla with their sample and recording settings, show Tesla's name and
-    /// keep the file's Edison, whose state Tesla writes back (spec: plugins/tesla/README.md "Opening Edison slots").
+    /// A project's Edison slots are opened as Pith with their sample and recording settings, show Pith's name and
+    /// keep the file's Edison, whose state Pith writes back (spec: plugins/tesla/README.md "Opening Edison slots").
     #[test]
     fn edison_slots_open_as_tesla() {
         use crate::plugins::{fx_key, EDISON_FILE_NAME, TESLA};
@@ -13371,7 +13371,7 @@ mod tests {
             if let Some(folder) = editor.export_stems(target.to_str().unwrap()) {
                 break folder;
             }
-            assert!(std::time::Instant::now() < deadline, "Tesla did not export its stems");
+            assert!(std::time::Instant::now() < deadline, "Pith did not export its stems");
             std::thread::sleep(std::time::Duration::from_millis(2));
         };
         let paths = ["Voice estimate", "Bass", "Percussion", "Other"]
@@ -13432,7 +13432,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The toolbar's audio editor button puts Tesla on the master track and shows it; another click shows the same
+    /// The toolbar's audio editor button puts Pith on the master track and shows it; another click shows the same
     /// one, the right click adds another (spec: plugins/tesla/requests.md #5).
     #[test]
     fn the_audio_editor_button_opens_tesla_on_the_master() {
@@ -13458,7 +13458,7 @@ mod tests {
         assert_eq!(toolbar_right(&Action::Util(Util::AudioEditor)), Some(Action::Util(Util::NewAudioEditor)));
     }
 
-    /// A sample Tesla sends becomes an audio clip at the song position on the first track free there, or the
+    /// A sample Pith sends becomes an audio clip at the song position on the first track free there, or the
     /// selected sampler channel's sample (spec: plugins/tesla/README.md "Version 1").
     #[test]
     fn a_sent_sample_lands_on_the_playlist_or_the_channel() {

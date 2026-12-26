@@ -1,7 +1,7 @@
-# Lemon Studio's own presets for Citrus, Smith and Lemon Sampler, one a line; `factory_presets.rs` tells the notation.
+# Lemon Studio's own presets for Kumquat, Smith and Lemon Sampler, one a line; `factory_presets.rs` tells the notation.
 # Written for Lemon Studio. Licence of the sounds: CC0 1.0.
 
-[Citrus]
+[Kumquat]
 # Bass
 Bass | Rubber Sub | C2 | o1 sine 1 100 a3 d400 s70 r90 ; o2 sine 1 0 a1 d140 s0 r60 ; m12 40
 Bass | Round Fingers | C2 | o1 sine 1 100 a3 d700 s35 r90 ; o2 sine 2 0 a1 d160 s8 r60 ; m12 46 ; o3 saw 1 22 a2 d300 s10 r60 ; lp 700 q10 e18 a1 d200 s0 r80

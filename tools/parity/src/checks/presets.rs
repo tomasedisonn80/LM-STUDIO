@@ -15,16 +15,8 @@ const AREA: &str = "Sounds and presets";
 /// Presets that are off the key on purpose.
 const UNTUNED: &[&str] = &[
     // Ring modulated or stretched partials.
-    "Citrus/Synths/Ring Fence",
+    "Kumquat/Synths/Ring Fence",
     "Smith/Synths/Static Bloom",
-    // A fifth on top of the note.
-    "Lemon Trio/Bass/Square bass",
-    "Lemon Trio/Bass/Square bass 3",
-    // A chord that the pitch LFO plays.
-    "Lemon Trio/Keys and bells/Chip",
-    "Lemon Trio/Keys and bells/Chip 3",
-    // Two oscillators 60 cents apart, the key between them.
-    "Lemon Trio/Leads/Trance lead",
 ];
 /// Categories without a pitch to hold: drums, noises, voices that glide, and what moves the pitch.
 const UNPITCHED: &[&str] = &["Drums", "Kicks", "Kits", "Loops", "Bells", "Effects", "Voices", "Motion"];
@@ -37,8 +29,8 @@ const ALIKE: &[&str] = &[
     // The sample's own loop, end and silence, which the test's sample does not have.
     "Lemon Sampler/",
     // Noise gates, which open at the test's music.
-    "Lemon Limiter/Gate and ducking/Noise gate",
-    "Lemon Limiter/Loudness/Maximum loudness, noise gated",
+    "Lemon Limiter/Gate and ducking/Quiet the noise",
+    "Lemon Limiter/Loudness/Louder without hiss",
     // Flat, with other kinds of bands to start from.
     "Lemon Parametric EQ/",
 ];

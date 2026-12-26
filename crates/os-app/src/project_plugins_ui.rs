@@ -238,7 +238,7 @@ mod tests {
 
     /// Lemon Studio's other effects are compiled in like the EQ but have no file plugin of their own to be saved as: a
     /// slot hosting one is saved wrapped with its state, and the reopened project hosts the built-in copy again with
-    /// that state (Tesla's is its sample: its parameters are only its transport; Lemon Drop's is its display state).
+    /// that state (Pith's is its sample: its parameters are only its transport; Lemon Drop's is its display state).
     #[test]
     #[cfg(feature = "stock-drop")]
     fn linked_effects_save_wrapped_and_reopen() {
@@ -325,7 +325,7 @@ mod tests {
             assert_eq!(crate::mixer::slot_name(&b.state.session, at(k).0, at(k).1).as_deref(), Some(*name));
             assert!(b.state.session.plugins.descriptor(key(k)).is_some_and(|d| is_builtin(&d)), "{name} hosted, built in");
             if *name == crate::plugins::TESLA {
-                assert_eq!(tesla_frames_of(b.state.session.plugins.state(key(k))), Some(tesla_frames), "Tesla kept its sample");
+                assert_eq!(tesla_frames_of(b.state.session.plugins.state(key(k))), Some(tesla_frames), "Pith kept its sample");
                 continue;
             }
             if *name == crate::plugins::LEMON_DROP {

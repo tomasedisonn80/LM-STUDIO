@@ -26,7 +26,7 @@
 //! - All of them hear a frame of audio on both sides of the range (Edison's "Use data outside selection", always on)
 //!   and change only the range.
 //!
-// spec: plugins/tesla/README.md "Spectral tools in Tesla 1.3", plugins/edison/tools.md "Tools with a dialog"
+// spec: plugins/tesla/README.md "Spectral tools in Pith 1.3", plugins/edison/tools.md "Tools with a dialog"
 
 use crate::env::Point;
 use crate::spectrum::Fft;

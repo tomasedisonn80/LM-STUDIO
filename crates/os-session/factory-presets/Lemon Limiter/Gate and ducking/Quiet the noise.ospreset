@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=Lemon Limiter	id=clap:org.lemonstudio.lemon-limiter	format=clap	body=params
+# Lemon Studio's own (CC0 1.0).
+Noise threshold = 190
+Noise gain = 40
+Noise release time = 3000

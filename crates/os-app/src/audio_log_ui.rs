@@ -35,7 +35,7 @@ impl App {
     }
 
     /// TOOLS > Retro audio capture > Open capture in audio editor: the log (silence at either end left out) into a WAV in the
-    /// `Recorded` folder, and into Tesla on the master track as One-click recording's takes go.
+    /// `Recorded` folder, and into Pith on the master track as One-click recording's takes go.
     pub fn dump_audio_log(&mut self) -> String {
         if !enabled(&self.state.session.settings) {
             return "Retro audio capture is off: TOOLS > Retro audio capture > Enabled".into();
@@ -60,7 +60,7 @@ impl App {
 mod tests {
     use super::*;
 
-    /// Open capture in audio editor: off, a message; on, the log into a WAV in `Recorded` and into Tesla on the master track.
+    /// Open capture in audio editor: off, a message; on, the log into a WAV in `Recorded` and into Pith on the master track.
     #[test]
     fn a_dump_goes_into_the_audio_editor() {
         use crate::mixer::FxReq;

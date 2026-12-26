@@ -149,7 +149,7 @@ impl Isolated {
 enum Known {
     /// The state, and the history's `changes` when it was read.
     State(Vec<u8>, u64),
-    /// Over `KNOWN_MAX` bytes (Tesla holding a long sample): not read again while the window stays open, as every step
+    /// Over `KNOWN_MAX` bytes (Pith holding a long sample): not read again while the window stays open, as every step
     /// would read it.
     TooBig,
 }
@@ -236,11 +236,11 @@ pub enum Request {
     /// "Create automation clip" from a Lemon plugin's own parameter menu (host link): row, parameter index.
     #[cfg_attr(not(plugin_windows), allow(dead_code))]
     Automate(usize, usize),
-    /// A sample file a Lemon plugin sent (host link `Audio`, Tesla's Send): to the selected channel (true) or the
+    /// A sample file a Lemon plugin sent (host link `Audio`, Pith's Send): to the selected channel (true) or the
     /// playlist.
     #[cfg_attr(not(plugin_windows), allow(dead_code))]
     Audio(String, os_hostlink::AudioTo),
-    /// Aligned WAVs from Tesla, inserted together.
+    /// Aligned WAVs from Pith, inserted together.
     #[cfg_attr(not(plugin_windows), allow(dead_code))]
     AudioStems([String; 4]),
     /// Notes for its channel's current pattern (host link `Notes`), with any accompanying editor change.
@@ -601,7 +601,7 @@ impl EditorHost {
 
     /// Whether a plugin's editor is open, so the transport keeps the plugins processed while nothing plays
     /// (`Transport::listen`): an instrument's own keyboard plays it without the host, and an effect may make sound of
-    /// its own (Tesla plays its sample) or show what it hears.
+    /// its own (Pith plays its sample) or show what it hears.
     pub fn editor_open(&self) -> bool {
         #[cfg(plugin_windows)]
         return self.editors.values().any(|e| e.window.is_some());
@@ -958,7 +958,7 @@ impl EditorHost {
                     if let Some((lw, lh)) = l.size() {
                         w.set_editor_size((lw as f32, lh as f32));
                     }
-                    // A resizable Lemon plugin (Tesla): the frame's edges resize it.
+                    // A resizable Lemon plugin (Pith): the frame's edges resize it.
                     w.set_resizable(l.resizable().map(|(mw, mh)| (mw as f32, mh as f32)));
                 }
                 for e in w.take_events() {

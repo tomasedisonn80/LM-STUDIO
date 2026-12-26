@@ -1,0 +1,35 @@
+OSPRESET 1
+plugin=Lemon Trio	id=clap:org.lemonstudio.lemon-trio	format=clap	body=params
+# Lemon Studio's own (CC0 1.0).
+Osc 1 shape = 4
+Osc 1 coarse pitch = 24
+Osc 1 fine pitch = 107
+Osc 1 stereo detune = 69
+Osc 1 stereo phase offset = 64
+Osc 2 mix level = 70
+Osc 2 shape = 2
+Osc 2 coarse pitch = 24
+Osc 2 fine pitch = 93
+Osc 2 stereo detune = 31
+Osc 2 stereo phase offset = 64
+Osc 3 mix level = 48
+Osc 3 shape = 1
+Osc 3 coarse pitch = 12
+Osc 3 fine pitch = 100
+Osc 3 stereo detune = 69
+Osc 3 stereo phase offset = 64
+Stereo phase randomness = 32
+Volume envelope - Use envelope = 1
+Volume envelope - Attack time = 22000
+Volume envelope - Hold time = 100
+Volume envelope - Decay time = 40000
+Volume envelope - Sustain level = 100
+Volume envelope - Release time = 20000
+Filter type = 1
+Filter frequency (modulation X) = 80
+Filter bandwidth (modulation Y) = 0
+Filter cutoff LFO - Speed = 18000
+Filter cutoff LFO - Amount = 146
+Filter cutoff LFO - Shape = 0
+Filter cutoff LFO - Attack time = 100
+Level = 215

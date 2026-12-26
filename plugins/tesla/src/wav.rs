@@ -10,8 +10,8 @@
 
 use crate::sample::{Cue, Format, Sample};
 
-/// What Tesla writes as the software name (`LIST INFO` ISFT); Edison writes "Edison".
-pub const SOFTWARE: &str = "Tesla";
+/// What Pith writes as the software name (`LIST INFO` ISFT); Edison writes "Edison".
+pub const SOFTWARE: &str = "Pith";
 
 /// The bit depth to save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -484,7 +484,7 @@ mod tests {
         // acid: 2 beats, 4/4.
         let ac = b.windows(4).position(|w| w == b"acid").unwrap() + 8;
         assert_eq!(u32_at(&b, ac + 12), 2);
-        // Tesla's own name: 6 bytes, so LIST INFO is 18.
+        // Pith's own name: 6 bytes, so LIST INFO is 18.
         let t = write(&example(), Depth::Own);
         assert_eq!(chunks(&t).last().unwrap(), &("LIST INFO".to_string(), 18));
     }

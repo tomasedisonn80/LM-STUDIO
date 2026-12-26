@@ -192,7 +192,7 @@ pub fn whole(name: &str) -> Vec<Slice> {
 /// The auto slicing's sensitivities: Dull, Medium, Sharp (the rise in dB a slice needs).
 pub use os_dsp::transients::AUTO_DB;
 
-/// Lemon's transient detector (`os_dsp::transients::detect`, shared with Tesla's auto-slicing): the level of both
+/// Lemon's transient detector (`os_dsp::transients::detect`, shared with Pith's auto-slicing): the level of both
 /// channels in 5 ms frames; a slice starts at a frame whose level is `rise_db` above the previous frame's and above
 /// −40 dBFS, at least 50 ms after the previous slice, at the frame's first sample that reaches a quarter of the frame's
 /// peak. The first slice starts at 0; auto slices have no names.

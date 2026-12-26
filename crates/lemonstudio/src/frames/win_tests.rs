@@ -221,7 +221,7 @@ fn osc3_window_redraws() {
     assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap(), "the editor redrew");
 }
 
-/// The built-in Citrus's editor in its window: the wheel on SOFTEN and a right click on a matrix cell edit the
+/// The built-in Kumquat's editor in its window: the wheel on SOFTEN and a right click on a matrix cell edit the
 /// Sytrus state the channel saves (spec: plugins/citrus.md §6).
 /// `OS_SHOT_DIR=.. cargo test -p os-app --lib citrus_window_edits -- --ignored`
 #[test]
@@ -232,7 +232,7 @@ fn citrus_window_edits() {
     let dir = std::path::PathBuf::from(dir);
     let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
-    let index = pl.index_of(os_app::citrus::CITRUS).expect("built-in Citrus");
+    let index = pl.index_of(os_app::citrus::CITRUS).expect("built-in Kumquat");
     pl.create_with(0, index, None).unwrap();
     let info = ChannelInfo { name: os_app::citrus::CITRUS.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None, mix: None, icon: None };
     host.open_window(&mut pl, 0, info).unwrap();

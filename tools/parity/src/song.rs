@@ -31,12 +31,12 @@ pub const BARS: u32 = 32;
 const BUFFERS: [u32; 5] = [64, 128, 256, 512, 1024];
 
 const SYNTHS: [(&str, &str, Part); 12] = [
-    ("Citrus", "Bass", Part::Bass),
+    ("Kumquat", "Bass", Part::Bass),
     ("Smith", "Bass", Part::Bass),
     ("Lemon Saw", "Leads", Part::Lead),
     ("Lemon Six", "Pads", Part::Chords),
     ("Smith", "Plucks", Part::Arp),
-    ("Citrus", "Bells", Part::Arp),
+    ("Kumquat", "Bells", Part::Arp),
     ("Lemon Morph", "Pads", Part::Chords),
     ("Lemon Prism", "Keys", Part::Chords),
     ("Lemon Matrix", "Leads", Part::Lead),

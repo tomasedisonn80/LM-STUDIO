@@ -25,7 +25,7 @@ sounds on every machine.
 | Loops | `os-library/src/loops.rs` | CC0 1.0 |
 | Instruments | `os-library/src/instruments.rs` | CC0 1.0 |
 | Drum kits, demo projects, templates | `os-session/src/library.rs`, `library/songs.rs` | CC0 1.0 |
-| Citrus, Smith and Lemon Sampler presets | `os-session/examples/factory_presets.txt` | CC0 1.0 |
+| Kumquat, Smith and Lemon Sampler presets | `os-session/examples/factory_presets.txt` | CC0 1.0 |
 
 The code itself is under the GPL like the rest of the program. `Read me.txt` in the library says the same to the user
 and lists every sound.

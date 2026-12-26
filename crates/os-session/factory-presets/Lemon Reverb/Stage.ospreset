@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=Lemon Reverb	id=clap:org.lemonstudio.lemon-reverb	format=clap	body=params
+# Lemon Studio's own (CC0 1.0).
+Low cut = 46
+High cut = 105
+Room size = 65
+Decay time = 25
+High damping = 60
+Predelay = 18
+Wet level = 75
+Early reflection level = 90

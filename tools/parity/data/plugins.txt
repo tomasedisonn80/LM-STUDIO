@@ -120,8 +120,8 @@ effect | Fruity NoteBook 2 | Fruity NoteBook 2
 effect | Fruity HTML NoteBook | Fruity HTML NoteBook
 effect | Razer Chroma | Razer Chroma
 audio tool | Edison | Edison
-audio tool | Newtone | Newtone | Tesla
-audio tool | NewTime | NewTime | Tesla
+audio tool | Newtone | Newtone | Pith
+audio tool | NewTime | NewTime | Pith
 visual tool | Wave Candy | Wave Candy
 visual tool | ZGameEditor Visualizer | ZGameEditor Visualizer | Lemon Visualizer
 visual tool | Fruity Video Player | Fruity Video Player | Lemon Video Player

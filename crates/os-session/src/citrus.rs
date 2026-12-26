@@ -3,10 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Citrus in Lemon Studio: compiled in like Lemon Trio, it plays every Sytrus channel of a project (started from the
+//! Kumquat in Lemon Studio: compiled in like Lemon Trio, it plays every Sytrus channel of a project (started from the
 //! state the file holds) and every one added from the picker, the browser or the channel rack; saving writes the
 //! Sytrus state it plays back into the channel byte for byte, so the file keeps its own plugin. FL's Sytrus factory
-//! presets (`.fst`), when FL is installed, are listed with Citrus's own presets.
+//! presets (`.fst`), when FL is installed, are listed with Kumquat's own presets.
 //!
 // spec: plugins/citrus.md (app integration, presets)
 
@@ -18,9 +18,9 @@ use os_model::{Channel, ChannelKind, Project};
 use crate::plugins::{Plugins, FX_KEY};
 
 /// The built-in plugin's name (picker, window title).
-pub const CITRUS: &str = "Citrus";
+pub const CITRUS: &str = "Kumquat";
 
-/// A Sytrus channel's automation clips target its Modulation X and Y as parameters 18 and 19; they are Citrus's parameters 0
+/// A Sytrus channel's automation clips target its Modulation X and Y as parameters 18 and 19; they are Kumquat's parameters 0
 /// and 1 (spec: plugins/plugin-parameters.md section 3).
 pub const SYTRUS_PARAMS: &[(u32, u32)] = &[(18, 0), (19, 1)];
 
@@ -33,7 +33,7 @@ pub fn is_sytrus(ch: &Channel) -> bool {
 }
 
 impl Plugins {
-    /// The Sytrus state the Citrus on rack row `row` plays (empty while it plays its default patch), `None` when the
+    /// The Sytrus state the Kumquat on rack row `row` plays (empty while it plays its default patch), `None` when the
     /// row hosts something else.
     pub fn sytrus_file_state(&self, row: usize) -> Option<Vec<u8>> {
         #[cfg(feature = "stock-citrus")]
@@ -53,7 +53,7 @@ impl Plugins {
     }
 }
 
-/// Before a save: every hosted Citrus writes the state it plays into its channel as the file's Sytrus. One that plays
+/// Before a save: every hosted Kumquat writes the state it plays into its channel as the file's Sytrus. One that plays
 /// its default patch stores none (FL starts such a channel with its own default patch).
 pub fn store(proj: &mut Project, plugins: &Plugins) {
     for row in plugins.hosted.range(..FX_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
@@ -96,12 +96,12 @@ pub fn fst_presets_in(dir: &Path) -> Vec<crate::presets::Preset> {
     out
 }
 
-/// Citrus's presets beyond its own folder: FL's factory ones.
+/// Kumquat's presets beyond its own folder: FL's factory ones.
 pub fn more_presets(st: &crate::settings_file::SettingsStore, plugin: &str) -> Vec<crate::presets::Preset> {
     if plugin == CITRUS { fst_presets_in(&factory_dir(st)) } else { Vec::new() }
 }
 
-/// The plugin state of an FL preset file for Citrus; `None` when `path` is not an `.fst` file, an error text when it
+/// The plugin state of an FL preset file for Kumquat; `None` when `path` is not an `.fst` file, an error text when it
 /// holds no Sytrus state.
 pub fn fst_state(path: &Path) -> Option<Result<Vec<u8>, String>> {
     #[cfg(feature = "stock-citrus")]
@@ -112,7 +112,7 @@ pub fn fst_state(path: &Path) -> Option<Result<Vec<u8>, String>> {
         Some(
             std::fs::read(path)
                 .map_err(|e| format!("{}: {e}", path.display()))
-                .and_then(|b| citrus::preset::state_from_fst(&b).ok_or_else(|| format!("{} holds no patch Citrus can read", path.display())))
+                .and_then(|b| citrus::preset::state_from_fst(&b).ok_or_else(|| format!("{} holds no patch Kumquat can read", path.display())))
                 .map(|fl| citrus::plugin_state_from_fl(&fl)),
         )
     }
@@ -123,7 +123,7 @@ pub fn fst_state(path: &Path) -> Option<Result<Vec<u8>, String>> {
     }
 }
 
-/// Hosts Citrus on every Sytrus channel without an instance, started from the channel's saved state (the default
+/// Hosts Kumquat on every Sytrus channel without an instance, started from the channel's saved state (the default
 /// patch when the channel has none). A row waiting for the picker's own instance is left to it; a row whose
 /// instance failed is not tried again.
 pub fn sync_citrus(s: &mut crate::session::Session) {
@@ -177,18 +177,18 @@ mod tests {
     use super::*;
     use os_engine::SharedInstrument;
 
-    /// A Sytrus state: operator 1 as a saw (harmonic levels `1 / h`) to the output, made from Citrus's default patch.
+    /// A Sytrus state: operator 1 as a saw (harmonic levels `1 / h`) to the output, made from Kumquat's default patch.
     fn saw_state() -> Vec<u8> {
         citrus::preset::test_state(&(1..=24).map(|h| 1.0 / h as f32).collect::<Vec<_>>())
     }
 
-    /// The built-in Citrus starts from a project file's Sytrus state, plays it, and gives the same bytes back.
+    /// The built-in Kumquat starts from a project file's Sytrus state, plays it, and gives the same bytes back.
     #[test]
     fn builtin_citrus_takes_and_gives_the_file_state() {
         let mut pl = Plugins::default();
         pl.available = crate::plugins::builtin();
         pl.set_rate(48000);
-        let index = pl.index_of(CITRUS).expect("built-in Citrus");
+        let index = pl.index_of(CITRUS).expect("built-in Kumquat");
         assert!(crate::project_plugins::is_builtin(&pl.available[index].desc));
         let fl = saw_state();
         pl.create_with(2, index, Some(&citrus::plugin_state_from_fl(&fl))).unwrap();
@@ -260,7 +260,7 @@ mod tests {
         use os_model::Note;
 
         let mut s = session_at_48k(crate::projects::test_project());
-        let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Citrus glide".into(), portamento_patch());
+        let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Kumquat glide".into(), portamento_patch());
         s.project.get_mut().tempo = Some(120.0);
         s.project.get_mut().patterns[0].notes = vec![
             Note { key: 67, fine_pitch: 124, length: 24, ..Note::step(row as u16, 0) },
@@ -302,7 +302,7 @@ mod tests {
         use os_model::Note;
 
         let mut s = session_at_48k(crate::projects::test_project());
-        let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Citrus restart".into(), portamento_patch());
+        let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Kumquat restart".into(), portamento_patch());
         s.project.get_mut().tempo = Some(120.0);
         s.project.get_mut().patterns[0].notes = vec![
             Note { key: 60, length: 24, ..Note::step(row as u16, 0) },
@@ -353,7 +353,7 @@ mod tests {
         pan.keep_sytrus();
         let bytes = patch.to_bytes(None);
         let mut s = session_at_48k(crate::projects::test_project());
-        let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Citrus pan map".into(), bytes.clone());
+        let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Kumquat pan map".into(), bytes.clone());
         sync_citrus(&mut s);
         assert_eq!(s.plugins.sytrus_file_state(row), Some(bytes));
         let param = s.plugins.param_infos(row).into_iter().find(|p| p.name == "Mod A").unwrap().id;
@@ -408,7 +408,7 @@ mod tests {
             art.env.keep_sytrus();
             let mut s = session_at_48k(crate::projects::test_project());
             let bytes = patch.to_bytes(None);
-            let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Citrus gated sine".into(), bytes.clone());
+            let row = crate::projects::add_plugin_channel_in(&mut s, FILE_NAME, "Kumquat gated sine".into(), bytes.clone());
             sync_citrus(&mut s);
             assert_eq!(s.plugins.sytrus_file_state(row), Some(bytes));
             let host = s.plugins.hosted[&row].plugin.clone() as SharedInstrument;
@@ -429,7 +429,7 @@ mod tests {
             host.lock().unwrap().scheduled_note_off(0, 60, None, 1);
             attack(3, 1.0);
             let after_release = peak(8000);
-            eprintln!("Citrus with shared envelopes {global}: held {held:?}, reattacked {overlap:?}, sustained {settled:?}, released left {after_release:?}");
+            eprintln!("Kumquat with shared envelopes {global}: held {held:?}, reattacked {overlap:?}, sustained {settled:?}, released left {after_release:?}");
             assert!(after_release[0] < 0.01 && after_release[1] > 0.1, "release should finish under the next attack: {after_release:?}");
             drop(host);
             drop(s);
@@ -445,7 +445,7 @@ mod tests {
         assert!(global_sustain.iter().all(|p| *p > held[0] * 0.95), "both notes should reach sustain: {global_sustain:?}");
     }
 
-    /// A state Citrus cannot read is played as the default patch and still saved as it came.
+    /// A state Kumquat cannot read is played as the default patch and still saved as it came.
     #[test]
     fn unreadable_sytrus_states_are_kept() {
         let mut pl = Plugins::default();
@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(pl.sytrus_file_state(0), Some(vec![4, 5, 6]));
     }
 
-    /// `.fst` files are listed at any depth with their folder path, and one is read into a Citrus plugin state.
+    /// `.fst` files are listed at any depth with their folder path, and one is read into a Kumquat plugin state.
     #[test]
     fn fst_presets_are_listed_and_read() {
         let dir = std::env::temp_dir().join(format!("openstudio-citrus-fst-{}", std::process::id()));

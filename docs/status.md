@@ -92,7 +92,7 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
   notes and sets Slide and Portamento defaults for new notes. The scale and chord helpers include scale highlighting,
   pitch snapping, scale suggestions and chord stamps.
 - Note Properties edits pitch, length, levels and articulation. The Release lane sends note-off velocity to Lemon
-  Sampler's gated envelopes, Citrus with release sensitivity enabled, compatible hosted plugins and Lemon MIDI Out.
+  Sampler's gated envelopes, Kumquat with release sensitivity enabled, compatible hosted plugins and Lemon MIDI Out.
   Slide markers act on sounding notes in their color group.
 - Generate riff previews seeded phrases, and Articulate previews note lengths. Accept records one Undo step.
   Closing the dialog restores the prior notes. Save and autosave write the committed notes.
@@ -122,7 +122,7 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
 - An audio clip's menu extracts its sample's stems onto tracks below it with a trained model, downloaded on first use.
   Four stems (vocals, drums, bass, instruments) use Open-Unmix UMX-HQ (143 MB) and take a fraction of the sample's
   length. Six stems add guitar and piano with MVSep Mega 53 (188 MB), which takes several times the sample's length.
-- The menu also opens the sample in Tesla for pitch correction, time warping, or to remove reverb or noise. It detects the
+- The menu also opens the sample in Pith for pitch correction, time warping, or to remove reverb or noise. It detects the
   sample's tempo, fits it to the song's, swaps the clip's source, and chops the clip at its hits.
   Reverse mirrors the source window for trimmed samples with compatible processing. Track height can be set per row.
 - Chop follows the grid. Merge joins compatible adjacent clips. Make unique copies an automation clip and its curve.
@@ -168,7 +168,7 @@ limits. Disabled controls show their availability in the hint panel. [Project ro
   audio clips (a dropped one goes to the next free track below). The mixer's Select ▸ Channels and playlist tracks
   routed to this track also finds the linked tracks
 - The clip source picker's item menu: Cut itself (the rack's, one undo step) and Edit sample..., which opens an audio
-  clip's sample in Tesla on the master track
+  clip's sample in Pith on the master track
 - Project picker (VIEW, Ctrl+F8 or the toolbar's project button): a menu of the patterns and channels; picking a
   pattern makes it current, picking a channel opens its window
 - Song position slider in the toolbar: drag, click to step, right-click to jump, wheel; it follows playback
@@ -481,7 +481,7 @@ audio settings, plugins found, open project) to Diagnostics.txt in the user fold
 toolbar's logo and a right click on its Help button open the About page of the settings. TOOLS > Save MIDI clipboard
 to browser writes the piano
 roll's copied notes to a numbered MIDI file in the user folder's Clipboard files, which the browser then shows; Save
-audio clipboard to browser does the same with the audio on the clipboard (what Tesla copies; Windows and macOS).
+audio clipboard to browser does the same with the audio on the clipboard (what Pith copies; Windows and macOS).
 VIEW > Remote control opens the browser's Remote control section, one row per controller link.
 TOOLS > Set up for live performance prepares the arranger for performance mode. TOOLS > Switch auto-bypass for all
 plugins switches every plugin's Auto-bypass when silent.
@@ -640,7 +640,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 
 ## ✅ Built-in instruments and effects
 
-- **Add > Browse instrument sounds** groups original Citrus, Smith and Lemon Trio presets by category. Load a sound
+- **Add > Browse instrument sounds** groups original Kumquat, Smith and Lemon Trio presets by category. Load a sound
   into the selected compatible channel or open it on a new channel. **My sounds** finds presets you saved for those
   instruments. [Instrument Sounds guide](plugins/instrument-sounds.md)
 - [Lemon Step Gate](plugins/lemon-step-gate.md) provides a tempo-synchronized 16-step stereo volume pattern.
@@ -658,7 +658,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   script notes on their way to an instrument.
 - Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts
-- Citrus, a six-operator synthesizer (a recreation of Sytrus) with its editor: it plays every Sytrus channel of a
+- Kumquat, a six-operator synthesizer (a recreation of Sytrus) with its editor: it plays every Sytrus channel of a
   project and Sytrus patches, preserving their state. It also runs as VST3 and CLAP. The harmonics editor can
   analyze a single-cycle audio file and export the operator waveform as WAV. Its Options menu opens Yamaha DX7 sounds
   (`.syx`, one or a bank of 32). They come close, not exact: no sample and hold LFO, envelope speeds do not change over
@@ -781,80 +781,80 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 
 ## ✅ Audio editing
 
-- Tesla's [editing tools](tesla-editing.md) include warp markers with quantize and grooves, note pitch and time editing, and four aligned source estimates.
+- Pith's [editing tools](tesla-editing.md) include warp markers with quantize and grooves, note pitch and time editing, and four aligned source estimates.
   Preview individual estimates, export WAVs, or send them to the arranger as one Undoable edit.
-- Tesla, Lemon Studio's audio editor and recorder (its counterpart to FL's Edison), sits in a mixer slot and is also
+- Pith, Lemon Studio's audio editor and recorder (its counterpart to FL's Edison), sits in a mixer slot and is also
   a VST3 and CLAP plugin for other hosts. It records what reaches its slot (now, on input, while input is present,
   or while the song plays, for a set time or size), holds one sample with markers, regions and a loop, and edits it:
   cut, copy, paste, trim, silence, normalize, fades and declicks, reverse, channel tools, Amp, with undo
 - WAV, AIFF and FLAC in; WAV out with Edison's chunks (markers, regions, loop), 24-bit too. Drag the sample or the
   selection out as a file, or send it to the playlist or the selected channel
-- A project's Edison slots open as Tesla with their audio, and are saved back as Edison so the file still opens in
+- A project's Edison slots open as Pith with their audio, and are saved back as Edison so the file still opens in
   FL Studio
-- The toolbar's audio editor button and the mixer's Open audio editor show Tesla on the track; Open audio editor and
+- The toolbar's audio editor button and the mixer's Open audio editor show Pith on the track; Open audio editor and
   record sets one up as an audio logger (records while the song plays, keeping the last 5 minutes); One-click audio
-  recording and the Record button's question can record an input into the master track's Tesla; Remove all audio
+  recording and the Record button's question can record an input into the master track's Pith; Remove all audio
   editor instances (mixer options, TOOLS) clears them after asking
-- At its time limit Tesla keeps recording and holds the last minutes (a rolling log, as Edison)
-- Tesla's Time stretch / pitch shift... (Alt+T, the tool grid's stretch button) changes the selection's pitch by up
+- At its time limit Pith keeps recording and holds the last minutes (a rolling log, as Edison)
+- Pith's Time stretch / pitch shift... (Alt+T, the tool grid's stretch button) changes the selection's pitch by up
   to 24 semitones either way and its length from a quarter to four times, with a preview, on Lemon Studio's
   stretcher, with formant preservation (the formants kept, or moved by their own knob); the drum(loop) stretch comes
   later
 - TOOLS ▸ Audio logger: on by default, it keeps the last 1 to 10 minutes of what the audio device plays (Settings ▸;
   the header shows the memory used); Dump to audio editor puts them, silence at either end left out, into a WAV in
-  the Recorded folder and into the master track's Tesla
-- Tesla draws panning, volume, stereo separation and all-purpose envelopes over the sample (the bottom bar's
+  the Recorded folder and into the master track's Pith
+- Pith draws panning, volume, stereo separation and all-purpose envelopes over the sample (the bottom bar's
   modes): drag, add and delete points, flip, normalize, add points at the selection or regions, cancel them all, and
   Mixdown amp envelopes (Ctrl+E) applies the first three to the audio, with undo
-- Tesla's Convolution reverb... (Ctrl+R, the tool grid's reverb button) adds a reverb to the selection from a
+- Pith's Convolution reverb... (Ctrl+R, the tool grid's reverb button) adds a reverb to the selection from a
   generated impulse (its decay set by a knob) or from what was copied, with dry and wet levels and the tail
-- Tesla's Equalize... (Ctrl+Q), Blur... (Ctrl+B) and Clean up (denoise)... (Ctrl+U) work on the selection:
+- Pith's Equalize... (Ctrl+Q), Blur... (Ctrl+B) and Clean up (denoise)... (Ctrl+U) work on the selection:
   Equalize draws a gain curve over the selection's spectrum, Blur smears each frequency over time by an impulse
   curve, and Clean up takes away noise matching a profile acquired from a noise-only selection (Acquire noise
   profile, Alt+U), with a declipper that redraws flattened tops; all three preview, and mix with the original
-- Tesla slices: Regions > Auto-slice (dull, medium (Alt+S, the auto-slicing tool button) and sharp, with the
+- Pith slices: Regions > Auto-slice (dull, medium (Alt+S, the auto-slicing tool button) and sharp, with the
   transient detector Lemon Slicer uses; small, medium and large grids at the sample's tempo), Detect beats (sets the
   tempo and makes a region per beat) and Zero-cross check all regions; the slices are regions, so a saved file opens
   in Lemon Slicer with them
-- Tesla's Send to new Lemon Slicer channel (Tools > Sequencing, and the auto-slicing button's menu) puts the selection
+- Pith's Send to new Lemon Slicer channel (Tools > Sequencing, and the auto-slicing button's menu) puts the selection
   or the whole sample in a new Lemon Slicer channel, sliced at its regions (auto-sliced when it has none); dragging
-  the sample out of Tesla carries its regions too
-- Tesla's Drum(loop) stretch... (Ctrl+T, the stretch button's right click) makes a loop longer or shorter by moving
+  the sample out of Pith carries its regions too
+- Pith's Drum(loop) stretch... (Ctrl+T, the stretch button's right click) makes a loop longer or shorter by moving
   its slices (its regions, or the detected hits) apart or together, each keeping its sound; the gaps are filled with
   echo grains or a time-stretched slice, or left silent, under a tail fade
-- Tesla's noise gating: Acquire noise threshold (Alt+N, from a noise-only selection, else -40 dBFS), Gate noise (the
+- Pith's noise gating: Acquire noise threshold (Alt+N, from a noise-only selection, else -40 dBFS), Gate noise (the
   gate button's right click), Trim side noise (its left click) and Trim all noise & slice up (each sound left a
   region); the bottom bar's threshold button shows the threshold over the waveform
-- Tesla's Clean up (Ctrl+U) has a declicker (with a sensitivity) that redraws clicks and pops, and the declipper has
+- Pith's Clean up (Ctrl+U) has a declicker (with a sensitivity) that redraws clicks and pops, and the declipper has
   three modes (General, Digital for flat tops only, Soft) and a Safe mode; either one alone is enough to preview
-- Tesla's envelope tools with a dialog, in an envelope mode: Scale levels..., Decimate points..., Filter..., Smooth
+- Pith's envelope tools with a dialog, in an envelope mode: Scale levels..., Decimate points..., Filter..., Smooth
   up... and Create sequence... (steps over the selection), each with a preview
-- Tesla's Regions > Detect pitch regions makes a region per held note, named after it
-- Tesla's Regions > Set first downbeat starts bar 1 at the selection or cursor: the Bar : Beat : Tick ruler, grid
+- Pith's Regions > Detect pitch regions makes a region per held note, named after it
+- Pith's Regions > Set first downbeat starts bar 1 at the selection or cursor: the Bar : Beat : Tick ruler, grid
   slicing and Convert to score count from it
-- Tesla's Tools > Convert to score and dump to piano roll puts the held notes of the selection into the selected
+- Pith's Tools > Convert to score and dump to piano roll puts the held notes of the selection into the selected
   channel's piano roll (current pattern), at the project's tempo
-- Tesla's envelope points can be smooth (Alt+click one, or Tools > Turn all points smooth); the amp envelopes are
-  heard while Tesla plays, before a mixdown; Scratch (envelope) plays the selection at the position the all-purpose
+- Pith's envelope points can be smooth (Alt+click one, or Tools > Turn all points smooth); the amp envelopes are
+  heard while Pith plays, before a mixdown; Scratch (envelope) plays the selection at the position the all-purpose
   envelope draws (bottom the start, top the end), and Edit > Paste mix (envelope) (Shift+Ctrl+V) mixes the clipboard
   in by it
-- Tesla's volume envelope runs from silence to 200% (+6 dB) and its stereo separation envelope from double width at
+- Pith's volume envelope runs from silence to 200% (+6 dB) and its stereo separation envelope from double width at
   the bottom to mono at the top, as the original's manual gives them
-- Tesla's Tools > Vocal denoise / isolator... keeps the voice (centred, harmonic, in the voice band, over the steady
+- Pith's Tools > Vocal denoise / isolator... keeps the voice (centred, harmonic, in the voice band, over the steady
   noise) and takes out the rest, or the other way round, by one MIX knob; Deverb... takes the late reverb out of the
   selection (General or Vocal) at a reverb time it measures there; both preview, with undo
-- Tesla's Edit > Undo mix (envelope) ▸ mixes an earlier state of the sample back in by the all-purpose envelope (the
+- Pith's Edit > Undo mix (envelope) ▸ mixes an earlier state of the sample back in by the all-purpose envelope (the
   top undoes, the bottom keeps the change)
-- Tesla's Claw machine... (Alt+W) drops a part of every period of 1 to 16 beats, at the grid or at markers, and can
+- Pith's Claw machine... (Alt+W) drops a part of every period of 1 to 16 beats, at the grid or at markers, and can
   stretch the rest over the gaps; Tune loop... (Ctrl+L, the loop button) smooths where a loop repeats with a crossfade
   and a blur, both snapped to the sound's pitch. Both preview, with undo
-- Tesla's Paste stretch and Paste replace (drum) fit the clipboard to the selection; Paste mix (spectral) mixes it in by
+- Pith's Paste stretch and Paste replace (drum) fit the clipboard to the selection; Paste mix (spectral) mixes it in by
   a curve over frequency. Lossy normalize turns the phase to gain some dB; Perfect all regions declicks both ends
-- Tesla's markers can be cloned as regions, turned into markers, named from a list, given a note and an info text, and
+- Pith's markers can be cloned as regions, turned into markers, named from a list, given a note and an info text, and
   selected or zoomed on. File > Export regions writes a WAV per region, for a sampler with its key. Trigger notes are kept
-  in Tesla's own files and state; where FL Studio stores them is not public. View > Dual view shows the waveform over the
+  in Pith's own files and state; where FL Studio stores them is not public. View > Dual view shows the waveform over the
   spectrum. Not there: scripts, export as a picture, and dragging the grid onto the beat
-- Tesla's **Edit > Undo mix (spectral)** previews and restores selected frequency bands from an earlier aligned
+- Pith's **Edit > Undo mix (spectral)** previews and restores selected frequency bands from an earlier aligned
   sample state. Accept applies one Undo step.
 
 ## ✅ Exporting audio
@@ -875,7 +875,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 ## ✅ MIDI files
 
 - FILE ▸ Import ▸ MIDI file... (or a .mid dropped on the window): the Import MIDI data form picks the tracks, the
-  MIDI channels, the instrument (Lemon Trio, Citrus, Lemon Sampler or Lemon SoundFont Player) and the options; a new
+  MIDI channels, the instrument (Lemon Trio, Kumquat, Lemon Sampler or Lemon SoundFont Player) and the options; a new
   project, or the file added to this one as one undo step. A channel per track (or per MIDI channel) with its notes,
   volume, pan and pitch bends, the tempo changes, time signatures and markers, in a channel group named after the file
 - With Lemon SoundFont Player, Accept asks for a SoundFont and every new channel plays it, at its track's General MIDI
@@ -939,7 +939,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - One-click audio recording (the toolbar's microphone, TOOLS): pick an input (an ASIO driver's inputs, else the
   system's input devices), the song plays with Record armed and precount, and on stop the take becomes a 32-bit WAV
   in the data folder's `Recorded` folder plus a new audio clip channel and clip where playback started; or, picked
-  through Into the audio editor, the take goes into Tesla on the master track instead (see Audio editing)
+  through Into the audio editor, the take goes into Pith on the master track instead (see Audio editing)
 - TOOLS ▸ Cancel recording stops playback and undoes eligible note takes. Captured audio stays in the Recorded folder.
 - Closing during recording finishes the take before asking whether to save the project.
 - Recording into mixer tracks: arm tracks with their disk-record button or the track menu's Arm selected track(s)

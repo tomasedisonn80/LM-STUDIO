@@ -64,7 +64,7 @@ enum Sound {
     /// One of its instruments.
     Font(&'static str),
     Kit(&'static str),
-    /// A factory preset: "Citrus/Pads/Halo".
+    /// A factory preset: "Kumquat/Pads/Halo".
     Preset(&'static str),
 }
 use Sound::{Font, Kit, Preset, Shot};
@@ -285,11 +285,11 @@ fn sunrise_avenue(root: &Path) -> Project {
         ("Hat", Shot("Hat House"), 0.52, 0.12, &[], RED),
         ("Open hat", Shot("Open Hat House"), 0.54, -0.08, &[], RED),
         ("Shaker", Shot("Shaker"), 0.46, -0.3, &[], RED),
-        ("Bass", Preset("Citrus/Bass/Round Fingers"), 0.72, 0.0, &[], ORANGE),
+        ("Bass", Preset("Kumquat/Bass/Round Fingers"), 0.72, 0.0, &[], ORANGE),
         ("Piano", Font("Studio Piano"), 0.60, 0.0, &[EQ, REVERB], BLUE),
-        ("Stab", Preset("Citrus/Synths/Neon Stab"), 0.52, 0.15, &[DELAY], BLUE),
-        ("Pad", Preset("Citrus/Pads/Velvet Strings"), 0.52, 0.0, &[], VIOLET),
-        ("Lead", Preset("Citrus/Plucks/Festival Pluck"), 0.58, 0.0, &[DELAY], GREEN),
+        ("Stab", Preset("Kumquat/Synths/Neon Stab"), 0.52, 0.15, &[DELAY], BLUE),
+        ("Pad", Preset("Kumquat/Pads/Velvet Strings"), 0.52, 0.0, &[], VIOLET),
+        ("Lead", Preset("Kumquat/Plucks/Festival Pluck"), 0.58, 0.0, &[DELAY], GREEN),
         ("Effects", Shot("Riser 2 Bars"), 0.50, 0.0, &[], VIOLET),
     ]);
     let kicks = s.pattern("Kick", RED, 1, steps(kick, "X... X... X... X..."));
@@ -337,7 +337,7 @@ fn paper_lanterns(root: &Path) -> Project {
         ("Upright", Font("Upright Bass"), 0.76, 0.0, &[], ORANGE),
         ("Tines", Font("Tine Electric Piano"), 0.72, 0.0, &[CHORUS, REVERB], BLUE),
         ("Vibes", Font("Vibraphone"), 0.58, 0.25, &[DELAY, REVERB], GREEN),
-        ("Pad", Preset("Citrus/Pads/Tape Clouds"), 0.48, 0.0, &[], VIOLET),
+        ("Pad", Preset("Kumquat/Pads/Tape Clouds"), 0.48, 0.0, &[], VIOLET),
         ("Shaker", Shot("Shaker Long"), 0.40, -0.35, &[], RED),
     ]);
     let beat = s.pattern(
@@ -381,7 +381,7 @@ fn concrete_halo(root: &Path) -> Project {
         ("Hat", Shot("Hat Trap"), 0.52, 0.1, &[], RED),
         ("Open hat", Shot("Open Hat Trap"), 0.48, -0.15, &[], RED),
         ("808", Shot("808 Warm"), 0.66, 0.0, &[CLIPPER], ORANGE),
-        ("Bell", Preset("Citrus/Bells/Ice Bell"), 0.46, 0.1, &[DELAY], GREEN),
+        ("Bell", Preset("Kumquat/Bells/Ice Bell"), 0.46, 0.1, &[DELAY], GREEN),
         ("Pad", Preset("Smith/Pads/Silver Choir"), 0.50, 0.0, &[], VIOLET),
         ("Choir", Font("Choir"), 0.58, -0.1, &[REVERB], VIOLET),
         ("Impact", Shot("Impact Deep"), 0.60, 0.0, &[], VIOLET),
@@ -421,11 +421,11 @@ fn neon_coastline(root: &Path) -> Project {
     let [drums, tom, bass, arp, poly, lead, strings] = s.all(&[
         ("Drums", Kit("Drum Machine Kit"), 0.78, 0.0, &[EQ], RED),
         ("Snare hall", Shot("Snare Hall"), 0.56, 0.0, &[], RED),
-        ("Bass", Preset("Citrus/Bass/Pump Eighths"), 0.70, 0.0, &[], ORANGE),
-        ("Arp", Preset("Citrus/Synths/Glass Sequence"), 0.54, 0.2, &[DELAY], GREEN),
-        ("Poly", Preset("Citrus/Synths/Seventies Poly"), 0.56, -0.1, &[REVERB], BLUE),
-        ("Lead", Preset("Citrus/Leads/Silver Thread"), 0.60, 0.0, &[], GREEN),
-        ("Strings", Preset("Citrus/Strings/Tape Strings"), 0.50, 0.0, &[], VIOLET),
+        ("Bass", Preset("Kumquat/Bass/Pump Eighths"), 0.70, 0.0, &[], ORANGE),
+        ("Arp", Preset("Kumquat/Synths/Glass Sequence"), 0.54, 0.2, &[DELAY], GREEN),
+        ("Poly", Preset("Kumquat/Synths/Seventies Poly"), 0.56, -0.1, &[REVERB], BLUE),
+        ("Lead", Preset("Kumquat/Leads/Silver Thread"), 0.60, 0.0, &[], GREEN),
+        ("Strings", Preset("Kumquat/Strings/Tape Strings"), 0.50, 0.0, &[], VIOLET),
     ]);
     let beat = s.pattern(
         "Beat",
@@ -466,11 +466,11 @@ fn glass_runner(root: &Path) -> Project {
         ("Snare", Shot("Snare Break"), 0.74, 0.0, &[], RED),
         ("Hat", Shot("Hat Crisp"), 0.50, 0.1, &[], RED),
         ("Ride", Shot("Ride"), 0.44, -0.2, &[], RED),
-        ("Reese", Preset("Citrus/Bass/Reese Shadow"), 0.62, 0.0, &[EQ], ORANGE),
-        ("Sub", Preset("Citrus/Bass/Rubber Sub"), 0.66, 0.0, &[], ORANGE),
+        ("Reese", Preset("Kumquat/Bass/Reese Shadow"), 0.62, 0.0, &[EQ], ORANGE),
+        ("Sub", Preset("Kumquat/Bass/Rubber Sub"), 0.66, 0.0, &[], ORANGE),
         ("Keys", Font("Tine Electric Piano"), 0.62, 0.0, &[DELAY, REVERB], BLUE),
         ("Bell", Preset("Smith/Bells/Frost Bell"), 0.50, 0.2, &[DELAY], GREEN),
-        ("Pad", Preset("Citrus/Pads/Halo"), 0.52, 0.0, &[], VIOLET),
+        ("Pad", Preset("Kumquat/Pads/Halo"), 0.52, 0.0, &[], VIOLET),
         ("Riser", Shot("Riser 4 Bars"), 0.48, 0.0, &[], VIOLET),
     ]);
     let beat = s.pattern(
@@ -555,11 +555,11 @@ const HOUSE: &[Part] = &[
     ("Hat", Shot("Hat House"), 0.56, 0.0, &[], RED),
     ("Open hat", Shot("Open Hat House"), 0.56, 0.0, &[], RED),
     ("Shaker", Shot("Shaker"), 0.50, 0.0, &[], RED),
-    ("Bass", Preset("Citrus/Bass/Round Fingers"), 0.72, 0.0, &[EQ], ORANGE),
+    ("Bass", Preset("Kumquat/Bass/Round Fingers"), 0.72, 0.0, &[EQ], ORANGE),
     ("Piano", Font("Studio Piano"), 0.70, 0.0, &[EQ, REVERB], BLUE),
-    ("Stab", Preset("Citrus/Synths/Neon Stab"), 0.60, 0.0, &[DELAY], BLUE),
-    ("Pad", Preset("Citrus/Pads/Velvet Strings"), 0.56, 0.0, &[], VIOLET),
-    ("Lead", Preset("Citrus/Plucks/Festival Pluck"), 0.62, 0.0, &[DELAY], GREEN),
+    ("Stab", Preset("Kumquat/Synths/Neon Stab"), 0.60, 0.0, &[DELAY], BLUE),
+    ("Pad", Preset("Kumquat/Pads/Velvet Strings"), 0.56, 0.0, &[], VIOLET),
+    ("Lead", Preset("Kumquat/Plucks/Festival Pluck"), 0.62, 0.0, &[DELAY], GREEN),
 ];
 const TECHNO: &[Part] = &[
     ("Kick", Shot("Kick Techno"), 0.80, 0.0, &[EQ], RED),
@@ -568,9 +568,9 @@ const TECHNO: &[Part] = &[
     ("Hat", Shot("Hat Techno"), 0.56, 0.0, &[], RED),
     ("Open hat", Shot("Open Hat Techno"), 0.56, 0.0, &[], RED),
     ("Ride", Shot("Ride Dark"), 0.50, 0.0, &[], RED),
-    ("Bass", Preset("Citrus/Bass/Acid Drop"), 0.66, 0.0, &[DELAY], ORANGE),
-    ("Sequence", Preset("Citrus/Synths/Data Stream"), 0.58, 0.0, &[DELAY], BLUE),
-    ("Pad", Preset("Citrus/Pads/Deep Space Hum"), 0.54, 0.0, &[], VIOLET),
+    ("Bass", Preset("Kumquat/Bass/Acid Drop"), 0.66, 0.0, &[DELAY], ORANGE),
+    ("Sequence", Preset("Kumquat/Synths/Data Stream"), 0.58, 0.0, &[DELAY], BLUE),
+    ("Pad", Preset("Kumquat/Pads/Deep Space Hum"), 0.54, 0.0, &[], VIOLET),
 ];
 const TRAP: &[Part] = &[
     ("Kick", Shot("Kick Trap"), 0.80, 0.0, &[], RED),
@@ -579,7 +579,7 @@ const TRAP: &[Part] = &[
     ("Hat", Shot("Hat Trap"), 0.56, 0.0, &[], RED),
     ("Open hat", Shot("Open Hat Trap"), 0.54, 0.0, &[], RED),
     ("808", Shot("808 Warm"), 0.74, 0.0, &[CLIPPER], ORANGE),
-    ("Bell", Preset("Citrus/Bells/Ice Bell"), 0.62, 0.0, &[DELAY], GREEN),
+    ("Bell", Preset("Kumquat/Bells/Ice Bell"), 0.62, 0.0, &[DELAY], GREEN),
     ("Keys", Font("Felt Piano"), 0.68, 0.0, &[REVERB], BLUE),
     ("Pad", Preset("Smith/Pads/Silver Choir"), 0.54, 0.0, &[], VIOLET),
 ];
@@ -590,26 +590,26 @@ const LOFI: &[Part] = &[
     ("Tines", Font("Tine Electric Piano"), 0.72, 0.0, &[CHORUS, REVERB], BLUE),
     ("Guitar", Font("Nylon Guitar"), 0.68, 0.0, &[REVERB], BLUE),
     ("Vibes", Font("Vibraphone"), 0.62, 0.0, &[DELAY], GREEN),
-    ("Pad", Preset("Citrus/Pads/Tape Clouds"), 0.52, 0.0, &[], VIOLET),
+    ("Pad", Preset("Kumquat/Pads/Tape Clouds"), 0.52, 0.0, &[], VIOLET),
 ];
 const DNB: &[Part] = &[
     ("Kick", Shot("Kick Break"), 0.78, 0.0, &[], RED),
     ("Snare", Shot("Snare Break"), 0.74, 0.0, &[], RED),
     ("Hat", Shot("Hat Crisp"), 0.54, 0.0, &[], RED),
     ("Ride", Shot("Ride"), 0.48, 0.0, &[], RED),
-    ("Reese", Preset("Citrus/Bass/Reese Shadow"), 0.66, 0.0, &[EQ], ORANGE),
-    ("Sub", Preset("Citrus/Bass/Rubber Sub"), 0.68, 0.0, &[], ORANGE),
+    ("Reese", Preset("Kumquat/Bass/Reese Shadow"), 0.66, 0.0, &[EQ], ORANGE),
+    ("Sub", Preset("Kumquat/Bass/Rubber Sub"), 0.68, 0.0, &[], ORANGE),
     ("Keys", Font("Tine Electric Piano"), 0.66, 0.0, &[DELAY, REVERB], BLUE),
-    ("Pad", Preset("Citrus/Pads/Halo"), 0.54, 0.0, &[], VIOLET),
+    ("Pad", Preset("Kumquat/Pads/Halo"), 0.54, 0.0, &[], VIOLET),
 ];
 const SYNTHWAVE: &[Part] = &[
     ("Drums", Kit("Drum Machine Kit"), 0.78, 0.0, &[EQ], RED),
     ("Snare hall", Shot("Snare Hall"), 0.60, 0.0, &[], RED),
-    ("Bass", Preset("Citrus/Bass/Pump Eighths"), 0.70, 0.0, &[], ORANGE),
-    ("Arp", Preset("Citrus/Synths/Glass Sequence"), 0.58, 0.0, &[DELAY], GREEN),
-    ("Poly", Preset("Citrus/Synths/Seventies Poly"), 0.60, 0.0, &[REVERB], BLUE),
-    ("Lead", Preset("Citrus/Leads/Silver Thread"), 0.62, 0.0, &[], GREEN),
-    ("Strings", Preset("Citrus/Strings/Tape Strings"), 0.54, 0.0, &[], VIOLET),
+    ("Bass", Preset("Kumquat/Bass/Pump Eighths"), 0.70, 0.0, &[], ORANGE),
+    ("Arp", Preset("Kumquat/Synths/Glass Sequence"), 0.58, 0.0, &[DELAY], GREEN),
+    ("Poly", Preset("Kumquat/Synths/Seventies Poly"), 0.60, 0.0, &[REVERB], BLUE),
+    ("Lead", Preset("Kumquat/Leads/Silver Thread"), 0.62, 0.0, &[], GREEN),
+    ("Strings", Preset("Kumquat/Strings/Tape Strings"), 0.54, 0.0, &[], VIOLET),
 ];
 const ROCK: &[Part] = &[
     ("Drums", Kit("Studio Kit"), 0.80, 0.0, &[EQ, REVERB], RED),
@@ -617,7 +617,7 @@ const ROCK: &[Part] = &[
     ("Guitar left", Font("Steel Guitar"), 0.68, -0.6, &[EQ], BLUE),
     ("Guitar right", Font("Steel Guitar"), 0.68, 0.6, &[EQ], BLUE),
     ("Organ", Font("Drawbar Organ"), 0.58, 0.0, &[], BLUE),
-    ("Lead", Preset("Citrus/Leads/Soft Reed"), 0.62, 0.0, &[DELAY], GREEN),
+    ("Lead", Preset("Kumquat/Leads/Soft Reed"), 0.62, 0.0, &[DELAY], GREEN),
 ];
 const ACOUSTIC: &[Part] = &[
     ("Percussion", Kit("World Percussion Kit"), 0.74, 0.0, &[REVERB], RED),

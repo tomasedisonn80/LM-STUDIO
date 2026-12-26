@@ -2611,8 +2611,8 @@ msgstr "Amp"
 msgid "APPEND"
 msgstr "ANHÄNGEN"
 
-msgid "Citrus: block diagram"
-msgstr "Citrus: Blockdiagramm"
+msgid "Kumquat: block diagram"
+msgstr "Kumquat: Blockdiagramm"
 
 msgid "Click to load a sample"
 msgstr "Klicken, um ein Sample zu laden"
@@ -8884,8 +8884,8 @@ msgstr "{}  {} dB  (Klick: Oszilloskop)"
 msgid "Status: running [Beat {}]"
 msgstr "Status: läuft [Schlag {}]"
 
-msgid "{} holds no patch Citrus can read"
-msgstr "{} enthält keinen Patch, den Citrus lesen kann"
+msgid "{} holds no patch Kumquat can read"
+msgstr "{} enthält keinen Patch, den Kumquat lesen kann"
 
 msgid "{} stems"
 msgstr "{} Stems"
@@ -9292,8 +9292,8 @@ msgstr "Region {}"
 msgid "Could not load the file: {}"
 msgstr "Datei konnte nicht geladen werden: {}"
 
-msgid "Tesla {}: Lemon Studio's audio editor and recorder"
-msgstr "Tesla {}: Audio-Editor und Rekorder von Lemon Studio"
+msgid "Pith {}: Lemon Studio's audio editor and recorder"
+msgstr "Pith {}: Audio-Editor und Rekorder von Lemon Studio"
 
 msgid "Noise slice {}"
 msgstr "Rausch-Slice {}"
@@ -18277,8 +18277,8 @@ msgstr "ADSR-Bereich"
 msgid "About Lemon Delay..."
 msgstr "Über Lemon Delay..."
 
-msgid "About Tesla"
-msgstr "Über Tesla"
+msgid "About Pith"
+msgstr "Über Pith"
 
 msgid "Abrasive drive"
 msgstr "Abrasiv-Drive"
@@ -19654,7 +19654,7 @@ msgstr "In die Zwischenablage kopiert"
 msgid "Copied to the clipboard (dragging out is Windows only so far)"
 msgstr "In die Zwischenablage kopiert (Herausziehen geht bisher nur unter Windows)"
 
-msgid "Copy an impulse response to Tesla's clipboard first (Ctrl+C)"
+msgid "Copy an impulse response to Pith's clipboard first (Ctrl+C)"
 msgstr "Kopiere zuerst eine Impulsantwort in Teslas Zwischenablage (Ctrl+C)"
 
 msgid "Copy audio to clipboard"

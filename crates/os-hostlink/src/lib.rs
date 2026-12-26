@@ -63,7 +63,7 @@ pub enum Cmd {
     /// plugin's parameter list (the CLAP / VST3 parameter index). The host makes the clip for that parameter of this
     /// instance and answers 1; 0 = not handled (a plugin that never got the hello keeps the entry disabled).
     Automate = 10,
-    /// Plugin -> host: an audio file for the project (Tesla's "Send to playlist as audio clip" / "Send to selected
+    /// Plugin -> host: an audio file for the project (Pith's "Send to playlist as audio clip" / "Send to selected
     /// channel" / "Send to new Lemon Slicer channel"), `lparam` = [`AudioTo`]: 0 = to the playlist as an audio clip,
     /// 1 = into the selected channel, 2 = into a new Lemon Slicer channel (sliced at the file's cue points). The file's
     /// path waits in the process's outbox ([`post_audio`]; the host takes it with [`take_audio`]). The host answers 1;

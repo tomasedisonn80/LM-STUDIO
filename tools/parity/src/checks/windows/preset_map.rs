@@ -113,8 +113,8 @@ pub fn checks() -> Vec<Check> {
         }),
         map("filter", "the plugin and genre lists limit the map", |d| {
             d.click(Left, "", |a| *a == Action::PresetMap(MapAct::Plugins))?;
-            d.choose("Citrus")?;
-            let one = shown(d).iter().all(|p| p.plugin == "Citrus") && !shown(d).is_empty();
+            d.choose("Kumquat")?;
+            let one = shown(d).iter().all(|p| p.plugin == "Kumquat") && !shown(d).is_empty();
             d.click(Left, "", |a| *a == Action::PresetMap(MapAct::Plugins))?;
             d.choose("All plugins")?;
             d.click(Left, "", |a| *a == Action::PresetMap(MapAct::Genres))?;

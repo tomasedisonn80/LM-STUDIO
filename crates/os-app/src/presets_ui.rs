@@ -12,7 +12,7 @@ use crate::playlist::{Cmd, Mark, PItem, Popup};
 #[allow(unused_imports)]
 use crate::presets::*;
 
-pub(crate) const SOUND_INSTRUMENTS: &[&str] = &["Citrus", "Lemon Trio", "Smith"];
+pub(crate) const SOUND_INSTRUMENTS: &[&str] = &["Kumquat", "Lemon Trio", "Smith"];
 
 /// A factory preset in the sound catalogue.
 pub(crate) struct Sound {
@@ -86,7 +86,7 @@ fn valid_sound_state(plugin: &str, blob: &[u8]) -> bool {
     }
     match plugin {
         #[cfg(feature = "stock-citrus")]
-        "Citrus" => citrus::fl_from_plugin_state(blob).is_some_and(|raw| raw.is_empty() || citrus::state::State::from_bytes(&raw).is_some()),
+        "Kumquat" => citrus::fl_from_plugin_state(blob).is_some_and(|raw| raw.is_empty() || citrus::state::State::from_bytes(&raw).is_some()),
         #[cfg(feature = "stock-smith")]
         "Smith" => smith::fl_from_plugin_state(blob).is_some_and(|raw| raw.is_empty() || smith::state::State::from_bytes(&raw).is_some()),
         #[cfg(feature = "stock-trio")]
@@ -621,15 +621,15 @@ mod tests {
         app.host_commands();
         assert_eq!(app.state.session.plugins.preset_name(key).as_deref(), Some("Glass Choir"));
 
-        choose(&mut app, "Copper Sub");
+        choose(&mut app, "Round floor");
         app.browser_cmd(load);
-        choose(&mut app, "Paper Reed");
+        choose(&mut app, "Reed pipe");
         app.browser_cmd(load);
         assert_eq!(app.state.session.project.channels.len(), start + 2, "a pending instrument takes the latest matching sound");
         let trio = app.state.selected_channel;
         app.host_commands();
         pending_tick(&mut app);
-        assert_eq!(app.state.session.plugins.preset_name(trio).as_deref(), Some("Paper Reed"));
+        assert_eq!(app.state.session.plugins.preset_name(trio).as_deref(), Some("Reed pipe"));
         let _ = render(&app.state.session, trio);
 
         #[cfg(feature = "stock-citrus")]
@@ -760,9 +760,9 @@ mod tests {
         let broken = target.join("Broken.ospreset");
         save(&broken, &title, br#"{"version":"0.0.1","params":{},"fields":{"ogun-state":"\"ff\""}}"#).unwrap();
         let wrong = target.join("Wrong engine.ospreset");
-        save(&wrong, &Header { id: "clap:org.lemonstudio.citrus".into(), plugin: "Citrus".into(), ..title }, &stored).unwrap();
+        save(&wrong, &Header { id: "clap:org.lemonstudio.citrus".into(), plugin: "Kumquat".into(), ..title }, &stored).unwrap();
         assert!(load_sound(&mut fresh, &broken, true).unwrap().contains("invalid Smith preset data"));
-        assert!(load_sound(&mut fresh, &wrong, true).unwrap().contains("belongs to Citrus"));
+        assert!(load_sound(&mut fresh, &wrong, true).unwrap().contains("belongs to Kumquat"));
         fresh.browser_drop(view::Item::Sound(broken.to_string_lossy().into_owned()), true);
         assert!(fresh.state.message.as_deref().unwrap().contains("invalid Smith preset data"));
         assert!(fresh.state.session.plugins.preset_waits.is_empty());

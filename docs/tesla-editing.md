@@ -1,4 +1,4 @@
-# Timing, tuning and remixing in Tesla
+# Timing, tuning and remixing in Pith
 
 Select a range in the waveform before opening a tool. With no selection, the tool uses the whole sample.
 
@@ -8,7 +8,7 @@ Open **Tools → Time → Warp markers** and click the source waveform to pin a 
 
 **Preview** plays the edited range. **Apply** bakes it into the sample as one Undo step. The saved plugin state contains the edited audio and mapped metadata. The open editor's draft pins are temporary.
 
-**Mark hits** puts a marker at every hit and **Mark beats** at every beat of the detected tempo. **Quantize** then moves the markers toward the quarter-beat grid. The button beside it chooses the groove of that grid: straight, four amounts of swing, or one that **Keep groove** took from a sample's markers. Kept grooves are files named after their sample in the `Grooves` folder of Lemon Studio's user folder, where they can be renamed, deleted and shared. The piano roll's Quantize opens the same files, and Tesla offers the piano roll's grooves put there.
+**Mark hits** puts a marker at every hit and **Mark beats** at every beat of the detected tempo. **Quantize** then moves the markers toward the quarter-beat grid. The button beside it chooses the groove of that grid: straight, four amounts of swing, or one that **Keep groove** took from a sample's markers. Kept grooves are files named after their sample in the `Grooves` folder of Lemon Studio's user folder, where they can be renamed, deleted and shared. The piano roll's Quantize opens the same files, and Pith offers the piano roll's grooves put there.
 
 ## Tune notes
 
@@ -20,7 +20,7 @@ The controls under the notes set the chosen note, or every note when none is cho
 
 ## Separate sources
 
-Open **Tools → Spectral → Separate sources**. Tesla estimates four aligned layers called Voice estimate, Bass, Percussion and Other. **Preview** plays the selected layer. **Use selected** replaces the selected range with that layer, with one Undo step. **Export all** opens a save dialog for the set name and location. Tesla creates a new folder and writes four 32-bit floating-point WAV files with identical sample rates and frame counts. When hosted in Lemon Studio, **To Playlist** exports the same set and places all four clips at the current song position. A single Undo removes the clips, and the exported WAVs remain available.
+Open **Tools → Spectral → Separate sources**. Pith estimates four aligned layers called Voice estimate, Bass, Percussion and Other. **Preview** plays the selected layer. **Use selected** replaces the selected range with that layer, with one Undo step. **Export all** opens a save dialog for the set name and location. Pith creates a new folder and writes four 32-bit floating-point WAV files with identical sample rates and frame counts. When hosted in Lemon Studio, **To Playlist** exports the same set and places all four clips at the current song position. A single Undo removes the clips, and the exported WAVs remain available.
 
 The separator uses time-frequency median filters, a low-frequency harmonic mask, and a pitch-tracked spatial mask favoring a centered lead. Other holds the remaining signal, so the four WAVs reconstruct the input when played together at unity gain. Instruments sharing a pitch and stereo position can bleed between layers. The voice estimate is most useful when a single lead is centered and the accompaniment occupies distinct pitches or stereo positions.
 

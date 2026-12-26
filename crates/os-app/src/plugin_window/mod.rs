@@ -189,7 +189,7 @@ pub enum LinkMsg {
     Note(u8, u8, bool),
     /// "Create automation clip" on the plugin parameter at this list position.
     Automate(usize),
-    /// A sample sent to the host (Tesla's Send): to the selected channel (true) or the playlist; the files wait in
+    /// A sample sent to the host (Pith's Send): to the selected channel (true) or the playlist; the files wait in
     /// `os_hostlink::take_audio`.
     Audio(bool),
     /// Notes for the plugin's channel (Lemon Slicer's dump), waiting in `os_hostlink::take_notes` under this token.
@@ -426,7 +426,7 @@ pub struct State {
     pub misc_ui: crate::misc_page::MiscUi,
     /// Plugin editor size (logical px).
     pub editor: (f32, f32),
-    /// The editor's smallest size when the frame's edges may resize it (a resizable Lemon plugin, as Tesla).
+    /// The editor's smallest size when the frame's edges may resize it (a resizable Lemon plugin, as Pith).
     pub resize_min: Option<(f32, f32)>,
     /// An edge drag in progress.
     pub sizing: Option<Sizing>,
@@ -1487,7 +1487,7 @@ mod tests {
         assert_eq!(moved_to((4400, 1200), second, primary, (200, 100)), (1720, 940), "kept on the smaller monitor");
     }
 
-    /// A resizable plugin's frame (Tesla): its right and bottom edges and their corner drag the editor's size, never
+    /// A resizable plugin's frame (Pith): its right and bottom edges and their corner drag the editor's size, never
     /// below its smallest; a fixed-size plugin's frame has no edges to drag (spec: plugins/host-link.md `Resizable`).
     #[test]
     fn frame_edges_resize_a_resizable_editor() {

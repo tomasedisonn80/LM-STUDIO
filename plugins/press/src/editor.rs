@@ -84,7 +84,7 @@ impl Editor for PressEditor {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Laws (the same as Citrus's: plugins/lemon-press.md §4)
+// Laws (the same as Kumquat's: plugins/lemon-press.md §4)
 
 /// Pixels of drag for a knob's whole range.
 pub const KNOB_PX: f32 = 250.0;

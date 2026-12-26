@@ -115,12 +115,12 @@ Sechs Oszillatoren, die einander in jeder Kombination modulieren können, mit Fi
 
 In der Matrix lässt ein Wert, wo sich Zeile und Spalte treffen, einen Oszillator den anderen verbiegen. Beginne mit kleinen Mengen. Die Seite **CUSTOM WAVES** holt eine Welle aus einer Datei.
 
-## Citrus
+## Kumquat
 Sechs Operatoren mit gezeichneten Wellen, FM und Ringmodulation, drei Filter und Effekte. Einer der tiefsten Synths hier, und er spielt Klänge von Sytrus.
 
 Beginne mit einem Preset und öffne die Operatorseiten eine nach der anderen. Die Matrix rechts zeigt, was wohin führt.
 
-Citrus öffnet auch Klänge für den Yamaha DX7 aus Dateien, die auf .syx enden. Wähle **Open Yamaha DX7 sounds...** im Menü **Options**; enthält die Datei mehrere Klänge, stehen sie im selben Menü.
+Kumquat öffnet auch Klänge für den Yamaha DX7 aus Dateien, die auf .syx enden. Wähle **Open Yamaha DX7 sounds...** im Menü **Options**; enthält die Datei mehrere Klänge, stehen sie im selben Menü.
 
 ## Smith
 Baut Klänge aus vielen Tausend Teiltönen. Für Metall, Glocken, schimmernde Pads und Schläge. Probiere andere Klangfarben-Startwerte, bis dir einer gefällt, und forme ihn mit Hüllkurven und Filter.
@@ -403,7 +403,7 @@ Verbiegt Anschlagstärke und andere Pegel nach einer Kurve. Nimm es, wenn dein K
 ## Lemon Note Sequencer
 Spielt die Noten eines gehaltenen Akkords in einem Muster mit bis zu vielen Steps. Halte einen Akkord, zeichne das Muster und wähle, in welcher Reihenfolge es die Noten nimmt.
 
-## Tesla
+## Pith
 Audio-Editor und Rekorder als Effekt. Er nimmt auf, was durch seinen Slot läuft, und lässt es dich gleich bearbeiten. Siehe [den Audio-Editor](audio-editor).
 
 ## Lemon Container

@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! The audio logger (TOOLS > Retro audio capture): while it is enabled, what the audio device plays (its first output pair,
-//! playback, previews and live notes alike) is kept for the last few minutes; Open capture in audio editor puts it into Tesla
+//! playback, previews and live notes alike) is kept for the last few minutes; Open capture in audio editor puts it into Pith
 //! on the master track. The device's callback pushes each block into one lock-free ring (`push`); the app's tick
 //! moves it into the log (`Log::tick`).
 // spec: ui/audio-logger.md

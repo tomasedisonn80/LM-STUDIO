@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Tesla's editor: painting and hit regions (platform independent), in the Lemon "Pith" plugin look. Edison's five
+//! Pith's editor: painting and hit regions (platform independent), in the Lemon "Pith" plugin look. Edison's five
 //! bands, top to bottom: the toolbar (transport, recording, nine menu buttons, the tool grid, the wordmark and the input
 //! mute), the info row, the wave area (both channels overlaid in one lane, markers and regions as flags along the top,
 //! the loop along the bottom), the scroll bar with an overview, and the bottom bar. The window is resizable: the wave
@@ -315,7 +315,7 @@ pub struct Hit {
     pub t: Target,
 }
 
-/// One tool button: its glyph, hint (left action / right action) and whether each action exists in Tesla 1.
+/// One tool button: its glyph, hint (left action / right action) and whether each action exists in Pith 1.
 pub struct ToolDef {
     pub glyph: Glyph,
     pub hint: &'static str,
@@ -346,7 +346,7 @@ pub const TOOLS: [ToolDef; 18] = [
     ToolDef { glyph: Glyph::Send, hint: "Send to arranger as audio clip / to selected channel", left: true, right: true },
 ];
 
-/// Tesla's own glyphs.
+/// Pith's own glyphs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glyph {
     Undo,
@@ -2201,7 +2201,7 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Menu(MenuId::Options) => "Options".into(),
         Target::Menu(m) => MENUS.iter().find(|(id, _)| id == m).map_or("", |(_, n)| n).to_string(),
         Target::Tool(i) => TOOLS[*i].hint.to_string(),
-        Target::Wordmark => "Tesla: Lemon Studio's audio editor and recorder".into(),
+        Target::Wordmark => "Pith: Lemon Studio's audio editor and recorder".into(),
         Target::Mute => "Mute input".into(),
         Target::Format => "Channels / press to convert".into(),
         Target::Wave => String::new(),

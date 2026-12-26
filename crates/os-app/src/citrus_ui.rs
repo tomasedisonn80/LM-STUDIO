@@ -12,7 +12,7 @@ use crate::plugins::{Plugins, FX_KEY};
 use crate::citrus::*;
 
 impl crate::app::App {
-    /// Hosts Citrus on every Sytrus channel without an instance, started from the channel's saved state (the default
+    /// Hosts Kumquat on every Sytrus channel without an instance, started from the channel's saved state (the default
     /// patch when the channel has none). A row waiting for the picker's own instance is left to it; a row whose
     /// instance failed is not tried again.
     pub fn sync_citrus(&mut self) {
@@ -26,7 +26,7 @@ mod tests {
     use crate::app::App;
     use os_engine::SharedInstrument;
 
-    /// A Sytrus state: operator 1 as a saw (harmonic levels `1 / h`) to the output, made from Citrus's default patch.
+    /// A Sytrus state: operator 1 as a saw (harmonic levels `1 / h`) to the output, made from Kumquat's default patch.
     fn saw_state() -> Vec<u8> {
         citrus::preset::test_state(&(1..=24).map(|h| 1.0 / h as f32).collect::<Vec<_>>())
     }

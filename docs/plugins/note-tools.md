@@ -16,7 +16,7 @@ FL Studio has not published how these plugins save their settings, so an FL proj
 
 ## What a note carries
 
-A note goes from tool to tool with its color, velocity, fine pitch, pan, mod X and mod Y. The pitch and pan reach any CLAP instrument that takes note expressions. Mod X and mod Y reach the instruments that have settings for them, such as Citrus and Lemon Trio. A velocity that changes while the note sounds goes out as its volume expression, and an instrument without that keeps the velocity it started with. The pitch wheel and MIDI controllers pass every tool unchanged and leave a tool with 16 outputs by the first one.
+A note goes from tool to tool with its color, velocity, fine pitch, pan, mod X and mod Y. The pitch and pan reach any CLAP instrument that takes note expressions. Mod X and mod Y reach the instruments that have settings for them, such as Kumquat and Lemon Trio. A velocity that changes while the note sounds goes out as its volume expression, and an instrument without that keeps the velocity it started with. The pitch wheel and MIDI controllers pass every tool unchanged and leave a tool with 16 outputs by the first one.
 
 ## Color Mapper
 

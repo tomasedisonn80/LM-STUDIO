@@ -72,7 +72,7 @@ impl App {
             arm("Notes only", true, false),
             arm("Automation only", false, true),
             PItem::sub("Audio, into the arranger as an audio clip", audio),
-            // Asks for the input, then records into Tesla on the master track (spec: ui/one-click-recording.md §2).
+            // Asks for the input, then records into Pith on the master track (spec: ui/one-click-recording.md §2).
             PItem::new("Audio, into the audio editor", Cmd::OneClickEditor),
             PItem::sep(),
             PItem::new("Don't ask again", Cmd::Rec(RecCmd::AskOff)),

@@ -42,7 +42,7 @@ pub fn store_samplers(ses: &mut Session) {
 }
 
 /// The built-in recreations write their settings into the model as the file's own plugin state: Lemon Parametric
-/// EQ, Tesla (as Edison), Pulp Filter (as Love Philter) and Press (as Maximus) into their slots, Lemon Trio into its
+/// EQ, Pith (as Edison), Pulp Filter (as Love Philter) and Press (as Maximus) into their slots, Lemon Trio into its
 /// channels.
 pub fn store_builtin_states(ses: &mut Session) {
     use crate::plugins::{EDISON_FILE_NAME, EQ_FILE_NAME, LOVE_PHILTER_FILE_NAME, MAXIMUS_FILE_NAME};
@@ -676,7 +676,7 @@ mod tests {
             control::apply_in(s, &By::User, None, commands).unwrap();
         };
         run(&mut ses, serde_json::json!([{ "op": "add_channel", "name": "Snare" }]));
-        run(&mut ses, serde_json::json!([{ "op": "add_channel", "name": "Bass", "plugin": "Citrus" }]));
+        run(&mut ses, serde_json::json!([{ "op": "add_channel", "name": "Bass", "plugin": "Kumquat" }]));
         assert!(save(&mut ses, &target).0.is_ok());
         let kinds = |p: &Project| p.channels.iter().map(|c| (c.name.clone().unwrap_or_default(), c.kind, c.plugin.clone())).collect::<Vec<_>>();
         let snare = ses.project.channels.iter().find(|c| c.name.as_deref() == Some("Snare")).unwrap().id.0;

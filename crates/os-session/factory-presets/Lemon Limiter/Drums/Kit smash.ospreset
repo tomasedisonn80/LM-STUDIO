@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=Lemon Limiter	id=clap:org.lemonstudio.lemon-limiter	format=clap	body=params
+# Lemon Studio's own (CC0 1.0).
+Gain = 1450
+Limiter attack time = 60
+Limiter release time = 2200
+Comp threshold = 300
+Comp ratio = 1850
+Comp knee = 1000
+Comp attack time = 50
+Comp release time = 1900
+Soft saturation threshold = 850

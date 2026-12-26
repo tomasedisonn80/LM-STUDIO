@@ -245,7 +245,7 @@ Pitch	Pitch LFO global	Off	On	Off
 	Filter bandwidth (modulation Y)	0%	100%	0%
 	Filter type	Fast LP	SVF LPx2	Fast LP
 	Level	-24.0 dB	+24.0 dB	+0.0 dB
-# Citrus
+# Kumquat
 	Mod A	-1	1	0
 	Mod B	-1	1	0
 # Smith
@@ -2180,7 +2180,7 @@ Each drum	Send level	0.0%	100.0%	70.0%
 	High pass	-INFdB	0.0dB	-12.7dB
 	X 2	Off	On	Off
 	Center	Off	On	On
-# Tesla
+# Pith
 	Play / pause	Off	On	Off
 	Record	Off	On	Off
 # Lemon Flanger

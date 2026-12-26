@@ -5,7 +5,7 @@
 
 //! The settings the editor shows: reading and setting them in the state, their ranges, defaults, hint names and value
 //! texts. The ranges and defaults are Ogun's; its hint names were read where the spec lists them, the value texts are
-//! Lemon Studio's own form (the effects' as Citrus shows the same settings).
+//! Lemon Studio's own form (the effects' as Kumquat shows the same settings).
 //!
 // spec: plugins/smith.md, plugins/ogun.md ("Controls and ranges", "The state")
 
@@ -363,7 +363,7 @@ fn seconds(t: f64) -> String {
     if t < 1.0 { format!("{} ms", (t * 1000.0).round() as i32) } else { format!("{t:.2} s") }
 }
 
-/// The value as Citrus shows the same effect setting.
+/// The value as Kumquat shows the same effect setting.
 fn citrus_text(f: CitrusField, v: i32) -> String {
     citrus::ctl::text(f, v)
 }

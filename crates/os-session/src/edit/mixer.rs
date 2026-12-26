@@ -206,18 +206,18 @@ pub fn set_slot_color(s: &mut crate::session::Session, t: u16, k: u8, color: Opt
     });
 }
 
-/// Whether slot `k` of track `t` holds Tesla (a project's Edison slots too; a name typed for the slot doesn't count).
+/// Whether slot `k` of track `t` holds Pith (a project's Edison slots too; a name typed for the slot doesn't count).
 pub fn is_tesla(s: &crate::session::Session, t: u16, k: u8) -> bool {
     track(s, t).and_then(|m| m.slots.get(usize::from(k))?.as_ref()).is_some_and(|p| crate::project_plugins::slot_title(p) == crate::plugins::TESLA)
 }
 
-/// Track `t`'s first Tesla slot.
+/// Track `t`'s first Pith slot.
 pub fn first_tesla(s: &crate::session::Session, t: u16) -> Option<u8> {
     let n = track(s, t)?.slots.len() as u8;
     (0..n).find(|&k| is_tesla(s, t, k))
 }
 
-/// Every Tesla in the mixer, as (track, slot).
+/// Every Pith in the mixer, as (track, slot).
 pub fn teslas(s: &crate::session::Session) -> Vec<(u16, u8)> {
     s.project.mixer.iter().flat_map(|m| (0..m.slots.len() as u8).map(move |k| (m.index, k))).filter(|&(t, k)| is_tesla(s, t, k)).collect()
 }

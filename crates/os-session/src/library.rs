@@ -257,7 +257,7 @@ pub fn kit_channel(root: &Path, name: &str) -> Option<Channel> {
     }
 }
 
-/// A channel of factory preset `preset` ("Citrus/Pads/Halo"); `None` when this build lacks the instrument.
+/// A channel of factory preset `preset` ("Kumquat/Pads/Halo"); `None` when this build lacks the instrument.
 fn preset_channel(name: &str, preset: &str) -> Option<Channel> {
     let mut path = Path::new(crate::presets::FACTORY_ROOT).to_path_buf();
     path.extend(preset.split('/'));
@@ -265,7 +265,7 @@ fn preset_channel(name: &str, preset: &str) -> Option<Channel> {
     let (_, state) = crate::presets::decode(&bytes)?;
     match preset.split('/').next()? {
         #[cfg(feature = "stock-citrus")]
-        "Citrus" => Some(plugin_channel(name, crate::citrus::FILE_NAME, citrus::fl_from_plugin_state(state)?)),
+        "Kumquat" => Some(plugin_channel(name, crate::citrus::FILE_NAME, citrus::fl_from_plugin_state(state)?)),
         #[cfg(feature = "stock-smith")]
         "Smith" => Some(plugin_channel(name, crate::smith::FILE_NAME, smith::fl_from_plugin_state(state)?)),
         _ => {

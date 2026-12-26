@@ -897,7 +897,7 @@ fn plugin_named(s: &crate::session::Session, plugin: &str, instrument: bool) -> 
     let a = list
         .iter()
         .find(|a| crate::plugins::same_uid(&a.desc.uid(), plugin))
-        .or_else(|| list.iter().find(|a| a.desc.name == plugin))
+        .or_else(|| crate::plugins::named(list, plugin).map(|i| &list[i]))
         .ok_or_else(|| format!("no {} {plugin}", if instrument { "instrument" } else { "effect" }))?;
     Ok((a.desc.uid(), a.desc.name.clone()))
 }

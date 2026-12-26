@@ -280,7 +280,7 @@ pub fn render(o: &Opts) -> Result<(), String> {
     crate::mem::trim_cold_file_pages();
     // The instances let go are destroyed now, on this thread, as the window does at exit: left on the retired list
     // they were destroyed in the process's exit, after Windows had ended their threads, and a plugin that joins a
-    // thread of its own in its destructor (Citrus) aborted the process: a render that had written its file exited 127.
+    // thread of its own in its destructor (Kumquat) aborted the process: a render that had written its file exited 127.
     drop(ses);
     crate::plugins::sweep_retired();
     streamed.map(|_| ())

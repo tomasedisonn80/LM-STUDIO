@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Lemon's pitch tracker, for Tesla's Detect pitch regions: the YIN method (de Cheveigné and Kawahara, 2002) over
+//! Lemon's pitch tracker, for Pith's Detect pitch regions: the YIN method (de Cheveigné and Kawahara, 2002) over
 //! 46 ms frames, and the notes it finds held long enough. Lemon Studio's design (the original's detector was not
 //! measured).
 //!
-// spec: plugins/tesla/README.md "Declicker, declipper modes, envelope tools and pitch regions in Tesla 1.6"
+// spec: plugins/tesla/README.md "Declicker, declipper modes, envelope tools and pitch regions in Pith 1.6"
 
 /// The frame (s) and hop (s) of the tracker; the lowest pitch it reports is the rate over half the frame (43 Hz).
 const FRAME_S: f64 = 0.0464;

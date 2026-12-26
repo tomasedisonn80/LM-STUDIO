@@ -186,11 +186,11 @@ pub enum MCmd {
     /// General settings ▸ Animations: the level every animation reads (`crate::anim`); the cables swing from Polished
     /// up and hang still below. Kept for the next start.
     Animations(crate::anim::Level),
-    /// Open audio editor: Tesla on this track (Tesla's own, as FL's Edison).
+    /// Open audio editor: Pith on this track (Pith's own, as FL's Edison).
     AudioEditor(u16),
-    /// Open audio editor and record: a Tesla on this track set up as an audio logger.
+    /// Open audio editor and record: a Pith on this track set up as an audio logger.
     AudioEditorRecord(u16),
-    /// Remove all (audio editor) instances: asks first, then `RemoveTeslasNow` removes every Tesla.
+    /// Remove all (audio editor) instances: asks first, then `RemoveTeslasNow` removes every Pith.
     RemoveTeslas,
     RemoveTeslasNow,
     /// Effect slots of the current track.
@@ -508,7 +508,7 @@ pub fn slot_colors_of(p: &os_model::Project) -> HashMap<(u16, u8), Rgb> {
     p.mixer.iter().flat_map(|m| m.slot_colors.iter().enumerate().filter_map(move |(k, c)| Some(((m.index, k as u8), (*c)?)))).collect()
 }
 
-/// Tesla's "For" index of 5 minutes (Edison's menu: Forever, 1, 3, 5 minutes, ...), the audio logger's length.
+/// Pith's "For" index of 5 minutes (Edison's menu: Forever, 1, 3, 5 minutes, ...), the audio logger's length.
 const AUDIO_LOG_5_MINUTES: u8 = 3;
 
 /// The question before Remove all (audio editor) instances.
@@ -2672,10 +2672,10 @@ impl App {
         }
     }
 
-    /// Tesla on track `t`: the toolbar's audio editor button puts it on the master, as FL opens Edison there (spec:
+    /// Pith on track `t`: the toolbar's audio editor button puts it on the master, as FL opens Edison there (spec:
     /// plugins/tesla/requests.md #5); the track menu's "Open audio editor" on that track. It shows the track's first
-    /// Tesla, adding one when it has none; `new` (the button's right click) always adds one, in the first free slot.
-    /// An added Tesla is an "Add effect" step, as FL's Edison is one ("insert effect plugin").
+    /// Pith, adding one when it has none; `new` (the button's right click) always adds one, in the first free slot.
+    /// An added Pith is an "Add effect" step, as FL's Edison is one ("insert effect plugin").
     pub fn audio_editor(&mut self, t: u16, new: bool) {
         if !new {
             if let Some(k) = first_tesla(&self.state.session, t) {
@@ -2686,8 +2686,8 @@ impl App {
         self.add_tesla(t, None);
     }
 
-    /// Open audio editor and record: a Tesla on track `t` set up as an audio logger, as FL's quick load sets Edison
-    /// (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio"): records on the host's play, for 5
+    /// Open audio editor and record: a Pith on track `t` set up as an audio logger, as FL's quick load sets Edison
+    /// (spec: plugins/tesla/README.md "Recording into Pith from Lemon Studio"): records on the host's play, for 5
     /// minutes, appended, slaved to the transport, armed.
     pub fn audio_logger(&mut self, t: u16) {
         self.tesla_for_recording(t, |s| {
@@ -2699,10 +2699,10 @@ impl App {
         });
     }
 
-    /// A Tesla on track `t` to record into (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio"):
-    /// the track's first Tesla when it holds no sample, else a new one in the first free slot, so no audio or undo
+    /// A Pith on track `t` to record into (spec: plugins/tesla/README.md "Recording into Pith from Lemon Studio"):
+    /// the track's first Pith when it holds no sample, else a new one in the first free slot, so no audio or undo
     /// history is touched. `set` changes its state (the empty one is reloaded with it, a new one starts from it) and
-    /// its window is shown. False when there is no Tesla to use (the message says why).
+    /// its window is shown. False when there is no Pith to use (the message says why).
     pub fn tesla_for_recording(&mut self, t: u16, set: impl FnOnce(&mut tesla::state::Saved)) -> bool {
         use tesla::state::{from_plugin_state, plugin_state, Saved};
         let empty = first_tesla(&self.state.session, t).and_then(|k| {
@@ -2731,8 +2731,8 @@ impl App {
         self.add_tesla(t, Some(plugin_state(&saved)))
     }
 
-    /// A new Tesla in track `t`'s first free slot, starting from `state` when given; false (with a message) when
-    /// Tesla is missing or the track is full.
+    /// A new Pith in track `t`'s first free slot, starting from `state` when given; false (with a message) when
+    /// Pith is missing or the track is full.
     fn add_tesla(&mut self, t: u16, state: Option<Vec<u8>>) -> bool {
         use crate::plugins::TESLA;
         let s = &mut self.state;
@@ -2757,7 +2757,7 @@ impl App {
         ok
     }
 
-    /// Remove all (audio editor) instances (spec: plugins/tesla/README.md "Recording into Tesla from Lemon Studio"):
+    /// Remove all (audio editor) instances (spec: plugins/tesla/README.md "Recording into Pith from Lemon Studio"):
     /// asks first, since removed slots can't be brought back yet; with none, says so.
     /// The External input question for track `t` (spec: audio/track-io.md §1.4), unless Remember my choice answered it.
     pub fn ask_external(&mut self, t: u16) {
@@ -4029,9 +4029,9 @@ mod tests {
         assert!(slots(4).iter().all(Option::is_none));
     }
 
-    /// Open audio editor and record: a Tesla set up as an audio logger (On play, 5 minutes, Append, slaved, armed). An
-    /// empty Tesla on the track is used; one holding a sample is left alone for a new one (spec:
-    /// plugins/tesla/README.md "Recording into Tesla from Lemon Studio").
+    /// Open audio editor and record: a Pith set up as an audio logger (On play, 5 minutes, Append, slaved, armed). An
+    /// empty Pith on the track is used; one holding a sample is left alone for a new one (spec:
+    /// plugins/tesla/README.md "Recording into Pith from Lemon Studio").
     #[test]
     fn open_audio_editor_and_record_sets_up_a_logger() {
         use tesla::state::{from_plugin_state, plugin_state, Saved, WHEN_ON_PLAY};
@@ -4046,7 +4046,7 @@ mod tests {
         };
         assert_eq!(track(&a.state.session, 2).unwrap().slots[0].as_ref().unwrap().id.0, owner.0);
         assert_eq!(logger(&st), want);
-        // An empty Tesla already there (hosted with its defaults) is set up in place and shown.
+        // An empty Pith already there (hosted with its defaults) is set up in place and shown.
         a.state.session.fx_requests.clear();
         a.state.session.plugins.create_effect(2, 0, index, None).unwrap();
         let key = crate::plugins::fx_key(2, 0);
@@ -4054,7 +4054,7 @@ mod tests {
         run(&mut a, MCmd::AudioEditorRecord(2));
         assert_eq!(a.state.session.fx_requests, vec![FxReq::Show { track: 2, slot: 0 }]);
         assert_eq!(logger(&a.state.session.plugins.state(key).unwrap()), want);
-        // One holding a sample: a new Tesla in the next free slot.
+        // One holding a sample: a new Pith in the next free slot.
         a.state.session.fx_requests.clear();
         let sample = tesla::sample::Sample::from_channels(44100, vec![vec![0.5; 100]], tesla::sample::Format::Int16);
         assert!(a.state.session.plugins.set_state(key, &plugin_state(&Saved { sample, ..Saved::default() })));
@@ -4064,8 +4064,8 @@ mod tests {
         assert_eq!(from_plugin_state(&a.state.session.plugins.state(key).unwrap()).map(|s| s.sample.frames()), Some(100), "left alone");
     }
 
-    /// Open audio editor adds a Tesla as one step that undo takes away, as FL's adds Edison ("insert effect plugin",
-    /// measured on FL 24.1.1); showing the track's Tesla again is no step.
+    /// Open audio editor adds a Pith as one step that undo takes away, as FL's adds Edison ("insert effect plugin",
+    /// measured on FL 24.1.1); showing the track's Pith again is no step.
     #[test]
     fn an_added_audio_editor_is_an_undo_step() {
         let mut a = app();
@@ -4083,8 +4083,8 @@ mod tests {
         assert!(teslas(&a.state.session).is_empty());
     }
 
-    /// Remove all (audio editor) instances, in Mixer options and TOOLS > Macros: every Tesla (a project's Edison slots
-    /// too) goes after a question; with none, a message (spec: plugins/tesla/README.md "Recording into Tesla from
+    /// Remove all (audio editor) instances, in Mixer options and TOOLS > Macros: every Pith (a project's Edison slots
+    /// too) goes after a question; with none, a message (spec: plugins/tesla/README.md "Recording into Pith from
     /// Lemon Studio").
     #[test]
     fn remove_all_audio_editors_asks_first() {

@@ -90,7 +90,7 @@ impl Editor for SmithEditor {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Laws (the same as Citrus's)
+// Laws (the same as Kumquat's)
 
 /// Pixels of drag for a knob's whole range.
 pub const KNOB_PX: f32 = 250.0;

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The document Tesla edits: the sample, the selection, the undo history, the settings that are saved with it. Every
+//! The document Pith edits: the sample, the selection, the undo history, the settings that are saved with it. Every
 //! edit goes through here: Edit menu operations (with click-free joints), the tools, markers, regions and the loop.
 //!
 //! The sample is shared with the audio thread as an `Arc`: an edit while it plays makes a copy (`Arc::make_mut`), and
@@ -24,7 +24,7 @@ use os_dsp::transients;
 pub const AUTO_SLICING: [&str; 3] = ["Dull auto-slicing", "Medium auto-slicing", "Sharp auto-slicing"];
 pub const GRID_SLICING: [&str; 3] = ["Small grid-slicing", "Medium grid-slicing", "Large grid-slicing"];
 
-/// The click-free crossfade at an edit's joints (Tesla's own: 4 ms, raised cosine).
+/// The click-free crossfade at an edit's joints (Pith's own: 4 ms, raised cosine).
 pub const CLICK_FREE_MS: f64 = 4.0;
 /// The undo history keeps at most this many steps and this many bytes of earlier samples.
 const UNDO_STEPS: usize = 32;

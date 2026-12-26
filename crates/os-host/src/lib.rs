@@ -185,7 +185,7 @@ pub trait Library: Send + Sync {
 
 /// The names of the parameters through which the built-in Lemon instruments take a note's mod X as per-note
 /// modulation (`use_note_levels`): Lemon Sampler's and Lemon Trio's filter frequency (spec: plugins/lemon-sampler.md,
-/// plugins/3x-osc.md parameter names), Citrus's Mod X (spec: plugins/citrus.md §2).
+/// plugins/3x-osc.md parameter names), Kumquat's Mod X (spec: plugins/citrus.md §2).
 pub const NOTE_MOD_X: [&str; 2] = ["Filter frequency (modulation X)", "Mod A"];
 /// The same for a note's mod Y.
 pub const NOTE_MOD_Y: [&str; 2] = ["Filter bandwidth (modulation Y)", "Mod B"];

@@ -19,14 +19,14 @@
 //!   (envelope) follow it.
 //!
 //! A point's **curve** shapes the line leaving it: straight, or smooth (an S-curve, flat at both ends: Tools > Turn
-//! all points smooth, Alt+click on a point). While Tesla plays, the panning, volume and stereo separation envelopes are
+//! all points smooth, Alt+click on a point). While Pith plays, the panning, volume and stereo separation envelopes are
 //! heard as the mixdown would make them ([`Playback`]); the sample itself changes only with the mixdown.
 //!
 //! Points keep their frame positions when the sample is edited; the envelope always spans the sample (its first
 //! point is at the start, its last at the end).
 //!
-// spec: plugins/tesla/README.md "Envelopes in Tesla", plugins/edison/window.md "Wave area", plugins/edison/menus.md,
-// plugins/tesla/README.md "Downbeat, score, smooth points, envelopes heard and scratching in Tesla 1.7"
+// spec: plugins/tesla/README.md "Envelopes in Pith", plugins/edison/window.md "Wave area", plugins/edison/menus.md,
+// plugins/tesla/README.md "Downbeat, score, smooth points, envelopes heard and scratching in Pith 1.7"
 
 use serde::{Deserialize, Serialize};
 

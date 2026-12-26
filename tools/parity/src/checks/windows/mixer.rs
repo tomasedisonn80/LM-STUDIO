@@ -472,7 +472,7 @@ pub fn checks() -> Vec<Check> {
             effects(d, 1, &TWO[..1]);
             d.key("Shift+E")?;
             let got = slot_names(d, 1);
-            Ok(Outcome { pass: got.len() == 2 && got[1].contains("Tesla"), measured: format!("{got:?}") })
+            Ok(Outcome { pass: got.len() == 2 && got[1].contains("Pith"), measured: format!("{got:?}") })
         }),
     ]
 }

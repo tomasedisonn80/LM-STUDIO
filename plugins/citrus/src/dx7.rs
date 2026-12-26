@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Yamaha DX7 voices as Citrus patches: reads the synth's system exclusive dumps (one voice, or a bank of 32) and
+//! Yamaha DX7 voices as Kumquat patches: reads the synth's system exclusive dumps (one voice, or a bank of 32) and
 //! sets six operators, their envelopes, scaling, LFO and algorithm to play close to it.
 //!
 //! The dump formats are in Yamaha's DX7 manual ("Data format"). The conversions are formulas fitted to widely
 //! published measurements of the synth: a level step is 0.75 dB, an envelope rate doubles every four internal steps,
 //! and a modulator at full level bends the phase by two cycles.
 //!
-//! What Citrus has no equal for: the sample and hold LFO (a triangle plays), envelope rate scaling per key (the rates
+//! What Kumquat has no equal for: the sample and hold LFO (a triangle plays), envelope rate scaling per key (the rates
 //! are those of middle C), a feedback above one self modulation cell, and notes that never end (they end after their
 //! release).
 
@@ -138,7 +138,7 @@ impl Voice {
         &self.0[at..at + 21]
     }
 
-    /// The voice as a Citrus patch.
+    /// The voice as a Kumquat patch.
     pub fn patch(&self) -> State {
         let v = &self.0;
         let mut st = default_patch();
@@ -163,7 +163,7 @@ impl Voice {
             m.op.flags[FREE_RUN] = u8::from(v[136] == 0);
             (m.op.ratio, m.op.offset) = frequency(p);
             let (key, vel, mut peak) = levels(p);
-            // Tremolo only lowers the level; Citrus's goes both ways round the middle.
+            // Tremolo only lowers the level; Kumquat's goes both ways round the middle.
             let depth = [0.0, 0.26, 0.43, 1.0][usize::from(p[14])] * f32::from(v[140]) / 99.0 * 12.0;
             let low = (-depth).exp2();
             peak *= (1.0 + low) / 2.0;
@@ -208,7 +208,7 @@ impl Voice {
         let hz = if speed <= 64.0 { 0.0625 + speed * 0.166 } else { 10.7 * ((speed - 64.0) * 0.0436).exp() };
         let mut c = Curve::default_of(crate::curve::LFO);
         c.enabled = true;
-        // Citrus's speed knob, the other way round: (10001 ^ knob - 1) * 0.0032 Hz.
+        // Kumquat's speed knob, the other way round: (10001 ^ knob - 1) * 0.0032 Hz.
         c.lfo[0] = ((hz / 0.0032 + 1.0).ln() / 10001f64.ln() * 65536.0).round().min(65536.0) as i32;
         match v[142] {
             1 => c.lfo[2] = -128,
@@ -414,7 +414,7 @@ pub fn test_voice(edit: impl FnOnce(&mut [u8])) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{Citrus, NoteOn};
+    use crate::engine::{Kumquat, NoteOn};
     use crate::voice::Levels;
 
     fn voice(edit: impl FnOnce(&mut [u8])) -> Voice {
@@ -425,7 +425,7 @@ mod tests {
     fn play(v: &Voice, velocity: f32, n: usize) -> Vec<f32> {
         // As a project keeps it.
         let st = State::from_bytes(&v.patch().to_bytes(None)).expect("the patch reads back");
-        let mut c = Citrus::new(48000);
+        let mut c = Kumquat::new(48000);
         c.set_state(st);
         let levels = Levels { vol: 1.0, pan: 0.0, pitch: 0.0, mod_x: 0.0, mod_y: 0.0 };
         c.note_on(NoteOn { levels, velocity, release: 0.5 });

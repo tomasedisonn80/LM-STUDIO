@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! What the manual says of Edison's tools, measured on Tesla's document without its window.
+//! What the manual says of Edison's tools, measured on Pith's document without its window.
 
 use tesla::doc::{Assign, Doc, Paste};
 use tesla::rework::{Claw, LoopTune, export_regions};

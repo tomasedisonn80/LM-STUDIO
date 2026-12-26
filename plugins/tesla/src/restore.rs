@@ -27,7 +27,7 @@
 //!   MIX: 0 to 100% (default 100%).
 //! - Both hear a frame of audio on both sides of the range and change only the range, as the other spectral tools.
 //!
-// spec: plugins/tesla/README.md "Vocal denoise / isolator, Deverb and Undo mix in Tesla 1.8"
+// spec: plugins/tesla/README.md "Vocal denoise / isolator, Deverb and Undo mix in Pith 1.8"
 
 use crate::sample::Sample;
 use crate::spectral::{frame_size, Stft};

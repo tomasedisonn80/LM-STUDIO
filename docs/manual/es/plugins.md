@@ -115,12 +115,12 @@ Seis osciladores que pueden modularse entre sí en cualquier combinación, con f
 
 En la matriz, un valor donde se cruzan una fila y una columna deja que un oscilador doble al otro. Empieza con cantidades pequeñas. La página **CUSTOM WAVES** toma una onda de un archivo.
 
-## Citrus
+## Kumquat
 Seis operadores con ondas dibujadas, FM y modulación en anillo, tres filtros y efectos. Uno de los sintetizadores más profundos de aquí, y toca los sonidos de Sytrus.
 
 Empieza por un preajuste y abre las páginas de los operadores una a una. La matriz de la derecha muestra qué alimenta a qué.
 
-Citrus también abre sonidos del Yamaha DX7, guardados en archivos que terminan en .syx. Elige **Open Yamaha DX7 sounds...** en su menú **Options**; si el archivo tiene más de uno, el mismo menú los muestra.
+Kumquat también abre sonidos del Yamaha DX7, guardados en archivos que terminan en .syx. Elige **Open Yamaha DX7 sounds...** en su menú **Options**; si el archivo tiene más de uno, el mismo menú los muestra.
 
 ## Smith
 Construye sonidos con muchos miles de parciales. Para metal, campanas, pads brillantes y golpes. Prueba otras semillas de timbre hasta que te guste una y dale forma con las envolventes y el filtro.
@@ -403,7 +403,7 @@ Cambia las notas con un pequeño programa en Python. Escribe o abre un script en
 ## Lemon Note Sequencer
 Toca las notas de un acorde mantenido siguiendo un patrón de hasta muchos pasos. Mantén un acorde, dibuja el patrón y elige el orden en que toma las notas.
 
-## Tesla
+## Pith
 El editor y grabador de audio como efecto. Graba lo que pasa por su ranura y te deja editarlo en el momento. Consulta [el editor de audio](audio-editor).
 
 ## Lemon Container

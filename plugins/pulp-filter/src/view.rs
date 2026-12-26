@@ -305,8 +305,8 @@ fn band_switch(ui: &mut Ui, r: Rect, t: Target, on: bool, label: &str) {
     ui.hit(hr, t);
 }
 
-/// The lemon mark and "PULP FILTER" in the wordmark's grey condensed caps (the citrus line's emblem, as Citrus and
-/// Tesla have it), from `x` or centred on it, on the line `cy`; `s` = the lemon's half length. Returns its rect.
+/// The lemon mark and "PULP FILTER" in the wordmark's grey condensed caps (the citrus line's emblem, as Kumquat and
+/// Pith have it), from `x` or centred on it, on the line `cy`; `s` = the lemon's half length. Returns its rect.
 fn emblem(ui: &mut Ui, x: f32, cy: f32, centred: bool, f: Font, s: f32) -> Rect {
     let wn = lemon::spaced_width(ui.c, f, "PULP FILTER", 3.0);
     // The tilted lemon's width with its nubs, and the space before the name.

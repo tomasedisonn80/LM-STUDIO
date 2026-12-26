@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Citrus: Lemon Studio's six-operator synthesizer (a recreation of FL's Sytrus) as a VST3 / CLAP plugin (nih-plug).
+//! Kumquat: Lemon Studio's six-operator synthesizer (a recreation of FL's Sytrus) as a VST3 / CLAP plugin (nih-plug).
 //! It plays Sytrus patches: a project's or preset's state is loaded as it is stored and kept byte for byte.
 //!
 // spec: plugins/citrus.md, plugins/sytrus.md, plugins/sytrus-effects.md, plugins/plugin-formats.md
@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use nih_plug::prelude::*;
 use os_plugkit::levels::Levels as ChannelLevels;
 
-use engine::{Citrus, NoteOn};
+use engine::{Kumquat, NoteOn};
 use voice::Levels;
 
 /// A Sytrus state (event 213's bytes) as a persisted field: a hex string.
@@ -84,7 +84,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 }
 
 /// The Sytrus state inside a plugin state blob (see [`plugin_state_from_fl`]); `Some(empty)` for an instance that
-/// still plays its default patch, `None` when the blob is not a Citrus state.
+/// still plays its default patch, `None` when the blob is not a Kumquat state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let (_, json) = os_hostlink::state::json(blob);
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
@@ -237,7 +237,7 @@ fn start_expressions(rest: &[NoteEvent<ChannelLevels>], timing: u32, held: &Held
 
 pub struct CitrusPlugin {
     params: Arc<CitrusParams>,
-    engine: Citrus,
+    engine: Kumquat,
     seen: u64,
     held: Vec<Held>,
     /// Notes ended by the host, newest last: a tuning still moves them while they ring.
@@ -251,7 +251,7 @@ impl Default for CitrusPlugin {
     fn default() -> Self {
         CitrusPlugin {
             params: Arc::new(CitrusParams::default()),
-            engine: Citrus::new(44100),
+            engine: Kumquat::new(44100),
             seen: 0,
             held: Vec::new(),
             ringing: Vec::new(),
@@ -328,7 +328,7 @@ impl CitrusPlugin {
 }
 
 impl Plugin for CitrusPlugin {
-    const NAME: &'static str = "Citrus";
+    const NAME: &'static str = "Kumquat";
     const VENDOR: &'static str = "Lemon Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";

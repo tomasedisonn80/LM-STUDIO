@@ -41,7 +41,7 @@ pub const MAX_VOICES: usize = 512;
 /// A note-on from the host.
 #[derive(Debug, Clone, Copy)]
 pub struct NoteOn {
-    /// The note's own levels: its volume and pan are joined with the channel's ([`Citrus::set_channel`]).
+    /// The note's own levels: its volume and pan are joined with the channel's ([`Kumquat::set_channel`]).
     pub levels: Levels,
     /// Velocity 0..1 (velocity / 128).
     pub velocity: f32,
@@ -57,7 +57,7 @@ struct Playing {
     voices: Vec<Voice>,
 }
 
-pub struct Citrus {
+pub struct Kumquat {
     host_rate: u32,
     /// Rendering (offline) or playing live: picks the control block and the oversampling.
     offline: bool,
@@ -90,9 +90,9 @@ fn final_levels(own: (f32, f32), channel: (f32, f32)) -> (f32, f32) {
     (own.0 * channel.0, own.1 + channel.1)
 }
 
-impl Citrus {
-    pub fn new(host_rate: u32) -> Citrus {
-        Citrus {
+impl Kumquat {
+    pub fn new(host_rate: u32) -> Kumquat {
+        Kumquat {
             host_rate: host_rate.max(1),
             offline: false,
             tempo: 120.0,
@@ -512,17 +512,17 @@ mod tests {
     use super::*;
     use crate::preset::default_patch;
 
-    fn note(c: &mut Citrus) {
+    fn note(c: &mut Kumquat) {
         let levels = Levels { vol: 1.0, pan: 0.0, pitch: 0.0, mod_x: 0.0, mod_y: 0.0 };
         c.note_on(NoteOn { levels, velocity: 100.0 / 128.0, release: 0.5 });
     }
 
-    fn peak(c: &mut Citrus) -> f32 {
+    fn peak(c: &mut Kumquat) -> f32 {
         sides(c)[0]
     }
 
     /// The peak of each side over 480 frames.
-    fn sides(c: &mut Citrus) -> [f32; 2] {
+    fn sides(c: &mut Kumquat) -> [f32; 2] {
         let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
         c.render(&mut l, &mut r);
         [&l, &r].map(|x| x.iter().fold(0.0f32, |m, v| m.max(v.abs())))
@@ -532,7 +532,7 @@ mod tests {
     /// a reverb's tail from before it does not come out with the next note or the next render.
     #[test]
     fn a_reset_empties_the_effects_too() {
-        let mut c = Citrus::new(48000);
+        let mut c = Kumquat::new(48000);
         let mut st = default_patch();
         st.reverb.on = true;
         c.set_state(st);
@@ -548,13 +548,13 @@ mod tests {
     /// a change, which glides in.
     #[test]
     fn the_channel_levels_are_part_of_the_voice() {
-        let settle = |c: &mut Citrus| {
+        let settle = |c: &mut Kumquat| {
             for _ in 0..40 {
                 sides(c);
             }
             (0..10).map(|_| sides(c)).fold([0.0f32; 2], |m, s| [m[0].max(s[0]), m[1].max(s[1])])
         };
-        let mut c = Citrus::new(48000);
+        let mut c = Kumquat::new(48000);
         c.set_state(default_patch());
         note(&mut c);
         let plain = settle(&mut c);
@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn the_channel_follows_the_panning_law() {
         let at = |triangular: bool, pan: f32| {
-            let mut c = Citrus::new(48000);
+            let mut c = Kumquat::new(48000);
             c.set_state(default_patch());
             c.set_triangular(triangular);
             c.set_channel(0.5, pan);
@@ -602,7 +602,7 @@ mod tests {
     /// A note's mod X / Y reach every voice of the note only, and stay through a change of the channel's levels.
     #[test]
     fn a_notes_mods_reach_its_voices() {
-        let mut c = Citrus::new(48000);
+        let mut c = Kumquat::new(48000);
         c.set_state(default_patch());
         note(&mut c);
         note(&mut c);
@@ -610,7 +610,7 @@ mod tests {
         c.note_mod(a, 0, 0.25);
         c.note_mod(a, 1, -0.5);
         c.set_channel(0.5, 0.0);
-        let mods = |c: &Citrus, i: usize| c.notes[i].voices.iter().map(|v| (v.levels.mod_x, v.levels.mod_y)).collect::<Vec<_>>();
+        let mods = |c: &Kumquat, i: usize| c.notes[i].voices.iter().map(|v| (v.levels.mod_x, v.levels.mod_y)).collect::<Vec<_>>();
         assert!(!mods(&c, 0).is_empty() && mods(&c, 0).iter().all(|&m| m == (0.25, -0.5)), "{:?}", mods(&c, 0));
         assert!(mods(&c, 1).iter().all(|&m| m == (0.0, 0.0)), "{:?}", mods(&c, 1));
     }
@@ -618,7 +618,7 @@ mod tests {
     /// An edit is heard on the playing note; one that uses another module stops it.
     #[test]
     fn edits_keep_notes_unless_the_modules_change() {
-        let mut c = Citrus::new(48000);
+        let mut c = Kumquat::new(48000);
         c.set_state(default_patch());
         note(&mut c);
         let loud = (0..10).map(|_| peak(&mut c)).fold(0.0, f32::max);

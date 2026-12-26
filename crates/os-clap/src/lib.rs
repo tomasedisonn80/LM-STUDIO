@@ -4095,7 +4095,7 @@ mod tests {
         assert!(p.mod_resend.is_empty());
     }
 
-    /// Lemon Trio and Citrus take a note's mod X / Y (`use_note_levels`): the host finds their mod parameters, whose
+    /// Lemon Trio and Kumquat take a note's mod X / Y (`use_note_levels`): the host finds their mod parameters, whose
     /// ranges make a modulation amount of mod × range a normalized offset of the mod itself, and a note's mod X closes
     /// Lemon Trio's filter (spec: plugins/lemon-3x-osc.md §6.1, plugins/citrus.md §2).
     #[test]
@@ -4108,7 +4108,7 @@ mod tests {
             p
         };
         let trio = || linked(&lemon_3x_osc::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "Lemon Trio.clap");
-        let citrus = linked(&citrus::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "Citrus.clap");
+        let citrus = linked(&citrus::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "Kumquat.clap");
         let spans = |p: &Plugin| p.note_levels.map(|n| n.mods.map(|m| m.map(|(_, span)| span)));
         assert_eq!(spans(&trio()), Some([Some(256.0), Some(256.0)]), "the cutoff and resonance knobs, 0..256");
         assert_eq!(spans(&citrus), Some([Some(1.0), Some(1.0)]), "Mod X and Mod Y, normalized");

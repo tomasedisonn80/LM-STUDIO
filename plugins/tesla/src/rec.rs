@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Recording: which input frames to keep, by the When mode (Tesla's own rule until Edison's is measured), how much of
+//! Recording: which input frames to keep, by the When mode (Pith's own rule until Edison's is measured), how much of
 //! the take the For limit leaves (the last of it: a rolling log), and the lock-free ring that carries the frames from
 //! the audio thread to the thread that builds the take.
 //!
@@ -87,7 +87,7 @@ impl Recorder {
 }
 
 /// A single-producer single-consumer ring of stereo frames (the audio thread writes, one other thread reads).
-/// Backing memory is allocated lazily on first use so unarmed Tesla instances hold zero ring memory.
+/// Backing memory is allocated lazily on first use so unarmed Pith instances hold zero ring memory.
 pub struct Ring {
     len: usize,
     buf: std::sync::OnceLock<Box<[std::cell::UnsafeCell<[f32; 2]>]>>,

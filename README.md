@@ -51,7 +51,7 @@ loads your CLAP, VST3 and VST2 plugins.
 - **Mixer.** Use up to 500 inserts, stack effects in slots, feed sidechains and build parallel stereo paths in a
   Container. Plugin delay compensation keeps paths in time.
 - **Automation.** Automate instrument, mixer and plugin controls with clips, or record your moves into a pattern.
-- **Recording and audio editing.** Record notes and audio, and edit audio in Tesla, the built-in audio editor.
+- **Recording and audio editing.** Record notes and audio, and edit audio in Pith, the built-in audio editor.
 - **Suno MCP.** Sign in through your default browser, run the server’s tools, and bring generated audio into the arranger.
   [Suno MCP guide](docs/suno-mcp.md)
 - **Time stretching.** Fit samples and audio clips to the project's tempo.
@@ -88,11 +88,11 @@ Lemon Studio itself also runs as a plugin in other DAWs. [Guide](docs/run-as-plu
 
 | Kind | Plugins |
 |---|---|
-| Instruments | Lemon Sampler, Lemon Trio, Citrus, Smith, Lemon Slicer, Lemon Drum Sampler, Lemon SoundFont Player, Lemon Kick, Lemon Bass, Lemon Keys, Lemon Analog, Lemon Mini, Lemon Groove, Lemon Harmonics, Lemon Drum Synth, Lemon Zones, Lemon Flow, Lemon Chop, Lemon Prism, Lemon String, Lemon Saw, Lemon Matrix, Lemon Morph, Lemon Duo, Lemon Drumhead, Lemon Acid, Lemon Six, Lemon FM, Lemon Pluck, Lemon Bass Drum, Lemon Drumpad, Lemon Grains, Lemon Loop Cutter, Lemon Traveler, Lemon Image Synth, Lemon Speech, Lemon Roulette, Lemon Twelve |
+| Instruments | Lemon Sampler, Lemon Trio, Kumquat, Smith, Lemon Slicer, Lemon Drum Sampler, Lemon SoundFont Player, Lemon Kick, Lemon Bass, Lemon Keys, Lemon Analog, Lemon Mini, Lemon Groove, Lemon Harmonics, Lemon Drum Synth, Lemon Zones, Lemon Flow, Lemon Chop, Lemon Prism, Lemon String, Lemon Saw, Lemon Matrix, Lemon Morph, Lemon Duo, Lemon Drumhead, Lemon Acid, Lemon Six, Lemon FM, Lemon Pluck, Lemon Bass Drum, Lemon Drumpad, Lemon Grains, Lemon Loop Cutter, Lemon Traveler, Lemon Image Synth, Lemon Speech, Lemon Roulette, Lemon Twelve |
 | Effects | Lemon Parametric EQ, Lemon Limiter, Lemon Reverb, Lemon Delay, Lemon Chorus, Lemon Flanger, Lemon Phaser, Lemon Filter, Lemon Vocoder, Lemon Soft Clipper, Lemon Fast Distortion, Lemon Transient Processor, Lemon Balance, Lemon Stereo Enhancer, Lemon Stereo Shaper, Pulp Filter, Press, Lemon Drop, Lemon Step Gate, Lemon Step Repeat, Lemon Vocal Harmony, Lemon Compressor, Lemon Tempo Delay, Lemon Send, Lemon Wave Shaper, Lemon Overdrive, Lemon Auto Pan, Lemon Multiband Compressor, Lemon Seven-Band EQ, Lemon Sweetener, Lemon Squeeze, Lemon Convolver, Lemon Morph EQ, Lemon Time Bender, Lemon Vocal Tuner, Lemon Vintage Chorus, Lemon Super Chorus, Lemon Distortion Rack, Lemon Performance FX, Lemon Relooper, Lemon Grand Reverb, Lemon Guitar Rack, Lemon Transient Splitter, Lemon Master Compressor, Lemon Voice Tuner, Lemon Loudness, Lemon Quick Loudness, Lemon Bass Harmonics, Lemon Pitch Shifter, Lemon Frequency Shifter, Lemon Turntable, Lemon Delay Bank, Lemon Multiband Delay, Lemon Analog Phaser, Lemon Unison Flanger, Lemon Stereo Spread, Lemon Band Splitter, Lemon Classic Vocoder, Lemon XY Controller, Lemon XYZ Controller, Lemon Clock, Lemon Level Meter, Lemon Spectrum, Lemon Tuner, Lemon Notebook, Lemon Rich Notebook, Lemon Web Notebook, Lemon Visualizer, Lemon Keyboard Lights, Lemon MIDI Synth, Lemon Video Player, Lemon Mute, Lemon Tone Filter |
 | Note tools | Lemon Color Mapper, Lemon Note Envelope, Lemon Key Mapper, Lemon Keyboard Splitter, Lemon Level Scaler, Lemon Note Script, Lemon Note Sequencer |
 | Controllers | Lemon Peak Controller, Lemon Formula Controller, Lemon Key Envelopes, Lemon Key Values, Lemon Control Surface |
-| Tools | Tesla, Lemon MIDI Out, Lemon Container |
+| Tools | Pith, Lemon MIDI Out, Lemon Container |
 
 ### Project files
 
@@ -115,7 +115,7 @@ unsupported FL plugins and files it cannot open. Keep the source project and its
 | Built-in plugins | ✅ | Dual-source slicing, step gating and repeats, vocal harmony, drum pad buses and SoundFont sends |
 | Automation | ✅ | Editable clip targets, Control Surface, Control Builder, controller links, recorded gestures and an event editor |
 | Recording | ✅ | Mixer and Quick Record audio, loop takes, range comping and playlist punch markers |
-| Audio editing (Tesla) | ✅ | Waveform editing, warp markers with grooves, pitch and time editing of notes, stem extraction with a trained model and aligned source estimates |
+| Audio editing (Pith) | ✅ | Waveform editing, warp markers with grooves, pitch and time editing of notes, stem extraction with a trained model and aligned source estimates |
 | Time stretching | ✅ | |
 | Audio and MIDI export | ✅ | |
 | MIDI controllers and sync | ✅ | MIDI Learn, clock sync, live Python controller scripts for several devices, SysEx and hardware feedback |
