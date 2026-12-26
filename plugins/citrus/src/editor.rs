@@ -149,6 +149,10 @@ pub enum Cmd {
     Osc(OscCmd),
     /// Unison › Default.
     UnisonDefault,
+    /// Opens a DX7 file.
+    OpenDx7,
+    /// Plays voice `n` of the DX7 file opened last.
+    Dx7(usize),
 }
 
 /// The Options menu's oscillator items, on operator `m` (the page's).
@@ -230,6 +234,8 @@ pub enum HarmCmd {
 pub enum CycleFile {
     Import,
     Export,
+    /// DX7 voices; the operator does not matter.
+    Dx7,
 }
 
 #[cfg(windows)]
@@ -242,6 +248,7 @@ impl CycleFile {
         match self {
             Self::Import => "Analyze single-cycle waveform",
             Self::Export => "Export single-cycle waveform",
+            Self::Dx7 => "Open Yamaha DX7 sounds",
         }
     }
 }
@@ -368,6 +375,8 @@ pub struct Logic {
     scaling: Option<(CurveId, Curve)>,
     /// Copy oscillator settings' operator block.
     op_clip: Option<OpBlock>,
+    /// The voices of the DX7 file opened last.
+    dx7: Vec<crate::dx7::Voice>,
 }
 
 impl Logic {
@@ -402,6 +411,7 @@ impl Logic {
             orig: None,
             scaling: None,
             op_clip: None,
+            dx7: Vec::new(),
         };
         l.reload();
         l
@@ -1336,11 +1346,38 @@ impl Logic {
         let result = match action {
             CycleFile::Import => self.import_cycle(module, path),
             CycleFile::Export => self.export_cycle(module, path).map_err(|e| e.to_string()),
+            CycleFile::Dx7 => self.open_dx7(path),
         };
         self.hint = result.map_or_else(|reason| reason, |()| match action {
             CycleFile::Import => "Imported waveform harmonics".into(),
             CycleFile::Export => "Exported waveform".into(),
+            CycleFile::Dx7 => match self.dx7.len() {
+                1 => "Opened a DX7 sound".into(),
+                n => format!("Opened {n} DX7 sounds: choose one in Options"),
+            },
         });
+    }
+
+    /// Reads a DX7 file, keeps its voices for the Options menu and plays the first.
+    fn open_dx7(&mut self, path: &Path) -> Result<(), String> {
+        // The largest collections are far below this.
+        const MOST: u64 = 16 << 20;
+        let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+        let voices = if size > MOST { Vec::new() } else { crate::dx7::read(&std::fs::read(path).map_err(|e| e.to_string())?) };
+        if voices.is_empty() {
+            return Err("No DX7 sounds in this file".into());
+        }
+        self.dx7 = voices;
+        self.play_dx7(0);
+        Ok(())
+    }
+
+    fn play_dx7(&mut self, n: usize) {
+        if let Some(v) = self.dx7.get(n) {
+            // A new patch: nothing of the old one's bytes is carried over.
+            (self.st, self.body) = (v.patch(), None);
+            self.commit();
+        }
     }
 
     fn import_cycle(&mut self, module: usize, path: &Path) -> Result<(), String> {
@@ -1427,6 +1464,18 @@ impl Logic {
         ] {
             m.add(MenuItem::item(l).enabled(on && k.is_some()), k.map_or(Cmd::None, Cmd::Osc));
         }
+        m.head("Yamaha DX7", Cmd::None);
+        m.add(MenuItem::item("Open Yamaha DX7 sounds..."), Cmd::OpenDx7);
+        // A bank of 32 to a menu.
+        let banks = self.dx7.chunks(32).count();
+        for (b, voices) in self.dx7.chunks(32).enumerate() {
+            let mut bank = MenuDef::new(MenuStyle::Context);
+            for (k, v) in voices.iter().enumerate() {
+                bank.add(MenuItem::item(&v.name()), Cmd::Dx7(b * 32 + k));
+            }
+            let label = if banks == 1 { "DX7 sounds".to_string() } else { format!("DX7 sounds, bank {}", b + 1) };
+            m.submenu(&label, bank, Cmd::None);
+        }
         m.head("Effects", Cmd::None);
         m.submenu("Unison", unison, Cmd::None);
         m.submenu("Chorus", chorus, Cmd::None);
@@ -1486,6 +1535,8 @@ impl Logic {
             Cmd::Harm(m, HarmCmd::Cycle(action)) => return vec![Act::CycleFile(m, action)],
             Cmd::Harm(m, k) => self.harm_cmd(m, k),
             Cmd::Osc(k) => self.osc_cmd(k),
+            Cmd::OpenDx7 => return vec![Act::CycleFile(0, CycleFile::Dx7)],
+            Cmd::Dx7(n) => self.play_dx7(n),
             // FL's measured Default: unison order 4, the other unison settings as they were in its test.
             Cmd::UnisonDefault => {
                 let before = self.st.s;
@@ -1597,7 +1648,12 @@ mod win32 {
                 *slot = code;
             }
         }
-        let filter: Vec<_> = if save { "WAV files\0*.wav\0\0" } else { "Audio files\0*.wav;*.aif;*.aiff;*.flac\0All files\0*.*\0\0" }.encode_utf16().collect();
+        let filter: Vec<_> = match action {
+            CycleFile::Export => "WAV files\0*.wav\0\0",
+            CycleFile::Import => "Audio files\0*.wav;*.aif;*.aiff;*.flac\0All files\0*.*\0\0",
+            CycleFile::Dx7 => "DX7 sounds\0*.syx\0All files\0*.*\0\0",
+        }
+        .encode_utf16().collect();
         let title = pw::wide(action.title());
         let extension = pw::wide("wav");
         unsafe {
@@ -2018,6 +2074,7 @@ mod gui {
             let dialog = rfd::FileDialog::new().set_title(action.title());
             match action {
                 CycleFile::Import => dialog.add_filter("Audio files", &["wav", "aif", "aiff", "flac"]).pick_file(),
+                CycleFile::Dx7 => dialog.add_filter("DX7 sounds", &["syx", "SYX"]).add_filter("All files", &["*"]).pick_file(),
                 CycleFile::Export => dialog.add_filter("WAV files", &["wav"]).set_file_name("Waveform.wav").save_file(),
             }
         }).flatten()
@@ -2235,6 +2292,29 @@ mod tests {
         assert!(wl.iter().any(|x| x.abs() > 0.9));
         std::fs::remove_file(input).unwrap();
         std::fs::remove_file(output).unwrap();
+    }
+
+    /// A DX7 file opens from the Options menu: its first sound plays, the others are in the menu; a file without any
+    /// leaves the patch alone.
+    #[test]
+    fn dx7_files_open() {
+        let mut l = logic();
+        let menu = MenuReq::Options;
+        let cmd = l.menu(&menu).find("Open Yamaha DX7 sounds...").unwrap();
+        assert_eq!(l.pick(&menu, cmd, 0.0, 0.0), vec![Act::CycleFile(0, CycleFile::Dx7)]);
+        let path = std::env::temp_dir().join(format!("citrus-dx7-{}.syx", std::process::id()));
+        std::fs::write(&path, b"nothing").unwrap();
+        l.cycle_file(0, CycleFile::Dx7, &path);
+        assert_eq!(l.hint, "No DX7 sounds in this file");
+        assert!(l.params.state.read().unwrap().0.is_empty());
+        let two = [crate::dx7::test_voice(|_| {}), crate::dx7::test_voice(|v| v[145..].copy_from_slice(b"SECOND    "))].concat();
+        std::fs::write(&path, two).unwrap();
+        l.cycle_file(0, CycleFile::Dx7, &path);
+        assert_eq!(saved(&l).name, "TEST TONE");
+        let cmd = l.menu(&menu).find("SECOND").expect("the second sound");
+        l.pick(&menu, cmd, 0.0, 0.0);
+        assert_eq!(saved(&l).name, "SECOND");
+        std::fs::remove_file(path).unwrap();
     }
 
     /// The controls sit where FL has them (plugins/sytrus-editor.md).

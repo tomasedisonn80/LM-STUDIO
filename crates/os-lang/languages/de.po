@@ -26196,3 +26196,6 @@ msgstr "Spurauswahl nach unten erweitern"
 
 msgid "Zoom on performance clips"
 msgstr "Auf Performance-Clips zoomen"
+
+msgid "Open Yamaha DX7 sounds..."
+msgstr "Yamaha-DX7-Klänge öffnen..."

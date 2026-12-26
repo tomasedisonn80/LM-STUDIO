@@ -660,7 +660,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   and CLAP bundles for other hosts
 - Citrus, a six-operator synthesizer (a recreation of Sytrus) with its editor: it plays every Sytrus channel of a
   project and Sytrus patches, preserving their state. It also runs as VST3 and CLAP. The harmonics editor can
-  analyze a single-cycle audio file and export the operator waveform as WAV.
+  analyze a single-cycle audio file and export the operator waveform as WAV. Its Options menu opens Yamaha DX7 sounds
+  (`.syx`, one or a bank of 32). They come close, not exact: no sample and hold LFO, envelope speeds do not change over
+  the keys, strong feedback is weaker, and every sound ends after its release. Not compared with a real DX7.
 - [Everyday instruments](plugins/everyday-instruments.md): Lemon Kick, Lemon Bass, Lemon Keys and Lemon Analog play the
   FL channels of Fruit Kick, BooBass, FL Keys and SimSynth, with their settings read and written back.
   Lemon Mini, Groove, Harmonics, Drum Synth, Zones, Flow and Chop play those of MiniSynth, GMS, Harmless, DrumSynth Live,

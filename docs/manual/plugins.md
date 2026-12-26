@@ -146,6 +146,8 @@ Six operators with drawn waves, FM and ring modulation, three filters and effect
 
 Start from a preset and open the operator pages one at a time. The matrix at the right shows what feeds what.
 
+Citrus also opens sounds for the Yamaha DX7, kept in files that end in .syx. Choose **Open Yamaha DX7 sounds...** in its **Options** menu; when the file holds more than one, the same menu lists them.
+
 ## Smith
 @ Synthesizers | Ogun | yes
 Builds sounds from many thousands of partials. For metal, bells, shimmering pads and hits. Try other timbre seeds until you like one, then shape it with the envelopes and filter.

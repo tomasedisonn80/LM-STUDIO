@@ -10,6 +10,7 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod ctl;
+pub mod dx7;
 pub use os_dsp::curve;
 pub mod edit;
 #[cfg(feature = "editor")]

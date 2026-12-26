@@ -578,7 +578,7 @@ macro_rules! button {
     };
 }
 
-const DRAWING: [Control; 16] = [
+const DRAWING: [Control; 17] = [
     Control::List { id: "draw_generator", rect: Rect::new(0.0, 0.0, 60.0, 20.0), names: &GEN_NAMES },
     Control::List { id: "draw_zone", rect: Rect::new(66.0, 0.0, 60.0, 20.0), names: &NUMBERS.1 },
     Control::List { id: "draw_point", rect: Rect::new(132.0, 0.0, 60.0, 20.0), names: &NUMBERS.0 },
@@ -649,6 +649,14 @@ const DRAWING: [Control; 16] = [
     button!(5, "reset_zones", "RESET", "One zone with one breakpoint again", |b, v| {
         let g = v[E_GEN] as usize;
         chosen(&with_zones(b, g, &[]), 0, 0)
+    }),
+    button!(6, "copy_to_points", "COPY TO ALL", "Give every breakpoint of the zone what is shown of this one", |b, v| {
+        let (g, mut all, z, p) = shown(b, v);
+        // The answers to velocity and the filter are the zone's already.
+        let kind = Some(v[E_KIND] as usize).filter(|k| *k < 3)?;
+        let row = all[z].points[p].rows[kind];
+        all[z].points.iter_mut().for_each(|p| p.rows[kind] = row);
+        chosen(&with_zones(b, g, &all), z, p)
     }),
 ];
 
@@ -1568,6 +1576,25 @@ mod tests {
         // The zone goes again at its start.
         let raw = stroke(&raw, &mut v, edit_zones, true, &[(64.2 / 128.0, 0.9)]);
         assert_eq!(zones(state::text(&raw, COUNT), 0).len(), 1);
+    }
+
+    /// What is shown of a breakpoint goes to the zone's others, the rest of them stays.
+    #[test]
+    fn a_breakpoint_is_copied_to_the_others() {
+        let mut v: Vec<i32> = TABLE.iter().map(|d| d.start).collect();
+        let raw = state::blank::<Morph>();
+        let raw = stroke(&raw, &mut v, edit_points, true, &[(drawn::ruler(1.0), 0.5)]);
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(2.5 / 128.0, 1.0)]);
+        v[E_KIND] = 1;
+        let raw = stroke(&raw, &mut v, edit_partials, false, &[(4.5 / 128.0, 1.0)]);
+        v[E_KIND] = 0;
+        let Some(Control::Button { act, .. }) = DRAWING.iter().find(|c| c.id() == "copy_to_points").copied() else { panic!() };
+        let done = zones(state::text(&act(&raw, &v).unwrap(), COUNT), 0).remove(0);
+        assert!(done.points.len() > 1);
+        assert!(done.points.iter().all(|p| p.rows[0] == done.points[1].rows[0]) && done.points[0].rows[0][2] == drawn::TOP);
+        assert_ne!(done.points[0].rows[1][4], done.points[1].rows[1][4]);
+        v[E_KIND] = 4;
+        assert!(act(&raw, &v).is_none());
     }
 
     #[test]

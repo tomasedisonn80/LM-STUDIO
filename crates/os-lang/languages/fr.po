@@ -26196,3 +26196,6 @@ msgstr "Étendre la sélection de pistes vers le bas"
 
 msgid "Zoom on performance clips"
 msgstr "Zoomer sur les clips de performance"
+
+msgid "Open Yamaha DX7 sounds..."
+msgstr "Ouvrir des sons Yamaha DX7..."

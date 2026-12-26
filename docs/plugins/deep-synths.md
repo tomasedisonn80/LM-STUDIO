@@ -60,7 +60,7 @@ Five of the instruments have a line of text at the bottom of the window. Click i
   or an effect in the lists to move it down, right-click to move it up. A file can be a timbre set to **Custom**. **LINE
   TYPE** on the drawing page goes through ten kinds of line: curves, sines, hold, stairs, pulse, wave and triangle.
 - **Lemon Morph**: **Velocity** on the **DRAWN** page draws how much each partial answers to velocity, and **Window** how
-  much of it is left, for the whole zone. The tools **Narrow** to **Widest** lift the partials around the one you
+  much of it is left, for the whole zone. **COPY TO ALL** gives every breakpoint what is shown of the chosen one. The tools **Narrow** to **Widest** lift the partials around the one you
   draw. Page **MORPH** takes a sample in place of the noise.
 - **Lemon Acid**: with **SEQ** on, notes of colour 13 (MIDI channel 13) move the sequence up or down from C5.
 

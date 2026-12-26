@@ -26196,3 +26196,6 @@ msgstr "向下扩展轨道选择"
 
 msgid "Zoom on performance clips"
 msgstr "缩放到演奏剪辑"
+
+msgid "Open Yamaha DX7 sounds..."
+msgstr "打开 Yamaha DX7 音色..."

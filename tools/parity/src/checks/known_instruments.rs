@@ -222,6 +222,27 @@ pub fn checks() -> Vec<Check> {
         let (none, half, full) = (at(0)?, at(64)?, at(128)?);
         Ok(Outcome { pass: none < -90.0 && half < full - 3.0 && full > -40.0, measured: format!("{none:.0}, {half:.1} and {full:.1} dB from none to full") })
     });
+    add(c, "sytrus-dx7", SYTRUS, "Sytrus opens Yamaha DX7 sounds and plays them like the DX7", |lab| {
+        use citrus::dx7;
+        let play = |file: Vec<u8>| {
+            let voice = dx7::read(&file).into_iter().next().ok_or("the DX7 sound is not read")?;
+            sytrus(lab, |s| *s = voice.patch(), |_| {})
+        };
+        // Operator 1 at twice the pitch, then a second operator at the same pitch modulating it by 1 radian.
+        let a = play(dx7::test_voice(|v| v[5 * 21 + 18] = 2))?;
+        let up = semitones(&a, HZ / 2.0)?;
+        let a = play(dx7::test_voice(|v| {
+            v[134] = 0;
+            // Two cycles at level 99 are 12.57 radians; 29 steps of 0.75 dB below are 1.02.
+            (v[4 * 21 + 16], v[4 * 21 + 18]) = (70, 2);
+        }))?;
+        let x = a.left_between(0.3, 0.9);
+        // Partials 1 and 5 of a carrier at 1 and a modulator at 2: J0 - J1 and J2 - J3 of the index.
+        let ratio = partial(x, a.rate, HZ * 2.5) / partial(x, a.rate, HZ / 2.0);
+        let near = |r: f64| (ratio - r).abs() < 0.04;
+        let expect = [(0.1185 - 0.0207) / (0.7565 - 0.4459), (0.1185 + 0.0207) / (0.7565 + 0.4459)];
+        Ok(Outcome { pass: (up - 12.0).abs() < 0.05 && expect.into_iter().any(near), measured: format!("{up:.2} semitones up; the fifth partial is {ratio:.3} of the first") })
+    });
     add(c, "sytrus-sub", SYTRUS, "Sytrus' unison sub level adds each unison voice an octave lower", |lab| {
         let at = |sub| {
             let a = sytrus(lab, |s| (s.s[8], s.s[12]) = (3, sub), |_| {})?;

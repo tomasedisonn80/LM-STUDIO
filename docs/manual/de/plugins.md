@@ -120,6 +120,8 @@ Sechs Operatoren mit gezeichneten Wellen, FM und Ringmodulation, drei Filter und
 
 Beginne mit einem Preset und öffne die Operatorseiten eine nach der anderen. Die Matrix rechts zeigt, was wohin führt.
 
+Citrus öffnet auch Klänge für den Yamaha DX7 aus Dateien, die auf .syx enden. Wähle **Open Yamaha DX7 sounds...** im Menü **Options**; enthält die Datei mehrere Klänge, stehen sie im selben Menü.
+
 ## Smith
 Baut Klänge aus vielen Tausend Teiltönen. Für Metall, Glocken, schimmernde Pads und Schläge. Probiere andere Klangfarben-Startwerte, bis dir einer gefällt, und forme ihn mit Hüllkurven und Filter.
 

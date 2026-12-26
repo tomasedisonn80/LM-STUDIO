@@ -120,6 +120,8 @@ Seis operadores con ondas dibujadas, FM y modulación en anillo, tres filtros y 
 
 Empieza por un preajuste y abre las páginas de los operadores una a una. La matriz de la derecha muestra qué alimenta a qué.
 
+Citrus también abre sonidos del Yamaha DX7, guardados en archivos que terminan en .syx. Elige **Open Yamaha DX7 sounds...** en su menú **Options**; si el archivo tiene más de uno, el mismo menú los muestra.
+
 ## Smith
 Construye sonidos con muchos miles de parciales. Para metal, campanas, pads brillantes y golpes. Prueba otras semillas de timbre hasta que te guste una y dale forma con las envolventes y el filtro.
 
