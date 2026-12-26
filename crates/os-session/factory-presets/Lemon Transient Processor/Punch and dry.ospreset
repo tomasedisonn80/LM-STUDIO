@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=Lemon Transient Processor	id=clap:org.lemonstudio.lemon-transient-processor	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Attack = 149
+Drive = 0
+Release = 29
+Gain = 71
+Attack shape = 1
+Release shape = 1
+Split frequency = 80
+Split balance = 80
+Processing = 1

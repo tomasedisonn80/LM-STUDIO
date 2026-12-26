@@ -1499,7 +1499,7 @@ mod tests {
         save(&mut l, "press_hint", 1.0);
         l.hint.clear();
         let presets = r"C:\Program Files\Image-Line\FL Studio 2026\Data\Patches\Plugin presets\Effects\Maximus";
-        for name in ["Mastering/Max loudness", "Fancy/Gate", "Default"] {
+        for name in ["Mastering/Even loud", "Fancy/Hard gate", "Default"] {
             let path = std::path::Path::new(presets).join(format!("{name}.fst"));
             if let Some(st) = std::fs::read(path).ok().and_then(|b| fst_state(&b)) {
                 l.params.set_state(st);

@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=Lemon Fast Distortion	id=clap:org.lemonstudio.lemon-fast-distortion	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Pre amp = 128
+Threshold = 1
+Type = 0
+Mix = 128
+Post gain = 86

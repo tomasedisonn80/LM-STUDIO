@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=Lemon Filter	id=clap:org.lemonstudio.lemon-filter	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Cutoff frequency = 562
+Resonance = 307
+Low pass = 0
+Band pass = 1024
+High pass = 0
+X 2 = 1
+Center = 1

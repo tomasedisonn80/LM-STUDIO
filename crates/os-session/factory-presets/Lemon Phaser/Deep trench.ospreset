@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=Lemon Phaser	id=clap:org.lemonstudio.lemon-phaser	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Sweep frequency = 844
+Minimum depth = 0
+Maximum depth = 1000
+Frequency range = 0
+Stereo = 569
+Stages = 15
+Feedback = 500
+Dry - wet = 461
+Output gain = 2500

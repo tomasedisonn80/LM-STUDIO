@@ -41,8 +41,6 @@ const ALIKE: &[&str] = &[
     "Lemon Limiter/Loudness/Maximum loudness, noise gated",
     // Flat, with other kinds of bands to start from.
     "Lemon Parametric EQ/",
-    // The same settings in FL Studio too.
-    "Press/Mastering/Max loudness 2",
 ];
 
 /// Passes when `wrong` finds nothing to say about any preset.

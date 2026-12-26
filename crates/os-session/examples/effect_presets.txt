@@ -1,0 +1,129 @@
+# Lemon Studio's own presets for the effects of lemon-small-fx that hold parameters; effect_presets.rs tells the notation.
+# Written for Lemon Studio. Licence: CC0 1.0.
+
+[Lemon Flanger]
+Default
+Gentle sweep | delay = 1ms ; depth = 2ms ; rate = 0.2Hz ; phase = 90 ; feed = 20% ; wet = -6dB
+Jet rise | delay = 0.5ms ; depth = 6ms ; rate = 0.12Hz ; phase = 0 ; feed = 72% ; dry = -4dB ; wet = -4dB ; invert_feed = Off ; invert_wet = Off
+Jet fall | delay = 0.8ms ; depth = 5ms ; rate = 0.1Hz ; phase = 180 ; feed = 70% ; wet = -4dB ; invert_feed = On ; invert_wet = On
+Slow tide | delay = 3ms ; depth = 4ms ; rate = 0.06Hz ; phase = 140 ; feed = 40% ; damp = 20%
+Quick shimmer | delay = 1.5ms ; depth = 1ms ; rate = 2.6Hz ; phase = 200 ; feed = 15% ; wet = -7dB
+Vocal halo | delay = 6ms ; depth = 2ms ; rate = 0.35Hz ; phase = 120 ; feed = 10% ; damp = 35% ; dry = -2dB ; wet = -8dB
+Metal tube | delay = 1.2ms ; depth = 0.3ms ; rate = 0.15Hz ; phase = 40 ; feed = 85% ; wet = -6dB ; cross = -20dB
+Hollow pipe | delay = 2.4ms ; depth = 0.2ms ; rate = 0.08Hz ; phase = 0 ; feed = 82% ; wet = -6dB ; invert_feed = On ; invert_wet = Off
+Wide guitar | delay = 7ms ; depth = 3ms ; rate = 0.4Hz ; phase = 300 ; feed = 25% ; cross = -9dB
+Soft chorus | delay = 12ms ; depth = 3ms ; rate = 0.55Hz ; phase = 160 ; feed = 0% ; dry = -3dB ; wet = -6dB ; invert_wet = Off
+Thick chorus | delay = 16ms ; depth = 5ms ; rate = 0.3Hz ; phase = 240 ; feed = 12% ; wet = -4dB ; invert_wet = Off
+Warble | delay = 4ms ; depth = 6ms ; rate = 3.2Hz ; phase = 90 ; feed = 10% ; shape = 0%
+Stair steps | delay = 2ms ; depth = 8ms ; rate = 0.5Hz ; phase = 0 ; feed = 35% ; shape = 100%
+Spinning speaker | delay = 2.8ms ; depth = 2.2ms ; rate = 1.7Hz ; phase = 180 ; feed = 30% ; shape = 40% ; cross = -10dB
+Under water | delay = 9ms ; depth = 7ms ; rate = 0.9Hz ; phase = 210 ; feed = 30% ; damp = 75% ; wet = -4dB
+Dark resonance | delay = 2ms ; depth = 3ms ; rate = 0.18Hz ; phase = 110 ; feed = 78% ; damp = 60% ; wet = -7dB
+Bright comb | delay = 0.3ms ; depth = 0.4ms ; rate = 0.05Hz ; phase = 0 ; feed = 60% ; dry = -4dB ; wet = -5dB ; invert_wet = Off
+Narrow swirl | delay = 1ms ; depth = 4ms ; rate = 0.25Hz ; phase = 0 ; feed = 45% ; cross = -30dB
+Stereo swirl | delay = 1ms ; depth = 4ms ; rate = 0.25Hz ; phase = 230 ; feed = 45% ; cross = -30dB
+Drum whoosh | delay = 1.6ms ; depth = 9ms ; rate = 0.08Hz ; phase = 75 ; feed = 55% ; wet = -5dB
+Bass thickener | delay = 5ms ; depth = 1.2ms ; rate = 0.2Hz ; phase = 30 ; feed = 0% ; dry = -1dB ; wet = -11dB
+Pad motion | delay = 10ms ; depth = 8ms ; rate = 0.09Hz ; phase = 270 ; feed = 35% ; damp = 30% ; wet = -5dB
+Only the effect | delay = 2ms ; depth = 3ms ; rate = 0.3Hz ; phase = 120 ; feed = 50% ; dry = -INFdB ; wet = -2dB
+Seasick | delay = 14ms ; depth = 12ms ; rate = 1.1Hz ; phase = 150 ; feed = 8% ; wet = -4dB
+Short echo edge | delay = 20ms ; depth = 0.5ms ; rate = 0.1Hz ; phase = 180 ; feed = 55% ; damp = 25% ; wet = -9dB
+Faint ripple | delay = 3.5ms ; depth = 1ms ; rate = 1.3Hz ; phase = 70 ; feed = 5% ; dry = -1dB ; wet = -12dB
+
+[Lemon Phaser]
+Default
+Gentle roll | sweep = 0.160 ; min_depth = 20% ; max_depth = 60% ; stages = 4 stages ; feedback = 20% ; dry_wet = 45% wet ; stereo = 60 deg ; gain = 0.0dB
+Seventies pedal | sweep = 0.360 ; min_depth = 10% ; max_depth = 75% ; stages = 4 stages ; feedback = 35% ; dry_wet = 50% wet ; stereo = 0 deg ; gain = 0.0dB
+Electric keys | sweep = 0.560 ; min_depth = 25% ; max_depth = 65% ; stages = 6 stages ; feedback = 30% ; dry_wet = 50% wet ; stereo = 110 deg ; gain = 0.0dB
+Slow orbit | sweep = 0.048 ; min_depth = 5% ; max_depth = 95% ; stages = 10 stages ; feedback = 45% ; dry_wet = 50% wet ; stereo = 160 deg ; gain = 0.0dB
+Fast quiver | sweep = 1.680 ; min_depth = 35% ; max_depth = 60% ; stages = 4 stages ; feedback = 15% ; dry_wet = 40% wet ; stereo = 90 deg ; gain = 0.0dB
+Resonant vowel | sweep = 0.280 ; min_depth = 30% ; max_depth = 70% ; stages = 6 stages ; feedback = 80% ; dry_wet = 55% wet ; stereo = 20 deg ; gain = 0.0dB
+Glass bells | sweep = 0.960 ; min_depth = 50% ; max_depth = 90% ; stages = 12 stages ; feedback = 55% ; dry_wet = 50% wet ; stereo = 120 deg ; gain = 0.0dB
+Low growl | sweep = 0.120 ; min_depth = 0% ; max_depth = 30% ; stages = 8 stages ; feedback = 65% ; dry_wet = 60% wet ; stereo = 40 deg ; gain = 0.0dB
+Deep trench | sweep = 0.036 ; min_depth = 0% ; max_depth = 100% ; stages = 16 stages ; feedback = 50% ; dry_wet = 55% wet ; stereo = 100 deg ; gain = 0.0dB
+Airy top | sweep = 0.440 ; min_depth = 60% ; max_depth = 100% ; stages = 8 stages ; feedback = 25% ; dry_wet = 40% wet ; stereo = 130 deg ; gain = 0.0dB
+Funk wah | sweep = 1.160 ; min_depth = 15% ; max_depth = 55% ; stages = 4 stages ; feedback = 70% ; dry_wet = 65% wet ; stereo = 0 deg ; gain = 0.0dB
+Wide wings | sweep = 0.200 ; min_depth = 15% ; max_depth = 80% ; stages = 8 stages ; feedback = 30% ; dry_wet = 50% wet ; stereo = 180 deg ; gain = 0.0dB
+Centred sweep | sweep = 0.200 ; min_depth = 15% ; max_depth = 80% ; stages = 8 stages ; feedback = 30% ; dry_wet = 50% wet ; stereo = 0 deg ; gain = 0.0dB
+Hollow tunnel | sweep = 0.104 ; min_depth = 10% ; max_depth = 70% ; stages = 20 stages ; feedback = 60% ; dry_wet = 55% wet ; stereo = 70 deg ; gain = 0.0dB
+Comb forest | sweep = 0.072 ; min_depth = 20% ; max_depth = 85% ; stages = 23 stages ; feedback = 35% ; dry_wet = 50% wet ; stereo = 90 deg ; gain = 0.0dB
+Liquid | sweep = 0.720 ; min_depth = 5% ; max_depth = 85% ; stages = 14 stages ; feedback = 40% ; dry_wet = 55% wet ; stereo = 150 deg ; gain = 0.0dB
+Vibrato only | sweep = 1.440 ; min_depth = 20% ; max_depth = 55% ; stages = 6 stages ; feedback = 0% ; dry_wet = 100% wet ; stereo = 30 deg ; gain = 0.0dB
+Robot throat | sweep = 1.320 ; min_depth = 40% ; max_depth = 55% ; stages = 18 stages ; feedback = 85% ; dry_wet = 60% wet ; stereo = 0 deg ; gain = 0.0dB
+Pad drift | sweep = 0.060 ; min_depth = 25% ; max_depth = 75% ; stages = 10 stages ; feedback = 20% ; dry_wet = 45% wet ; stereo = 170 deg ; gain = 0.0dB
+Snare sizzle | sweep = 0.800 ; min_depth = 45% ; max_depth = 95% ; stages = 6 stages ; feedback = 45% ; dry_wet = 35% wet ; stereo = 80 deg ; gain = 0.0dB
+Bass movement | sweep = 0.140 ; min_depth = 0% ; max_depth = 22% ; stages = 6 stages ; feedback = 40% ; dry_wet = 35% wet ; stereo = 30 deg ; gain = 0.0dB
+Sharp edge | sweep = 0.320 ; min_depth = 0% ; max_depth = 100% ; stages = 12 stages ; feedback = 88% ; dry_wet = 45% wet ; stereo = 90 deg ; gain = 0.0dB
+Soft haze | sweep = 0.260 ; min_depth = 30% ; max_depth = 65% ; stages = 3 stages ; feedback = 10% ; dry_wet = 35% wet ; stereo = 100 deg ; gain = 0.0dB
+Ten hertz buzz | sweep = 1.040 ; min_depth = 20% ; max_depth = 60% ; stages = 6 stages ; feedback = 30% ; dry_wet = 45% wet ; stereo = 90 deg ; range = 10Hz ; gain = 0.0dB
+Thirty step | sweep = 0.168 ; min_depth = 8% ; max_depth = 92% ; stages = 15 stages ; feedback = 52% ; dry_wet = 50% wet ; stereo = 135 deg ; gain = 0.0dB
+Lazy river | sweep = 0.028 ; min_depth = 12% ; max_depth = 88% ; stages = 7 stages ; feedback = 28% ; dry_wet = 50% wet ; stereo = 95 deg ; gain = 0.0dB
+
+[Lemon Stereo Shaper]
+Default
+Routing/Swap sides | left = 0% ; right = 0% ; rl = 100% ; lr = 100%
+Routing/Left on both | left = 100% ; right = 0% ; rl = 0% ; lr = 100%
+Routing/Right on both | left = 0% ; right = 100% ; rl = 100% ; lr = 0%
+Routing/Mono fold | left = 50% ; right = 50% ; rl = 50% ; lr = 50%
+Routing/Flip left phase | left = -100% ; right = 100% ; rl = 0% ; lr = 0%
+Routing/Flip right phase | left = 100% ; right = -100% ; rl = 0% ; lr = 0%
+Routing/Flip both | left = -100% ; right = -100% ; rl = 0% ; lr = 0%
+Matrix/Encode mid and side | left = 50% ; right = -50% ; rl = 50% ; lr = 50%
+Matrix/Decode mid and side | left = 100% ; right = -100% ; rl = 100% ; lr = 100%
+Matrix/Keep the middle | left = 65% ; right = 65% ; rl = 65% ; lr = 65%
+Matrix/Keep the sides | left = 50% ; right = 50% ; rl = -50% ; lr = -50%
+Width/A little narrower | left = 82% ; right = 82% ; rl = 18% ; lr = 18%
+Width/A little wider | left = 118% ; right = 118% ; rl = -18% ; lr = -18%
+Width/Extra wide | left = 140% ; right = 140% ; rl = -40% ; lr = -40%
+Space/Short left lag | left = 100% ; right = 100% ; rl = 0% ; lr = 0% ; delay = 6ms left
+Space/Short right lag | left = 100% ; right = 100% ; rl = 0% ; lr = 0% ; delay = 6ms right
+Space/Room spread | left = 90% ; right = 90% ; rl = 20% ; lr = 20% ; delay = 14ms right ; position = Pre
+Space/Phase fan | left = 100% ; right = 100% ; rl = 0% ; lr = 0% ; phase = 1.5Hz right
+Space/Phase fan mirrored | left = 100% ; right = 100% ; rl = 0% ; lr = 0% ; phase = 1.5Hz left
+Space/Blurred image | left = 85% ; right = 85% ; rl = 25% ; lr = 25% ; delay = 3ms left ; phase = 0.4Hz right
+
+[Lemon Transient Processor]
+Default
+Snappier hits | attack = 24 ; release = 0 ; gain = 0dB ; attack_shape = sharp
+Rounder hits | attack = -28 ; release = 0 ; gain = 0dB ; attack_shape = mid
+Longer tails | attack = 0 ; release = 35 ; gain = -2dB ; release_shape = slow
+Tighter tails | attack = 0 ; release = -55 ; gain = 1dB ; release_shape = mid
+Punch and dry | attack = 30 ; release = -40 ; gain = -1dB
+Room lift | attack = -15 ; release = 45 ; gain = -3dB ; release_shape = slow
+Low end knock | attack = 32 ; release = -10 ; gain = 0dB ; split = 140Hz ; balance = -70
+Top end click | attack = 28 ; release = 0 ; gain = 0dB ; attack_shape = sharp ; split = 600Hz ; balance = 70
+Driven drums | attack = 18 ; release = 15 ; gain = -4dB ; drive = 4dB
+
+[Lemon Fast Distortion]
+Default
+Light edge | pre = 2dB ; threshold = 8 ; type = A ; mix = 55 ; post = -1dB
+Tube warmth | pre = 4dB ; threshold = 9 ; type = B ; mix = 70 ; post = -2dB
+Crunch | pre = 6dB ; threshold = 6 ; type = A ; mix = 85 ; post = -3dB
+Snarl | pre = 8dB ; threshold = 4 ; type = B ; mix = 90 ; post = -5dB
+Square up | pre = 11dB ; threshold = 2 ; type = A ; mix = 100 ; post = -8dB
+Parallel grit | pre = 9dB ; threshold = 3 ; type = A ; mix = 30 ; post = -2dB
+Held back | pre = -6dB ; threshold = 5 ; type = B ; mix = 100 ; post = 0dB
+
+[Lemon Chorus]
+Default
+Slow and wide | delay = 18 ; depth = 3 ; stereo = 150 ; speed1 = 0.22 ; speed2 = 0.31 ; speed3 = 0.4 ; wave1 = Arc ; wave2 = Arc ; wave3 = Arc ; cross = Highs ; cutoff = 200 ; wet = Off
+Three voices | delay = 11 ; depth = 2 ; stereo = 120 ; speed1 = 0.6 ; speed2 = 0.9 ; speed3 = 1.3 ; wave1 = Sharp arc ; wave2 = Arc ; wave3 = Sharp arc ; cross = Highs ; cutoff = 250 ; wet = Off
+Small double | delay = 4 ; depth = 1 ; stereo = 40 ; speed1 = 1.8 ; speed2 = 0 ; speed3 = 0 ; wave1 = Arc ; wave2 = Arc ; wave3 = Arc ; cross = Highs ; cutoff = 100 ; wet = Off
+Deep waves | delay = 24 ; depth = 4.5 ; stereo = 170 ; speed1 = 0.15 ; speed2 = 0.5 ; speed3 = 0.85 ; wave1 = Arc ; wave2 = Arc ; wave3 = Arc ; cross = Highs ; cutoff = 400 ; wet = Off
+Air only | delay = 9 ; depth = 2.5 ; stereo = 100 ; speed1 = 0.7 ; speed2 = 1.1 ; speed3 = 1.6 ; wave1 = Arc ; wave2 = Sharp arc ; wave3 = Arc ; cross = Highs ; cutoff = 2500 ; wet = Off
+Body only | delay = 13 ; depth = 3 ; stereo = 90 ; speed1 = 0.35 ; speed2 = 0.5 ; speed3 = 0.7 ; wave1 = Arc ; wave2 = Arc ; wave3 = Arc ; cross = Lows ; cutoff = 900 ; wet = Off
+Wet shimmer | delay = 7 ; depth = 3.5 ; stereo = 140 ; speed1 = 2.1 ; speed2 = 2.9 ; speed3 = 3.7 ; wave1 = Sharp sines ; wave2 = Sharp arc ; wave3 = Sharp sines ; cross = Highs ; cutoff = 300 ; wet = On
+
+[Lemon Filter]
+Default
+Muffled | cutoff = 600 ; resonance = 15 ; low = 0dB ; band = -INF ; high = -INF ; x2 = On
+Phone line | cutoff = 1.4k ; resonance = 30 ; low = -INF ; band = 0dB ; high = -INF ; x2 = On
+Thin air | cutoff = 900 ; resonance = 10 ; low = -INF ; band = -INF ; high = 0dB ; x2 = Off
+
+[Lemon Stereo Enhancer]
+Default
+Gentle width | separation = 30 sep ; phase = 4ms right
+Wide spread | separation = 60 sep ; phase = 11ms left ; volume = -1.5dB
+
+[Lemon Soft Clipper]
+Default

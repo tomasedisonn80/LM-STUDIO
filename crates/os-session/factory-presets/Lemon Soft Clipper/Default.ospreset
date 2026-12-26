@@ -1,5 +1,5 @@
 OSPRESET 1
 plugin=Lemon Soft Clipper	id=clap:org.lemonstudio.lemon-soft-clipper	format=clap	body=params
-# Values: OpenStudio-specs plugins/factory-presets.md.
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
 Threshold = 99
 Post gain = 128

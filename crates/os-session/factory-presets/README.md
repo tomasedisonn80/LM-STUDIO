@@ -23,6 +23,10 @@ The presets listed in `../examples/factory_presets.txt` (Citrus, Smith and Lemon
 sounds made for this project, dedicated to the public domain (CC0 1.0). See
 [the starter library](../../../docs/starter-library.md).
 
+The effects' presets are written the same way: `effect_presets.txt` (the ones that list parameters) and
+`examples/state_presets.rs` (Press, Pulp Filter and Lemon Drop, except its `Lemon` folder), both original to this
+project and CC0 1.0.
+
 ## Writing a preset by hand: the parameter-list form
 
 ```

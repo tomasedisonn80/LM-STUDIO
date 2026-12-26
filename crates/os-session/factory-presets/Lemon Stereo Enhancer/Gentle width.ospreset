@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=Lemon Stereo Enhancer	id=clap:org.lemonstudio.lemon-stereo-enhancer	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Pan = 128
+Volume = 256
+Stereo separation = 58
+Phase offset = 675
+Phase offset placement = 1
+Inversion = 0

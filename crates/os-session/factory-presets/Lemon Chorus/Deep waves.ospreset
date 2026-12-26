@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=Lemon Chorus	id=clap:org.lemonstudio.lemon-chorus	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Delay = 819
+Depth = 4500
+Stereo = 968
+LFO 1 speed = 866
+LFO 2 speed = 1581
+LFO 3 speed = 2062
+LFO 1 wave = 0
+LFO 2 wave = 0
+LFO 3 wave = 0
+Cross type = 0
+Cross cutoff = 2652
+Wet only = 0

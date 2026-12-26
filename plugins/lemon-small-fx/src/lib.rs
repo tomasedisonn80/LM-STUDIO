@@ -960,10 +960,9 @@ pub(crate) mod tests {
     }
 
     /// The factory presets (`crates/os-session/factory-presets/<name>/`, one level of category folders) list every
-    /// parameter by its name, as its step count from the minimum, and hold FL's presets (spec
-    /// plugins/factory-presets.md).
+    /// parameter by its name, as its step count from the minimum (made by os-session's effect_presets example).
     #[test]
-    fn factory_presets_list_every_parameter_and_hold_fls_states() {
+    fn factory_presets_list_every_parameter() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets");
         // Every preset of a plugin, as `[category/]name`.
         let all = |spec: &Spec| -> Vec<String> {
@@ -1003,45 +1002,18 @@ pub(crate) mod tests {
             for name in all(spec) {
                 read(spec, &name);
             }
-            // Lemon Chorus starts on the spec's defaults; FL's "Default" preset has LFO 1's wave at 0 (the same shape).
-            let mut start = spec.start();
-            if spec.name == chorus::SPEC.name {
-                start[os_engine::effects::chorus::WAVE[0]] = 0;
-            }
-            assert_eq!(read(spec, "Default"), start, "{}", spec.name);
+            assert_eq!(read(spec, "Default"), spec.start(), "{}", spec.name);
         }
-        assert_eq!(read(fast_distortion::SPEC, "Compressor"), [192, 1, 0, 104, 93]);
-        assert_eq!(read(fast_distortion::SPEC, "Warmth"), [82, 7, 0, 128, 128]);
-        assert_eq!(read(stereo_enhancer::SPEC, "For strings"), [-18, 256, -54, -248, 1, 0]);
-        assert_eq!(read(stereo_enhancer::SPEC, "Subtle"), [0, 256, -40, -24, 1, 0]);
-        assert_eq!(read(transient_processor::SPEC, "Overdriven"), [120, 110, 160, 53, 2, 1, 50, 80, 1]);
-        assert_eq!(read(transient_processor::SPEC, "Subtle attack"), [132, 0, 80, 80, 0, 1, 0, 80, 1]);
-        assert_eq!(std::fs::read_dir(root.join(transient_processor::SPEC.name)).unwrap().count(), 10);
-        assert_eq!(read(chorus::SPEC, "Detune"), [40, 4375, 149, 3229, 0, 781, 587, 0, 1024, 65, 4531, 491]);
-        assert_eq!(read(chorus::SPEC, "Ensemble"), [115, 3669, 0, 1458, 0, 0, 0, 0, 0, 0, 1719, 0]);
         assert_eq!(all(chorus::SPEC).len(), 8);
-        // The Stereo Shaper's presets without the difference output (it has no parameter): FL's 21 of 25.
-        assert_eq!(read(stereo_shaper::SPEC, "Mixing/LR to MS"), [8076, 8076, -8076, 8076, 0, 0, 1]);
-        assert_eq!(read(stereo_shaper::SPEC, "Effects/Stereoize 3"), [0, 12800, 12800, 0, 1408, -2496, 1]);
-        assert_eq!(read(stereo_shaper::SPEC, "Effects/Narrow"), [8176, 12800, 12800, 8076, -1952, 0, 0]);
+        assert_eq!(all(transient_processor::SPEC).len(), 10);
         assert_eq!(all(stereo_shaper::SPEC).len(), 21);
-        // FL's four, Center on in each.
-        assert_eq!(read(filter::SPEC, "Party next door"), [160, 1024, 864, 0, 0, 0, 1]);
-        assert_eq!(read(filter::SPEC, "Tiny speakers"), [544, 0, 0, 1024, 464, 1, 1]);
         assert_eq!(all(filter::SPEC).len(), 4);
-        // FL's 27 Flanger and 27 Phaser presets. Their Default presets are not what a new instance holds: the Flanger's has
-        // the phase at 119 and the feedback at 24 (a new one 118 and 23), the Phaser's is a slower, all-wet sweep.
         for spec in [flanger::SPEC, phaser::SPEC] {
             for name in all(spec) {
                 read(spec, &name);
             }
             assert_eq!(all(spec).len(), 27, "{}", spec.name);
+            assert_eq!(read(spec, "Default"), spec.start(), "{}", spec.name);
         }
-        let mut start = flanger::SPEC.start();
-        (start[os_engine::effects::flanger::PHASE], start[os_engine::effects::flanger::FEED]) = (119, 24);
-        assert_eq!(read(flanger::SPEC, "Default"), start);
-        assert_eq!(read(flanger::SPEC, "Rotary"), [597, 938, 4740, 165, 4010, 501, 82, 629, 747, 4323, 3281, 4323]);
-        assert_eq!(read(phaser::SPEC, "Default"), [1500, 0, 900, 0, 512, 11, 693, 0, 2500]);
-        assert_eq!(read(phaser::SPEC, "Whale song"), [547, 953, 1000, 1024, 512, 22, 990, 0, 3047]);
     }
 }

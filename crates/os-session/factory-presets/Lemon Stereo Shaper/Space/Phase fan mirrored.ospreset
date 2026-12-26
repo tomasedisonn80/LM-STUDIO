@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=Lemon Stereo Shaper	id=clap:org.lemonstudio.lemon-stereo-shaper	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Right into left = 25600
+Left = 38400
+Right = 38400
+Left into right = 25600
+Delay = 4096
+Phase = 0
+Effects position = 2

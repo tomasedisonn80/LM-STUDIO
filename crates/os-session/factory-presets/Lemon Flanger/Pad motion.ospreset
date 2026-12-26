@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=Lemon Flanger	id=clap:org.lemonstudio.lemon-flanger	format=clap	body=params
+# Lemon Studio's own (CC0 1.0); from examples/effect_presets.txt.
+Delay = 853
+Depth = 3846
+Rate = 775
+Phase = 270
+Damp = 1500
+Shape = 0
+Feedback = 35
+Invert feedback = 1024
+Invert wet = 1024
+Dry = 3500
+Wet = 2812
+Cross = 2500

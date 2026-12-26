@@ -782,7 +782,7 @@ mod check {
         float.orderFrontRegardless();
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/Lemon Drop/Themes");
         let keep = params.current().1;
-        for name in ["Scope over desktop", "Spectrum over desktop", "Vectorscope over desktop", "Meter over desktop", "Acrylic oscilloscope", "Frosted glass"] {
+        for name in ["Desk corner", "Floating bands", "Floating halo", "Floating levels", "Harbour", "Plum"] {
             let b = std::fs::read(root.join(format!("{name}.ospreset"))).unwrap();
             let blob = b.splitn(3, |&c| c == b'\n').nth(2).unwrap();
             let mut st = State::from_bytes(&lemon_drop::fl_from_plugin_state(blob).unwrap()).unwrap();
